@@ -1318,7 +1318,11 @@ private fun AnnualFunFactsSlide(summary: AnnualSummary) {
                 )
                 FunScaleItem(
                     emoji = "☕",
-                    text = "专注时长约等于慢品 ${facts.equivalentCoffees} 杯手冲咖啡，或看完 ${facts.equivalentMovies} 部电影",
+                    text = if (facts.equivalentMovies > 0) {
+                        "专注时长约等于慢品 ${facts.equivalentCoffees} 杯手冲咖啡，或看完 ${facts.equivalentMovies} 部电影"
+                    } else {
+                        "专注时长约等于慢品 ${facts.equivalentCoffees} 杯手冲咖啡的静心时光"
+                    },
                 )
                 FunScaleItem(
                     emoji = "🌲",
@@ -1948,8 +1952,10 @@ private fun AnnualRailPassPosterCard(summary: AnnualSummary) {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = facts.favoriteSeat?.let { "最爱 $it · 偏爱 ${summary.topDestinationStation ?: "沿途"}" }
-                                        ?: "最常奔赴 ${summary.topDestinationStation ?: "远方"}",
+                                    text = facts.favoriteSeat?.let {
+                                        if (facts.favoriteSeatCount > 1) "最爱 $it · 坐过 ${facts.favoriteSeatCount} 次"
+                                        else "专属座位 $it"
+                                    } ?: "最常奔赴 ${summary.topDestinationStation ?: "远方"}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = bronzeInk.copy(alpha = 0.85f),
@@ -2011,6 +2017,8 @@ private fun AnnualRailPassPosterCard(summary: AnnualSummary) {
                             )
 
                             if (facts.earliestDepartureLabel != null && facts.latestDepartureLabel != null) {
+                                val (earlyTime, earlyDate) = splitTimeAndDate(facts.earliestDepartureLabel)
+                                val (lateTime, lateDate) = splitTimeAndDate(facts.latestDepartureLabel)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2018,7 +2026,8 @@ private fun AnnualRailPassPosterCard(summary: AnnualSummary) {
                                     PosterTimeChip(
                                         emoji = "🌅",
                                         label = "最早发车",
-                                        value = facts.earliestDepartureLabel,
+                                        timeText = earlyTime,
+                                        dateText = earlyDate,
                                         bg = paperCanvas,
                                         ink = deepInk,
                                         muted = mutedInk,
@@ -2027,7 +2036,8 @@ private fun AnnualRailPassPosterCard(summary: AnnualSummary) {
                                     PosterTimeChip(
                                         emoji = "🌙",
                                         label = "最晚发车",
-                                        value = facts.latestDepartureLabel,
+                                        timeText = lateTime,
+                                        dateText = lateDate,
                                         bg = paperCanvas,
                                         ink = deepInk,
                                         muted = mutedInk,
@@ -2038,7 +2048,11 @@ private fun AnnualRailPassPosterCard(summary: AnnualSummary) {
 
                             PosterFunFactRow(
                                 emoji = "☕",
-                                text = "专注时长 ≈ 慢品 ${facts.equivalentCoffees} 杯手冲咖啡 / 看完 ${facts.equivalentMovies} 部电影",
+                                text = if (facts.equivalentMovies > 0) {
+                                    "专注时长 ≈ 慢品 ${facts.equivalentCoffees} 杯手冲咖啡 / 看完 ${facts.equivalentMovies} 部电影"
+                                } else {
+                                    "专注时长 ≈ 慢品 ${facts.equivalentCoffees} 杯手冲咖啡的静心时光"
+                                },
                                 ink = deepInk,
                             )
                             PosterFunFactRow(
@@ -2249,11 +2263,17 @@ private fun PosterMiniSkyline(
     }
 }
 
+private fun splitTimeAndDate(combined: String): Pair<String, String> {
+    val parts = combined.split("·").map { it.trim() }
+    return if (parts.size >= 2) parts[0] to parts[1] else combined to ""
+}
+
 @Composable
 private fun PosterTimeChip(
     emoji: String,
     label: String,
-    value: String,
+    timeText: String,
+    dateText: String,
     bg: Color,
     ink: Color,
     muted: Color,
@@ -2265,7 +2285,7 @@ private fun PosterTimeChip(
         modifier = modifier,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
@@ -2276,13 +2296,23 @@ private fun PosterTimeChip(
                 softWrap = false,
             )
             Text(
-                text = value,
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.ExtraBold,
+                text = timeText,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Black,
                 color = ink,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
             )
+            if (dateText.isNotBlank()) {
+                Text(
+                    text = dateText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold,
+                    color = muted,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }

@@ -1311,23 +1311,27 @@ private data class NightStarSpec(
     val radiusDp: Float,
     val blinkSpeed: Float,
     val phase: Float,
-    val isHero: Boolean,
+)
+
+private val MOON_VEIL_SPECS = listOf(
+    SunBeamSpec(baseDeg = 30f, scaleX = 0.24f, lengthFactor = 1.18f, phaseOffset = 0.4f),
+    SunBeamSpec(baseDeg = 48f, scaleX = 0.28f, lengthFactor = 1.36f, phaseOffset = 2.3f),
 )
 
 @Composable
 private fun CinematicMoonlightCanvas(isDarkSurface: Boolean = true) {
     val timeState = rememberAtmosphericTime(targetFps = 24)
 
+    // 柔和疏落的高空微星：收敛在屏幕上方 36% 天幕区，避免散落在地图路网与地名之上，绝不画生硬十字线
     val stars = remember {
         val rnd = Random(7079)
-        List(32) { idx ->
+        List(22) { idx ->
             NightStarSpec(
-                xFrac = 0.04f + rnd.nextFloat() * 0.92f,
-                yFrac = 0.03f + rnd.nextFloat() * 0.58f,
-                radiusDp = if (idx < 7) 1.35f + rnd.nextFloat() * 0.45f else 0.70f + rnd.nextFloat() * 0.55f,
-                blinkSpeed = 1.1f + rnd.nextFloat() * 2.2f,
+                xFrac = 0.05f + rnd.nextFloat() * 0.90f,
+                yFrac = 0.025f + rnd.nextFloat() * 0.33f,
+                radiusDp = if (idx < 6) 1.10f + rnd.nextFloat() * 0.35f else 0.65f + rnd.nextFloat() * 0.40f,
+                blinkSpeed = 0.85f + rnd.nextFloat() * 1.45f,
                 phase = rnd.nextFloat() * (2f * PI.toFloat()),
-                isHero = idx < 7,
             )
         }
     }
@@ -1339,95 +1343,116 @@ private fun CinematicMoonlightCanvas(isDarkSurface: Boolean = true) {
         if (w <= 0f || h <= 0f) return@Canvas
 
         val dpx = density
-        val moonOrigin = Offset(w * 0.855f, h * 0.085f)
-        val breath = (sin(timeSeconds * 0.45f) + 1f) * 0.5f
+        // 月光源收于右上天际边缘，只倾泻柔和月华天光，绝不在地图上硬贴一颗实心白球
+        val moonOrigin = Offset(w * 0.96f, h * 0.015f)
+        val breath = (sin(timeSeconds * 0.42f) + 1f) * 0.5f
 
-        // 1. 静谧深蓝夜空顶幕微韵（在深色地图上克制柔和，在浅色夜间地图上衬托星月）
+        // 1. 静谧深蓝夜空顶幕微韵（自顶向下轻透消融）
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFF0A1633).copy(alpha = if (isDarkSurface) 0.14f else 0.24f),
-                    Color(0xFF132248).copy(alpha = if (isDarkSurface) 0.05f else 0.10f),
+                    Color(0xFF0A1633).copy(alpha = if (isDarkSurface) 0.16f else 0.24f),
+                    Color(0xFF132248).copy(alpha = if (isDarkSurface) 0.05f else 0.09f),
                     Color.Transparent,
                 ),
                 startY = 0f,
-                endY = h * 0.48f,
+                endY = h * 0.42f,
             ),
             size = size,
         )
 
-        // 2. 疏落繁星与主星细腻十字星芒
-        val starBoost = if (isDarkSurface) 1.15f else 0.95f
+        // 2. 右上天际丝滑月华漫射（多层连续径向渐变，银白 → 清冷月青 → 深靛透明）
+        drawCircle(
+            brush = Brush.radialGradient(
+                0.0f to Color(0xFFF0F8FF).copy(alpha = 0.24f + breath * 0.05f),
+                0.22f to Color(0xFFD6EEF8).copy(alpha = 0.14f + breath * 0.03f),
+                0.52f to Color(0xFF80CBC4).copy(alpha = 0.055f + breath * 0.015f),
+                0.80f to Color(0xFF283593).copy(alpha = 0.018f),
+                1.0f to Color.Transparent,
+                center = moonOrigin,
+                radius = w * 0.72f,
+            ),
+            radius = w * 0.72f,
+            center = moonOrigin,
+        )
+
+        // 3. 两道极轻柔羽化斜倾月纱光带（纯椭圆径向渐变，零硬边线条）
+        for (spec in MOON_VEIL_SPECS) {
+            val angleDeg = spec.baseDeg + sin(timeSeconds * 0.20f + spec.phaseOffset) * 1.6f
+            val veilAlpha = (0.042f + breath * 0.018f + sin(timeSeconds * 0.40f + spec.phaseOffset) * 0.008f)
+                .coerceIn(0.02f, 0.072f)
+            val beamRadius = w * 0.52f * spec.lengthFactor
+            val beamCenter = Offset(moonOrigin.x, moonOrigin.y + beamRadius * 0.44f)
+
+            withTransform({
+                rotate(degrees = angleDeg, pivot = moonOrigin)
+                scale(scaleX = spec.scaleX, scaleY = 1.42f, pivot = moonOrigin)
+            }) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0.0f to Color(0xFFE0F7FA).copy(alpha = veilAlpha * 1.15f),
+                        0.40f to Color(0xFFB2EBF2).copy(alpha = veilAlpha * 0.55f),
+                        0.74f to Color(0xFF80DEEA).copy(alpha = veilAlpha * 0.14f),
+                        1.0f to Color.Transparent,
+                        center = beamCenter,
+                        radius = beamRadius,
+                    ),
+                    radius = beamRadius,
+                    center = beamCenter,
+                )
+            }
+        }
+
+        // 4. 高空静谧微星（纯柔和光点 + 极柔微晕，越靠近中景自动淡隐，清爽不杂乱）
+        val starBoost = if (isDarkSurface) 0.85f else 0.78f
         for (s in stars) {
             val sx = s.xFrac * w
             val sy = s.yFrac * h
             val distToMoon = (Offset(sx, sy) - moonOrigin).getDistance()
-            if (distToMoon > w * 0.24f) {
+            if (distToMoon > w * 0.22f) {
+                val verticalFade = (1f - (s.yFrac / 0.38f)).coerceIn(0.15f, 1f)
                 val twinkle = (sin(timeSeconds * s.blinkSpeed + s.phase) + 1f) * 0.5f
-                val starAlpha = ((0.14f + twinkle * 0.42f) * starBoost).coerceIn(0f, 0.68f)
+                val starAlpha = ((0.10f + twinkle * 0.34f) * starBoost * verticalFade).coerceIn(0f, 0.46f)
                 val r = s.radiusDp * dpx
 
-                // 星辉柔晕
                 drawCircle(
-                    color = Color(0xFF80DEEA).copy(alpha = starAlpha * 0.28f),
-                    radius = r * 2.4f,
+                    brush = Brush.radialGradient(
+                        0.0f to Color(0xFFF5FDFF).copy(alpha = starAlpha),
+                        0.45f to Color(0xFFB2EBF2).copy(alpha = starAlpha * 0.38f),
+                        1.0f to Color.Transparent,
+                        center = Offset(sx, sy),
+                        radius = r * 3.0f,
+                    ),
+                    radius = r * 3.0f,
                     center = Offset(sx, sy),
                 )
-                drawCircle(
-                    color = Color(0xFFE0F7FA).copy(alpha = starAlpha),
-                    radius = r,
-                    center = Offset(sx, sy),
-                )
-
-                // 最亮主星在闪耀峰值呈现极细腻十字星芒
-                if (s.isHero && twinkle > 0.35f) {
-                    val crossAlpha = ((twinkle - 0.35f) / 0.65f) * starAlpha * 0.85f
-                    val arm = r * (3.0f + twinkle * 1.8f)
-                    val strokeW = 0.75f * dpx
-                    drawLine(
-                        color = Color.White.copy(alpha = crossAlpha),
-                        start = Offset(sx - arm, sy),
-                        end = Offset(sx + arm, sy),
-                        strokeWidth = strokeW,
-                        cap = StrokeCap.Round,
-                    )
-                    drawLine(
-                        color = Color.White.copy(alpha = crossAlpha),
-                        start = Offset(sx, sy - arm),
-                        end = Offset(sx, sy + arm),
-                        strokeWidth = strokeW,
-                        cap = StrokeCap.Round,
-                    )
-                }
             }
         }
 
-        // 3. 偶发静谧流星（每 ~13 秒轻掠夜空一次，诗意克制）
-        val meteorCycle = 13.5f
-        val meteorDuration = 1.15f
+        // 5. 偶发高空微流星（每 ~15 秒轻掠顶空一次，克制诗意）
+        val meteorCycle = 15.0f
+        val meteorDuration = 1.05f
         val cycleIndex = (timeSeconds / meteorCycle).toInt()
         val cycleLocalTime = timeSeconds - cycleIndex * meteorCycle
-        if (cycleLocalTime in 2.0f..(2.0f + meteorDuration)) {
-            val p = ((cycleLocalTime - 2.0f) / meteorDuration).coerceIn(0f, 1f)
-            // 平滑淡入淡出包络
+        if (cycleLocalTime in 3.0f..(3.0f + meteorDuration)) {
+            val p = ((cycleLocalTime - 3.0f) / meteorDuration).coerceIn(0f, 1f)
             val envelope = sin(p * PI.toFloat()).coerceIn(0f, 1f)
-            // 根据周期序号在左上至中上天际变化起落位置
-            val startX = w * (0.58f - (cycleIndex % 3) * 0.14f)
-            val startY = h * (0.07f + (cycleIndex % 2) * 0.08f)
-            val travelX = -w * 0.34f
-            val travelY = h * 0.15f
+            val startX = w * (0.64f - (cycleIndex % 3) * 0.14f)
+            val startY = h * (0.055f + (cycleIndex % 2) * 0.055f)
+            val travelX = -w * 0.28f
+            val travelY = h * 0.11f
 
             val headX = startX + travelX * p
             val headY = startY + travelY * p
-            val tailLen = 0.24f * (0.5f + 0.5f * envelope)
+            val tailLen = 0.22f * (0.5f + 0.5f * envelope)
             val tailX = headX - travelX * tailLen
             val tailY = headY - travelY * tailLen
 
             drawLine(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.82f * envelope),
-                        Color(0xFF80DEEA).copy(alpha = 0.36f * envelope),
+                        Color(0xFFF5FDFF).copy(alpha = 0.65f * envelope),
+                        Color(0xFF80DEEA).copy(alpha = 0.26f * envelope),
                         Color.Transparent,
                     ),
                     start = Offset(headX, headY),
@@ -1435,77 +1460,15 @@ private fun CinematicMoonlightCanvas(isDarkSurface: Boolean = true) {
                 ),
                 start = Offset(headX, headY),
                 end = Offset(tailX, tailY),
-                strokeWidth = 1.6f * dpx,
+                strokeWidth = 1.35f * dpx,
                 cap = StrokeCap.Round,
             )
             drawCircle(
-                color = Color.White.copy(alpha = 0.90f * envelope),
-                radius = 1.9f * dpx,
+                color = Color(0xFFF5FDFF).copy(alpha = 0.72f * envelope),
+                radius = 1.5f * dpx,
                 center = Offset(headX, headY),
             )
         }
-
-        // 4. 明月清辉与连续柔羽月晕（零 Stroke 描边，柔和无硬圈）
-        drawCircle(
-            brush = Brush.radialGradient(
-                0.0f to Color.White.copy(alpha = 0.52f + breath * 0.08f),
-                0.16f to Color(0xFFE0F7FA).copy(alpha = 0.32f + breath * 0.06f),
-                0.42f to Color(0xFF80DEEA).copy(alpha = 0.12f + breath * 0.03f),
-                0.72f to Color(0xFF283593).copy(alpha = 0.035f),
-                1.0f to Color.Transparent,
-                center = moonOrigin,
-                radius = w * 0.54f,
-            ),
-            radius = w * 0.54f,
-            center = moonOrigin,
-        )
-
-        val lunarCoronaRadius = w * (0.56f + breath * 0.02f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                0.0f to Color.Transparent,
-                0.46f to Color.Transparent,
-                0.60f to Color(0xFFE0F7FA).copy(alpha = 0.048f + breath * 0.018f),
-                0.72f to Color(0xFF80DEEA).copy(alpha = 0.030f + breath * 0.012f),
-                0.86f to Color(0xFFB2EBF2).copy(alpha = 0.015f),
-                1.0f to Color.Transparent,
-                center = moonOrigin,
-                radius = lunarCoronaRadius,
-            ),
-            radius = lunarCoronaRadius,
-            center = moonOrigin,
-        )
-
-        // 5. 柔和皎洁月盘（柔和珠光玉轮）
-        val moonDiscRadius = 15.5f * dpx
-        drawCircle(
-            brush = Brush.radialGradient(
-                0.0f to Color(0xFFFFFDE7).copy(alpha = 0.92f),
-                0.68f to Color(0xFFE0F7FA).copy(alpha = 0.80f),
-                0.92f to Color(0xFFB2EBF2).copy(alpha = 0.36f),
-                1.0f to Color.Transparent,
-                center = moonOrigin,
-                radius = moonDiscRadius,
-            ),
-            radius = moonDiscRadius,
-            center = moonOrigin,
-        )
-
-        // 6. 轴线冷调光学散焦微斑
-        val screenCenter = Offset(w * 0.5f, h * 0.5f)
-        val flareVector = screenCenter - moonOrigin
-        val moonFlare1 = moonOrigin + flareVector * (0.38f + breath * 0.02f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                0.0f to Color(0xFF80DEEA).copy(alpha = 0.085f),
-                0.55f to Color(0xFFE0F7FA).copy(alpha = 0.035f),
-                1.0f to Color.Transparent,
-                center = moonFlare1,
-                radius = 28f * dpx,
-            ),
-            radius = 28f * dpx,
-            center = moonFlare1,
-        )
     }
 }
 
