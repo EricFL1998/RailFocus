@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -156,7 +157,6 @@ fun MapLibreView(
     var lastCenteredHomeTarget by remember { mutableStateOf<LatLng?>(null) }
     var hasExitedFromRoute by remember { mutableStateOf(false) }
     var lastAnimatedZoom by remember { mutableStateOf<Double?>(null) }
-    var lastAppliedPaddingPx by remember { mutableStateOf<List<Int>?>(null) }
     var lastAppliedGestures by remember { mutableStateOf<Boolean?>(null) }
     var minMaxZoomApplied by remember { mutableStateOf<Pair<Double, Double>?>(null) }
 
@@ -171,46 +171,24 @@ fun MapLibreView(
     var lastFramedBounds by remember { mutableStateOf<List<LatLng>>(emptyList()) }
     var lastFramedInsets by remember { mutableStateOf<List<Int>?>(null) }
 
-    // 1. 动态 Padding 管理：随转场进度平滑衰减
-    LaunchedEffect(mapInstance, transitionProgress, cameraInsetLeftDp, cameraInsetTopDp, cameraInsetRightDp, cameraInsetBottomDp) {
-        val map = mapInstance ?: return@LaunchedEffect
-        val density = context.resources.displayMetrics.density
-        // 只有在进入路线或完全处于路线中时才应用 Padding。在退出过程中，我们为了动画稳定暂时不更新 Padding
-        // 注意：native 调用只在 padding 真正变化时下发，避免打断进行中的相机动画
-        val factor = if (transitionProgress > 0.05f) (1f - transitionProgress).coerceIn(0f, 1f) else 1f
-        val paddingPx = listOf(
-            (cameraInsetLeftDp * density * factor).toInt(),
-            (cameraInsetTopDp * density * factor).toInt(),
-            (cameraInsetRightDp * density * factor).toInt(),
-            (cameraInsetBottomDp * density * factor).toInt(),
-        )
-        if (paddingPx != lastAppliedPaddingPx) {
-            lastAppliedPaddingPx = paddingPx
-            map.applyContentPadding(
-                left = paddingPx[0],
-                top = paddingPx[1],
-                right = paddingPx[2],
-                bottom = paddingPx[3],
-            )
-        }
-    }
-
+    // 1. 静态状态记录：padding 已并入 CameraPosition.Builder().padding(...) 随 easeCamera 同步插值，
+    //    不再在转场期间逐帧调用 map.setPadding()，彻底避免打断/拉扯平移缩放动画。
     LaunchedEffect(mapInstance, latchedBounds, cameraInsetLeftDp, cameraInsetTopDp, cameraInsetRightDp, cameraInsetBottomDp) {
         val map = mapInstance ?: return@LaunchedEffect
         if (lastAnimatedPosition == null && latchedBounds.isNotEmpty()) {
-            val state = calculateTargetCameraState(
+            val pos = computeFramedCameraPosition(
                 map = map,
                 context = context,
                 cameraTargetBounds = latchedBounds,
                 cameraInsetLeftDp = cameraInsetLeftDp,
                 cameraInsetTopDp = cameraInsetTopDp,
                 cameraInsetRightDp = cameraInsetRightDp,
-                cameraInsetBottomDp = cameraInsetBottomDp
+                cameraInsetBottomDp = cameraInsetBottomDp,
             )
-            state?.let {
-                map.moveCamera(CameraUpdateFactory.newLatLngZoom(it.first, it.second))
-                lastAnimatedPosition = it.first
-                lastAnimatedZoom = it.second
+            pos?.let {
+                map.moveCamera(CameraUpdateFactory.newCameraPosition(it))
+                lastAnimatedPosition = it.target
+                lastAnimatedZoom = it.zoom
             }
         }
     }
@@ -514,6 +492,16 @@ fun MapLibreView(
             initialPosition.latitude.coerceIn(latRange.first, latRange.second),
             initialPosition.longitude.coerceIn(lngRange.first, lngRange.second),
         )
+        val homeCameraPosition = CameraPosition.Builder()
+            .target(homeTarget)
+            .zoom(homeZoom)
+            .padding(
+                (cameraInsetLeftDp * density).toDouble(),
+                (cameraInsetTopDp * density).toDouble(),
+                (cameraInsetRightDp * density).toDouble(),
+                (cameraInsetBottomDp * density).toDouble(),
+            )
+            .build()
 
 
         // 首页时把最小缩放锁在"边界填满屏幕"的级别；进入路线/专注时恢复参数值，
@@ -534,10 +522,10 @@ fun MapLibreView(
                 releaseNativeCenterBounds(map)
                 if (!hasExitedFromRoute) {
                     // 初次进入主页：直接 moveCamera 瞬时落位居中，0 移动动画
-                    map.moveCamera(CameraUpdateFactory.newLatLngZoom(homeTarget, homeZoom))
+                    map.moveCamera(CameraUpdateFactory.newCameraPosition(homeCameraPosition))
                     justCenteredDirectly = true
                 } else {
-                    map.easeCamera(CameraUpdateFactory.newLatLngZoom(homeTarget, homeZoom), 500)
+                    map.easeCamera(CameraUpdateFactory.newCameraPosition(homeCameraPosition), 500, true)
                 }
             }
         }
@@ -559,8 +547,9 @@ fun MapLibreView(
                 releaseNativeCenterBounds(map)
                 map.uiSettings.setFocalPoint(null)
                 map.easeCamera(
-                    CameraUpdateFactory.newLatLngZoom(homeTarget, homeZoom),
+                    CameraUpdateFactory.newCameraPosition(homeCameraPosition),
                     500,
+                    true,
                     object : MapLibreMap.CancelableCallback {
                         override fun onFinish() {
                             isMovingToHome = false
@@ -581,6 +570,8 @@ fun MapLibreView(
             lastAnimatedZoom = homeZoom
             isMovingToRoute = false
             wasRouteActive = false
+            lastFramedBounds = emptyList()
+            lastFramedInsets = null
             if (cameraTargetBounds.isEmpty()) {
                 latchedBounds = emptyList()
                 latchedStations = emptyList()
@@ -595,6 +586,7 @@ fun MapLibreView(
         val isEntering = transitionProgress > previousTransitionProgress
         val isExiting = transitionProgress < previousTransitionProgress
         val targetBounds = if (cameraTargetBounds.isNotEmpty()) cameraTargetBounds else latchedBounds
+        val currentInsets = listOf(cameraInsetLeftDp, cameraInsetTopDp, cameraInsetRightDp, cameraInsetBottomDp)
 
         if (isEntering && !isMovingToRoute && targetBounds.isNotEmpty()) {
             isMovingToRoute = true
@@ -604,7 +596,8 @@ fun MapLibreView(
             // 必须在动画启动前解除 native 中心约束
             releaseNativeCenterBounds(map)
 
-            // 固定时长 400ms，根据距离自然提升平移速度，绝不增加动画耗时
+            // 将平移、缩放与 padding 归零合并进单次 easeCamera 缓动（460ms），一次顺滑到位，
+            // 并立即登记 lastFramedBounds / lastFramedInsets，避免转场结束时再触发二次补位动画。
             frameCamera(
                 map = map,
                 context = context,
@@ -614,8 +607,11 @@ fun MapLibreView(
                 cameraInsetRightDp = cameraInsetRightDp,
                 cameraInsetBottomDp = cameraInsetBottomDp,
                 animate = true,
-                duration = 400
+                duration = 460
             )
+            lastFramingTime = currentTime
+            lastFramedBounds = targetBounds
+            lastFramedInsets = currentInsets
             previousTransitionProgress = transitionProgress
             return@LaunchedEffect
         }
@@ -625,12 +621,14 @@ fun MapLibreView(
             isMovingToRoute = false
             wasRouteActive = true
             hasExitedFromRoute = true
+            lastFramedBounds = emptyList()
+            lastFramedInsets = null
 
             // 与进入方向对称：解除约束要在 ease 之前，避免被随后的相机回调打断。
             releaseNativeCenterBounds(map)
             map.uiSettings.setFocalPoint(null)
 
-            map.easeCamera(CameraUpdateFactory.newLatLngZoom(homeTarget, homeZoom), 500)
+            map.easeCamera(CameraUpdateFactory.newCameraPosition(homeCameraPosition), 520, true)
             previousTransitionProgress = transitionProgress
             return@LaunchedEffect
         }
@@ -644,14 +642,11 @@ fun MapLibreView(
                 // 只有在非跟随模式下才执行 frameCamera
                 if (!isFocusSession || !isLongEnoughForFollow) {
                     val boundsChanged = latchedBounds != lastFramedBounds
-                    val currentInsets = listOf(cameraInsetLeftDp, cameraInsetTopDp, cameraInsetRightDp, cameraInsetBottomDp)
-                    val insetsChanged = lastFramedInsets != null && lastFramedInsets != currentInsets
-                    val currentTarget = targetCameraState?.first ?: latchedBounds.first()
-                    val currentZoom = targetCameraState?.second ?: 7.0
-                    val dist = currentTarget.distanceTo(currentMapPos.target ?: homeTarget)
-                    val zoomDiff = kotlin.math.abs(currentZoom - currentMapPos.zoom)
-
-                    if (boundsChanged || insetsChanged || (dist > 2000.0) || (zoomDiff > 0.2)) {
+                    val insetsSignificantlyChanged = lastFramedInsets != null &&
+                        lastFramedInsets!!.zip(currentInsets).any { (prev, curr) -> kotlin.math.abs(prev - curr) > 18 }
+                    // 仅在切换路线（boundsChanged）或显著边距变化（如进入专注页）时平滑过渡；
+                    // 避免刚完成入场动画就因微小浮点误差二次触发移动/缩放。
+                    if (boundsChanged || insetsSignificantlyChanged) {
                         frameCamera(
                             map = map,
                             context = context,
@@ -661,7 +656,7 @@ fun MapLibreView(
                             cameraInsetRightDp = cameraInsetRightDp,
                             cameraInsetBottomDp = cameraInsetBottomDp,
                             animate = true,
-                            duration = 480
+                            duration = 460
                         )
                         lastFramingTime = currentTime
                         lastFramedBounds = latchedBounds
@@ -715,12 +710,19 @@ fun MapLibreView(
                 val followZoom = 8.2
 
                 try {
-                    if (trainProgress >= 0.95f) {
-                        val target = latchedStations.last().let { LatLng(it.lat, it.lng) }
-                        map.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 8.5), 1000)
+                    val followTarget = if (trainProgress >= 0.95f) {
+                        latchedStations.last().let { LatLng(it.lat, it.lng) }
                     } else {
-                        map.animateCamera(CameraUpdateFactory.newLatLngZoom(trainPos, followZoom), 1000)
+                        trainPos
                     }
+                    val targetZoom = if (trainProgress >= 0.95f) 8.5 else followZoom
+                    val followPos = CameraPosition.Builder()
+                        .target(followTarget)
+                        .zoom(targetZoom)
+                        .padding(0.0, 0.0, 0.0, 0.0)
+                        .build()
+                    // 使用 easeCamera（平滑合并平移与缩放），避免 animateCamera(flyTo) 的抛物线拉远再拉近感
+                    map.easeCamera(CameraUpdateFactory.newCameraPosition(followPos), 750, true)
                 } catch (_: Exception) {}
             }
         }
@@ -1186,6 +1188,63 @@ private fun updateMapLayers(
     }
 }
 
+private const val CAMERA_FRAME_MARGIN_DP = 24
+
+private fun computeFramedCameraPosition(
+    map: MapLibreMap,
+    context: android.content.Context,
+    cameraTargetBounds: List<LatLng>,
+    cameraInsetLeftDp: Int,
+    cameraInsetTopDp: Int,
+    cameraInsetRightDp: Int,
+    cameraInsetBottomDp: Int,
+    forcedZoom: Double? = null,
+): CameraPosition? {
+    if (cameraTargetBounds.isEmpty()) return null
+
+    val density = context.resources.displayMetrics.density
+    val pLeft = ((cameraInsetLeftDp + CAMERA_FRAME_MARGIN_DP) * density).toInt()
+    val pTop = ((cameraInsetTopDp + CAMERA_FRAME_MARGIN_DP) * density).toInt()
+    val pRight = ((cameraInsetRightDp + CAMERA_FRAME_MARGIN_DP) * density).toInt()
+    val pBottom = ((cameraInsetBottomDp + CAMERA_FRAME_MARGIN_DP) * density).toInt()
+
+    val boundsBuilder = LatLngBounds.Builder()
+    cameraTargetBounds.forEach { latLng -> boundsBuilder.include(latLng) }
+    val latLngBounds = boundsBuilder.build()
+
+    return try {
+        val (target, zoom) = when {
+            forcedZoom != null -> latLngBounds.center to forcedZoom
+            cameraTargetBounds.size < 2 || latLngBounds.southWest == latLngBounds.northEast ->
+                latLngBounds.center to 8.0
+            else -> {
+                val fitted = map.getCameraForLatLngBounds(
+                    latLngBounds,
+                    intArrayOf(pLeft, pTop, pRight, pBottom),
+                )
+                if (fitted?.target != null) {
+                    fitted.target!! to fitted.zoom
+                } else {
+                    latLngBounds.center to 7.0
+                }
+            }
+        }
+        // 明确将 padding 归零并入同一个 CameraPosition：MapLibre C++ easeTo 会将平移、缩放与 padding 合并为单次连贯动画
+        CameraPosition.Builder()
+            .target(target)
+            .zoom(zoom)
+            .padding(0.0, 0.0, 0.0, 0.0)
+            .build()
+    } catch (e: Exception) {
+        android.util.Log.e("MapCamera", "computeFramedCameraPosition error: ${e.message}")
+        CameraPosition.Builder()
+            .target(latLngBounds.center)
+            .zoom(7.0)
+            .padding(0.0, 0.0, 0.0, 0.0)
+            .build()
+    }
+}
+
 private fun frameCamera(
     map: MapLibreMap,
     context: android.content.Context,
@@ -1195,54 +1254,26 @@ private fun frameCamera(
     cameraInsetRightDp: Int,
     cameraInsetBottomDp: Int,
     animate: Boolean = false,
-    duration: Int = 1000,
+    duration: Int = 460,
     forcedZoom: Double? = null
 ) {
-    if (cameraTargetBounds.isEmpty()) return
+    val targetPos = computeFramedCameraPosition(
+        map = map,
+        context = context,
+        cameraTargetBounds = cameraTargetBounds,
+        cameraInsetLeftDp = cameraInsetLeftDp,
+        cameraInsetTopDp = cameraInsetTopDp,
+        cameraInsetRightDp = cameraInsetRightDp,
+        cameraInsetBottomDp = cameraInsetBottomDp,
+        forcedZoom = forcedZoom,
+    ) ?: return
 
-    val density = context.resources.displayMetrics.density
-
-    // 增加内部基础边距，确保即使在极窄屏幕上也不贴边
-    val baseMarginDp = 24
-    val pLeft = ((cameraInsetLeftDp + baseMarginDp) * density).toInt()
-    val pTop = ((cameraInsetTopDp + baseMarginDp) * density).toInt()
-    val pRight = ((cameraInsetRightDp + baseMarginDp) * density).toInt()
-    val pBottom = ((cameraInsetBottomDp + baseMarginDp) * density).toInt()
-
-    val boundsBuilder = LatLngBounds.Builder()
-    cameraTargetBounds.forEach { latLng -> boundsBuilder.include(latLng) }
-    val latLngBounds = boundsBuilder.build()
-
-    val update = try {
-        if (forcedZoom != null) {
-            CameraUpdateFactory.newLatLngZoom(latLngBounds.center, forcedZoom)
-        } else if (cameraTargetBounds.size < 2 || latLngBounds.southWest == latLngBounds.northEast) {
-            CameraUpdateFactory.newLatLngZoom(latLngBounds.center, 8.0)
-        } else {
-            // 使用标准的 newLatLngBounds。它比 getCameraForLatLngBounds 更直接
-            // 且不会因为 padding 设置过大而轻易返回 null
-            CameraUpdateFactory.newLatLngBounds(latLngBounds, pLeft, pTop, pRight, pBottom)
-        }
-    } catch (e: Exception) {
-        android.util.Log.e("MapCamera", "frameCamera error: ${e.message}")
-        CameraUpdateFactory.newLatLngZoom(latLngBounds.center, 7.0)
-    }
-
+    val update = CameraUpdateFactory.newCameraPosition(targetPos)
     if (animate) {
-        map.easeCamera(update, duration, false)
+        map.easeCamera(update, duration, true)
     } else {
         map.moveCamera(update)
     }
-}
-
-/**
- * MapLibreMap.setPadding 在 13.3.1 中已废弃，但替代的
- * Projection#setContentPadding 是包级私有方法，应用侧无法调用，
- * 因此暂时保留旧 API 并抑制告警，待 SDK 提供公开替代后再迁移。
- */
-@Suppress("DEPRECATION")
-private fun MapLibreMap.applyContentPadding(left: Int, top: Int, right: Int, bottom: Int) {
-    setPadding(left, top, right, bottom)
 }
 
 private fun calculateTargetCameraState(
@@ -1254,21 +1285,17 @@ private fun calculateTargetCameraState(
     cameraInsetRightDp: Int,
     cameraInsetBottomDp: Int
 ): Pair<LatLng, Double>? {
-    if (cameraTargetBounds.isEmpty()) return null
-    val density = context.resources.displayMetrics.density
-    val edgeMarginDp = 16
-    val pLeft = ((cameraInsetLeftDp + edgeMarginDp) * density).toInt()
-    val pTop = ((cameraInsetTopDp + edgeMarginDp) * density).toInt()
-    val pRight = ((cameraInsetRightDp + edgeMarginDp) * density).toInt()
-    val pBottom = ((cameraInsetBottomDp + edgeMarginDp) * density).toInt()
-    val boundsBuilder = LatLngBounds.Builder()
-    cameraTargetBounds.forEach { latLng -> boundsBuilder.include(latLng) }
-    val latLngBounds = if (cameraTargetBounds.size >= 2) { boundsBuilder.build() } else { null }
-    return try {
-        if (latLngBounds == null) return null
-        val position = map.getCameraForLatLngBounds(latLngBounds, intArrayOf(pLeft, pTop, pRight, pBottom))
-        if (position != null) { position.target!! to position.zoom } else { latLngBounds.center to 7.0 }
-    } catch (_: Exception) { null }
+    val pos = computeFramedCameraPosition(
+        map = map,
+        context = context,
+        cameraTargetBounds = cameraTargetBounds,
+        cameraInsetLeftDp = cameraInsetLeftDp,
+        cameraInsetTopDp = cameraInsetTopDp,
+        cameraInsetRightDp = cameraInsetRightDp,
+        cameraInsetBottomDp = cameraInsetBottomDp,
+    ) ?: return null
+    val target = pos.target ?: return null
+    return target to pos.zoom
 }
 
 private fun removeSourceAndLayer(style: Style, sourceId: String, vararg layerIds: String) {

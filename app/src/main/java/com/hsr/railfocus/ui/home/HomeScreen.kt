@@ -105,9 +105,14 @@ fun HomeScreen(
     // 在离开的那一刻重置会把目的地列表整表换掉，退出动画的路线来源随之改变。
     LaunchedEffect(phase) {
         when {
-            // 进入专注页不重置，保持选中项与正在进行的旅程一致
-            phase == HomePhase.JourneySelection ->
-                timeSelectionViewModel.resetToMinimum()
+            // 进入专注页不重置，保持选中项与正在进行的旅程一致；
+            // 若当前已处于最小时长且有默认目的地，避免入场瞬间重复触发异步重算导致相机二次抖动
+            phase == HomePhase.JourneySelection -> {
+                val cur = timeSelectionUiState
+                if (cur.selectedDuration != cur.minDuration || cur.selectedDestination == null) {
+                    timeSelectionViewModel.resetToMinimum()
+                }
+            }
         }
     }
 
@@ -176,7 +181,9 @@ fun HomeScreen(
         } catch (_: Exception) {}
     }
 
-    var bottomPanelHeightWithMargin by remember { androidx.compose.runtime.mutableIntStateOf(180) }
+    // 预设为路线选择底部面板的真实估算高度（时间胶囊 + 刻度尺 + 目的卡片 + 开始按钮），
+    // 避免首次点击“开始旅程”时因默认值 180dp 与实测高度差距过大而触发二次相机补位动画
+    var bottomPanelHeightWithMargin by remember { androidx.compose.runtime.mutableIntStateOf(310) }
     var bottomPanelMeasured by remember { mutableStateOf(false) }
 
     Box(
@@ -218,7 +225,11 @@ fun HomeScreen(
                 cameraInsetLeftDp = 32,
                 cameraInsetTopDp = if (phase == HomePhase.FocusSession) 112 else 100,
                 cameraInsetRightDp = 32,
-                cameraInsetBottomDp = if (phase == HomePhase.FocusSession) 290 else bottomPanelHeightWithMargin,
+                cameraInsetBottomDp = when (phase) {
+                    HomePhase.None, HomePhase.MyJourneys, HomePhase.Data -> 168
+                    HomePhase.FocusSession -> 290
+                    HomePhase.JourneySelection, HomePhase.CheckIn -> bottomPanelHeightWithMargin
+                },
                 showLocationMarker = phase != HomePhase.FocusSession,
                 basemapLabelOpacity = if (phase == HomePhase.FocusSession) 0.45f else 1.0f,
             )
