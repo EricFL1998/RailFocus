@@ -36,6 +36,16 @@ Tests use JUnit 4, MockK for mocking, and `kotlinx-coroutines-test`. Name tests 
 
 When modifying Room entities: update the entity, the domain model, the mapper in `EntityMappers.kt`, increment the version in `RailDatabase.kt` with a migration, then regenerate the database via `python scripts/rebuild_db.py`.
 
-## Commit & Pull Request Guidelines
+## UI, Map & Visual Design Guidelines
 
-There is no Git history in this workspace to derive conventions from; use short, imperative commit messages describing the change (e.g., "Add journey progress tracking"). Pull requests should describe the change, reference the related issue, and include screenshots for any UI changes, plus notes on how the change was tested.
+- Follow **Material 3 Expressive (M3E)** consistently across Compose screens, icons, Glance widgets, and shareable posters: clean tonal surfaces, generous rounded shapes, expressive spring motion, and no nested border clutter.
+- **Weather & Map Overlays**: Never draw literal solid sun/moon discs, stroked rings, or stiff `+` star crosshairs over the map; use soft feathered corner radial glows and subtle upper-sky stardust so map roads and labels stay legible.
+- **Map Camera Transitions**: Combine pan, zoom, and viewport padding into a single `CameraPosition` with `easeCamera(..., true)`. Never call `map.setPadding()` per frame during transitions.
+- **Compact Cards & Posters**: Avoid `maxLines = 1` on combined wide strings (e.g. time + date) inside narrow or half-width chips; stack values on separate lines so text never truncates.
+- **Easter Eggs & Discovery**: Keep hidden progression features (such as total-journey track color tiers) spoiler-free — do not add UI legends or reveal exact thresholds unless explicitly asked.
+
+## Commit, Release & Release Note Guidelines
+
+- Use short, imperative commit messages describing the change (e.g., "Add journey progress tracking"). Pull requests should describe the change, reference the related issue, and include screenshots for any UI changes, plus notes on how the change was tested.
+- **GitHub Releases**: Use bare numeric tags (`3.0`, `3.1`), title `Rail Focus <version>`, and upload the installable APK as `RailFocus-<version>.apk`.
+- **Release Note Tone**: Write in concise, natural Chinese with a warm indie-developer voice and subtle railway flavor — neither bloated/AI-sounding (no hype clichés, no excessive emoji walls or long paragraphs) nor overly dry. Keep hidden discovery features unspoiled.
