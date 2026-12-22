@@ -77,9 +77,10 @@
                 android:value="Focus mode timer for railway journey meditation app" />
         </service>
 
-        <!-- 专注计时桌面小组件 -->
+        <!-- 桌面小组件 1：高铁实时行程票面（4×2） -->
         <receiver
             android:name=".ui.widget.FocusTimerWidgetReceiver"
+            android:label="@string/widget_focus_timer_label"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -87,6 +88,32 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/focus_timer_widget_info" />
+        </receiver>
+
+        <!-- 桌面小组件 2：里程与连胜数据卡（2×2 / 4×2 响应） -->
+        <receiver
+            android:name=".ui.widget.RailMileageWidgetReceiver"
+            android:label="@string/widget_mileage_label"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/rail_mileage_widget_info" />
+        </receiver>
+
+        <!-- 桌面小组件 3：高铁快捷发车胶囊条（4×1） -->
+        <receiver
+            android:name=".ui.widget.QuickDepartWidgetReceiver"
+            android:label="@string/widget_quick_depart_label"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quick_depart_widget_info" />
         </receiver>
     </application>
 

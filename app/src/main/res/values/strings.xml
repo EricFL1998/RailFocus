@@ -190,7 +190,12 @@
    <string name="settings_station_announcement_summary">列车到站、发车时播放提示音</string>
     <string name="settings_keep_screen_on">专注时屏幕常亮</string>
     <string name="settings_keep_screen_on_summary">在专注旅程进行期间保持屏幕常亮不熄屏</string>
-   <string name="widget_focus_timer_desc">展示进行中的专注旅程与剩余时间</string>
+    <string name="widget_focus_timer_label">高铁实时行程</string>
+    <string name="widget_focus_timer_desc">实时展示进行中的高铁专注行程、倒计时与今日进度</string>
+    <string name="widget_mileage_label">里程与连胜</string>
+    <string name="widget_mileage_desc">M3E 色块方卡，展示累计专注里程、连续打卡与点亮城市</string>
+    <string name="widget_quick_depart_label">快捷发车条</string>
+    <string name="widget_quick_depart_desc">单行极简胶囊条，查看行程状态并一键发车专注</string>
     <string name="data_no_data">暂无数据</string>
     <string name="data_recent_focus_empty">完成一次专注旅程后，这里会显示最近 7 次的专注时长</string>
     <string name="data_top_destinations_empty">完成旅程后，常去的城市会排在这里</string>

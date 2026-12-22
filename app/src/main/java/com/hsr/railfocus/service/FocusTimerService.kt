@@ -20,7 +20,7 @@ import com.hsr.railfocus.MainActivity
 import com.hsr.railfocus.R
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.domain.model.Station
-import com.hsr.railfocus.ui.widget.FocusTimerWidget
+import com.hsr.railfocus.ui.widget.RailWidgetsUpdater
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.domain.service.JourneyTimerService
@@ -543,12 +543,7 @@ class FocusTimerService : Service() {
                 }
             }
             runCatching {
-                val manager = GlanceAppWidgetManager(this@FocusTimerService)
-                val ids = manager.getGlanceIds(FocusTimerWidget::class.java)
-                if (ids.isNotEmpty()) {
-                    val widget = FocusTimerWidget()
-                    ids.forEach { id -> widget.update(this@FocusTimerService, id) }
-                }
+                RailWidgetsUpdater.updateAll(this@FocusTimerService)
             }
         }
     }
@@ -815,10 +810,7 @@ class FocusTimerService : Service() {
         val appContext = applicationContext
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             runCatching {
-                val manager = GlanceAppWidgetManager(appContext)
-                manager.getGlanceIds(FocusTimerWidget::class.java).forEach { id ->
-                    FocusTimerWidget().update(appContext, id)
-                }
+                RailWidgetsUpdater.updateAll(appContext)
             }
         }
         abandonAudioFocus()
