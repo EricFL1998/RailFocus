@@ -584,6 +584,7 @@ class RailGraph @Inject constructor(
             }
         }
 
+        val currentStations = stationById
         val segments = ArrayList<List<GeoPoint>>(stations.size - 1)
         for (i in 0 until stations.lastIndex) {
             val from = stations[i]
@@ -592,10 +593,12 @@ class RailGraph @Inject constructor(
             if (cached != null && cached.size >= 2) {
                 segments.add(cached)
             } else {
+                val resolvedFrom = currentStations?.get(from.id) ?: from
+                val resolvedTo = currentStations?.get(to.id) ?: to
                 segments.add(
                     listOf(
-                        GeoPoint(from.lat, from.lng),
-                        GeoPoint(to.lat, to.lng),
+                        GeoPoint(resolvedFrom.lat, resolvedFrom.lng),
+                        GeoPoint(resolvedTo.lat, resolvedTo.lng),
                     )
                 )
             }
@@ -605,17 +608,54 @@ class RailGraph @Inject constructor(
 
     /**
      * 解析完整连续的真实铁路折线（供总旅程视图等纯线路渲染场景使用）。
-     * 对只保存了起终两站的历史记录，先通过真实路网恢复途经站，再拼接各段真实物理铁路曲线。
+     *
+     * 兼容历史旧版（v1 路网）已保存的车票记录：
+     * 1. 先按最新路网车站表（id 优先、站名兜底）校准站点坐标，消除新旧版车站坐标漂移导致的断点；
+     * 2. 对任意相邻两站 (u, v)，只要在当前物理路网中不是直接相邻边（如旧版跨站直连或新增中间站），
+     *    自动通过真实路网寻路补全中间站，确保所有历史与新旅程均沿真实弯曲铁道无缝首尾衔接。
      */
     suspend fun resolveFullRoutePolyline(stations: List<Station>): List<GeoPoint> {
         if (stations.size < 2) return emptyList()
-        val resolvedStations = if (stations.size == 2) {
-            findFastestPath(stations.first().id, stations.last().id)?.path?.takeIf { it.size >= 2 }
-                ?: stations
-        } else {
-            stations
+
+        ensureAdjacencyList()
+        val adjList = adjacencyList
+        val stationMap = ensureStationCache()
+        val stationByName = lazy(LazyThreadSafetyMode.NONE) {
+            stationMap.values.associateBy { it.name }
         }
-        val segments = getRouteSegmentGeometries(resolvedStations)
+
+        // 1. 用最新路网校准每个站点的 ID 与经纬度，避免旧版 pathJson 里的过时坐标造成断点
+        val normalized = ArrayList<Station>(stations.size)
+        for (raw in stations) {
+            val latest = stationMap[raw.id] ?: stationByName.value[raw.name] ?: raw
+            if (normalized.isEmpty() || normalized.last().id != latest.id) {
+                normalized.add(latest)
+            }
+        }
+        if (normalized.size < 2) return emptyList()
+
+        // 2. 逐段检查物理连通性：非直连相邻边自动补全最新路网途经站
+        val expanded = ArrayList<Station>(normalized.size * 2)
+        expanded.add(normalized.first())
+        for (i in 0 until normalized.lastIndex) {
+            val u = normalized[i]
+            val v = normalized[i + 1]
+            val hasDirectEdge = adjList?.get(u.id)?.any { it.toStationId == v.id } == true
+            if (hasDirectEdge) {
+                expanded.add(v)
+            } else {
+                val subPath = findFastestPath(u.id, v.id)?.path
+                if (subPath != null && subPath.size >= 2) {
+                    for (k in 1 until subPath.size) {
+                        expanded.add(subPath[k])
+                    }
+                } else {
+                    expanded.add(v)
+                }
+            }
+        }
+
+        val segments = getRouteSegmentGeometries(expanded)
         return stitchSegments(segments)
     }
 }

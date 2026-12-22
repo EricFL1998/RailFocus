@@ -175,4 +175,56 @@ class RailGraphTest {
         assertEquals(2, segments[1].size)
         assertEquals(31.8, segments[1].last().lat, 1e-4)
     }
+
+    @Test
+    fun `历史多站路线解析 - 自动补全缺失中间站并对齐最新坐标与后续行程无缝衔接`() = runTest {
+        // 新版 v2 物理路网：A -> B -> C -> D -> E
+        val edges = listOf(
+            EdgeEntity(fromStationId = "A", toStationId = "B", distanceKm = 30.0),
+            EdgeEntity(fromStationId = "B", toStationId = "C", distanceKm = 25.0),
+            EdgeEntity(fromStationId = "C", toStationId = "D", distanceKm = 22.0),
+            EdgeEntity(fromStationId = "D", toStationId = "E", distanceKm = 21.0),
+        )
+        val stations = listOf(
+            StationEntity("A", "A", "A", "", "", 29.80, 121.50, false, 3),
+            StationEntity("B", "B", "B", "", "", 29.30, 121.40, false, 3),
+            StationEntity("C", "C", "C", "", "", 28.88, 121.24, false, 3),
+            StationEntity("D", "台州西", "台州西", "", "", 28.68915, 121.28647, false, 3),
+            StationEntity("E", "温岭", "温岭", "", "", 28.48220, 121.32083, false, 3),
+        )
+        coEvery { edgeDataAccess.getAllEdges() } returns edges
+        coEvery { stationDataAccess.getAll() } returns stations
+
+        val abPoly = PolylineCodec.encode(listOf(GeoPoint(29.80, 121.50), GeoPoint(29.55, 121.46), GeoPoint(29.30, 121.40)))
+        val bcPoly = PolylineCodec.encode(listOf(GeoPoint(29.30, 121.40), GeoPoint(29.09, 121.31), GeoPoint(28.88, 121.24)))
+        val cdPoly = PolylineCodec.encode(listOf(GeoPoint(28.88, 121.24), GeoPoint(28.78, 121.27), GeoPoint(28.68915, 121.28647)))
+        val dePoly = PolylineCodec.encode(listOf(GeoPoint(28.68915, 121.28647), GeoPoint(28.58, 121.30), GeoPoint(28.48220, 121.32083)))
+        coEvery { edgeGeometryDataAccess.getGeometriesForStations(any()) } returns listOf(
+            EdgeGeometryEntity("A", "B", abPoly),
+            EdgeGeometryEntity("B", "C", bcPoly),
+            EdgeGeometryEntity("C", "D", cdPoly),
+            EdgeGeometryEntity("D", "E", dePoly),
+        )
+
+        // 旧版 v1 历史记录：包含 3 站 [A, B, 台州西]，跳过了 C，且旧台州西坐标偏移在黄岩区 (28.65, 121.25)
+        val legacyTrip = listOf(
+            Station(id = "A", name = "A", lat = 29.80, lng = 121.50),
+            Station(id = "B", name = "B", lat = 29.30, lng = 121.40),
+            Station(id = "D", name = "台州西", lat = 28.65, lng = 121.25),
+        )
+        // 新版 v2 后续旅程：[台州西, 温岭]
+        val nextTrip = listOf(
+            Station(id = "D", name = "台州西", lat = 28.68915, lng = 121.28647),
+            Station(id = "E", name = "温岭", lat = 28.48220, lng = 121.32083),
+        )
+
+        val route1 = railGraph.resolveFullRoutePolyline(legacyTrip)
+        val route2 = railGraph.resolveFullRoutePolyline(nextTrip)
+
+        // 旧旅程应自动展开为 A -> B -> C -> D 的完整弯曲折线（共 7 个去重顶点）
+        assertEquals(7, route1.size)
+        // 关键验证：两段旅程在台州西处首尾严格无缝衔接，误差 < 1e-4
+        assertEquals(route2.first().lat, route1.last().lat, 1e-4)
+        assertEquals(route2.first().lng, route1.last().lng, 1e-4)
+    }
 }

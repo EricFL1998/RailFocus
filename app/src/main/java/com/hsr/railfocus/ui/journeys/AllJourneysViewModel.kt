@@ -38,14 +38,11 @@ class AllJourneysViewModel @Inject constructor(
                 val completed = records.filter { it.status == JourneyStatus.COMPLETED }
                 val (routes, visitedStations, visitedProvinces) = withContext(Dispatchers.Default) {
                     val computedRoutes = completed.mapNotNull { record ->
-                        val stations = record.path.path
-                        if (stations.size >= 2) {
-                            // 按真实 OSM 物理铁路折线还原整段走线（含历史两站旧记录自动补全途经站）
-                            val pts = railGraph.resolveFullRoutePolyline(stations)
-                            pts.takeIf { it.size >= 2 }?.map { pt -> LatLng(pt.lat, pt.lng) }
-                        } else {
-                            null
-                        }
+                        val stations = record.path.path.takeIf { it.size >= 2 }
+                            ?: listOf(record.startStation, record.endStation)
+                        // 按真实 OSM 物理铁路折线还原整段走线（兼容旧版历史多站/两站记录自动补全与坐标校准）
+                        val pts = railGraph.resolveFullRoutePolyline(stations)
+                        pts.takeIf { it.size >= 2 }?.map { pt -> LatLng(pt.lat, pt.lng) }
                     }
 
                     val allStations = completed.flatMap { it.path.path }.filter { it.name.isNotBlank() }
