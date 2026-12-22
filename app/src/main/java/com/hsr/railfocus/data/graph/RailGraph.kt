@@ -607,14 +607,9 @@ class RailGraph @Inject constructor(
     }
 
     /**
-     * 解析完整连续的真实铁路折线（供总旅程视图等纯线路渲染场景使用）。
-     *
-     * 兼容历史旧版（v1 路网）已保存的车票记录：
-     * 1. 先按最新路网车站表（id 优先、站名兜底）校准站点坐标，消除新旧版车站坐标漂移导致的断点；
-     * 2. 对任意相邻两站 (u, v)，只要在当前物理路网中不是直接相邻边（如旧版跨站直连或新增中间站），
-     *    自动通过真实路网寻路补全中间站，确保所有历史与新旅程均沿真实弯曲铁道无缝首尾衔接。
+     * 将任意历史或当前站序校准到最新路网，并自动展开所有非直连相邻边。
      */
-    suspend fun resolveFullRoutePolyline(stations: List<Station>): List<GeoPoint> {
+    private suspend fun expandNormalizedStations(stations: List<Station>): List<Station> {
         if (stations.size < 2) return emptyList()
 
         ensureAdjacencyList()
@@ -654,8 +649,41 @@ class RailGraph @Inject constructor(
                 }
             }
         }
+        return expanded
+    }
 
+    /**
+     * 解析完整连续的真实铁路折线（供总旅程视图等纯线路渲染场景使用）。
+     *
+     * 兼容历史旧版（v1 路网）已保存的车票记录：
+     * 1. 先按最新路网车站表（id 优先、站名兜底）校准站点坐标，消除新旧版车站坐标漂移导致的断点；
+     * 2. 对任意相邻两站 (u, v)，只要在当前物理路网中不是直接相邻边（如旧版跨站直连或新增中间站），
+     *    自动通过真实路网寻路补全中间站，确保所有历史与新旅程均沿真实弯曲铁道无缝首尾衔接。
+     */
+    suspend fun resolveFullRoutePolyline(stations: List<Station>): List<GeoPoint> {
+        val expanded = expandNormalizedStations(stations)
+        if (expanded.size < 2) return emptyList()
         val segments = getRouteSegmentGeometries(expanded)
         return stitchSegments(segments)
+    }
+
+    /**
+     * 将旅程站序展开为带无向区间键的逐段物理铁路折线列表：`List<Pair<edgeKey, List<GeoPoint>>>`。
+     * 供总旅程视图按物理区间累计经过次数（A->B 与 B->A 合并计次）并按热度阶梯着不同颜色。
+     */
+    suspend fun resolveRouteEdgesWithGeometry(stations: List<Station>): List<Pair<String, List<GeoPoint>>> {
+        val expanded = expandNormalizedStations(stations)
+        if (expanded.size < 2) return emptyList()
+        val segments = getRouteSegmentGeometries(expanded)
+        val result = ArrayList<Pair<String, List<GeoPoint>>>(segments.size)
+        for (i in 0 until segments.size) {
+            val pts = segments[i]
+            if (pts.size < 2) continue
+            val u = expanded[i].id
+            val v = expanded[i + 1].id
+            val canonicalKey = if (u <= v) "$u\u0000$v" else "$v\u0000$u"
+            result.add(canonicalKey to pts)
+        }
+        return result
     }
 }

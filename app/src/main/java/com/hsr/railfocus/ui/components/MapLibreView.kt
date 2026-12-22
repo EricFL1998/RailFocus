@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hsr.railfocus.R
 import com.hsr.railfocus.data.graph.RailGraph
 import com.hsr.railfocus.domain.model.Station
+import com.hsr.railfocus.domain.model.WeightedRouteSegment
 import com.hsr.railfocus.util.ChinaBounds
 import com.hsr.railfocus.util.GeoPoint
 import com.hsr.railfocus.util.TrackPolyline
@@ -36,6 +37,7 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory
@@ -63,9 +65,9 @@ fun MapLibreView(
     routeStations: List<Station> = emptyList(),
     // 逐段真实物理铁路折线（第 i 段对应 routeStations[i] -> routeStations[i+1]）；为空时自动回退到站间直连。
     routeSegments: List<List<GeoPoint>> = emptyList(),
-    // 多条线路叠加（如总旅程视图的全部已完成线路）：每条线路一组坐标，
-    // 合成为一个 MultiLineString 绘制，与 routeStations 的单条高亮路线互不影响。
-    overlayRoutes: List<List<LatLng>> = emptyList(),
+    // 多条线路叠加（如总旅程视图的全部已完成区间）：按经过次数带热度色阶渲染，
+    // 与 routeStations 的单条高亮路线互不影响。
+    overlayRoutes: List<WeightedRouteSegment> = emptyList(),
     trainProgress: Float = 0f,
     showTrainMarker: Boolean = false,
     enableGestures: Boolean = true,
@@ -935,8 +937,8 @@ private class StyleLayerStateHolder {
     var markersOpacity: Float = -1f
     var currentLocation: LatLng? = null
     var currentLocationColor: Int = 0
-    var overlayRoutesRef: List<List<LatLng>>? = null
-    var overlayColor: Int = 0
+    var overlayRoutesRef: List<WeightedRouteSegment>? = null
+    var overlayDarkMode: Boolean? = null
     var overlayOpacity: Float = -1f
     var hasTrainLayer: Boolean = false
     var lastTrainColor: Int = 0
@@ -969,7 +971,7 @@ private fun updateMapLayers(
     isDarkMode: Boolean,
     maxStationLabels: Int = Int.MAX_VALUE,
     basemapLabelOpacity: Float = 1.0f,
-    overlayRoutes: List<List<LatLng>> = emptyList(),
+    overlayRoutes: List<WeightedRouteSegment> = emptyList(),
     transitionProgress: Float = 1.0f,
 ) {
     // 透明度始终跟随转场进度：进入时淡入，返回时随缩放一起渐出，
@@ -1011,23 +1013,36 @@ private fun updateMapLayers(
         }
     }
 
-    // 2. 多线路叠加层（总旅程视图）：柔和外发光 + 主线路层
+    // 2. 多线路叠加层（总旅程视图）：按物理区间经过次数分级着色的三层轨道（外发光 + 彩轨主线 + 稀有炽芯）
     if (overlayRoutes.isNotEmpty()) {
-        if (holder.overlayRoutesRef != overlayRoutes || holder.overlayColor != primaryArgb) {
+        if (holder.overlayRoutesRef != overlayRoutes || holder.overlayDarkMode != isDarkMode) {
             holder.overlayRoutesRef = overlayRoutes
-            holder.overlayColor = primaryArgb
+            holder.overlayDarkMode = isDarkMode
             holder.overlayOpacity = contentOpacity
-            addOverlayRoutes(style, overlayRoutes, primaryArgb, contentOpacity)
+            addOverlayRoutes(style, overlayRoutes, isDarkMode, contentOpacity)
         } else if (holder.overlayOpacity != contentOpacity) {
             holder.overlayOpacity = contentOpacity
-            style.getLayer("overlay-routes-layer")?.setProperties(PropertyFactory.lineOpacity(contentOpacity * 0.72f))
-            style.getLayer("overlay-routes-glow")?.setProperties(PropertyFactory.lineOpacity(contentOpacity * 0.18f))
+            style.getLayer("overlay-routes-layer")?.setProperties(PropertyFactory.lineOpacity(contentOpacity * 0.90f))
+            style.getLayer("overlay-routes-glow")?.setProperties(
+                PropertyFactory.lineOpacity(if (isDarkMode) contentOpacity * 0.34f else contentOpacity * 0.24f)
+            )
+            style.getLayer("overlay-routes-core")?.setProperties(
+                PropertyFactory.lineOpacity(
+                    Expression.product(Expression.get("coreOpacity"), Expression.literal(contentOpacity))
+                )
+            )
         }
     } else {
         if (holder.overlayRoutesRef != null) {
             holder.overlayRoutesRef = null
-            holder.overlayColor = 0
-            removeSourceAndLayer(style, "overlay-routes-source", "overlay-routes-layer", "overlay-routes-glow")
+            holder.overlayDarkMode = null
+            removeSourceAndLayer(
+                style,
+                "overlay-routes-source",
+                "overlay-routes-core",
+                "overlay-routes-layer",
+                "overlay-routes-glow",
+            )
         }
     }
 
@@ -1495,28 +1510,45 @@ private fun addRoutePolyline(
 }
 
 /**
- * 多线路叠加层：把若干条独立线路（如全部已完成旅程）合成为一个 FeatureCollection，
- * 搭配柔和外发光底衬，呈现点亮华夏铁道网的图谱质感。
+ * 多线路叠加层：按各物理铁路区间的累计经过次数（7 档热度阶梯）赋予不同颜色、线宽与外辉光，
+ * 100 次以上的赤金 / 绯红 / 星穹幻彩线路自动激活高光炽芯与双色霓虹光晕。
  */
 private fun addOverlayRoutes(
     style: Style,
-    routes: List<List<LatLng>>,
-    lineColor: Int,
-    opacity: Float = 1.0f
+    routes: List<WeightedRouteSegment>,
+    isDarkMode: Boolean,
+    opacity: Float = 1.0f,
 ) {
-    val validRoutes = routes.filter { it.size >= 2 }
+    val validRoutes = routes.filter { it.points.size >= 2 }
     if (validRoutes.isEmpty()) {
-        removeSourceAndLayer(style, "overlay-routes-source", "overlay-routes-layer", "overlay-routes-glow")
+        removeSourceAndLayer(
+            style,
+            "overlay-routes-source",
+            "overlay-routes-core",
+            "overlay-routes-layer",
+            "overlay-routes-glow",
+        )
         return
     }
     val features = JSONArray().apply {
-        validRoutes.forEach { route ->
+        validRoutes.forEach { segment ->
+            val tier = segment.tier
             put(JSONObject().apply {
                 put("type", "Feature")
+                put("properties", JSONObject().apply {
+                    put("color", tier.lineHex(isDarkMode))
+                    put("glowColor", tier.glowHex(isDarkMode))
+                    put("coreColor", tier.coreHex)
+                    put("width", tier.lineWidth.toDouble())
+                    put("glowWidth", tier.glowWidth.toDouble())
+                    put("coreWidth", tier.coreWidth.toDouble())
+                    put("coreOpacity", tier.coreOpacity.toDouble())
+                    put("passCount", segment.passCount)
+                })
                 put("geometry", JSONObject().apply {
                     put("type", "LineString")
                     put("coordinates", JSONArray().apply {
-                        route.forEach { point ->
+                        segment.points.forEach { point ->
                             put(JSONArray().apply { put(point.longitude); put(point.latitude) })
                         }
                     })
@@ -1529,6 +1561,10 @@ private fun addOverlayRoutes(
         put("features", features)
     }.toString()
 
+    val glowAlpha = if (isDarkMode) opacity * 0.34f else opacity * 0.24f
+    val lineAlpha = opacity * 0.90f
+    val coreOpacityExpr = Expression.product(Expression.get("coreOpacity"), Expression.literal(opacity))
+
     val existingSource = style.getSourceAs<GeoJsonSource>("overlay-routes-source")
     if (existingSource != null) {
         existingSource.setGeoJson(geoJson)
@@ -1536,31 +1572,41 @@ private fun addOverlayRoutes(
         style.addSource(GeoJsonSource("overlay-routes-source", geoJson))
         style.addLayer(
             LineLayer("overlay-routes-glow", "overlay-routes-source").withProperties(
-                PropertyFactory.lineColor(lineColor),
-                PropertyFactory.lineWidth(8.5f),
-                PropertyFactory.lineOpacity(opacity * 0.18f),
-                PropertyFactory.lineBlur(3.5f),
+                PropertyFactory.lineColor(Expression.toColor(Expression.get("glowColor"))),
+                PropertyFactory.lineWidth(Expression.get("glowWidth")),
+                PropertyFactory.lineOpacity(glowAlpha),
+                PropertyFactory.lineBlur(4.2f),
                 PropertyFactory.lineCap("round"),
                 PropertyFactory.lineJoin("round"),
             )
         )
-        val lineLayer = LineLayer("overlay-routes-layer", "overlay-routes-source")
-        lineLayer.withProperties(
-            PropertyFactory.lineColor(lineColor),
-            PropertyFactory.lineWidth(3.2f),
-            PropertyFactory.lineOpacity(opacity * 0.72f),
-            PropertyFactory.lineCap("round"),
-            PropertyFactory.lineJoin("round"),
+        style.addLayer(
+            LineLayer("overlay-routes-layer", "overlay-routes-source").withProperties(
+                PropertyFactory.lineColor(Expression.toColor(Expression.get("color"))),
+                PropertyFactory.lineWidth(Expression.get("width")),
+                PropertyFactory.lineOpacity(lineAlpha),
+                PropertyFactory.lineCap("round"),
+                PropertyFactory.lineJoin("round"),
+            )
         )
-        style.addLayer(lineLayer)
+        style.addLayer(
+            LineLayer("overlay-routes-core", "overlay-routes-source").withProperties(
+                PropertyFactory.lineColor(Expression.toColor(Expression.get("coreColor"))),
+                PropertyFactory.lineWidth(Expression.get("coreWidth")),
+                PropertyFactory.lineOpacity(coreOpacityExpr),
+                PropertyFactory.lineCap("round"),
+                PropertyFactory.lineJoin("round"),
+            )
+        )
     }
     style.getLayer("overlay-routes-glow")?.setProperties(
-        PropertyFactory.lineOpacity(opacity * 0.18f),
-        PropertyFactory.lineColor(lineColor),
+        PropertyFactory.lineOpacity(glowAlpha),
     )
     style.getLayer("overlay-routes-layer")?.setProperties(
-        PropertyFactory.lineOpacity(opacity * 0.72f),
-        PropertyFactory.lineColor(lineColor),
+        PropertyFactory.lineOpacity(lineAlpha),
+    )
+    style.getLayer("overlay-routes-core")?.setProperties(
+        PropertyFactory.lineOpacity(coreOpacityExpr),
     )
 }
 

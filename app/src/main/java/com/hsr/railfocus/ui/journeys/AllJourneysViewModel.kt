@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hsr.railfocus.data.graph.RailGraph
 import com.hsr.railfocus.domain.model.JourneyStatus
+import com.hsr.railfocus.domain.model.RouteHeatTier
+import com.hsr.railfocus.domain.model.WeightedRouteSegment
 import com.hsr.railfocus.domain.usecase.GetJourneyHistoryUseCase
 import com.hsr.railfocus.util.ProvinceFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,8 +22,8 @@ import javax.inject.Inject
 /**
  * 总旅程视图 ViewModel
  *
- * 汇总全部已完成的旅程，输出可直接交给地图渲染的线路集合。
- * 只统计已完成旅程，与数据面板的统计口径保持一致（取消的未完成车票不计入）。
+ * 汇总全部已完成的旅程，按物理铁路区间累计经过次数（双向合并），
+ * 输出带有热度色阶的线路集合交给地图渲染。
  */
 @HiltViewModel
 class AllJourneysViewModel @Inject constructor(
@@ -36,14 +38,33 @@ class AllJourneysViewModel @Inject constructor(
         getJourneyHistoryUseCase()
             .onEach { records ->
                 val completed = records.filter { it.status == JourneyStatus.COMPLETED }
-                val (routes, visitedStations, visitedProvinces) = withContext(Dispatchers.Default) {
-                    val computedRoutes = completed.mapNotNull { record ->
+                val (weightedSegments, visitedStations, visitedProvinces) = withContext(Dispatchers.Default) {
+                    val edgeCounts = LinkedHashMap<String, Int>()
+                    val edgePolylines = LinkedHashMap<String, List<LatLng>>()
+
+                    for (record in completed) {
                         val stations = record.path.path.takeIf { it.size >= 2 }
                             ?: listOf(record.startStation, record.endStation)
-                        // 按真实 OSM 物理铁路折线还原整段走线（兼容旧版历史多站/两站记录自动补全与坐标校准）
-                        val pts = railGraph.resolveFullRoutePolyline(stations)
-                        pts.takeIf { it.size >= 2 }?.map { pt -> LatLng(pt.lat, pt.lng) }
+                        val edges = railGraph.resolveRouteEdgesWithGeometry(stations)
+                        for ((edgeKey, geoPoints) in edges) {
+                            edgeCounts[edgeKey] = (edgeCounts[edgeKey] ?: 0) + 1
+                            if (!edgePolylines.containsKey(edgeKey)) {
+                                edgePolylines[edgeKey] = geoPoints.map { pt -> LatLng(pt.lat, pt.lng) }
+                            }
+                        }
                     }
+
+                    // 按经过次数升序排列：低频路线铺底，高频稀有路线（金/绯红/星穹）永远渲染在最上层
+                    val segments = edgeCounts.entries
+                        .sortedBy { it.value }
+                        .mapNotNull { (key, count) ->
+                            val pts = edgePolylines[key] ?: return@mapNotNull null
+                            WeightedRouteSegment(
+                                points = pts,
+                                passCount = count,
+                                tier = RouteHeatTier.fromCount(count),
+                            )
+                        }
 
                     val allStations = completed.flatMap { it.path.path }.filter { it.name.isNotBlank() }
                     val uniqueStations = allStations.distinctBy { it.id.ifBlank { it.name } }
@@ -52,10 +73,11 @@ class AllJourneysViewModel @Inject constructor(
                         .filter { it.isNotBlank() }
                         .distinct()
 
-                    Triple(computedRoutes, uniqueStations, provinces)
+                    Triple(segments, uniqueStations, provinces)
                 }
 
-                val points = routes.flatten()
+                val maxPassCount = weightedSegments.maxOfOrNull { it.passCount } ?: 0
+                val points = weightedSegments.flatMap { it.points }
                 _uiState.value = AllJourneysUiState(
                     isLoading = false,
                     journeyCount = completed.size,
@@ -64,9 +86,9 @@ class AllJourneysViewModel @Inject constructor(
                     visitedStationCount = visitedStations.size,
                     visitedProvinceCount = visitedProvinces.size,
                     visitedProvinces = visitedProvinces,
-                    routes = routes,
-                    // 居中到全部线路的包围盒中心：顶点的算术平均会被密集的短途线路带偏，
-                    // 画面上线路会明显偏离屏幕中心。
+                    routes = weightedSegments,
+                    maxSegmentPassCount = maxPassCount,
+                    highestTier = if (maxPassCount > 0) RouteHeatTier.fromCount(maxPassCount) else null,
                     cameraCenter = points.takeIf { it.isNotEmpty() }?.let { all ->
                         LatLng(
                             (all.minOf { point -> point.latitude } + all.maxOf { point -> point.latitude }) / 2,
