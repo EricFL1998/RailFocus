@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Standard 24dp monochrome white notification small icon (2dp safe padding, centered at 12,12) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3.2,6.4 L14.4,6.4 C16.3,6.4 18.1,7.5 19.4,9.2 L21.0,11.3 C21.9,12.5 21.5,14.2 20.1,14.8 C19.5,15.1 18.8,15.2 18.0,15.2 L3.2,15.2 C2.6,15.2 2.2,14.8 2.2,14.2 L2.2,7.4 C2.2,6.8 2.6,6.4 3.2,6.4 Z M4.6,8.4 C4.2,8.4 3.9,8.7 3.9,9.1 L3.9,11.2 C3.9,11.6 4.2,11.9 4.6,11.9 L7.6,11.9 C8.0,11.9 8.3,11.6 8.3,11.2 L8.3,9.1 C8.3,8.7 8.0,8.4 7.6,8.4 Z M10.0,8.4 C9.6,8.4 9.3,8.7 9.3,9.1 L9.3,11.2 C9.3,11.6 9.6,11.9 10.0,11.9 L13.0,11.9 C13.4,11.9 13.7,11.6 13.7,11.2 L13.7,9.1 C13.7,8.7 13.4,8.4 13.0,8.4 Z M15.4,8.4 C15.0,8.4 14.7,8.7 14.7,9.1 L14.7,11.2 C14.7,11.6 15.0,11.9 15.4,11.9 L19.4,11.9 C19.7,11.9 19.9,11.6 19.7,11.3 L18.4,9.6 C17.7,8.8 16.8,8.4 15.8,8.4 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3.0,16.8 L21.0,16.8 C21.5,16.8 21.8,17.2 21.8,17.6 C21.8,18.1 21.5,18.4 21.0,18.4 L3.0,18.4 C2.5,18.4 2.2,18.1 2.2,17.6 C2.2,17.2 2.5,16.8 3.0,16.8 Z" />
+</vector>

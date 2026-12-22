@@ -641,19 +641,27 @@ class FocusTimerService : Service() {
     ): Notification {
         val remaining = timerService.getRemainingSeconds()
         val minutes = remaining / 60
-        val seconds = remaining % 60
-        val timeLabel = "%02d:%02d".format(minutes, seconds)
+        // 顶部实况胶囊（灵动岛 / 流体云）使用清晰的剩余分钟数，避免 "19:00" 与当前时钟混淆
+        val shortChipText = when {
+            isPaused -> getString(R.string.notif_paused)
+            remaining <= 0 -> "即将到站"
+            minutes < 1 -> "<1分"
+            else -> "剩${minutes}分"
+        }
 
         val (titleText, contentText) = buildNotificationContent(isPaused, currentSegmentIndex)
-        // Android 16 Notification.ProgressStyle 进度最大值为 100（标准百分比制）
-        // 传入 0..100 整数，列车追踪图标和沿途车站圆点在进度轨上严格同比例前移
+        // Android 16 Notification.ProgressStyle 进度最大值为 100（与单段 Segment(100) 严格对应）
         val progressPercent = (overallProgress * 100).toInt().coerceIn(0, 100)
 
-        // 启用完整 Android 16 Live Activity 进度条：高亮当前已跑路线、设置移动列车追踪图标、标记沿途车站
+        // 启用完整 Android 16 Live Activity 进度条：品牌翠绿进度段 + 24dp 居中高对比度列车徽标 + 沿途站点标记
         val progressStyle = Notification.ProgressStyle()
             .setStyledByProgress(true)
+            .addProgressSegment(
+                Notification.ProgressStyle.Segment(100)
+                    .setColor(0xFF4CAF50.toInt())
+            )
             .setProgress(progressPercent)
-            .setProgressTrackerIcon(Icon.createWithResource(this, R.drawable.ic_bullet_train))
+            .setProgressTrackerIcon(Icon.createWithResource(this, R.drawable.ic_notif_train_tracker))
 
         // 为中途经由车站生成沿途站点进度标记 (Points)，刻度映射至 0..100
         if (pathStations.size > 2) {
@@ -662,6 +670,7 @@ class FocusTimerService : Service() {
                 val pointPos = ((i.toFloat() / totalSeg.toFloat()) * 100).toInt()
                 progressStyle.addProgressPoint(
                     Notification.ProgressStyle.Point(pointPos)
+                        .setColor(0xFFE8F5E9.toInt())
                 )
             }
         }
@@ -669,9 +678,8 @@ class FocusTimerService : Service() {
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(titleText)
             .setContentText(contentText)
-            // 子文本纯净展示应用/旅程名，倒计时由系统 setWhen/setUsesChronometer 在顶部优雅展示，不产生双重时间
-            .setSubText(getString(R.string.notif_subtext))
-            .setSmallIcon(R.drawable.ic_bullet_train)
+            .setSmallIcon(R.drawable.ic_notif_bullet_train)
+            .setColor(0xFF2E7D32.toInt())
             .setStyle(progressStyle)
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_PROGRESS)
@@ -682,7 +690,7 @@ class FocusTimerService : Service() {
             .setUsesChronometer(true)
             .setChronometerCountDown(true)
             .setShowWhen(!isPaused)
-            .setShortCriticalText(if (isPaused) getString(R.string.notif_paused) else timeLabel)
+            .setShortCriticalText(shortChipText)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
 
         builder.extras = android.os.Bundle().apply {
@@ -698,15 +706,14 @@ class FocusTimerService : Service() {
     }
 
     private fun buildFallbackNotification(isPaused: Boolean, currentSegmentIndex: Int): Notification {
-        val remaining = timerService.getRemainingSeconds()
         val progress = timerService.getCurrentProgress()
         val (titleText, contentText) = buildNotificationContent(isPaused, currentSegmentIndex)
 
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(titleText)
             .setContentText(contentText)
-            .setSubText(getString(R.string.notif_subtext))
-            .setSmallIcon(R.drawable.ic_bullet_train)
+            .setSmallIcon(R.drawable.ic_notif_bullet_train)
+            .setColor(0xFF2E7D32.toInt())
             .setOngoing(true)
             .setProgress(100, ((progress?.overallProgress ?: 0f) * 100).toInt().coerceIn(0, 100), false)
             .setContentIntent(createContentPendingIntent())
@@ -716,15 +723,15 @@ class FocusTimerService : Service() {
     }
 
     private fun createNotificationAction(action: String): Notification.Action {
-        val (iconRes, title) = when (action) {
-            ACTION_PAUSE -> android.R.drawable.ic_media_pause to getString(R.string.notif_action_pause)
-            ACTION_RESUME -> android.R.drawable.ic_media_play to getString(R.string.notif_action_resume)
-            ACTION_STOP -> android.R.drawable.ic_menu_close_clear_cancel to getString(R.string.notif_action_stop)
-            else -> R.drawable.ic_bullet_train to action
+        val title = when (action) {
+            ACTION_PAUSE -> getString(R.string.notif_action_pause)
+            ACTION_RESUME -> getString(R.string.notif_action_resume)
+            ACTION_STOP -> getString(R.string.notif_action_stop)
+            else -> action
         }
         val intent = Intent(this, FocusTimerService::class.java).apply { this.action = action }
         return Notification.Action.Builder(
-            Icon.createWithResource(this, iconRes),
+            null as Icon?,
             title,
             PendingIntent.getService(this, action.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         ).build()
@@ -776,7 +783,8 @@ class FocusTimerService : Service() {
             val notification = Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle(getString(R.string.notif_completed_title, endStationName))
                 .setContentText(getString(R.string.notif_completed_content))
-                .setSmallIcon(R.drawable.ic_bullet_train)
+                .setSmallIcon(R.drawable.ic_notif_bullet_train)
+                .setColor(0xFF2E7D32.toInt())
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()
