@@ -24,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
@@ -177,7 +179,8 @@ private fun DestinationSnapPicker(
             .onSizeChanged { size -> viewportWidthPx = size.width },
     ) { page ->
         val destination = destinations[page]
-        val isSelected = (page == selectedIndex)
+        // 视觉选中态实时跟随 pagerState.currentPage，确保滑过中心即刻丝滑过渡（路由重算仍保留 80ms 防抖）
+        val isSelected = (page == pagerState.currentPage)
         DestinationBox(
             destination = destination,
             isSelected = isSelected,
@@ -191,15 +194,21 @@ private fun DestinationSnapPicker(
             modifier = Modifier
                 .width(boxWidth)
                 .graphicsLayer {
-                    // 绘制阶段计算视差、缩放与旋转：像翻动一叠实体票卡
+                    // 绘制阶段计算视差、缩放与旋转：使用 Offscreen 合成确保半透明滑动期间圆角与填充整体平滑，不出现内部矩形重影
                     val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                     val distance = pageOffset.absoluteValue
                     val scale = 1f - (distance * 0.08f).coerceIn(0f, 0.08f)
+                    val targetAlpha = 1f - (distance * 0.35f).coerceIn(0f, 0.35f)
                     scaleX = scale
                     scaleY = scale
-                    alpha = 1f - (distance * 0.35f).coerceIn(0f, 0.35f)
+                    alpha = targetAlpha
                     translationX = pageOffset * size.width * 0.08f
                     rotationZ = (pageOffset * 2f).coerceIn(-2f, 2f)
+                    compositingStrategy = if (targetAlpha < 0.995f) {
+                        CompositingStrategy.Offscreen
+                    } else {
+                        CompositingStrategy.Auto
+                    }
                 },
         )
     }
@@ -219,11 +228,6 @@ fun DestinationBox(
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val animatedElevation by animateDpAsState(
-        targetValue = if (isSelected) 6.dp else 1.dp,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "dest_elevation"
-    )
     val animatedScale by animateFloatAsState(
         targetValue = if (isSelected) 1.03f else 0.98f,
         animationSpec = spring(
@@ -233,10 +237,11 @@ fun DestinationBox(
         label = "dest_scale"
     )
     val animatedCorner by animateDpAsState(
-        targetValue = if (isSelected) 26.dp else 16.dp,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+        targetValue = if (isSelected) 26.dp else 18.dp,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
         label = "dest_corner"
     )
+    val cardShape = RoundedCornerShape(animatedCorner)
 
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) {
@@ -262,7 +267,8 @@ fun DestinationBox(
         MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Card(
+    // 使用无硬件投影的扁平 Surface + 显式圆角裁剪，避免半透明滑动时硬件阴影/双层描边透底形成直角伪影
+    Surface(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier = modifier
@@ -271,20 +277,17 @@ fun DestinationBox(
                 scaleX = animatedScale
                 scaleY = animatedScale
             }
-            .pressScale(interactionSource),
-        colors = CardDefaults.cardColors(
-            containerColor = containerColor,
-            contentColor = contentColor
+            .pressScale(interactionSource)
+            .clip(cardShape),
+        color = containerColor,
+        contentColor = contentColor,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
+        border = if (isSelected) null else BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
         ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = animatedElevation,
-            pressedElevation = 2.dp
-        ),
-        border = if (isSelected) BorderStroke(
-            2.dp,
-            MaterialTheme.colorScheme.primary
-        ) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(animatedCorner)
+        shape = cardShape,
     ) {
         Column(
             modifier = Modifier

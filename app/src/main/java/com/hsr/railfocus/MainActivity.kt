@@ -68,12 +68,17 @@ class MainActivity : ComponentActivity() {
                     var focusPhase by remember { mutableStateOf("None") }
                     var seatSelectionVisible by remember { mutableStateOf(false) }
 
-                    // 生命周期感知的真实时钟昼夜状态（每分钟刷新一次，跨越 18:00/06:00 时自动平滑切换）
+                    // 生命周期感知的当地天文昼夜状态（按当前车站经纬度计算真实日出/日落，每分钟刷新）
+                    val activeCoordinates by weatherManager.activeCoordinates.collectAsStateWithLifecycle()
                     val lifecycleOwner = LocalLifecycleOwner.current
-                    val isNight by produceState(initialValue = isNightNow(), key1 = lifecycleOwner) {
+                    val isNight by produceState(
+                        initialValue = isNightNow(activeCoordinates.first, activeCoordinates.second),
+                        key1 = lifecycleOwner,
+                        key2 = activeCoordinates,
+                    ) {
                         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                             while (true) {
-                                value = isNightNow()
+                                value = isNightNow(activeCoordinates.first, activeCoordinates.second)
                                 delay(60_000L)
                             }
                         }

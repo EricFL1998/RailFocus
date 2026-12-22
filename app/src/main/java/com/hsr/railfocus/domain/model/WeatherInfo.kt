@@ -170,12 +170,14 @@ val WeatherCondition.emoji: String
     }
 
 /**
- * 判断当前是否处于晚间（18:00 ~ 06:00），与首页“晚上好”问候语时刻保持 100% 严格同步，
- * 确保卡片出现“晚上好”时必定同步展示月亮图标与夜间月华动效。
+ * 根据指定经纬度与当日天文日出/日落时间判断当前是否处于夜间。
+ * 自动贴合四季与东西部经度差异（如冬至台州约 17:03 日落、哈尔滨约 15:52 日落、夏至乌鲁木齐约 21:55 日落）。
  */
-fun isNightNow(): Boolean {
-    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-    return hour >= 18 || hour < 6
+fun isNightNow(
+    lat: Double = com.hsr.railfocus.util.SolarTimeCalculator.DEFAULT_LAT,
+    lng: Double = com.hsr.railfocus.util.SolarTimeCalculator.DEFAULT_LNG,
+): Boolean {
+    return com.hsr.railfocus.util.SolarTimeCalculator.isNight(lat = lat, lng = lng)
 }
 
 /**

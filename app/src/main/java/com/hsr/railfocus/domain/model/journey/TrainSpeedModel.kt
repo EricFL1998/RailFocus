@@ -1,6 +1,7 @@
 package com.hsr.railfocus.domain.model.journey
 
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -306,6 +307,6 @@ class TrainSpeedModel {
         distanceKm: Float,
         maxSpeedKmh: Float = MAX_SPEED,
     ): Int {
-        return (computeTravelTimeSeconds(distanceKm, maxSpeedKmh) / 60f).toInt().coerceAtLeast(1)
+        return (computeTravelTimeSeconds(distanceKm, maxSpeedKmh) / 60f).roundToInt().coerceAtLeast(1)
     }
 }

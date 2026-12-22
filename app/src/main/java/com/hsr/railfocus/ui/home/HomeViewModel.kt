@@ -281,14 +281,13 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * 生成问候语
+     * 根据当前所在站点经纬度与真实日落时刻生成贴近天色的问候语
      */
-    private fun getGreeting(): String {
-        return when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-            in 6..11 -> "home_greeting_morning"
-            in 12..17 -> "home_greeting_afternoon"
-            else -> "home_greeting_evening"
-        }
+    private fun getGreeting(
+        lat: Double = _uiState.value.currentStation.lat,
+        lng: Double = _uiState.value.currentStation.lng,
+    ): String {
+        return com.hsr.railfocus.util.SolarTimeCalculator.greetingKey(lat = lat, lng = lng)
     }
 
     private fun observeWeatherPreference() {
@@ -312,6 +311,7 @@ class HomeViewModel @Inject constructor(
     private var weatherJob: kotlinx.coroutines.Job? = null
 
     private fun refreshCurrentStationWeather(station: Station) {
+        weatherManager.updateCoordinates(station.lat, station.lng)
         weatherJob?.cancel()
         weatherJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {

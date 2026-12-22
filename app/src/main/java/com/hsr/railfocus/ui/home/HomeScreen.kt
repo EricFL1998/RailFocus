@@ -223,10 +223,12 @@ fun HomeScreen(
                 basemapLabelOpacity = if (phase == HomePhase.FocusSession) 0.45f else 1.0f,
             )
 
-            // 活地图效果层：昼夜色温 + 当前站呼吸环
+            // 活地图效果层：基于当地真实日出日落的昼夜色温 + 当前站呼吸环
             if (phase == HomePhase.None) {
                 com.hsr.railfocus.ui.components.map.LivingMapEffects(
                     currentStationScreenPos = null, // TODO: 从 MapLibre 投影当前站屏幕坐标
+                    lat = uiState.currentLocation.latitude,
+                    lng = uiState.currentLocation.longitude,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -530,6 +532,25 @@ private fun HomeState(
     onDataClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
+    // 按当前所在站点经纬度每分钟实时刷新当地天文日出日落，保证跨日落瞬间“下午好+太阳”同步变为“晚上好+月亮”
+    val headerLifecycleOwner = LocalLifecycleOwner.current
+    val locLat = uiState.currentLocation.latitude
+    val locLng = uiState.currentLocation.longitude
+    val solarHeaderState by produceState(
+        initialValue = com.hsr.railfocus.util.SolarTimeCalculator.greetingKey(locLat, locLng) to
+            com.hsr.railfocus.util.SolarTimeCalculator.isNight(locLat, locLng),
+        key1 = headerLifecycleOwner,
+        key2 = locLat to locLng,
+    ) {
+        headerLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = com.hsr.railfocus.util.SolarTimeCalculator.greetingKey(locLat, locLng) to
+                    com.hsr.railfocus.util.SolarTimeCalculator.isNight(locLat, locLng)
+                kotlinx.coroutines.delay(60_000L)
+            }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -541,7 +562,7 @@ private fun HomeState(
         ) {
             with(sharedTransitionScope) {
                 LocationHeader(
-                    greeting = when(uiState.greeting) {
+                    greeting = when (solarHeaderState.first) {
                         "home_greeting_morning" -> stringResource(R.string.home_greeting_morning)
                         "home_greeting_afternoon" -> stringResource(R.string.home_greeting_afternoon)
                         "home_greeting_evening" -> stringResource(R.string.home_greeting_evening)
@@ -551,7 +572,7 @@ private fun HomeState(
                     stationName = if (uiState.currentStationDisplayName == "南京南站") stringResource(R.string.home_location_placeholder) else uiState.currentStationDisplayName,
                     weatherInfo = uiState.weatherInfo,
                     weatherEnabled = uiState.weatherDisplayEnabled,
-                    isNight = uiState.greeting == "home_greeting_evening" || com.hsr.railfocus.domain.model.isNightNow(),
+                    isNight = solarHeaderState.second,
                     modifier = Modifier.then(
                         if (animatedVisibilityScope != null) {
                             Modifier.sharedBounds(

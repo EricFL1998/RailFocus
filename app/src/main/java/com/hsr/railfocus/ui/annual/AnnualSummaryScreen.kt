@@ -1519,219 +1519,612 @@ private fun AnnualPosterFinaleSlide(
 }
 
 /**
- * 纪念级年度高铁通票海报（高对比深翠绿高铁典藏配色，确保截图分享在任何社交平台都清晰大气）
+ * Material 3 Expressive 典藏版年度高铁长海报：
+ * - 明快 M3E 多色块 Bento 排版（深翠顶冠 + 柔薄荷宣纸底板 + 暖阳金/天青/柔绿质感色块）
+ * - 完整收纳里程、12月曲线、最远单程、选座人格、最拼一天、早晚班车与脑洞趣味换算
+ * - 全部中文徽章强制单行不折行，彻底避免文字竖排错位
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AnnualRailPassPosterCard(summary: AnnualSummary) {
-    val deepGreen = Color(0xFF103B24)
-    val railEmerald = Color(0xFF1D5C38)
-    val warmIvory = Color(0xFFF6F2E9)
-    val champagneGold = Color(0xFFE7C77E)
+    val facts = summary.funFacts
+    val paperCanvas = Color(0xFFEFF7F0)
+    val heroDeepGreen = Color(0xFF124729)
+    val heroEmerald = Color(0xFF1F6E40)
+    val warmIvory = Color(0xFFFAF8F2)
+    val champagneGold = Color(0xFFF6D57E)
+    val mintCard = Color(0xFFCCEED3)
+    val deepInk = Color(0xFF0E331E)
+    val mutedInk = Color(0xFF3E5E4B)
+    val butterGoldCard = Color(0xFFFCE9B5)
+    val bronzeInk = Color(0xFF5A3D00)
+    val skyTealCard = Color(0xFFD2EFEA)
+    val tealInk = Color(0xFF0E4A44)
+    val cardWhite = Color(0xFFFFFFFF)
+
+    val beijingShanghaiTrips = summary.totalDistanceKm / 1318.0
+    val distanceComparison = when {
+        beijingShanghaiTrips >= 1.0 -> "≈ 跑完京沪高铁 ${String.format("%.1f", beijingShanghaiTrips)} 趟"
+        summary.totalDistanceKm >= 100.0 -> "≈ 跨越 ${summary.totalDistanceKm.roundToInt()} 公里山河风景"
+        summary.totalDistanceKm > 0.0 -> "每一公里，都是专注留下的坐标"
+        else -> "下一班专注列车随时为你发车"
+    }
 
     Surface(
-        shape = RoundedCornerShape(32.dp),
-        color = deepGreen,
-        shadowElevation = 8.dp,
+        shape = RoundedCornerShape(34.dp),
+        color = paperCanvas,
+        shadowElevation = 10.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(deepGreen, railEmerald, Color(0xFF0E2F1E))
-                    )
-                ),
-        ) {
-            // 背景典雅铁道流线纹理
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val track1 = Path().apply {
-                    moveTo(-20f, size.height * 0.22f)
-                    quadraticTo(size.width * 0.5f, size.height * 0.08f, size.width + 20f, size.height * 0.28f)
-                }
-                drawPath(
-                    path = track1,
-                    color = champagneGold.copy(alpha = 0.14f),
-                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        0.0f to champagneGold.copy(alpha = 0.22f),
-                        1.0f to Color.Transparent,
-                        center = Offset(size.width * 0.88f, size.height * 0.10f),
-                        radius = size.width * 0.55f,
-                    ),
-                    radius = size.width * 0.55f,
-                    center = Offset(size.width * 0.88f, size.height * 0.10f),
-                )
-            }
-
-            Column(
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // ===== 1. M3E 深翠顶冠主视觉区 =====
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(heroEmerald, heroDeepGreen, Color(0xFF0C321D))
+                        )
+                    ),
             ) {
-                // 顶栏通票印记
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Train,
-                            contentDescription = null,
-                            tint = champagneGold,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = "RAIL FOCUS · ${summary.year} ANNUAL PASS",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                letterSpacing = 1.2.sp,
-                            ),
-                            fontWeight = FontWeight.Bold,
-                            color = champagneGold,
-                        )
+                // 柔和 M3E 装饰轨道弧线与暖阳光晕
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.0f to champagneGold.copy(alpha = 0.28f),
+                            0.65f to champagneGold.copy(alpha = 0.06f),
+                            1.0f to Color.Transparent,
+                            center = Offset(size.width * 0.88f, size.height * 0.16f),
+                            radius = size.width * 0.56f,
+                        ),
+                        radius = size.width * 0.56f,
+                        center = Offset(size.width * 0.88f, size.height * 0.16f),
+                    )
+                    val track = Path().apply {
+                        moveTo(-16f, size.height * 0.78f)
+                        quadraticTo(size.width * 0.50f, size.height * 0.52f, size.width + 16f, size.height * 0.84f)
                     }
-                    Surface(
-                        shape = CircleShape,
+                    drawPath(
+                        path = track,
                         color = champagneGold.copy(alpha = 0.18f),
-                    ) {
-                        Text(
-                            text = "年度纪念票",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = champagneGold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-
-                // 旅人称号与标语
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = summary.travelerTitle,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Black,
-                        color = warmIvory,
-                    )
-                    Text(
-                        text = summary.travelerTagline,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = warmIvory.copy(alpha = 0.80f),
+                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
                     )
                 }
 
-                // 2×2 核心战绩矩阵
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 22.dp, vertical = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    // 顶行：左侧弹性占宽 + 右侧强制单行中文徽章（绝不竖排错位）
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        PosterStatTile(
-                            label = "总专注里程",
-                            value = "${formatKm(summary.totalDistanceKm)} km",
+                        Row(
                             modifier = Modifier.weight(1f),
-                        )
-                        PosterStatTile(
-                            label = "累计专注时长",
-                            value = formatMinutes(summary.totalDurationMin),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        PosterStatTile(
-                            label = "完成旅程",
-                            value = "${summary.totalJourneys} 趟 · ${summary.activeDaysCount} 天",
-                            modifier = Modifier.weight(1f),
-                        )
-                        PosterStatTile(
-                            label = "足迹版图",
-                            value = "${summary.visitedCitiesCount} 城 · ${summary.visitedProvincesCount} 省",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-
-                // 亮点摘要行
-                if (summary.hasJourneys) {
-                    val highlights = buildList {
-                        summary.topDestinationStation?.let { add("最常奔赴 · $it（${summary.topDestinationCount}次）") }
-                        summary.funFacts.favoriteSeat?.let {
-                            add("选座人格 · ${summary.funFacts.seatPersonality}（最爱 $it）")
-                        } ?: add("选座人格 · ${summary.funFacts.seatPersonality}")
-                        if (summary.funFacts.busiestDayLabel != null) {
-                            add("最拼一天 · ${summary.funFacts.busiestDayLabel}（${formatMinutes(summary.funFacts.busiestDayMinutes)}）")
-                        }
-                        if (summary.funFacts.co2SavedKg > 0) {
-                            add("绿色减碳 · 约 ${summary.funFacts.co2SavedKg} kg（≈ 种下 ${summary.funFacts.equivalentTrees} 棵树）")
-                        }
-                    }
-                    if (highlights.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            highlights.take(4).forEach { line ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(champagneGold),
-                                    )
-                                    Text(
-                                        text = line,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = warmIvory.copy(alpha = 0.90f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(26.dp),
+                                shape = RoundedCornerShape(9.dp),
+                                color = champagneGold.copy(alpha = 0.20f),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Train,
+                                        contentDescription = null,
+                                        tint = champagneGold,
+                                        modifier = Modifier.size(16.dp),
                                     )
                                 }
+                            }
+                            Text(
+                                text = "RAIL FOCUS · ${summary.year}",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 1.0.sp,
+                                ),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = champagneGold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        Surface(
+                            shape = CircleShape,
+                            color = champagneGold,
+                        ) {
+                            Text(
+                                text = "年度纪念通票",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Black,
+                                color = Color(0xFF2B2100),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+
+                    // 旅人称号大标题 + 标语
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = summary.travelerTitle,
+                            style = MaterialTheme.typography.headlineLarge.copy(letterSpacing = (-0.6).sp),
+                            fontWeight = FontWeight.Black,
+                            color = warmIvory,
+                        )
+                        Text(
+                            text = summary.travelerTagline,
+                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                            color = warmIvory.copy(alpha = 0.84f),
+                        )
+                    }
+
+                    // 时段与节奏胶囊组（使用 FlowRow 确保长场景名也不会挤压变形）
+                    if (summary.hasJourneys) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            PosterHeaderPill(
+                                text = summary.favoriteTimePeriodTitle,
+                                bg = Color.White.copy(alpha = 0.16f),
+                                fg = warmIvory,
+                            )
+                            PosterHeaderPill(
+                                text = facts.weekRhythmLabel,
+                                bg = champagneGold.copy(alpha = 0.20f),
+                                fg = champagneGold,
+                            )
+                            summary.topFocusType?.let { scene ->
+                                PosterHeaderPill(
+                                    text = "最爱「$scene」",
+                                    bg = Color.White.copy(alpha = 0.14f),
+                                    fg = warmIvory,
+                                )
                             }
                         }
                     }
                 }
+            }
 
-                // 虚线检票齿孔
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp),
+            // ===== 2. 主体 M3E Bento 数据画廊（丰富长海报） =====
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // 2.1 醒目薄荷色总里程主卡
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = mintCard,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    drawLine(
-                        color = warmIvory.copy(alpha = 0.25f),
-                        start = Offset.Zero,
-                        end = Offset(size.width, 0f),
-                        strokeWidth = 1.5.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f)),
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "全年专注总里程",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = mutedInk,
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = heroDeepGreen.copy(alpha = 0.12f),
+                            ) {
+                                Text(
+                                    text = "${summary.totalJourneys} 趟 · ${summary.activeDaysCount} 天",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = deepInk,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = formatKm(summary.totalDistanceKm),
+                                style = MaterialTheme.typography.displayMedium.copy(
+                                    fontFeatureSettings = "tnum",
+                                    letterSpacing = (-1.5).sp,
+                                ),
+                                fontWeight = FontWeight.Black,
+                                color = deepInk,
+                            )
+                            Text(
+                                text = "km",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = deepInk.copy(alpha = 0.75f),
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "累计专注",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = mutedInk,
+                                )
+                                Text(
+                                    text = formatMinutes(summary.totalDurationMin),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Black,
+                                    color = deepInk,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = distanceComparison,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = deepInk.copy(alpha = 0.80f),
+                        )
+                    }
+                }
+
+                // 2.2 三列清雅白底指标胶囊（足迹 / 准点 / 连胜）
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PosterLightMiniCard(
+                        label = "点亮足迹",
+                        value = "${summary.visitedCitiesCount}城·${summary.visitedProvincesCount}省",
+                        bg = cardWhite,
+                        ink = deepInk,
+                        muted = mutedInk,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PosterLightMiniCard(
+                        label = "列车准点率",
+                        value = "${facts.onTimeRatePercent}%",
+                        bg = cardWhite,
+                        ink = deepInk,
+                        muted = mutedInk,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PosterLightMiniCard(
+                        label = "最长连胜",
+                        value = "${summary.longestStreakDays} 天",
+                        bg = cardWhite,
+                        ink = deepInk,
+                        muted = mutedInk,
+                        modifier = Modifier.weight(1f),
                     )
                 }
 
-                // 底部落款
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                // 2.3 年度最远单程 + 12 个月迷你天际线卡片
+                if (summary.hasJourneys) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = cardWhite,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            summary.longestJourney?.let { longest ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "年度最远单程",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = heroEmerald,
+                                    )
+                                    Text(
+                                        text = "${longest.dateLabel} · ${formatKm(longest.distanceKm)} km · ${formatMinutes(longest.durationMin)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Bold,
+                                        color = mutedInk,
+                                        maxLines = 1,
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = longest.startStationName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Black,
+                                        color = deepInk,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        tint = heroEmerald,
+                                        modifier = Modifier
+                                            .padding(horizontal = 8.dp)
+                                            .size(18.dp),
+                                    )
+                                    Text(
+                                        text = longest.endStationName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Black,
+                                        color = deepInk,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+
+                                HorizontalDivider(
+                                    color = Color(0xFFE3ECE5),
+                                    thickness = 0.8.dp,
+                                )
+                            }
+
+                            // 迷你 12 月专注曲线
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "12 个月专注律动",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = mutedInk,
+                                )
+                                summary.peakMonth?.let { pm ->
+                                    Text(
+                                        text = "巅峰 ${pm}月 · ${formatMinutes(summary.peakMonthMinutes)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = heroEmerald,
+                                    )
+                                }
+                            }
+                            PosterMiniSkyline(
+                                monthlyMinutes = summary.monthlyMinutes,
+                                peakMonth = summary.peakMonth,
+                                peakColor = heroEmerald,
+                                normalColor = Color(0xFFA8DFB4),
+                                trackColor = Color(0xFFEBF3EC),
+                            )
+                        }
+                    }
+
+                    // 2.4 M3E 双色趣味彩蛋卡：暖阳金选座人格 + 天青最拼一天
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = butterGoldCard,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = "选座人格",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = bronzeInk.copy(alpha = 0.78f),
+                                )
+                                Text(
+                                    text = facts.seatPersonality,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Black,
+                                    color = bronzeInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = facts.favoriteSeat?.let { "最爱 $it · 偏爱 ${summary.topDestinationStation ?: "沿途"}" }
+                                        ?: "最常奔赴 ${summary.topDestinationStation ?: "远方"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = bronzeInk.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = skyTealCard,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = "最拼一天",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tealInk.copy(alpha = 0.78f),
+                                )
+                                Text(
+                                    text = facts.busiestDayLabel ?: "—",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Black,
+                                    color = tealInk,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = "${facts.busiestDayTrips}趟 ${formatMinutes(facts.busiestDayMinutes)} · 过${facts.totalStationsPassed}站",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = tealInk.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    // 2.5 早晚班车 & 脑洞趣味尺度白卡（把前面的好玩细节全部写进海报！）
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = cardWhite,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = "藏在车票里的趣味彩蛋",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = heroEmerald,
+                            )
+
+                            if (facts.earliestDepartureLabel != null && facts.latestDepartureLabel != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    PosterTimeChip(
+                                        emoji = "🌅",
+                                        label = "最早发车",
+                                        value = facts.earliestDepartureLabel,
+                                        bg = paperCanvas,
+                                        ink = deepInk,
+                                        muted = mutedInk,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    PosterTimeChip(
+                                        emoji = "🌙",
+                                        label = "最晚发车",
+                                        value = facts.latestDepartureLabel,
+                                        bg = paperCanvas,
+                                        ink = deepInk,
+                                        muted = mutedInk,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+
+                            PosterFunFactRow(
+                                emoji = "☕",
+                                text = "专注时长 ≈ 慢品 ${facts.equivalentCoffees} 杯手冲咖啡 / 看完 ${facts.equivalentMovies} 部电影",
+                                ink = deepInk,
+                            )
+                            PosterFunFactRow(
+                                emoji = "🌲",
+                                text = "绿色高铁出行 ≈ 减碳 ${facts.co2SavedKg} kg，相当于种下 ${facts.equivalentTrees} 棵树",
+                                ink = deepInk,
+                            )
+                            PosterFunFactRow(
+                                emoji = "🚀",
+                                text = "如果把铁轨铺向月球，你已完成 ${String.format("%.3f", facts.moonProgressPercent)}% 航程",
+                                ink = deepInk,
+                            )
+                            if (summary.journalCount > 0) {
+                                PosterFunFactRow(
+                                    emoji = "📓",
+                                    text = "全年共封存 ${summary.journalCount} 篇旅行手账" +
+                                        if (summary.voiceJournalCount > 0) "（含 ${summary.voiceJournalCount} 段原声留念）" else "",
+                                    ink = deepInk,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ===== 3. 车票撕口虚线与典藏落款 =====
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val notchR = 10.dp.toPx()
+                    drawCircle(
+                        color = Color(0xFFD5E6DA),
+                        radius = notchR,
+                        center = Offset(0f, size.height / 2f),
+                    )
+                    drawCircle(
+                        color = Color(0xFFD5E6DA),
+                        radius = notchR,
+                        center = Offset(size.width, size.height / 2f),
+                    )
+                    drawLine(
+                        color = Color(0xFFB7D1BE),
+                        start = Offset(notchR + 8.dp.toPx(), size.height / 2f),
+                        end = Offset(size.width - notchR - 8.dp.toPx(), size.height / 2f),
+                        strokeWidth = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 9f)),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "专注如同乘坐高铁 · 一路向前",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = warmIvory.copy(alpha = 0.68f),
+                        text = "Rail Focus · 专注如同乘坐高铁",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = deepInk,
                     )
                     Text(
+                        text = "一路向前，直达目标",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = mutedInk,
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = heroDeepGreen,
+                ) {
+                    Text(
                         text = "NO.${summary.year}1221",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                        color = champagneGold.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        fontWeight = FontWeight.Bold,
+                        color = champagneGold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
             }
@@ -1740,34 +2133,173 @@ private fun AnnualRailPassPosterCard(summary: AnnualSummary) {
 }
 
 @Composable
-private fun PosterStatTile(
+private fun PosterHeaderPill(text: String, bg: Color, fg: Color) {
+    Surface(
+        shape = CircleShape,
+        color = bg,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = fg,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun PosterLightMiniCard(
     label: String,
     value: String,
+    bg: Color,
+    ink: Color,
+    muted: Color,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = Color.White.copy(alpha = 0.10f),
+        shape = RoundedCornerShape(20.dp),
+        color = bg,
         modifier = modifier,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFF6F2E9).copy(alpha = 0.72f),
+                color = muted,
+                maxLines = 1,
+                softWrap = false,
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Black,
+                color = ink,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PosterMiniSkyline(
+    monthlyMinutes: List<Int>,
+    peakMonth: Int?,
+    peakColor: Color,
+    normalColor: Color,
+    trackColor: Color,
+) {
+    val maxVal = (monthlyMinutes.maxOrNull() ?: 1).coerceAtLeast(1)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+        ) {
+            val count = 12
+            val gap = 5.dp.toPx()
+            val barW = ((size.width - gap * (count - 1)) / count).coerceAtLeast(3f)
+            val corner = CornerRadius(barW / 2f, barW / 2f)
+            for (i in 0 until count) {
+                val mins = monthlyMinutes.getOrElse(i) { 0 }
+                val x = i * (barW + gap)
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset(x, 0f),
+                    size = Size(barW, size.height),
+                    cornerRadius = corner,
+                )
+                if (mins > 0) {
+                    val ratio = (mins.toFloat() / maxVal.toFloat()).coerceIn(0.16f, 1f)
+                    val bh = size.height * ratio
+                    drawRoundRect(
+                        color = if ((i + 1) == peakMonth) peakColor else normalColor,
+                        topLeft = Offset(x, size.height - bh),
+                        size = Size(barW, bh),
+                        cornerRadius = corner,
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            for (m in 1..12) {
+                Text(
+                    text = "$m",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFeatureSettings = "tnum",
+                        fontSize = 9.sp,
+                    ),
+                    fontWeight = if (m == peakMonth) FontWeight.Black else FontWeight.Medium,
+                    color = if (m == peakMonth) peakColor else Color(0xFF6B8574),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PosterTimeChip(
+    emoji: String,
+    label: String,
+    value: String,
+    bg: Color,
+    ink: Color,
+    muted: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = bg,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = "$emoji $label",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.ExtraBold,
-                color = Color(0xFFF6F2E9),
+                color = ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+@Composable
+private fun PosterFunFactRow(emoji: String, text: String, ink: Color) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text = emoji, fontSize = 14.sp)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+            fontWeight = FontWeight.Medium,
+            color = ink.copy(alpha = 0.88f),
+        )
     }
 }
 

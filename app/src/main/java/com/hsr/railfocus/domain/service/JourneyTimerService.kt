@@ -314,6 +314,7 @@ class JourneyTimerService @Inject constructor(
                         aheadLng = startStation.lng + (endStation.lng - startStation.lng) * aheadFrac
                     }
 
+                    weatherManager?.updateCoordinates(curLat, curLng)
                     weatherCheckJob = scope.launch {
                         val aheadWeather = cityTransitionTracker.checkApproachingBoundary(
                             currentLat = curLat,

@@ -38,6 +38,13 @@ class WeatherManager @Inject constructor(
     private val _isJourneyActive = MutableStateFlow(false)
     val isJourneyActive: StateFlow<Boolean> = _isJourneyActive.asStateFlow()
 
+    /** 当前所在城市/车站的真实经纬度，供全局天文日出日落昼夜判定使用 */
+    private val _activeCoordinates = MutableStateFlow(
+        com.hsr.railfocus.util.SolarTimeCalculator.DEFAULT_LAT to
+            com.hsr.railfocus.util.SolarTimeCalculator.DEFAULT_LNG
+    )
+    val activeCoordinates: StateFlow<Pair<Double, Double>> = _activeCoordinates.asStateFlow()
+
     /**
      * 当前生效的天气信息
      */
@@ -69,6 +76,12 @@ class WeatherManager @Inject constructor(
         started = SharingStarted.Eagerly,
         initialValue = null,
     )
+
+    fun updateCoordinates(lat: Double, lng: Double) {
+        if (lat != 0.0 || lng != 0.0) {
+            _activeCoordinates.value = lat to lng
+        }
+    }
 
     fun setHomeWeather(weather: WeatherInfo?) {
         _homeWeather.value = weather

@@ -23,22 +23,25 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.util.SolarPhase
+import com.hsr.railfocus.util.SolarTimeCalculator
 import kotlinx.coroutines.delay
-import java.time.LocalTime
 
 /**
- * 活地图效果层：昼夜天光色温 + 当前站呼吸环。
+ * 活地图效果层：基于当地真实日出/日落的昼夜天光色温 + 当前站呼吸环。
  * 叠加在 MapLibreView 上方，由 Compose 驱动，不占用地图线程。
  */
 @Composable
 fun LivingMapEffects(
     currentStationScreenPos: Offset?,
     modifier: Modifier = Modifier,
+    lat: Double = SolarTimeCalculator.DEFAULT_LAT,
+    lng: Double = SolarTimeCalculator.DEFAULT_LNG,
 ) {
     val reduceMotion = LocalReduceMotion.current
     Box(modifier = modifier.fillMaxSize()) {
-        // 1. 柔和渐变昼夜色温层（自动适配深色地图，避免深色模式二次压暗）
-        DayNightTintOverlay()
+        // 1. 柔和渐变昼夜色温层（结合当地日出日落，自动适配深色地图）
+        DayNightTintOverlay(lat = lat, lng = lng)
 
         // 2. 当前站呼吸环（仅在未开启减弱动效且有屏幕坐标时渲染）
         if (currentStationScreenPos != null && !reduceMotion) {
@@ -47,34 +50,38 @@ fun LivingMapEffects(
     }
 }
 
-/** 昼夜色温：随真实时间柔和渐变着色，自动兼容浅色纸感地图与深色夜间地图 */
+/** 昼夜色温：随当地天文日出日落柔和渐变着色，兼容浅色纸感地图与深色夜间地图 */
 @Composable
-private fun DayNightTintOverlay() {
+private fun DayNightTintOverlay(
+    lat: Double,
+    lng: Double,
+) {
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val lifecycleOwner = LocalLifecycleOwner.current
-    val hour by produceState(initialValue = LocalTime.now().hour, key1 = lifecycleOwner) {
+    val phase by produceState(
+        initialValue = SolarTimeCalculator.solarPhase(lat, lng),
+        key1 = lifecycleOwner,
+        key2 = lat to lng,
+    ) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                value = LocalTime.now().hour
+                value = SolarTimeCalculator.solarPhase(lat, lng)
                 delay(60_000L)
             }
         }
     }
 
-    val (topColor, bottomColor) = when (hour) {
-        in 5..7 -> {
-            // 清晨：天际微暖晨曦，向下方平滑消融
+    val (topColor, bottomColor) = when (phase) {
+        SolarPhase.DAWN -> {
             val a = if (isDarkTheme) 0.055f else 0.095f
             Color(0xFFFFB877).copy(alpha = a) to Color(0xFFFFD8A8).copy(alpha = a * 0.25f)
         }
-        in 8..16 -> Color.Transparent to Color.Transparent
-        in 17..19 -> {
-            // 黄昏：落日余晖柔和过渡
+        SolarPhase.DAY -> Color.Transparent to Color.Transparent
+        SolarPhase.DUSK -> {
             val a = if (isDarkTheme) 0.075f else 0.125f
             Color(0xFFFF7A3D).copy(alpha = a) to Color(0xFFFFB74D).copy(alpha = a * 0.30f)
         }
-        else -> {
-            // 深夜：深色地图本身已是夜色，仅叠加微弱星蓝顶晕以免压暗路线；浅色地图给予静谧夜幕色温
+        SolarPhase.NIGHT -> {
             val a = if (isDarkTheme) 0.065f else 0.16f
             Color(0xFF0A1B3A).copy(alpha = a) to Color(0xFF102A54).copy(alpha = a * 0.45f)
         }
