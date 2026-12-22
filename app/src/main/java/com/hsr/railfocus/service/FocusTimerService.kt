@@ -210,8 +210,13 @@ class FocusTimerService : Service() {
         endStationName = destination.station.name
         pathStations = destination.pathStations
 
-        // 初始化结束时间
-        absoluteEndTimeMillis = System.currentTimeMillis() + (totalSeconds * 1000L)
+        // 初始化结束时间（若计时器已先于服务启动，以剩余秒数为准避免倒计时偏移）
+        val initialRemainingSec = if (timerService.state.value is JourneyTimerService.TimerState.Idle) {
+            totalSeconds
+        } else {
+            timerService.getRemainingSeconds().coerceIn(0, totalSeconds)
+        }
+        absoluteEndTimeMillis = System.currentTimeMillis() + (initialRemainingSec * 1000L)
 
         createNotificationChannel()
 
@@ -640,13 +645,11 @@ class FocusTimerService : Service() {
         overallProgress: Float
     ): Notification {
         val remaining = timerService.getRemainingSeconds()
-        val minutes = remaining / 60
-        // 顶部实况胶囊（灵动岛 / 流体云）使用清晰的剩余分钟数，避免 "19:00" 与当前时钟混淆
-        val shortChipText = when {
-            isPaused -> getString(R.string.notif_paused)
-            remaining <= 0 -> "即将到站"
-            minutes < 1 -> "<1分"
-            else -> "剩${minutes}分"
+        if (!isPaused && remaining > 0) {
+            val expectedEnd = System.currentTimeMillis() + remaining * 1000L
+            if (kotlin.math.abs(expectedEnd - absoluteEndTimeMillis) > 2_000L) {
+                absoluteEndTimeMillis = expectedEnd
+            }
         }
 
         val (titleText, contentText) = buildNotificationContent(isPaused, currentSegmentIndex)
@@ -682,16 +685,29 @@ class FocusTimerService : Service() {
             .setColor(0xFF2E7D32.toInt())
             .setStyle(progressStyle)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setContentIntent(createContentPendingIntent())
             .addAction(createNotificationAction(if (isPaused) ACTION_RESUME else ACTION_PAUSE))
             .addAction(createNotificationAction(ACTION_STOP))
-            .setWhen(absoluteEndTimeMillis)
-            .setUsesChronometer(true)
-            .setChronometerCountDown(true)
-            .setShowWhen(!isPaused)
-            .setShortCriticalText(shortChipText)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+
+        // 关键：运行中不设置 shortCriticalText！
+        // Android 16 / OEM 实况胶囊中 shortCriticalText 优先级高于 Chronometer，
+        // 传入静态文案会覆盖系统实时倒计时导致收缩胶囊时间冻结；
+        // 仅在暂停态展示静态「已暂停」，运行态全权交给系统原生 Chronometer 逐秒实时倒计。
+        if (isPaused) {
+            builder
+                .setUsesChronometer(false)
+                .setShowWhen(false)
+                .setShortCriticalText(getString(R.string.notif_paused))
+        } else {
+            builder
+                .setWhen(absoluteEndTimeMillis)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+                .setShowWhen(true)
+        }
 
         builder.extras = android.os.Bundle().apply {
             putBoolean("android.requestPromotedOngoing", true)
@@ -715,6 +731,11 @@ class FocusTimerService : Service() {
             .setSmallIcon(R.drawable.ic_notif_bullet_train)
             .setColor(0xFF2E7D32.toInt())
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setWhen(absoluteEndTimeMillis)
+            .setUsesChronometer(!isPaused)
+            .setChronometerCountDown(true)
+            .setShowWhen(!isPaused)
             .setProgress(100, ((progress?.overallProgress ?: 0f) * 100).toInt().coerceIn(0, 100), false)
             .setContentIntent(createContentPendingIntent())
             .addAction(createNotificationAction(if (isPaused) ACTION_RESUME else ACTION_PAUSE))
