@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -60,34 +61,51 @@ fun VoicePlayPill(
             } catch (_: Exception) {}
             isPlaying = false
         } else {
+            var createdPlayer: MediaPlayer? = null
             try {
-                if (player == null) {
-                    player = MediaPlayer().apply {
-                        if (audioPath.startsWith("content://") || audioPath.startsWith("android.resource://") || audioPath.startsWith("file://")) {
-                            setDataSource(context, Uri.parse(audioPath))
-                        } else {
-                            val file = File(audioPath)
-                            if (!file.exists()) return
-                            setDataSource(file.absolutePath)
+                val existing = player
+                if (existing == null) {
+                    val mp = MediaPlayer()
+                    createdPlayer = mp
+                    if (audioPath.startsWith("content://") || audioPath.startsWith("android.resource://") || audioPath.startsWith("file://")) {
+                        mp.setDataSource(context, Uri.parse(audioPath))
+                    } else {
+                        val file = File(audioPath)
+                        if (!file.exists()) {
+                            mp.release()
+                            return
                         }
-                        setOnCompletionListener {
-                            isPlaying = false
-                            try {
-                                seekTo(0)
-                            } catch (_: Exception) {}
-                        }
-                        prepare()
+                        mp.setDataSource(file.absolutePath)
                     }
+                    mp.setOnCompletionListener {
+                        isPlaying = false
+                        runCatching { mp.seekTo(0) }
+                    }
+                    mp.setOnErrorListener { failed, _, _ ->
+                        isPlaying = false
+                        runCatching { failed.release() }
+                        if (player === failed) player = null
+                        true
+                    }
+                    mp.setOnPreparedListener { ready ->
+                        player = ready
+                        ready.start()
+                        isPlaying = true
+                    }
+                    player = mp
+                    mp.prepareAsync()
                 } else {
-                    try {
-                        if (!player!!.isPlaying && player!!.currentPosition >= player!!.duration - 50) {
-                            player?.seekTo(0)
+                    runCatching {
+                        if (!existing.isPlaying && existing.duration > 0 && existing.currentPosition >= existing.duration - 50) {
+                            existing.seekTo(0)
                         }
-                    } catch (_: Exception) {}
+                    }
+                    existing.start()
+                    isPlaying = true
                 }
-                player?.start()
-                isPlaying = true
             } catch (_: Exception) {
+                runCatching { createdPlayer?.release() }
+                if (player === createdPlayer) player = null
                 isPlaying = false
             }
         }
@@ -182,28 +200,32 @@ private fun AudioWaveVisualizer(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight(b1)
+                    .fillMaxHeight()
+                    .graphicsLayer { scaleY = b1 }
                     .clip(RoundedCornerShape(1.dp))
                     .background(tint)
             )
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight(b2)
+                    .fillMaxHeight()
+                    .graphicsLayer { scaleY = b2 }
                     .clip(RoundedCornerShape(1.dp))
                     .background(tint)
             )
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight(b3)
+                    .fillMaxHeight()
+                    .graphicsLayer { scaleY = b3 }
                     .clip(RoundedCornerShape(1.dp))
                     .background(tint)
             )
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight(b4)
+                    .fillMaxHeight()
+                    .graphicsLayer { scaleY = b4 }
                     .clip(RoundedCornerShape(1.dp))
                     .background(tint)
             )

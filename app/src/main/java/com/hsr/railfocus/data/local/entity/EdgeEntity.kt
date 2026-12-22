@@ -41,4 +41,7 @@ data class EdgeEntity(
 
     @ColumnInfo(name = "source")
     val source: String? = null,
+
+    @ColumnInfo(name = "max_speed_kmh", defaultValue = "300")
+    val maxSpeedKmh: Int = 300,
 )

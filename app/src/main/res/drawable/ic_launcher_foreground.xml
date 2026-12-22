@@ -1,43 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Material 3 Native Google Style HSR Icon -->
-    <!-- Composition: Centered and scaled to fit the "Safe Zone" (approx 66dp inner circle).
-         This ensures the icon is NOT cut off even on square/squircle shapes,
-         while keeping the nose as the focal point. -->
+    <!--
+        Rail Focus v3.0 — Material 3 Expressive Adaptive Icon
+        Clean tonal color-blocking, soft rotated M3E squircle backdrop, warm sunrise accent,
+        and sleek aerodynamic high-speed bullet train silhouette inside the 66dp safe zone.
+    -->
+
+    <!-- 1. M3E Expressive Soft Rotated Squircle Backdrop -->
     <group
-        android:translateX="18"
-        android:translateY="32"
-        android:scaleX="0.8"
-        android:scaleY="0.8">
-
-        <!-- 1. Main Body (Google Blue) -->
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="-12">
         <path
-            android:fillColor="#4285F4"
-            android:pathData="M2,12 L35,12 L35,52 L0,52 L0,14 Q0,12 2,12 Z" />
-
-        <!-- 2. Aerodynamic Nose (Google Red) -->
-        <path
-            android:fillColor="#EA4335"
-            android:pathData="M35,12 Q75,12 85,34 Q90,44 90,52 L35,52 Z" />
-
-        <!-- 3. Windows (Google Yellow) -->
-        <path
-            android:fillColor="#FBBC05"
-            android:pathData="M6,18 L16,18 L16,28 L6,28 Z M20,18 L30,18 L30,28 L20,28 Z" />
-
-        <!-- 4. Cockpit Window on Nose (Google Yellow) -->
-        <path
-            android:fillColor="#FBBC05"
-            android:pathData="M40,18 Q55,18 65,26 L65,32 L40,32 Z" />
-
-        <!-- 5. Speed/Motion Line (Google Green) -->
-        <path
-            android:fillColor="#34A853"
-            android:pathData="M0,56 L80,56 Q90,56 90,62 L0,62 Z" />
-
+            android:fillColor="#BCE8C6"
+            android:pathData="M36,28 L72,28 C76.4,28 80,31.6 80,36 L80,72 C80,76.4 76.4,80 72,80 L36,80 C31.6,80 28,76.4 28,72 L28,36 C28,31.6 31.6,28 36,28 Z" />
     </group>
+
+    <!-- 2. Playful Warm Focus Sun Disc (tucked cleanly inside circle safe zone) -->
+    <path
+        android:fillColor="#FFC93C"
+        android:pathData="M69.5,36.8 m-8.2,0 a8.2,8.2 0 1,0 16.4,0 a8.2,8.2 0 1,0 -16.4,0" />
+
+    <!-- 3. Chunky Perspective Railway Tracks Underneath -->
+    <path
+        android:pathData="M44.2,69.8 L37.6,78.4"
+        android:strokeWidth="4.2"
+        android:strokeColor="#146C2E"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M63.8,69.8 L70.4,78.4"
+        android:strokeWidth="4.2"
+        android:strokeColor="#146C2E"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M41.2,75.0 L66.8,75.0"
+        android:strokeWidth="3.2"
+        android:strokeColor="#2E964B"
+        android:strokeLineCap="round" />
+
+    <!-- 4. Sleek Aerodynamic High-Speed Bullet Train Body (Vibrant M3E Emerald) -->
+    <path
+        android:fillColor="#1B7A37"
+        android:pathData="M54,29.5 C64.4,29.5 71.0,37.2 71.0,48.2 L71.0,59.5 C71.0,66.6 64.8,71.2 54.0,71.2 C43.2,71.2 37.0,66.6 37.0,59.5 L37.0,48.2 C37.0,37.2 43.6,29.5 54,29.5 Z" />
+
+    <!-- 5. Upper Expressive Tonal Crown Highlight -->
+    <path
+        android:fillColor="#30A150"
+        android:pathData="M54,29.5 C63.0,29.5 69.4,35.6 70.8,44.2 C66.0,41.6 60.2,40.4 54,40.4 C47.8,40.4 42.0,41.6 37.2,44.2 C38.6,35.6 45.0,29.5 54,29.5 Z" />
+
+    <!-- 6. Lower Tapered Aerodynamic Nose Cone (Soft Luminous Mint-Ivory) -->
+    <path
+        android:fillColor="#EBF8EE"
+        android:pathData="M37.4,57.5 C42.4,59.4 48.0,60.3 54.0,60.3 C60.0,60.3 65.6,59.4 70.6,57.5 L70.6,60.2 C69.8,66.4 64.0,70.6 54.0,70.6 C44.0,70.6 38.2,66.4 37.4,60.2 Z" />
+
+    <!-- 7. Panoramic Wrap-Around Cockpit Windshield -->
+    <path
+        android:fillColor="#0B3B1B"
+        android:pathData="M43.2,43.0 L64.8,43.0 C66.8,43.0 68.0,44.6 67.5,46.6 L66.3,51.6 C65.8,53.5 64.1,54.8 62.0,54.8 L46.0,54.8 C43.9,54.8 42.2,53.5 41.7,51.6 L40.5,46.6 C40.0,44.6 41.2,43.0 43.2,43.0 Z" />
+
+    <!-- Subtle Windshield Glint Pill -->
+    <path
+        android:fillColor="#66E4F5E8"
+        android:pathData="M44.5,45.6 L53.2,45.6 C54.1,45.6 54.8,46.3 54.8,47.2 C54.8,48.1 54.1,48.8 53.2,48.8 L44.5,48.8 C43.6,48.8 42.9,48.1 42.9,47.2 C42.9,46.3 43.6,45.6 44.5,45.6 Z" />
+
+    <!-- 8. Sleek Angled High-Speed Headlight Slits (Warm Sun-Gold Accent) -->
+    <path
+        android:fillColor="#FFC93C"
+        android:pathData="M41.8,61.6 L47.2,63.2 C48.2,63.5 48.8,64.5 48.5,65.4 C48.2,66.4 47.2,66.9 46.2,66.6 L40.8,65.0 C39.8,64.7 39.2,63.7 39.5,62.8 C39.8,61.8 40.8,61.3 41.8,61.6 Z" />
+    <path
+        android:fillColor="#FFC93C"
+        android:pathData="M66.2,61.6 L60.8,63.2 C59.8,63.5 59.2,64.5 59.5,65.4 C59.8,66.4 60.8,66.9 61.8,66.6 L67.2,65.0 C68.2,64.7 68.8,63.7 68.5,62.8 C68.2,61.8 67.2,61.3 66.2,61.6 Z" />
+
 </vector>

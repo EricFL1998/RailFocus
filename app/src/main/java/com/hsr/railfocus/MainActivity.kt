@@ -11,21 +11,29 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.hsr.railfocus.ui.navigation.Screen
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
+import com.hsr.railfocus.domain.model.isNightNow
 import com.hsr.railfocus.domain.service.WeatherManager
 import com.hsr.railfocus.ui.components.weather.WeatherAnimationOverlay
 import com.hsr.railfocus.ui.navigation.RailFocusNavGraph
 import com.hsr.railfocus.service.FocusTimerService
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -42,7 +50,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val themeMode by userPreferencesRepository.themeMode.collectAsState(initial = "auto")
+            val themeMode by userPreferencesRepository.themeMode.collectAsStateWithLifecycle(initialValue = "auto")
             val darkTheme = when (themeMode) {
                 "light" -> false
                 "dark" -> true
@@ -53,19 +61,31 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    val activeWeatherCondition by weatherManager.activeCondition.collectAsState()
+                    val activeWeatherCondition by weatherManager.activeCondition.collectAsStateWithLifecycle()
                     val navController = rememberNavController()
                     val currentBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentDestination = currentBackStackEntry?.destination
-                    var focusPhase by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("None") }
-                    var seatSelectionVisible by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    var focusPhase by remember { mutableStateOf("None") }
+                    var seatSelectionVisible by remember { mutableStateOf(false) }
 
-                    // 设置、专注场景管理、总旅程视图为独立管理或历史报表页面，不覆盖动态天气粒子
+                    // 生命周期感知的真实时钟昼夜状态（每分钟刷新一次，跨越 18:00/06:00 时自动平滑切换）
+                    val lifecycleOwner = LocalLifecycleOwner.current
+                    val isNight by produceState(initialValue = isNightNow(), key1 = lifecycleOwner) {
+                        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            while (true) {
+                                value = isNightNow()
+                                delay(60_000L)
+                            }
+                        }
+                    }
+
+                    // 设置、专注场景管理、总旅程视图与年度总结页不覆盖动态天气粒子
                     val isWeatherExcluded = currentDestination?.let { dest ->
                         dest.hasRoute<Screen.Settings>() ||
                             dest.hasRoute<Screen.FocusTypeSettings>() ||
                             dest.hasRoute<Screen.AllJourneys>() ||
-                            dest.hasRoute<Screen.Onboarding>()
+                            dest.hasRoute<Screen.Onboarding>() ||
+                            dest.hasRoute<Screen.AnnualSummary>()
                     } ?: false
 
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -79,13 +99,11 @@ class MainActivity : ComponentActivity() {
                         }
 
                         // 全局动态天气动画浮层（下雨、下雪、雷雨、沙尘等，完全透传触摸交互）
-                        // 在设置、专注场景、总旅程视图自动退隐，回到主页与旅程页面时平滑恢复
-                        // 仅以真实物理时钟（19:00~06:00）作为夜间气象动效触发源，不将应用深色外观偏好与自然昼夜混淆
-                        val isNight = com.hsr.railfocus.domain.model.isNightNow()
+                        // 在专注页限定在地图可视区域上方柔和渐隐，避免遮挡底部 Material 3 Expressive 专注卡片
                         WeatherAnimationOverlay(
-                            // 选座与检票属于强聚焦弹层，不叠加天气粒子
                             condition = if (!isWeatherExcluded && focusPhase != "CheckIn" && !seatSelectionVisible) activeWeatherCondition else null,
                             isNight = isNight,
+                            boundedToMap = focusPhase == "FocusSession",
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

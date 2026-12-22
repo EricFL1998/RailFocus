@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,6 +80,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -111,6 +113,9 @@ import com.hsr.railfocus.domain.model.StationFactsProvider
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.HistoryViewModel
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.util.ProvinceFormatter
 import java.text.NumberFormat
 import java.util.Locale
@@ -146,19 +151,17 @@ fun DataContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 2.dp, start = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = stringResource(R.string.data_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Black,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
 
@@ -233,10 +236,11 @@ fun DataBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         modifier = Modifier.fillMaxHeight(),
-        containerColor = MaterialTheme.colorScheme.background,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
-            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f))
+            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant)
         },
     ) {
         DataContent(
@@ -307,46 +311,54 @@ private fun FrequentFlyerCard(
         )
     }
 
+    val reduceMotion = LocalReduceMotion.current
+
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .height(205.dp),
-        shape = RoundedCornerShape(20.dp),
+            .height(208.dp),
+        shape = RoundedCornerShape(28.dp),
         border = style.border,
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(style.bg)
         ) {
-            val infiniteTransition = rememberInfiniteTransition(label = "metal_sheen")
-            val sheenAnim = infiniteTransition.animateFloat(
-                initialValue = -0.5f,
-                targetValue = 1.5f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(4000, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "sheen_offset"
-            )
+            val sheenOffset = if (reduceMotion) {
+                0.25f
+            } else {
+                val infiniteTransition = rememberInfiniteTransition(label = "metal_sheen")
+                infiniteTransition.animateFloat(
+                    initialValue = -0.5f,
+                    targetValue = 1.5f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(4000, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "sheen_offset"
+                ).value
+            }
 
-            // 1. 金属拉丝斜切全息反光层与动态扫光（在绘制层读取动画状态，消除卡片持续重组）
+            // 1. 金属拉丝斜切全息反光层与动态扫光（尊重减弱动效/省电模式）
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawRect(style.sheen)
-                val sheenX = size.width * sheenAnim.value
-                val sheenW = size.width * 0.35f
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            style.accent.copy(alpha = 0.16f),
-                            Color.Transparent
-                        ),
-                        start = Offset(sheenX, 0f),
-                        end = Offset(sheenX + sheenW, size.height)
+                if (!reduceMotion) {
+                    val sheenX = size.width * sheenOffset
+                    val sheenW = size.width * 0.35f
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                style.accent.copy(alpha = 0.16f),
+                                Color.Transparent
+                            ),
+                            start = Offset(sheenX, 0f),
+                            end = Offset(sheenX + sheenW, size.height)
+                        )
                     )
-                )
+                }
                 // 实体物理卡顶部的微光高光边缘线
                 drawLine(
                     color = Color.White.copy(alpha = 0.25f),
@@ -547,7 +559,7 @@ private fun TotalDistanceCard(
     )
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(32.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
         ),
@@ -566,7 +578,7 @@ private fun TotalDistanceCard(
                     contentDescription = null,
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.primary)
                         .padding(10.dp),
                     colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary),
@@ -574,27 +586,33 @@ private fun TotalDistanceCard(
                 Text(
                     text = stringResource(R.string.data_total_distance),
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = NumberFormat.getNumberInstance(Locale.CHINA).format(animDistanceKm.toLong()) + " " + stringResource(R.string.history_unit_km),
-                    style = MaterialTheme.typography.displayMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Black,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
-                                DistanceScaleEquivalence(totalDistanceKm = totalDistanceKm)
+                DistanceScaleEquivalence(totalDistanceKm = totalDistanceKm)
             }
 
             // 总旅程视图入口：进入只展示已完成旅程线路的地图
+            val allJourneysSource = remember { MutableInteractionSource() }
             FilledTonalButton(
                 onClick = onAllJourneysClick,
-                modifier = Modifier.fillMaxWidth(),
+                interactionSource = allJourneysSource,
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .pressScale(allJourneysSource),
                 colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             ) {
                 Icon(
@@ -606,7 +624,7 @@ private fun TotalDistanceCard(
                 Text(
                     text = stringResource(R.string.data_all_journeys_entry),
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.ExtraBold,
                 )
             }
         }
@@ -769,10 +787,10 @@ private fun WeeklyFocusChart(
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                contentColor = MaterialTheme.colorScheme.onSurface,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
         Column(
@@ -781,18 +799,26 @@ private fun WeeklyFocusChart(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Default.Insights,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+                Surface(
+                    modifier = Modifier.size(34.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Insights,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
                 Text(
                     text = stringResource(R.string.data_recent_focus),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                 )
             }
 
@@ -803,8 +829,9 @@ private fun WeeklyFocusChart(
                     hint = stringResource(R.string.data_recent_focus_empty),
                 )
             } else {
-                val maxMinutes = data.maxOfOrNull { it.second } ?: 1
+                val maxMinutes = (data.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
                 val barColor = MaterialTheme.colorScheme.primary
+                val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                 val animRatio = remember(data) { Animatable(0f) }
                 LaunchedEffect(data) {
                     animRatio.animateTo(1f, animationSpec = tween(650, easing = FastOutSlowInEasing))
@@ -813,7 +840,7 @@ private fun WeeklyFocusChart(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 16.dp),
+                        .padding(top = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Canvas(
@@ -824,23 +851,45 @@ private fun WeeklyFocusChart(
                         val width = size.width
                         val height = size.height
                         val spacing = width / data.size
-                        // 底部留出余量，最低点不会贴住画布边缘
-                        val baseline = height - 4.dp.toPx()
+                        // 上下预留安全边距，数据点与光晕不会贴边裁切
+                        val topPad = 14.dp.toPx()
+                        val baseline = height - 6.dp.toPx()
+                        val usableHeight = (baseline - topPad).coerceAtLeast(1f)
                         val currentRatio = animRatio.value
 
-                        // 绘制背景渐变
+                        // 柔和水平参考线，让单点与多点趋势都有清晰视觉基准
+                        for (step in 0..2) {
+                            val gy = topPad + usableHeight * (step / 2f)
+                            drawLine(
+                                color = guideColor,
+                                start = Offset(0f, gy),
+                                end = Offset(width, gy),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                        }
+
                         val points = data.mapIndexed { index, (_, value) ->
-                            val x = index * spacing + spacing / 2
-                            val y = baseline - (value.toFloat() / maxMinutes * baseline * 0.9f * currentRatio)
+                            val x = index * spacing + spacing / 2f
+                            val ratio = (value.toFloat() / maxMinutes).coerceIn(0f, 1f)
+                            val y = baseline - (ratio * usableHeight * currentRatio)
                             Offset(x, y)
                         }
 
                         if (points.size >= 2) {
-                            val areaPath = Path().apply {
+                            // 多点：平滑三次贝塞尔曲线 + 渐变面积填充
+                            val curvePath = Path().apply {
                                 moveTo(points.first().x, points.first().y)
-                                points.drop(1).forEach { lineTo(it.x, it.y) }
-                                lineTo(points.last().x, height)
-                                lineTo(points.first().x, height)
+                                for (i in 0 until points.lastIndex) {
+                                    val p0 = points[i]
+                                    val p1 = points[i + 1]
+                                    val midX = (p0.x + p1.x) * 0.5f
+                                    cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                                }
+                            }
+                            val areaPath = Path().apply {
+                                addPath(curvePath)
+                                lineTo(points.last().x, baseline)
+                                lineTo(points.first().x, baseline)
                                 close()
                             }
 
@@ -848,54 +897,102 @@ private fun WeeklyFocusChart(
                                 path = areaPath,
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        barColor.copy(alpha = 0.3f),
-                                        barColor.copy(alpha = 0.05f)
+                                        barColor.copy(alpha = 0.28f),
+                                        barColor.copy(alpha = 0.02f)
                                     ),
-                                    startY = 0f,
-                                    endY = height
+                                    startY = topPad,
+                                    endY = baseline
                                 )
                             )
 
-                            // 绘制平滑曲线
                             drawPath(
-                                path = Path().apply {
-                                    moveTo(points.first().x, points.first().y)
-                                    points.drop(1).forEach { lineTo(it.x, it.y) }
-                                },
+                                path = curvePath,
                                 color = barColor,
-                                style = Stroke(width = 4.dp.toPx()),
-                                alpha = 0.8f
+                                style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
+                                alpha = 0.92f
                             )
 
-                            // 绘制数据点
                             points.forEach { point ->
                                 drawCircle(
                                     color = Color.White,
-                                    radius = 4.dp.toPx(),
+                                    radius = 4.5.dp.toPx(),
                                     center = point
                                 )
                                 drawCircle(
                                     color = barColor,
-                                    radius = 4.dp.toPx(),
+                                    radius = 4.5.dp.toPx(),
                                     center = point,
-                                    style = Stroke(width = 2.dp.toPx())
+                                    style = Stroke(width = 2.2.dp.toPx())
                                 )
                             }
+                        } else if (points.size == 1) {
+                            // 单次旅程态：绘制 Material 3 Expressive 渐变圆角立柱 + 柔光高亮点，避免画布空白
+                            val pt = points.first()
+                            val barWidth = 34.dp.toPx()
+                            val barHeight = (baseline - pt.y).coerceAtLeast(8.dp.toPx())
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        barColor.copy(alpha = 0.34f),
+                                        barColor.copy(alpha = 0.06f),
+                                    ),
+                                    startY = pt.y,
+                                    endY = baseline,
+                                ),
+                                topLeft = Offset(pt.x - barWidth / 2f, pt.y),
+                                size = androidx.compose.ui.geometry.Size(barWidth, barHeight),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f, barWidth / 2f),
+                            )
+                            drawLine(
+                                color = barColor.copy(alpha = 0.55f),
+                                start = Offset(pt.x, pt.y),
+                                end = Offset(pt.x, baseline),
+                                strokeWidth = 3.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+                            drawCircle(
+                                color = barColor.copy(alpha = 0.22f),
+                                radius = 12.dp.toPx(),
+                                center = pt,
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = 5.5.dp.toPx(),
+                                center = pt,
+                            )
+                            drawCircle(
+                                color = barColor,
+                                radius = 5.5.dp.toPx(),
+                                center = pt,
+                                style = Stroke(width = 2.5.dp.toPx()),
+                            )
                         }
                     }
 
-                    // X 轴标签放在画布下方，避免曲线穿过日期文字
+                    // X 轴标签：日期 + 时长（等宽数字），单点与多点均直观可读
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceAround,
                     ) {
-                        data.forEach { (label, _) ->
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            )
+                        data.forEach { (label, minutes) ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "${minutes}m",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    maxLines = 1,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                )
+                            }
                         }
                     }
                 }
@@ -1014,11 +1111,11 @@ private fun CompactStatTile(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1026,7 +1123,7 @@ private fun CompactStatTile(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                tint = MaterialTheme.colorScheme.primary,
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -1035,15 +1132,15 @@ private fun CompactStatTile(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = value,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                     )
@@ -1051,7 +1148,7 @@ private fun CompactStatTile(
                     Text(
                         text = unit,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 2.dp),
                     )
                 }
@@ -1073,12 +1170,17 @@ private fun ExpandableSection(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = Motion.expressiveSpatial,
+        label = "section_chevron",
+    )
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
@@ -1092,16 +1194,16 @@ private fun ExpandableSection(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Surface(
-                    modifier = Modifier.size(34.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    modifier = Modifier.size(38.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp),
                         )
                     }
                 }
@@ -1112,23 +1214,25 @@ private fun ExpandableSection(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    imageVector = Icons.Default.ExpandMore,
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier
+                        .size(22.dp)
+                        .graphicsLayer { rotationZ = chevronRotation },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
@@ -1357,15 +1461,15 @@ private fun ProvinceChip(
     lit: Boolean,
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = CircleShape,
         color = if (lit) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            MaterialTheme.colorScheme.surfaceContainerHigh
         },
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -1380,11 +1484,11 @@ private fun ProvinceChip(
             Text(
                 text = name,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (lit) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (lit) FontWeight.Bold else FontWeight.Medium,
                 color = if (lit) {
                     MaterialTheme.colorScheme.onPrimary
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 },
             )
         }

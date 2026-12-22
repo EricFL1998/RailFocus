@@ -5,8 +5,10 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.hsr.railfocus.data.local.dataaccess.EdgeDataAccess
+import com.hsr.railfocus.data.local.dataaccess.EdgeGeometryDataAccess
 import com.hsr.railfocus.data.local.dataaccess.StationDataAccess
 import com.hsr.railfocus.data.local.entity.EdgeEntity
+import com.hsr.railfocus.data.local.entity.EdgeGeometryEntity
 import com.hsr.railfocus.data.local.entity.StationEntity
 
 /**
@@ -26,19 +28,22 @@ import com.hsr.railfocus.data.local.entity.StationEntity
     entities = [
         StationEntity::class,
         EdgeEntity::class,
+        EdgeGeometryEntity::class,
     ],
-    version = 1, // 独立版本号
+    version = 2, // 升级至真实 OSM 物理铁路路网 + edge_geometries 折线表
     exportSchema = false,
 )
 abstract class RailDatabase : RoomDatabase() {
     abstract fun stationDataAccess(): StationDataAccess
     abstract fun edgeDataAccess(): EdgeDataAccess
+    abstract fun edgeGeometryDataAccess(): EdgeGeometryDataAccess
 
     companion object {
         const val DATABASE_NAME = "rail_static.db"
         private const val ASSET_PATH = "databases/rail_focus.db"
         private const val PREFS_NAME = "rail_db_prefs"
         private const val KEY_ASSET_HASH = "last_asset_hash"
+        private const val KEY_APK_STAMP = "last_apk_stamp"
 
         @Volatile
         private var INSTANCE: RailDatabase? = null
@@ -53,13 +58,21 @@ abstract class RailDatabase : RoomDatabase() {
             val appContext = context.applicationContext
 
             val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val assetHash = computeAssetHash(appContext)
-            val assetChanged = assetHash != null &&
-                assetHash != prefs.getString(KEY_ASSET_HASH, null)
+            val currentApkStamp = computeApkStamp(appContext)
+            val savedApkStamp = prefs.getString(KEY_APK_STAMP, null)
+            val dbExists = appContext.getDatabasePath(DATABASE_NAME).exists()
 
-            if (assetChanged) {
-                // 数据文件有更新：删除旧的本地副本，强制 Room 重新从 assets 复制
-                appContext.deleteDatabase(DATABASE_NAME)
+            // 仅在首次安装、APK 覆盖更新（versionCode/lastUpdateTime 变化）或本地库缺失时才计算 SHA-256，
+            // 日常冷启动直接跳过 3.36MB 全文件哈希，消除主线程 I/O 阻塞。
+            var assetChanged = false
+            var computedHash: String? = null
+            if (!dbExists || currentApkStamp == null || currentApkStamp != savedApkStamp) {
+                computedHash = computeAssetHash(appContext)
+                assetChanged = computedHash != null &&
+                    computedHash != prefs.getString(KEY_ASSET_HASH, null)
+                if (assetChanged) {
+                    appContext.deleteDatabase(DATABASE_NAME)
+                }
             }
 
             val database = Room.databaseBuilder(
@@ -70,12 +83,23 @@ abstract class RailDatabase : RoomDatabase() {
                 .createFromAsset(ASSET_PATH)
                 .build()
 
-            // 复制成功后再记录哈希；若中途崩溃，下次启动会因哈希不一致再次重拷
-            if (assetChanged && assetHash != null) {
-                prefs.edit().putString(KEY_ASSET_HASH, assetHash).apply()
+            if (computedHash != null || (currentApkStamp != null && currentApkStamp != savedApkStamp)) {
+                prefs.edit().apply {
+                    if (computedHash != null) putString(KEY_ASSET_HASH, computedHash)
+                    if (currentApkStamp != null) putString(KEY_APK_STAMP, currentApkStamp)
+                }.apply()
             }
 
             return database
+        }
+
+        private fun computeApkStamp(context: Context): String? {
+            return try {
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                "${info.longVersionCode}_${info.lastUpdateTime}"
+            } catch (_: Exception) {
+                null
+            }
         }
 
         /** 计算 assets 中预置数据库文件的 SHA-256；读取失败返回 null（不动现有数据库）。 */

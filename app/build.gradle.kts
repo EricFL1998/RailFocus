@@ -11,18 +11,29 @@ android {
     compileSdk = 37
 
     defaultConfig {
-       applicationId = "com.hsr.railfocus"
+        applicationId = "com.hsr.railfocus"
         minSdk = 31
-       targetSdk = 37
-        versionCode = 14
-        versionName = "2.1"
+        targetSdk = 37
+        versionCode = 15
+        versionName = "3.0"
 
-       testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // minSdk 31 (Android 12+) 真机几乎全部为 arm64-v8a；默认仅打包 arm64-v8a（省 ~33 MB），
+        // 如需在 x86_64 模拟器调试可附加 -PincludeEmulatorAbi=true
+        ndk {
+            abiFilters += if (project.hasProperty("includeEmulatorAbi")) {
+                listOf("arm64-v8a", "x86_64")
+            } else {
+                listOf("arm64-v8a")
+            }
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -35,6 +46,23 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+    packaging {
+        // 面向直装 APK 分发（GitHub Releases / 本地安装）：启用 ZIP 压缩 native .so 与 .dex，大幅缩减安装包体积
+        jniLibs {
+            useLegacyPackaging = true
+        }
+        dex {
+            useLegacyPackaging = true
+        }
+        resources {
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/INDEX.LIST",
+                "/META-INF/DEPENDENCIES",
+                "DebugProbesKt.bin",
+            )
+        }
     }
 }
 
@@ -86,9 +114,6 @@ dependencies {
 
     // Play Services Location
     implementation(libs.play.services.location)
-
-    // Vico charts
-    implementation(libs.vico.compose.m3)
 
     // Coil for Compose image loading
     implementation("io.coil-kt:coil-compose:2.7.0")

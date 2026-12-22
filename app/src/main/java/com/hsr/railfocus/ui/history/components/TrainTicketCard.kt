@@ -60,6 +60,7 @@ fun TrainTicketCard(
     modifier: Modifier = Modifier,
     forceDarkTheme: Boolean? = null,
     isPunched: Boolean = true,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     onClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -175,7 +176,7 @@ fun TrainTicketCard(
                     drawLayer(captureLayer)
                 }
                 .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactionSource,
                     indication = null,
                     onClick = { onClick?.invoke() },
                     onLongClick = {
@@ -641,10 +642,13 @@ private suspend fun shareTicket(
         val bitmap = withContext(Dispatchers.Default) {
             layer.toImageBitmap().asAndroidBitmap()
         }
-        val dir = java.io.File(context.cacheDir, "tickets").apply { mkdirs() }
-        val file = java.io.File(dir, "ticket_" + ticket.record.id + ".png")
-        java.io.FileOutputStream(file).use { out ->
-            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        val file = withContext(Dispatchers.IO) {
+            val dir = java.io.File(context.cacheDir, "tickets").apply { mkdirs() }
+            val outFile = java.io.File(dir, "ticket_" + ticket.record.id + ".png")
+            java.io.FileOutputStream(outFile).use { out ->
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            }
+            outFile
         }
         val uri = FileProvider.getUriForFile(
             context,

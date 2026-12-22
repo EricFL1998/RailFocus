@@ -49,16 +49,17 @@ class FocusTimerWidget : androidx.glance.appwidget.GlanceAppWidget() {
         )
         val active = deps.journeyRepository().getActiveJourney()
         val timer = deps.journeyTimerService()
-        val remaining = if (timer.state.value is JourneyTimerService.TimerState.Running) {
-            timer.getRemainingSeconds()
-        } else {
-            active?.remainingSec
+        val isPaused = timer.state.value is JourneyTimerService.TimerState.Paused
+        val remaining = when (timer.state.value) {
+            is JourneyTimerService.TimerState.Running,
+            is JourneyTimerService.TimerState.Paused -> timer.getRemainingSeconds()
+            else -> active?.remainingSec
         }
 
         provideContent {
             GlanceTheme {
                 if (active != null) {
-                    ActiveJourneyContent(active, remaining)
+                    ActiveJourneyContent(active, remaining, isPaused)
                 } else {
                     IdleContent()
                 }
@@ -67,16 +68,16 @@ class FocusTimerWidget : androidx.glance.appwidget.GlanceAppWidget() {
     }
 
     @Composable
-    private fun ActiveJourneyContent(journey: JourneyRecord, currentRemaining: Int?) {
+    private fun ActiveJourneyContent(journey: JourneyRecord, currentRemaining: Int?, isPaused: Boolean) {
         val remainingSec = currentRemaining ?: journey.remainingSec ?: (journey.plannedDurationMin * 60)
         val totalSec = (journey.plannedDurationMin * 60).coerceAtLeast(1)
         val progress = (1f - remainingSec.toFloat() / totalSec).coerceIn(0f, 1f)
-        val remainingLabel = formatRemaining(remainingSec)
+        val remainingLabel = formatRemaining(remainingSec, isPaused)
 
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(ColorProvider(Color(0xE61E2A3A)))
+                .background(GlanceTheme.colors.surface)
                 .cornerRadius(24.dp)
                 .clickable(actionStartActivity<MainActivity>())
                 .padding(16.dp),
@@ -95,8 +96,8 @@ class FocusTimerWidget : androidx.glance.appwidget.GlanceAppWidget() {
                     Text(
                         text = journey.startStation.name + " → " + journey.endStation.name,
                         style = TextStyle(
-                            fontWeight = FontWeight.Medium,
-                            color = ColorProvider(Color.White),
+                            fontWeight = FontWeight.Bold,
+                            color = GlanceTheme.colors.onSurface,
                         ),
                         maxLines = 1,
                     )
@@ -105,22 +106,26 @@ class FocusTimerWidget : androidx.glance.appwidget.GlanceAppWidget() {
                     text = LocalContext.current.getString(R.string.widget_heading_to, journey.endStation.city),
                     style = TextStyle(
                         fontWeight = FontWeight.Medium,
-                        color = ColorProvider(Color(0xB3FFFFFF)),
+                        color = GlanceTheme.colors.onSurfaceVariant,
                     ),
+                    maxLines = 1,
                 )
                 Text(
                     text = remainingLabel,
                     style = TextStyle(
                         fontWeight = FontWeight.Bold,
-                        color = ColorProvider(Color.White),
+                        color = GlanceTheme.colors.primary,
                     ),
                     modifier = GlanceModifier.padding(top = 4.dp),
+                    maxLines = 1,
                 )
                 LinearProgressIndicator(
                     progress = progress,
                     modifier = GlanceModifier
                         .fillMaxWidth()
                         .padding(top = 8.dp),
+                    color = GlanceTheme.colors.primary,
+                    backgroundColor = GlanceTheme.colors.secondaryContainer,
                 )
             }
         }
@@ -131,7 +136,7 @@ class FocusTimerWidget : androidx.glance.appwidget.GlanceAppWidget() {
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(ColorProvider(Color(0xE61E2A3A)))
+                .background(GlanceTheme.colors.surface)
                 .cornerRadius(24.dp)
                 .clickable(actionStartActivity<MainActivity>())
                 .padding(16.dp),
@@ -143,17 +148,17 @@ class FocusTimerWidget : androidx.glance.appwidget.GlanceAppWidget() {
             ) {
                 Text(
                     text = LocalContext.current.getString(R.string.widget_idle_title),
-                    style = TextStyle(color = ColorProvider(Color.White)),
+                    style = TextStyle(color = GlanceTheme.colors.onSurface),
                 )
                 Text(
                     text = LocalContext.current.getString(R.string.widget_idle_action),
                     style = TextStyle(
                         fontWeight = FontWeight.Bold,
-                        color = ColorProvider(Color.White),
+                        color = GlanceTheme.colors.onPrimaryContainer,
                     ),
                     modifier = GlanceModifier
                         .padding(top = 8.dp)
-                        .background(ColorProvider(Color(0x40FFFFFF)))
+                        .background(GlanceTheme.colors.primaryContainer)
                         .cornerRadius(16.dp)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
@@ -161,10 +166,15 @@ class FocusTimerWidget : androidx.glance.appwidget.GlanceAppWidget() {
         }
     }
 
-    private fun formatRemaining(totalSeconds: Int): String {
-        val minutes = totalSeconds / 60
-        val seconds = totalSeconds % 60
-        return "%02d:%02d".format(minutes, seconds)
+    @Composable
+    private fun formatRemaining(totalSeconds: Int, isPaused: Boolean): String {
+        val minutes = ((totalSeconds + 59) / 60).coerceAtLeast(1)
+        val base = LocalContext.current.getString(R.string.focus_estimated_time, minutes)
+        return if (isPaused) {
+            "$base · ${LocalContext.current.getString(R.string.focus_paused_badge)}"
+        } else {
+            base
+        }
     }
 }
 

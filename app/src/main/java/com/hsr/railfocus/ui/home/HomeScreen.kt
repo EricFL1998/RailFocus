@@ -40,6 +40,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
@@ -70,14 +76,15 @@ fun HomeScreen(
     onSettingsClick: () -> Unit,
     onAllJourneysClick: () -> Unit,
     onFocusTypeSettingsClick: () -> Unit = {},
+    onAnnualSummaryClick: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope,
     viewModel: HomeViewModel = hiltViewModel(),
     focusSessionViewModel: FocusSessionViewModel = hiltViewModel(),
     onPhaseChanged: (String) -> Unit = {},
     onSeatSelectionVisibilityChanged: (Boolean) -> Unit = {},
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    val focusUiState by focusSessionViewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val focusUiState by focusSessionViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var phase by rememberSaveable { mutableStateOf(HomePhase.None) }
@@ -89,9 +96,9 @@ fun HomeScreen(
     var pendingSeatNumber by remember { mutableStateOf<String?>(null) }
 
     val timeSelectionViewModel: TimeSelectionViewModel = hiltViewModel()
-    val timeSelectionUiState by timeSelectionViewModel.uiState.collectAsState()
-    val searchQuery by timeSelectionViewModel.searchQuery.collectAsState()
-    val searchResults by timeSelectionViewModel.searchResults.collectAsState()
+    val timeSelectionUiState by timeSelectionViewModel.uiState.collectAsStateWithLifecycle()
+    val searchQuery by timeSelectionViewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchResults by timeSelectionViewModel.searchResults.collectAsStateWithLifecycle()
 
     // 进入路线选择时把时长重置回最小值，保证每次进入都默认是最少时间。
     // 返回首页时的重置挪到退出转场结束之后（见下面回到首页稳定后的重置）：
@@ -121,50 +128,47 @@ fun HomeScreen(
         label = "phase_transition"
     )
 
-    // 取消/结束旅程后 focusUiState.path 仍残留上次路线数据，
-    // 若继续传给相机会在退出路线选择时把旧旅程路线重新框选、绘制到首页。
-    // 因此只在专注阶段消费实时路径，退出动画期间用快照，
-    // 稳定回到首页后丢弃快照。
     var lastFocusPath by remember { mutableStateOf<List<Station>?>(null) }
-    if (phase == HomePhase.FocusSession) {
-        focusUiState.path?.path?.let { lastFocusPath = it }
-    }
-
-    // 退出路线选择时不能再读 timeSelectionUiState.selectedDestination：
-    // 回到首页那一刻会把时长重置回最小值、目的地列表被整表替换，
-    // 选中项会变成"最接近最小时长"的那条路线（即列表里的第一条），
-    // 退出动画就会从它、而不是用户真正选中的那条路线开始推回首页。
-    // 与专注路径同理，退出期间改用离开路线选择那一刻的路线快照。
-    var lastRouteStations by remember { mutableStateOf<List<Station>?>(null) }
-    if (phase == HomePhase.JourneySelection) {
-        timeSelectionUiState.selectedDestination?.pathStations?.let { lastRouteStations = it }
-    }
-
-    // 稳定回到首页（退出转场结束）后才丢弃快照并重置时长：
-    // 推迟到这一刻，退出动画期间才能一直用用户选中的那条路线。
-    LaunchedEffect(phase, transitionProgress) {
-        if (phase == HomePhase.None && transitionProgress == 0f) {
-            lastFocusPath = null
-            lastRouteStations = null
-            timeSelectionViewModel.resetToMinimum()
+    var lastFocusSegments by remember { mutableStateOf<List<List<com.hsr.railfocus.util.GeoPoint>>>(emptyList()) }
+    LaunchedEffect(phase, focusUiState.path, focusUiState.routeSegments) {
+        if (phase == HomePhase.FocusSession) {
+            focusUiState.path?.path?.let { lastFocusPath = it }
+            if (focusUiState.routeSegments.isNotEmpty()) {
+                lastFocusSegments = focusUiState.routeSegments
+            }
         }
     }
 
-    PredictiveBackHandler(enabled = phase != HomePhase.None) { progressFlow ->
+    var lastRouteStations by remember { mutableStateOf<List<Station>?>(null) }
+    var lastRouteSegments by remember { mutableStateOf<List<List<com.hsr.railfocus.util.GeoPoint>>>(emptyList()) }
+    LaunchedEffect(phase, timeSelectionUiState.selectedDestination, timeSelectionUiState.selectedRouteSegments) {
+        if (phase == HomePhase.JourneySelection) {
+            timeSelectionUiState.selectedDestination?.pathStations?.let { lastRouteStations = it }
+            if (timeSelectionUiState.selectedRouteSegments.isNotEmpty()) {
+                lastRouteSegments = timeSelectionUiState.selectedRouteSegments
+            }
+        }
+    }
+
+    // 稳定回到首页（退出转场结束）后才丢弃快照并重置时长，使用 snapshotFlow 避免每帧重启协程
+    LaunchedEffect(Unit) {
+        snapshotFlow { phase == HomePhase.None && transitionProgress == 0f }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect {
+                lastFocusPath = null
+                lastFocusSegments = emptyList()
+                lastRouteStations = null
+                lastRouteSegments = emptyList()
+                timeSelectionViewModel.resetToMinimum()
+            }
+    }
+
+    // FocusSession 阶段交由 FocusSessionScreen 内部的 PredictiveBackHandler 弹出确认框，避免误滑直接终止旅程
+    PredictiveBackHandler(enabled = phase != HomePhase.None && phase != HomePhase.FocusSession) { progressFlow ->
         try {
             progressFlow.collect { _ -> }
-            if (phase == HomePhase.FocusSession) {
-                activeDestinationJson = ""
-                pendingDestination = null
-                pendingFocusType = null
-                pendingSeatNumber = null
-                if (focusUiState.isCompleted) {
-                    focusSessionViewModel.resetSession()
-                } else {
-                    focusSessionViewModel.stop()
-                }
-                phase = HomePhase.None
-            } else if (phase == HomePhase.CheckIn) {
+            if (phase == HomePhase.CheckIn) {
                 phase = HomePhase.JourneySelection
             } else {
                 phase = HomePhase.None
@@ -175,20 +179,22 @@ fun HomeScreen(
     var bottomPanelHeightWithMargin by remember { androidx.compose.runtime.mutableIntStateOf(180) }
     var bottomPanelMeasured by remember { mutableStateOf(false) }
 
-    SharedTransitionLayout {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        ) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
             val cameraState = computeCameraState(
                 progress = transitionProgress,
                 homeTarget = homeTarget,
                 startStation = if (phase == HomePhase.JourneySelection || phase == HomePhase.CheckIn) timeSelectionUiState.startStation else uiState.currentStation,
                 selectedDestination = timeSelectionUiState.selectedDestination,
+                selectedRouteSegments = timeSelectionUiState.selectedRouteSegments,
                 phase = phase,
                 focusPath = if (phase == HomePhase.FocusSession) focusUiState.path?.path else lastFocusPath,
-                exitRouteStations = lastRouteStations
+                focusSegments = if (phase == HomePhase.FocusSession) focusUiState.routeSegments else lastFocusSegments,
+                exitRouteStations = lastRouteStations,
+                exitRouteSegments = lastRouteSegments,
             )
 
             MapLibreView(
@@ -205,13 +211,14 @@ fun HomeScreen(
                 showStationMarkers = true,
                 cameraTargetBounds = cameraState.targetBounds,
                 routeStations = cameraState.routeStations,
+                routeSegments = cameraState.routeSegments,
                 trainProgress = focusUiState.overallProgress,
                 showTrainMarker = (phase == HomePhase.FocusSession),
                 enableGestures = (phase == HomePhase.None || phase == HomePhase.JourneySelection),
                 cameraInsetLeftDp = 32,
-                cameraInsetTopDp = if (phase == HomePhase.FocusSession) 120 else 100,
+                cameraInsetTopDp = if (phase == HomePhase.FocusSession) 112 else 100,
                 cameraInsetRightDp = 32,
-                cameraInsetBottomDp = if (phase == HomePhase.FocusSession) 220 else bottomPanelHeightWithMargin,
+                cameraInsetBottomDp = if (phase == HomePhase.FocusSession) 290 else bottomPanelHeightWithMargin,
                 showLocationMarker = phase != HomePhase.FocusSession,
                 basemapLabelOpacity = if (phase == HomePhase.FocusSession) 0.45f else 1.0f,
             )
@@ -230,6 +237,20 @@ fun HomeScreen(
             // 只剩一张空地图，路线面板随后才淡入，观感上就是闪现。
             // 包进 AnimatedVisibility 后它会全程参与布局并同步淡出，
             // 共享元素才能像退出时那样从首页位置连续形变到路线面板位置。
+            // 生命周期感知的年度总结开放窗口判定（每年 12/21 ~ 12/31 限时解锁，1/1 00:00 自动隐藏）
+            val homeLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            val annualAvailability by produceState(
+                initialValue = com.hsr.railfocus.domain.model.AnnualSummaryWindow.evaluate(),
+                key1 = homeLifecycleOwner,
+            ) {
+                homeLifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                    while (true) {
+                        value = com.hsr.railfocus.domain.model.AnnualSummaryWindow.evaluate()
+                        kotlinx.coroutines.delay(60_000L)
+                    }
+                }
+            }
+
             AnimatedVisibility(
                 visible = phase == HomePhase.None || isPanelActive,
                 enter = EnterTransition.None, // 退出方向保持原样：首页立即完整出现
@@ -243,6 +264,9 @@ fun HomeScreen(
                     // 按钮叠在一起，看起来是重影。
                     animatedVisibilityScope = this,
                     uiState = uiState,
+                    annualAvailability = annualAvailability,
+                    showAnnualBanner = phase == HomePhase.None && annualAvailability.isUnlocked,
+                    onAnnualSummaryClick = onAnnualSummaryClick,
                     onStartJourney = { phase = HomePhase.JourneySelection },
                     onMyJourneysClick = { phase = HomePhase.MyJourneys },
                     onDataClick = { phase = HomePhase.Data },
@@ -309,7 +333,7 @@ fun HomeScreen(
                                     phase = HomePhase.JourneySelection
                                 }
                             )
-                        } ?: run {
+                        } ?: LaunchedEffect(Unit) {
                             phase = HomePhase.None
                         }
                     }
@@ -318,6 +342,9 @@ fun HomeScreen(
                             onBackHome = {
                                 phase = HomePhase.None
                                 activeDestinationJson = ""
+                                pendingDestination = null
+                                pendingFocusType = null
+                                pendingSeatNumber = null
                                 if (focusUiState.isCompleted) {
                                     focusSessionViewModel.resetSession()
                                 } else {
@@ -328,6 +355,7 @@ fun HomeScreen(
                                 else (pendingDestination?.toJson() ?: focusUiState.restoredDestinationJson),
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = this@AnimatedContent,
+                            showMap = false,
                         )
                     }
                     else -> Box(Modifier.fillMaxSize())
@@ -383,7 +411,7 @@ fun HomeScreen(
                 )
             }
 
-            val focusTypes by viewModel.focusTypes.collectAsState()
+            val focusTypes by viewModel.focusTypes.collectAsStateWithLifecycle()
 
             LaunchedEffect(showFocusTypePopup) {
                 onSeatSelectionVisibilityChanged(showFocusTypePopup)
@@ -414,7 +442,7 @@ fun HomeScreen(
             }
 
             // 启动时自动检查更新：发现新版本弹出提示，忽略同一版本后不再打扰
-            val pendingUpdate by viewModel.pendingUpdate.collectAsState()
+            val pendingUpdate by viewModel.pendingUpdate.collectAsStateWithLifecycle()
             var dismissedUpdateVersion by remember { mutableStateOf<String?>(null) }
             pendingUpdate?.let { updateInfo ->
                 if (dismissedUpdateVersion != updateInfo.version) {
@@ -428,7 +456,6 @@ fun HomeScreen(
                 }
             }
         }
-    }
 }
 
 private const val HOME_LAYER_FADE_MS = 300
@@ -441,7 +468,8 @@ private data class CameraState(
     val position: LatLng,
     val zoom: Double,
     val targetBounds: List<LatLng> = emptyList(),
-    val routeStations: List<Station> = emptyList()
+    val routeStations: List<Station> = emptyList(),
+    val routeSegments: List<List<com.hsr.railfocus.util.GeoPoint>> = emptyList(),
 )
 
 @Composable
@@ -450,9 +478,12 @@ private fun computeCameraState(
     homeTarget: LatLng,
     startStation: Station,
     selectedDestination: DestinationOption?,
+    selectedRouteSegments: List<List<com.hsr.railfocus.util.GeoPoint>>,
     phase: HomePhase,
     focusPath: List<Station>?,
-    exitRouteStations: List<Station>?
+    focusSegments: List<List<com.hsr.railfocus.util.GeoPoint>>,
+    exitRouteStations: List<Station>?,
+    exitRouteSegments: List<List<com.hsr.railfocus.util.GeoPoint>>,
 ): CameraState {
     val isRoutePerspective = phase == HomePhase.JourneySelection || phase == HomePhase.FocusSession || phase == HomePhase.CheckIn
     val isExiting = !isRoutePerspective && progress > 0f
@@ -461,21 +492,29 @@ private fun computeCameraState(
     // 我们必须继续提供之前的路线数据，否则地图层会瞬间变空导致“消失”感。
     val currentRoute = if (phase == HomePhase.FocusSession) {
         focusPath
-    } else if (phase == HomePhase.JourneySelection) {
+    } else if (phase == HomePhase.JourneySelection || phase == HomePhase.CheckIn) {
         selectedDestination?.pathStations
     } else if (isExiting) {
         // 退出阶段：使用离开路线时留下的路线快照供地图参考（用于退出动画）
         focusPath ?: exitRouteStations
     } else null
 
+    val currentSegments = if (phase == HomePhase.FocusSession) {
+        focusSegments
+    } else if (phase == HomePhase.JourneySelection || phase == HomePhase.CheckIn) {
+        selectedRouteSegments
+    } else if (isExiting) {
+        focusSegments.ifEmpty { exitRouteSegments }
+    } else emptyList()
+
     if (currentRoute.isNullOrEmpty()) {
         return CameraState(homeTarget, 4.0)
     }
 
-    val bounds = currentRoute.map { LatLng(it.lat, it.lng) }
+    val bounds = remember(currentRoute) { currentRoute.map { LatLng(it.lat, it.lng) } }
 
     // 注意：始终以 homeTarget 为基准位置，地图组件内部会根据 bounds 自动切换视角
-    return CameraState(homeTarget, 4.0, bounds, currentRoute)
+    return CameraState(homeTarget, 4.0, bounds, currentRoute, currentSegments)
 }
 
 @Composable
@@ -483,29 +522,37 @@ private fun HomeState(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope?,
     uiState: HomeUiState,
+    annualAvailability: com.hsr.railfocus.domain.model.AnnualSummaryAvailability,
+    showAnnualBanner: Boolean,
+    onAnnualSummaryClick: () -> Unit,
     onStartJourney: () -> Unit,
     onMyJourneysClick: () -> Unit,
     onDataClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
-        with(sharedTransitionScope) {
-            LocationHeader(
-                greeting = when(uiState.greeting) {
-                    "home_greeting_morning" -> stringResource(R.string.home_greeting_morning)
-                    "home_greeting_afternoon" -> stringResource(R.string.home_greeting_afternoon)
-                    "home_greeting_evening" -> stringResource(R.string.home_greeting_evening)
-                    else -> stringResource(R.string.home_greeting_default)
-                },
-                cityName = if (uiState.currentStationName == "南京") stringResource(R.string.home_city_placeholder) else uiState.currentStationName,
-                stationName = if (uiState.currentStationDisplayName == "南京南站") stringResource(R.string.home_location_placeholder) else uiState.currentStationDisplayName,
-                weatherInfo = uiState.weatherInfo,
-                weatherEnabled = uiState.weatherDisplayEnabled,
-                isNight = uiState.greeting == "home_greeting_evening" || com.hsr.railfocus.domain.model.isNightNow(),
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .padding(16.dp)
-                    .then(
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.Start,
+        ) {
+            with(sharedTransitionScope) {
+                LocationHeader(
+                    greeting = when(uiState.greeting) {
+                        "home_greeting_morning" -> stringResource(R.string.home_greeting_morning)
+                        "home_greeting_afternoon" -> stringResource(R.string.home_greeting_afternoon)
+                        "home_greeting_evening" -> stringResource(R.string.home_greeting_evening)
+                        else -> stringResource(R.string.home_greeting_default)
+                    },
+                    cityName = if (uiState.currentStationName == "南京") stringResource(R.string.home_city_placeholder) else uiState.currentStationName,
+                    stationName = if (uiState.currentStationDisplayName == "南京南站") stringResource(R.string.home_location_placeholder) else uiState.currentStationDisplayName,
+                    weatherInfo = uiState.weatherInfo,
+                    weatherEnabled = uiState.weatherDisplayEnabled,
+                    isNight = uiState.greeting == "home_greeting_evening" || com.hsr.railfocus.domain.model.isNightNow(),
+                    modifier = Modifier.then(
                         if (animatedVisibilityScope != null) {
                             Modifier.sharedBounds(
                                 rememberSharedContentState(key = "location-header"),
@@ -513,7 +560,21 @@ private fun HomeState(
                             )
                         } else Modifier
                     )
-            )
+                )
+            }
+
+            // 年度总结限时入口胶囊（每年 12/21 ~ 12/31 开放，1/1 00:00 自动收起）
+            AnimatedVisibility(
+                visible = showAnnualBanner,
+                enter = fadeIn(tween(320)) + expandVertically(),
+                exit = fadeOut(tween(220)) + shrinkVertically(),
+            ) {
+                AnnualSummaryEntryPill(
+                    year = annualAvailability.targetYear,
+                    daysRemaining = annualAvailability.daysRemaining,
+                    onClick = onAnnualSummaryClick,
+                )
+            }
         }
 
         HomeMenuContent(
@@ -524,6 +585,85 @@ private fun HomeState(
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope
         )
+    }
+}
+
+/**
+ * 主页年度总结限时解锁胶囊按钮（Material 3 Expressive）
+ */
+@Composable
+private fun AnnualSummaryEntryPill(
+    year: Int,
+    daysRemaining: Int,
+    onClick: () -> Unit,
+) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Surface(
+        onClick = {
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        interactionSource = interactionSource,
+        shape = androidx.compose.foundation.shape.CircleShape,
+        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.94f),
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f),
+        ),
+        tonalElevation = 4.dp,
+        shadowElevation = 6.dp,
+        modifier = Modifier.pressScale(interactionSource),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                modifier = Modifier.size(28.dp),
+                shape = androidx.compose.foundation.shape.CircleShape,
+                color = MaterialTheme.colorScheme.tertiary,
+                contentColor = MaterialTheme.colorScheme.onTertiary,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+
+            Text(
+                text = "${year} 年度总结",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+
+            Surface(
+                shape = androidx.compose.foundation.shape.CircleShape,
+                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+            ) {
+                Text(
+                    text = if (daysRemaining <= 1) "最后 1 天" else "余 $daysRemaining 天",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.78f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
 
@@ -540,6 +680,26 @@ private fun HomeMenuContent(
     val startInteractionSource = remember { MutableInteractionSource() }
     val myJourneysInteractionSource = remember { MutableInteractionSource() }
     val dataInteractionSource = remember { MutableInteractionSource() }
+
+    val startPressed by startInteractionSource.collectIsPressedAsState()
+    val myPressed by myJourneysInteractionSource.collectIsPressedAsState()
+    val dataPressed by dataInteractionSource.collectIsPressedAsState()
+
+    val startRadius by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (startPressed) 20.dp else 32.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+        label = "home_start_radius",
+    )
+    val myRadius by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (myPressed) 16.dp else 28.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+        label = "home_my_radius",
+    )
+    val dataRadius by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (dataPressed) 16.dp else 28.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+        label = "home_data_radius",
+    )
 
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -575,7 +735,7 @@ private fun HomeMenuContent(
                             .fillMaxWidth()
                             .height(64.dp)
                     }).pressScale(startInteractionSource),
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = RoundedCornerShape(startRadius),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary
                     ),
@@ -616,7 +776,7 @@ private fun HomeMenuContent(
                         onMyJourneysClick()
                     },
                     interactionSource = myJourneysInteractionSource,
-                    shape = RoundedCornerShape(27.dp),
+                    shape = RoundedCornerShape(myRadius),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -647,7 +807,7 @@ private fun HomeMenuContent(
                         onDataClick()
                     },
                     interactionSource = dataInteractionSource,
-                    shape = RoundedCornerShape(27.dp),
+                    shape = RoundedCornerShape(dataRadius),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer

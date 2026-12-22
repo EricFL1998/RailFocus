@@ -2,8 +2,11 @@ package com.hsr.railfocus.ui.timeselection.components
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,6 +39,7 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.ui.components.BulletTrainIcon
+import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.ui.timeselection.TimeSelectionUiState
 import org.maplibre.android.geometry.LatLng
 
@@ -110,6 +114,7 @@ fun JourneySelectionContent(
                 stations = routeStations.drop(1),
                 cameraTargetBounds = cameraTargetBounds,
                 routeStations = routeStations,
+                routeSegments = uiState.selectedRouteSegments,
                 cameraInsetLeftDp = sideInsetDp,
                 cameraInsetTopDp = topPanelHeightWithMargin,
                 cameraInsetRightDp = sideInsetDp,
@@ -169,16 +174,16 @@ fun JourneySelectionContent(
                                     }
                                 }
                             },
-                            shape = RoundedCornerShape(28.dp),
+                            shape = RoundedCornerShape(30.dp),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
                                 focusedTextColor = MaterialTheme.colorScheme.onSurface,
                                 unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                                 cursorColor = MaterialTheme.colorScheme.primary,
                                 focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = Color.Transparent
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                             ),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() })
@@ -194,17 +199,18 @@ fun JourneySelectionContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (showBackArrow) {
-                                IconButton(
+                                FilledTonalIconButton(
                                     onClick = onBack,
-                                    colors = IconButtonDefaults.iconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                                            contentColor = MaterialTheme.colorScheme.onSurface,
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(48.dp),
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
                                     ),
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                         contentDescription = stringResource(R.string.selection_back),
-                                        tint = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
                             } else {
@@ -213,20 +219,25 @@ fun JourneySelectionContent(
 
                             Spacer(modifier = Modifier.weight(1f))
 
+                            val searchBtnSource = remember { MutableInteractionSource() }
                             Surface(
                                 onClick = { isSearchActive = true },
+                                interactionSource = searchBtnSource,
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface, // 使用标准表面色
-                                tonalElevation = 3.dp, // 增加高度感
-                                shadowElevation = 4.dp, // 增加阴影，在暗色地图上更清晰
-                                modifier = Modifier.size(48.dp)
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                tonalElevation = 3.dp,
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .size(50.dp)
+                                    .pressScale(searchBtnSource)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Default.Search,
                                         contentDescription = stringResource(R.string.search_expand_cd),
                                         modifier = Modifier.size(24.dp),
-                                        tint = MaterialTheme.colorScheme.primary // 使用主色调，确保高亮可见
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -245,9 +256,10 @@ fun JourneySelectionContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 400.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
                     contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     tonalElevation = 4.dp,
                     shadowElevation = 8.dp
                 ) {
@@ -295,45 +307,35 @@ fun JourneySelectionContent(
                     .onGloballyPositioned { coordinates ->
                         bottomPanelSize = coordinates.size
                     }
-                    .padding(horizontal = 16.dp)
                     .padding(bottom = 16.dp)
                     .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color.Transparent,
-                    tonalElevation = 0.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(vertical = 0.dp),
-                        verticalArrangement = Arrangement.spacedBy(0.dp)
-                    ) {
-                        TimeDurationPicker(
-                            minDuration = uiState.minDuration,
-                            maxDuration = uiState.maxDuration,
-                            selectedDuration = uiState.selectedDuration,
-                            onDurationSelected = onDurationSelected
-                        )
-                    }
-                }
+                TimeDurationPicker(
+                    minDuration = uiState.minDuration,
+                    maxDuration = uiState.maxDuration,
+                    selectedDuration = uiState.selectedDuration,
+                    onDurationSelected = onDurationSelected,
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color.Transparent,
-                    tonalElevation = 0.dp,
+                DestinationList(
+                    destinations = uiState.destinations,
+                    selectedIndex = uiState.selectedDestinationIndex,
+                    isLoading = uiState.isCalculating,
+                    onDestinationSelected = onDestinationSelected,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 220.dp)
-                ) {
-                    DestinationList(
-                        destinations = uiState.destinations,
-                        selectedIndex = uiState.selectedDestinationIndex,
-                        isLoading = uiState.isCalculating,
-                        onDestinationSelected = onDestinationSelected
-                    )
-                }
+                        .heightIn(max = 220.dp),
+                )
+
+                val startBtnSource = remember { MutableInteractionSource() }
+                val startBtnPressed by startBtnSource.collectIsPressedAsState()
+                val startBtnRadius by animateDpAsState(
+                    targetValue = if (startBtnPressed) 18.dp else 30.dp,
+                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+                    label = "selection_start_radius",
+                )
 
                 Button(
                     onClick = {
@@ -342,9 +344,11 @@ fun JourneySelectionContent(
                             onStartFocus(selected)
                         }
                     },
+                    interactionSource = startBtnSource,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .padding(horizontal = 16.dp)
+                        .height(60.dp)
                         .then(
                             if (sharedTransitionScope != null && animatedVisibilityScope != null) {
                                 with(sharedTransitionScope) {
@@ -357,11 +361,16 @@ fun JourneySelectionContent(
                             } else {
                                 Modifier
                             }
-                        ),
+                        )
+                        .pressScale(startBtnSource),
                     enabled = uiState.selectedDuration != null && uiState.selectedDestination != null,
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(startBtnRadius),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(
+                        defaultElevation = 4.dp,
+                        pressedElevation = 1.dp,
                     )
                 ) {
                     BulletTrainIcon(
@@ -372,8 +381,8 @@ fun JourneySelectionContent(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.home_start_journey),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }

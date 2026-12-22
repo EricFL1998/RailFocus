@@ -6,9 +6,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
@@ -31,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.WeatherInfo
 import com.hsr.railfocus.domain.model.weatherConditionIcon
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
 
 /**
  * 首页左上角位置信息头部组件
@@ -48,43 +51,57 @@ fun LocationHeader(
     isNight: Boolean = com.hsr.railfocus.domain.model.isNightNow(),
     modifier: Modifier = Modifier,
 ) {
+    val reduceMotion = LocalReduceMotion.current
+
     Surface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium, // 使用中等圆角 (28.dp)
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
-        tonalElevation = 0.dp,
-        shadowElevation = 8.dp,
+        shape = RoundedCornerShape(30.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        tonalElevation = 3.dp,
+        shadowElevation = 6.dp,
     ) {
         Row(
             modifier = Modifier
-                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 12.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-
-            // 车站定位信标动画（使用 drawBehind 在绘制层重绘，消除 recomposition 开销）
-            val infiniteTransition = rememberInfiniteTransition(label = "beacon")
-            val pulseProgress by infiniteTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(2600, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "beacon_pulse"
-            )
             val primaryColor = MaterialTheme.colorScheme.primary
+            val beaconContainer = MaterialTheme.colorScheme.primaryContainer
+
+            // 车站定位信标动画（尊重减弱动效/省电模式，并在 drawBehind 阶段重绘消除重组）
+            val pulseProgress = if (reduceMotion) {
+                0.35f
+            } else {
+                val infiniteTransition = rememberInfiniteTransition(label = "beacon")
+                infiniteTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(2600, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "beacon_pulse"
+                ).value
+            }
 
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(40.dp)
                     .drawBehind {
-                        val p = pulseProgress
                         val maxRadius = size.minDimension / 2f
-                        val currentRadius = maxRadius * (0.35f + 0.65f * p)
-                        val alpha = (1f - p).coerceIn(0f, 0.45f)
+                        if (!reduceMotion) {
+                            val currentRadius = maxRadius * (0.45f + 0.55f * pulseProgress)
+                            val alpha = ((1f - pulseProgress) * 0.42f).coerceIn(0f, 0.42f)
+                            drawCircle(
+                                color = primaryColor.copy(alpha = alpha),
+                                radius = currentRadius,
+                            )
+                        }
                         drawCircle(
-                            color = primaryColor.copy(alpha = alpha),
-                            radius = currentRadius,
+                            color = beaconContainer,
+                            radius = maxRadius * 0.72f,
                         )
                     },
                 contentAlignment = Alignment.Center,
@@ -92,32 +109,35 @@ fun LocationHeader(
                 Icon(
                     imageVector = Icons.Default.LocationOn,
                     contentDescription = null,
-                    tint = primaryColor,
-                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp),
                 )
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
             Column(
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                // 问候语
+                // 问候语：Expressive 加粗字重
                 Text(
                     text = greeting,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.3).sp,
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
 
-                // 城市 + 车站（站名用等宽数字字体，避免数字跳动）
+                // 城市 + 车站（等宽数字防跳动）
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Text(
                         text = cityName,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -125,7 +145,7 @@ fun LocationHeader(
                         painterResId = R.drawable.ic_bullet_train,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        size = 16.dp,
+                        size = 15.dp,
                     )
                     Text(
                         text = stationName,
@@ -135,31 +155,32 @@ fun LocationHeader(
                 }
             }
 
-            // 右侧天气模块：紧凑对齐，向左贴近减少留白
+            // 右侧天气模块：独立色调小胶囊，视觉层次更立体
             if (weatherEnabled && weatherInfo != null) {
-                Spacer(modifier = Modifier.width(8.dp))
-                VerticalDivider(
-                    modifier = Modifier.height(32.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                Spacer(modifier = Modifier.width(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ) {
-                    Icon(
-                        imageVector = weatherConditionIcon(weatherInfo.condition, isNight = isNight),
-                        contentDescription = weatherInfo.condition.label,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Spacer(modifier = Modifier.height(1.dp))
-                    Text(
-                        text = "${weatherInfo.temperatureC.toInt()}°",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Icon(
+                            imageVector = weatherConditionIcon(weatherInfo.condition, isNight = isNight),
+                            contentDescription = weatherInfo.condition.label,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = "${weatherInfo.temperatureC.toInt()}°",
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
                 }
             }
         }

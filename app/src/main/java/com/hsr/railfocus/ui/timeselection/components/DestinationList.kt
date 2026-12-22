@@ -1,6 +1,12 @@
 package com.hsr.railfocus.ui.timeselection.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
@@ -30,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.service.DestinationOption
+import com.hsr.railfocus.ui.theme.pressScale
 import kotlin.math.absoluteValue
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -77,10 +84,11 @@ fun DestinationList(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
-                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                shape = RoundedCornerShape(24.dp),
             ) {
                 Text(
                     text = stringResource(R.string.dest_empty_hint),
@@ -210,44 +218,60 @@ fun DestinationBox(
     onClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val animatedElevation by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (isSelected) 4.dp else 1.dp,
-        animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+    val interactionSource = remember { MutableInteractionSource() }
+    val animatedElevation by animateDpAsState(
+        targetValue = if (isSelected) 6.dp else 1.dp,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "dest_elevation"
     )
-    val animatedScale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (isSelected) 1.02f else 1f,
-        animationSpec = androidx.compose.animation.core.spring(
-            dampingRatio = 0.75f,
-            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+    val animatedScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.03f else 0.98f,
+        animationSpec = spring(
+            dampingRatio = 0.68f,
+            stiffness = 500f
         ),
         label = "dest_scale"
     )
+    val animatedCorner by animateDpAsState(
+        targetValue = if (isSelected) 26.dp else 16.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+        label = "dest_corner"
+    )
 
-    val containerColor = if (isSelected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
-    }
-    val contentColor = if (isSelected) {
-        MaterialTheme.colorScheme.onPrimary
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
+    val containerColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+        },
+        animationSpec = spring(dampingRatio = 1f, stiffness = 800f),
+        label = "dest_container",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = spring(dampingRatio = 1f, stiffness = 800f),
+        label = "dest_content",
+    )
     val secondaryContentColor = if (isSelected) {
-        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f)
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Card(
         onClick = onClick,
+        interactionSource = interactionSource,
         modifier = modifier
             .aspectRatio(0.95f)
             .graphicsLayer {
                 scaleX = animatedScale
                 scaleY = animatedScale
-            },
+            }
+            .pressScale(interactionSource),
         colors = CardDefaults.cardColors(
             containerColor = containerColor,
             contentColor = contentColor
@@ -259,13 +283,13 @@ fun DestinationBox(
         border = if (isSelected) BorderStroke(
             2.dp,
             MaterialTheme.colorScheme.primary
-        ) else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        shape = RoundedCornerShape(18.dp)
+        ) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(animatedCorner)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -273,31 +297,31 @@ fun DestinationBox(
             Text(
                 text = destination.station.name,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
 
-            // 时长 + 距离
+            // 时长 + 距离（等宽数字对齐）
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = formatDurationFull(destination.travelTimeMinutes),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = if (isSelected) {
                         MaterialTheme.colorScheme.onPrimary
                     } else {
                         MaterialTheme.colorScheme.primary
                     },
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     maxLines = 1
                 )
                 Text(
                     text = String.format(java.util.Locale.CHINA, "%.0f", destination.distance) + stringResource(R.string.history_unit_km),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = secondaryContentColor,
                     maxLines = 1,
                 )

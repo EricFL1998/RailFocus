@@ -13,6 +13,8 @@ import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.rememberSplineBasedDecay
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.TargetedFlingBehavior
@@ -29,6 +31,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -80,21 +90,32 @@ fun TimeDurationPicker(
         ((viewportWidthPx / 2f) - (tickSpacingPx / 2f)).coerceAtLeast(0f).toDp()
     }
 
-    // 核心改进 1: 滑动中实时更新顶部药丸，但只有在“停止滑动且对齐”后才通知外部更新路线
-    // 这样可以避免在快速滑动过程中频繁重新计算路径和地图对焦，提升流畅度
-    LaunchedEffect(pagerState.currentPage, pagerState.isScrollInProgress) {
-        if (!pagerState.isScrollInProgress) {
-            val duration = indexToDuration(pagerState.currentPage)
-            // 只有当滑动彻底结束，且页面稳定在整数刻度时才回调
-            onDurationSelected(duration)
-        }
+    // 仅在滑动结束且刻度与当前选中值确实不同时才回调，避免首次组合重复触发路线计算
+    val currentSelectedDuration by rememberUpdatedState(selectedDuration)
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage to pagerState.isScrollInProgress }
+            .collect { (page, scrolling) ->
+                if (!scrolling) {
+                    val duration = indexToDuration(page)
+                    if (duration != currentSelectedDuration) {
+                        onDurationSelected(duration)
+                    }
+                }
+            }
     }
 
-    // 核心改进 2: 滑动到新刻度时立刻触发触觉反馈，增强“刻度感”
+    // 滑动到新刻度时触发触觉反馈（跳过首次组合，避免刚进入页面就震动）
     val hapticFeedback = LocalHapticFeedback.current
-    LaunchedEffect(pagerState.currentPage) {
-        // 只要页面索引变了（无论是否在滑动中），都震动一下
-        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    LaunchedEffect(pagerState) {
+        var initialized = false
+        snapshotFlow { pagerState.currentPage }
+            .collect {
+                if (initialized) {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                } else {
+                    initialized = true
+                }
+            }
     }
 
     // 同步外部 selectedDuration 到 pager (主要用于初始加载)
@@ -115,20 +136,19 @@ fun TimeDurationPicker(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(82.dp)
-                .onSizeChanged { size -> viewportWidthPx = size.width },
-        ) {
-        // 当前选中时间药丸，使用当前可见页实时更新，滑动时即时变化
+        val pillCornerRadius by animateDpAsState(
+            targetValue = if (pagerState.isScrollInProgress) 14.dp else 24.dp,
+            animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+            label = "duration_pill_radius",
+        )
+
+        // 当前选中时间药丸：独立置于上方，阴影完整不被裁切，滑动时圆角弹性形变
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(pillCornerRadius),
             color = MaterialTheme.colorScheme.primary,
-            tonalElevation = 2.dp,
-            shadowElevation = 4.dp,
+            tonalElevation = 3.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier
-                .align(Alignment.TopCenter)
                 .pointerInput(totalSnapCount) {
                     detectTapGestures {
                         val page = pagerState.currentPage
@@ -160,55 +180,71 @@ fun TimeDurationPicker(
             ) { durationVal ->
                 Text(
                     text = formatDurationFull(durationVal),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                     color = MaterialTheme.colorScheme.onPrimary,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.ExtraBold,
                 )
             }
         }
 
-        // 顶部固定指示线
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 40.dp)
-                .width(2.dp)
-                .height(24.dp)
-                .background(MaterialTheme.colorScheme.primary),
-        )
-
         val snapFlingBehavior = rememberNearestTickFlingBehavior(pagerState)
 
-        // 刻度条：刻度在指示线下方，标签在刻度下方
-        HorizontalPager(
-            state = pagerState,
-            pageSize = PageSize.Fixed(tickSpacing),
-            contentPadding = PaddingValues(horizontal = centerPadding),
-            beyondViewportPageCount = 10,
-            flingBehavior = snapFlingBehavior,
+        // 刻度滚轮：无底框直融地图，两侧柔和渐变淡出，视觉通透不叠框
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .padding(top = 46.dp)
-                .height(38.dp),
-        ) { page ->
-            val duration = indexToDuration(page)
-            val isSelected = page == pagerState.currentPage
-            val isMajor = isMajorTick(duration)
-            val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
-            val proximity = (1f - (pageOffset / 2.5f)).coerceIn(0f, 1f)
+                .height(52.dp)
+                .onSizeChanged { size -> viewportWidthPx = size.width },
+        ) {
+            HorizontalPager(
+                state = pagerState,
+                pageSize = PageSize.Fixed(tickSpacing),
+                contentPadding = PaddingValues(horizontal = centerPadding),
+                beyondViewportPageCount = 10,
+                flingBehavior = snapFlingBehavior,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0.0f to Color.Transparent,
+                                0.12f to Color.Black,
+                                0.88f to Color.Black,
+                                1.0f to Color.Transparent,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
+            ) { page ->
+                val duration = indexToDuration(page)
+                val isSelected = page == pagerState.currentPage
+                val isMajor = isMajorTick(duration)
+                val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+                val proximity = (1f - (pageOffset / 2.5f)).coerceIn(0f, 1f)
 
-            ScaleTick(
-                duration = duration,
-                isSelected = isSelected,
-                isMajor = isMajor,
-                proximity = proximity,
-                tickSpacing = tickSpacingPx,
+                ScaleTick(
+                    duration = duration,
+                    isSelected = isSelected,
+                    isMajor = isMajor,
+                    proximity = proximity,
+                    tickSpacing = tickSpacingPx,
+                )
+            }
+
+            // 中央固定指示针：与下方 ScaleTick 刻度带 (top=6dp, height=22dp) 逐像素对齐
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 6.dp)
+                    .width(3.dp)
+                    .height(22.dp)
+                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(1.5.dp)),
             )
         }
     }
-}
 }
 
 @Composable
@@ -300,14 +336,16 @@ private fun ScaleTick(
     tickSpacing: Float,
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
-    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f)
+    val haloColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
     val tickColor = if (proximity > 0.05f) {
         androidx.compose.ui.graphics.lerp(inactiveColor, activeColor, proximity)
     } else inactiveColor
 
-    // 刻度高度随中心线接近平滑峰值形变：主刻度 15dp -> 22dp，次刻度 9dp -> 14dp
-    val baseHeight = if (isMajor) 15.dp else 9.dp
-    val peakHeight = if (isMajor) 22.dp else 14.dp
+    // 刻度带 (22dp) + 间距 (2dp) + 标签带 (16dp) = 40dp，在 52dp 容器内上下各留 6dp 严格居中；
+    // 所有主/次刻度围绕同一条水平中轴线对称伸展，呈精密表盘视觉平衡感。
+    val baseHeight = if (isMajor) 13.dp else 7.dp
+    val peakHeight = if (isMajor) 20.dp else 11.dp
     val dynamicHeight = baseHeight + (peakHeight - baseHeight) * proximity
 
     Column(
@@ -315,28 +353,49 @@ private fun ScaleTick(
             .width(with(LocalDensity.current) { tickSpacing.toDp() })
             .fillMaxHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Top,
+        verticalArrangement = Arrangement.Center,
     ) {
-        // 刻度线
+        // 固定 22dp 高度的刻度带，所有刻度线相对中轴线垂直居中
+        Box(
+            modifier = Modifier.height(22.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(if (proximity > 0.6f) 2.5.dp else 2.dp)
+                    .height(dynamicHeight)
+                    .background(tickColor, RoundedCornerShape(1.5.dp)),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        // 固定 16dp 高度的标签带（带浅底柔光晕，无底框直融地图依然清晰可读）
         Box(
             modifier = Modifier
-                .width(if (proximity > 0.6f) 2.5.dp else 2.dp)
-                .height(dynamicHeight)
-                .background(tickColor, RoundedCornerShape(1.dp)),
-        )
-
-        // 主刻度标签在刻度下方
-        if (isMajor) {
-            val labelAlpha = (0.5f + proximity * 0.5f).coerceIn(0f, 1f)
-            Text(
-                text = formatDurationShort(duration),
-                color = if (proximity > 0.6f) activeColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = labelAlpha),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = if (proximity > 0.6f) FontWeight.Bold else FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-                modifier = Modifier.padding(top = 2.dp),
-            )
+                .height(16.dp)
+                .wrapContentWidth(unbounded = true),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isMajor) {
+                val labelAlpha = (0.68f + proximity * 0.32f).coerceIn(0f, 1f)
+                Text(
+                    text = formatDurationShort(duration),
+                    color = if (proximity > 0.6f) activeColor else MaterialTheme.colorScheme.onSurface.copy(alpha = labelAlpha),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFeatureSettings = "tnum",
+                        shadow = Shadow(
+                            color = haloColor,
+                            offset = Offset.Zero,
+                            blurRadius = 6f,
+                        ),
+                    ),
+                    fontWeight = if (proximity > 0.6f) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Visible,
+                )
+            }
         }
     }
 }

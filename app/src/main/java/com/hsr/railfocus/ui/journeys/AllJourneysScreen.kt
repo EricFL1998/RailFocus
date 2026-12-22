@@ -2,9 +2,11 @@ package com.hsr.railfocus.ui.journeys
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,6 +56,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.MapLibreView
+import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.util.ChinaBounds
 import org.maplibre.android.geometry.LatLng
 import java.text.NumberFormat
@@ -125,12 +130,16 @@ fun AllJourneysScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                val backSource = remember { MutableInteractionSource() }
                 FilledTonalIconButton(
                     onClick = onBack,
+                    interactionSource = backSource,
                     shape = CircleShape,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .pressScale(backSource),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
                         contentColor = MaterialTheme.colorScheme.onSurface,
                     ),
                 ) {
@@ -142,17 +151,18 @@ fun AllJourneysScreen(
 
                 Surface(
                     modifier = Modifier.weight(1f, fill = false),
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 2.dp,
-                    shadowElevation = 2.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    tonalElevation = 3.dp,
+                    shadowElevation = 4.dp,
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
                         Text(
                             text = stringResource(R.string.all_journeys_title),
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Black,
                         )
                         Text(
                             text = stringResource(
@@ -160,7 +170,7 @@ fun AllJourneysScreen(
                                 uiState.journeyCount,
                                 NumberFormat.getNumberInstance(Locale.CHINA).format(uiState.totalDistanceKm.toLong()),
                             ),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -194,6 +204,11 @@ private fun RailwayFootprintCard(
     modifier: Modifier = Modifier,
 ) {
     var isExpanded by remember { mutableStateOf(true) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 0f else 180f,
+        animationSpec = Motion.expressiveSpatial,
+        label = "footprint_chevron",
+    )
 
     Surface(
         modifier = modifier
@@ -201,16 +216,16 @@ private fun RailwayFootprintCard(
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .animateContentSize(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 4.dp,
-        shadowElevation = 6.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 头部标题与折叠切换
             Row(
@@ -222,29 +237,42 @@ private fun RailwayFootprintCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    BulletTrainIcon(
-                        contentDescription = null,
-                        size = 20.dp,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+                    Surface(
+                        modifier = Modifier.size(34.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            BulletTrainIcon(
+                                contentDescription = null,
+                                size = 18.dp,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
                     Text(
                         text = stringResource(R.string.all_journeys_footprint_title),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
 
-                IconButton(
+                FilledTonalIconButton(
                     onClick = { isExpanded = !isExpanded },
-                    modifier = Modifier.size(32.dp),
+                    shape = CircleShape,
+                    modifier = Modifier.size(34.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                 ) {
                     Icon(
-                        imageVector = if (isExpanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                        imageVector = Icons.Default.ExpandMore,
                         contentDescription = stringResource(if (isExpanded) R.string.all_journeys_collapse else R.string.all_journeys_expand),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
                     )
                 }
             }
@@ -290,18 +318,20 @@ private fun RailwayFootprintCard(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
 
-                    // 4列核心指标：累计旅程、铁路里程、专注时光、打卡车站
+                    // 4列核心指标：色调小块 + 等宽数字
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         FootprintMetricItem(
                             label = stringResource(R.string.all_journeys_stat_trips),
                             value = "${uiState.journeyCount} 趟",
+                            modifier = Modifier.weight(1f),
                         )
                         FootprintMetricItem(
                             label = stringResource(R.string.all_journeys_stat_distance),
                             value = "${NumberFormat.getNumberInstance(Locale.CHINA).format(uiState.totalDistanceKm.toLong())} km",
+                            modifier = Modifier.weight(1f),
                         )
                         val focusHours = uiState.totalFocusMinutes / 60
                         val focusRemainingMin = uiState.totalFocusMinutes % 60
@@ -309,10 +339,12 @@ private fun RailwayFootprintCard(
                         FootprintMetricItem(
                             label = stringResource(R.string.all_journeys_stat_focus),
                             value = focusText,
+                            modifier = Modifier.weight(1f),
                         )
                         FootprintMetricItem(
                             label = stringResource(R.string.all_journeys_stat_stations),
                             value = "${uiState.visitedStationCount} 座",
+                            modifier = Modifier.weight(1f),
                         )
                     }
 
@@ -324,12 +356,12 @@ private fun RailwayFootprintCard(
                         ) {
                             items(uiState.visitedProvinces) { province ->
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
                                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
@@ -342,7 +374,7 @@ private fun RailwayFootprintCard(
                                         Text(
                                             text = province,
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Medium,
+                                            fontWeight = FontWeight.Bold,
                                         )
                                     }
                                 }
@@ -361,22 +393,30 @@ private fun FootprintMetricItem(
     value: String,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    Surface(
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
     }
 }
 

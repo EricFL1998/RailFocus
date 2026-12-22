@@ -2,10 +2,12 @@ package com.hsr.railfocus.ui.timeselection
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hsr.railfocus.data.graph.RailGraph
 import com.hsr.railfocus.data.repository.StationRepository
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationCalculator
 import com.hsr.railfocus.domain.service.DestinationOption
+import com.hsr.railfocus.util.GeoPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +33,7 @@ import javax.inject.Inject
 class TimeSelectionViewModel @Inject constructor(
     private val destinationCalculator: DestinationCalculator,
     private val stationRepository: StationRepository,
+    private val railGraph: RailGraph,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TimeSelectionUiState())
@@ -44,6 +47,7 @@ class TimeSelectionViewModel @Inject constructor(
 
     private var searchJob: Job? = null
     private var calculationJob: Job? = null
+    private var geometryJob: Job? = null
 
     // 全站列表缓存：车站数据是只读的，避免每次打开搜索/清空查询都重新查库排序
     private var allStationsCache: List<Station>? = null
@@ -143,12 +147,19 @@ class TimeSelectionViewModel @Inject constructor(
                 val closestIndex = destinations.indices.minByOrNull { index ->
                     kotlin.math.abs(destinations[index].travelTimeMinutes - duration)
                 } ?: 0
+                val chosen = destinations.getOrNull(closestIndex)
+                val chosenSegments = if (chosen != null && chosen.pathStations.size >= 2) {
+                    railGraph.getRouteSegmentGeometries(chosen.pathStations)
+                } else {
+                    emptyList()
+                }
 
                 _uiState.update {
                     it.copy(
                         destinations = destinations,
                         selectedDestinationIndex = closestIndex,
-                        selectedDestination = destinations.getOrNull(closestIndex),
+                        selectedDestination = chosen,
+                        selectedRouteSegments = chosenSegments,
                         isCalculating = false
                     )
                 }
@@ -163,11 +174,25 @@ class TimeSelectionViewModel @Inject constructor(
      * 选择目的地（按索引）
      */
     fun onDestinationSelected(index: Int) {
+        val chosen = _uiState.value.destinations.getOrNull(index)
         _uiState.update {
             it.copy(
                 selectedDestinationIndex = index,
-                selectedDestination = it.destinations.getOrNull(index)
+                selectedDestination = chosen,
+                selectedRouteSegments = emptyList(),
             )
+        }
+        geometryJob?.cancel()
+        if (chosen != null && chosen.pathStations.size >= 2) {
+            val targetId = chosen.station.id
+            geometryJob = viewModelScope.launch(Dispatchers.Default) {
+                val segments = railGraph.getRouteSegmentGeometries(chosen.pathStations)
+                _uiState.update { state ->
+                    if (state.selectedDestination?.station?.id == targetId) {
+                        state.copy(selectedRouteSegments = segments)
+                    } else state
+                }
+            }
         }
     }
 
@@ -261,5 +286,6 @@ data class TimeSelectionUiState(
     val showStationSearch: Boolean = false,
     val selectedDestinationIndex: Int = 0,
     val selectedDestination: DestinationOption? = null,
+    val selectedRouteSegments: List<List<GeoPoint>> = emptyList(),
     val error: String? = null
 )

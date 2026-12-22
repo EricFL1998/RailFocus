@@ -17,5 +17,7 @@ data class PathResult(
         val lineName: String,
         /** 该段距离 (km)。旧版本存储的 JSON 可能缺少该字段，此时为 0.0，调用方需回退到估算值。 */
         val distanceKm: Double = 0.0,
+        /** 该区间线路运营限速 (km/h)。旧版本存储的 JSON 缺少时默认 300。 */
+        val maxSpeedKmh: Int = 300,
     )
 }

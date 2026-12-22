@@ -11,7 +11,9 @@ import com.hsr.railfocus.data.local.entity.toEntity
 import com.hsr.railfocus.domain.model.JourneyRecord
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import com.hsr.railfocus.util.appJson
 import kotlinx.serialization.encodeToString
@@ -28,44 +30,51 @@ class JourneyRepository @Inject constructor(
     private val stationDataAccess: StationDataAccess,
     private val visitedStationDataAccess: VisitedStationDataAccess,
 ) {
-    // 内存路径缓存：避免倒计时高频落库检查点时反复解析全部历史行程的复杂 JSON。
-    // 有界 LRU：key 为完整 pathJson（数 KB/条），防止多年使用后无界增长
+    // 以旅程 ID 为 key 的有界 LRU 路径缓存（容量 256），避免以数 KB pathJson 作为 key 且 >32 条时退化为 0% 命中
     private val pathResultCache = Collections.synchronizedMap(
-        object : LinkedHashMap<String, PathResult>(16, 0.75f, true) {
+        object : LinkedHashMap<String, PathResult>(64, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PathResult>): Boolean =
-                size > 32
+                size > 256
         }
     )
 
+    private fun decodeCachedPath(journeyId: String, pathJson: String): PathResult {
+        pathResultCache[journeyId]?.let { return it }
+        val decoded = appJson.decodeFromString<PathResult>(pathJson)
+        pathResultCache[journeyId] = decoded
+        return decoded
+    }
+
     fun getJourneyHistoryFlow(): Flow<List<JourneyRecord>> {
-        // 只查询已完成/已取消的历史：计时期间高频写入 ACTIVE 行的 remainingSec
-        // 不会触发历史流全表重算（否则每 5 秒唤醒所有订阅者）
+        // 只查询已完成/已取消的历史，并将 JSON 解码与车站映射下沉到 IO 线程
         return journeyDataAccess.getCompletedHistoryFlow().map { entities ->
             if (entities.isEmpty()) return@map emptyList()
 
-            // 批量查询站点避免 N+1
-            val stationIds = entities.asSequence().flatMap { listOf(it.startStationId, it.endStationId) }.distinct().toList()
-            val stationEntities = stationDataAccess.getStationsByIds(stationIds)
-            val stationMap = stationEntities.associateBy { it.id }
+            val stationIds = entities.asSequence()
+                .flatMap { sequenceOf(it.startStationId, it.endStationId) }
+                .distinct()
+                .toList()
+            // 分批查询避免 SQLite 999 绑定参数上限
+            val stationMap = stationIds.chunked(500)
+                .flatMap { batch -> stationDataAccess.getStationsByIds(batch) }
+                .associateBy { it.id }
 
             entities.mapNotNull { entity ->
                 try {
                     val startStation = stationMap[entity.startStationId]?.toDomain() ?: return@mapNotNull null
                     val endStation = stationMap[entity.endStationId]?.toDomain() ?: return@mapNotNull null
-                    val path = pathResultCache.computeIfAbsent(entity.pathJson) {
-                        appJson.decodeFromString<PathResult>(it)
-                    }
+                    val path = decodeCachedPath(entity.id, entity.pathJson)
                     entity.toDomain(startStation, endStation, path)
                 } catch (_: Exception) {
                     null
                 }
             }
-        }
+        }.flowOn(Dispatchers.IO)
     }
 
     suspend fun saveJourney(record: JourneyRecord) {
         val pathJson = appJson.encodeToString(record.path)
-        pathResultCache[pathJson] = record.path
+        pathResultCache[record.id] = record.path
         userDatabase.withTransaction {
             journeyDataAccess.insert(record.toEntity(pathJson))
             if (record.status == com.hsr.railfocus.domain.model.JourneyStatus.COMPLETED) {
@@ -92,9 +101,7 @@ class JourneyRepository @Inject constructor(
                 ?: return null
             val endStation = stationDataAccess.getById(entity.endStationId)?.toDomain()
                 ?: return null
-            val path = pathResultCache.computeIfAbsent(entity.pathJson) {
-                appJson.decodeFromString<PathResult>(it)
-            }
+            val path = decodeCachedPath(entity.id, entity.pathJson)
             entity.toDomain(startStation, endStation, path)
         } catch (_: Exception) {
             null
@@ -118,9 +125,7 @@ class JourneyRepository @Inject constructor(
                 ?: return null
             val endStation = stationDataAccess.getById(entity.endStationId)?.toDomain()
                 ?: return null
-            val path = pathResultCache.computeIfAbsent(entity.pathJson) {
-                appJson.decodeFromString<PathResult>(it)
-            }
+            val path = decodeCachedPath(entity.id, entity.pathJson)
             entity.toDomain(startStation, endStation, path)
         } catch (_: Exception) {
             null
@@ -146,10 +151,14 @@ class JourneyRepository @Inject constructor(
                 earnedTier = earnedTier,
             )
             if (updated > 0) {
-                val journey = getJourneyById(journeyId)
-                journey?.let {
+                // 直接读取 pathJson 解码，省去事务内 2 次多余的 RailDatabase 车站查询
+                val entity = journeyDataAccess.getById(journeyId)
+                val path = entity?.let {
+                    runCatching { decodeCachedPath(it.id, it.pathJson) }.getOrNull()
+                }
+                path?.let {
                     val now = System.currentTimeMillis()
-                    val records = it.path.path.map { station ->
+                    val records = it.path.map { station ->
                         VisitedStationRecordEntity(
                             stationId = station.id,
                             journeyId = journeyId,

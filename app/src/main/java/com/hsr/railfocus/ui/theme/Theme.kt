@@ -1,15 +1,18 @@
 package com.hsr.railfocus.ui.theme
 
+import android.app.Activity
+import android.os.Build
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalContext
-import android.os.Build
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 private val RailLightColorScheme = lightColorScheme(
     primary = RailColors.Primary,
@@ -38,6 +41,11 @@ private val RailLightColorScheme = lightColorScheme(
     onSurface = RailColors.OnSurface,
     surfaceVariant = RailColors.SurfaceVariant,
     onSurfaceVariant = RailColors.OnSurfaceVariant,
+    surfaceContainerLowest = RailColors.SurfaceContainerLowest,
+    surfaceContainerLow = RailColors.SurfaceContainerLow,
+    surfaceContainer = RailColors.SurfaceContainer,
+    surfaceContainerHigh = RailColors.SurfaceContainerHigh,
+    surfaceContainerHighest = RailColors.SurfaceContainerHighest,
 
     outline = RailColors.Outline,
     outlineVariant = RailColors.OutlineVariant,
@@ -55,18 +63,18 @@ private val RailDarkColorScheme = darkColorScheme(
     primaryContainer = RailColors.DarkPrimaryContainer,
     onPrimaryContainer = RailColors.DarkOnPrimaryContainer,
 
-    secondary = RailColors.Secondary,
-    onSecondary = RailColors.OnSecondary,
+    secondary = RailColors.DarkSecondary,
+    onSecondary = RailColors.DarkOnSecondary,
     secondaryContainer = RailColors.DarkSecondaryContainer,
     onSecondaryContainer = RailColors.DarkOnSecondaryContainer,
 
-    tertiary = RailColors.Tertiary,
-    onTertiary = RailColors.OnTertiary,
-    tertiaryContainer = RailColors.TertiaryContainer.copy(alpha = 0.5f),
-    onTertiaryContainer = RailColors.OnTertiaryContainer,
+    tertiary = RailColors.DarkTertiary,
+    onTertiary = RailColors.DarkOnTertiary,
+    tertiaryContainer = RailColors.DarkTertiaryContainer,
+    onTertiaryContainer = RailColors.DarkOnTertiaryContainer,
 
-    error = RailColors.Error,
-    onError = RailColors.OnError,
+    error = RailColors.DarkError,
+    onError = RailColors.DarkOnError,
     errorContainer = RailColors.DarkErrorContainer,
     onErrorContainer = RailColors.DarkOnErrorContainer,
 
@@ -75,12 +83,17 @@ private val RailDarkColorScheme = darkColorScheme(
     surface = RailColors.DarkSurface,
     onSurface = RailColors.InverseOnSurface,
     surfaceVariant = RailColors.DarkSurfaceVariant,
-    onSurfaceVariant = RailColors.InverseOnSurface.copy(alpha = 0.7f),
+    onSurfaceVariant = RailColors.DarkOnSurfaceVariant,
+    surfaceContainerLowest = RailColors.DarkSurfaceContainerLowest,
+    surfaceContainerLow = RailColors.DarkSurfaceContainerLow,
+    surfaceContainer = RailColors.DarkSurfaceContainer,
+    surfaceContainerHigh = RailColors.DarkSurfaceContainerHigh,
+    surfaceContainerHighest = RailColors.DarkSurfaceContainerHighest,
 
-    outline = RailColors.Outline,
-    outlineVariant = RailColors.OutlineVariant.copy(alpha = 0.2f),
+    outline = RailColors.DarkOutline,
+    outlineVariant = RailColors.DarkOutlineVariant,
     scrim = RailColors.Scrim,
-    surfaceTint = RailColors.Primary, // 恢复色调着色，让 elevation 带出绿色光泽
+    surfaceTint = RailColors.InversePrimary,
 
     inverseSurface = RailColors.Surface,
     inverseOnSurface = RailColors.OnSurface,
@@ -100,12 +113,21 @@ fun RailFocusTheme(
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
-            // 深色模式固定使用品牌深色（带铁路绿调性）；
-            // 动态深色偏灰暗，与活力目标不符
             if (darkTheme) RailDarkColorScheme else dynamicLightColorScheme(context)
         }
         darkTheme -> RailDarkColorScheme
         else -> RailLightColorScheme
+    }
+
+    // 同步系统状态栏与导航栏图标对比度，避免应用内手动切换浅/深色主题后图标不可读
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val insetsController = WindowCompat.getInsetsController(window, view)
+            insetsController.isAppearanceLightStatusBars = !darkTheme
+            insetsController.isAppearanceLightNavigationBars = !darkTheme
+        }
     }
 
     MaterialTheme(
@@ -113,10 +135,6 @@ fun RailFocusTheme(
         typography = RailTypography,
         shapes = RailShapes,
         content = {
-            // Compose 默认的 LocalContentColor 是纯黑，深色模式下所有
-            // "没写颜色的文字/图标"（如 surface.copy(alpha) 容器内的内容，
-            // contentColorFor 对复制色会返回 Unspecified 而回退到此处）会不可读。
-            // 在主题根部提供语义正确的默认内容色。
             CompositionLocalProvider(
                 LocalContentColor provides colorScheme.onBackground,
                 LocalReduceMotion provides rememberReduceMotion(),

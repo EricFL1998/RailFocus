@@ -4,6 +4,7 @@ import com.hsr.railfocus.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +19,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.pressScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -108,9 +115,10 @@ fun FocusTypeSelectionPopup(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {},
-            shape = RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp
+            shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 4.dp,
+            shadowElevation = 12.dp
         ) {
             Column(
                 modifier = Modifier
@@ -274,45 +282,64 @@ private fun ExpressiveSeatDot(
     onClick: (Offset) -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
     var currentOffset by remember { mutableStateOf(Offset.Zero) }
 
     val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
-        animationSpec = tween(300),
+        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 800f),
         label = "seat_bg_color"
     )
     val contentColor by animateColorAsState(
         targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(300),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 800f),
         label = "seat_content_color"
     )
+    // Material 3 Expressive 形状形变：未选中方圆 14dp -> 选中弹变为正圆 22dp
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isSelected) 22.dp else 14.dp,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+        label = "seat_corner_radius"
+    )
+    val selectedScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.08f else 1f,
+        animationSpec = Motion.expressiveSpatial,
+        label = "seat_selected_scale"
+    )
+    val seatShape = RoundedCornerShape(cornerRadius)
 
     Box(
         modifier = Modifier
             .size(44.dp)
+            .graphicsLayer {
+                scaleX = selectedScale
+                scaleY = selectedScale
+            }
+            .pressScale(interactionSource, pressedScale = 0.92f)
             .onGloballyPositioned { layoutCoordinates ->
                 currentOffset = layoutCoordinates.positionInRoot()
             }
-            .background(
-                color = backgroundColor,
-                shape = RoundedCornerShape(14.dp)
-            )
+            .clip(seatShape)
+            .background(color = backgroundColor, shape = seatShape)
             .border(
-                width = 1.dp,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                shape = RoundedCornerShape(14.dp)
+                width = if (isSelected) 1.5.dp else 1.dp,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                shape = seatShape
             )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = { onClick(currentOffset) }
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick(currentOffset)
+                }
             ),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
             color = contentColor
         )
     }
@@ -333,25 +360,33 @@ private fun FocusTypeSubPopupExpressive(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) { },
-        shape = RoundedCornerShape(40.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 12.dp,
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        tonalElevation = 8.dp,
         shadowElevation = 16.dp
     ) {
         Column(
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(22.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            Text(
-                text = stringResource(R.string.seat_label, seat),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.sp
-            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Text(
+                    text = stringResource(R.string.seat_label, seat),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.8.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.scene_pick_title),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Black,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -359,11 +394,11 @@ private fun FocusTypeSubPopupExpressive(
             Spacer(modifier = Modifier.height(16.dp))
 
             val chunkedTypes = focusTypes.chunked(2)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 chunkedTypes.forEach { pair ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         pair.forEach { type ->
                             Box(modifier = Modifier.weight(1f)) {
@@ -385,19 +420,23 @@ private fun ExpressiveTypeChip(
     type: FocusType,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp),
-        shape = RoundedCornerShape(16.dp),
+            .height(50.dp)
+            .pressScale(interactionSource, pressedScale = 0.95f),
+        shape = RoundedCornerShape(20.dp),
         // 专注场景保留各自的原始配色，深色模式下也不叠加暗色遮罩
         color = type.containerColor,
         contentColor = type.color,
-        tonalElevation = 2.dp
+        border = BorderStroke(1.dp, type.color.copy(alpha = 0.22f)),
+        tonalElevation = 1.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {

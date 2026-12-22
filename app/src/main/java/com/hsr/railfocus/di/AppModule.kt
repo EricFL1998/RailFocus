@@ -4,6 +4,7 @@ import android.content.Context
 import com.hsr.railfocus.data.local.RailDatabase
 import com.hsr.railfocus.data.local.UserDatabase
 import com.hsr.railfocus.data.local.dataaccess.EdgeDataAccess
+import com.hsr.railfocus.data.local.dataaccess.EdgeGeometryDataAccess
 import com.hsr.railfocus.data.local.dataaccess.FocusTypeDataAccess
 import com.hsr.railfocus.data.local.dataaccess.JournalDataAccess
 import com.hsr.railfocus.data.local.dataaccess.JourneyDataAccess
@@ -47,6 +48,11 @@ object AppModule {
     @Provides
     fun provideEdgeDataAccess(database: RailDatabase): EdgeDataAccess {
         return database.edgeDataAccess()
+    }
+
+    @Provides
+    fun provideEdgeGeometryDataAccess(database: RailDatabase): EdgeGeometryDataAccess {
+        return database.edgeGeometryDataAccess()
     }
 
     @Provides

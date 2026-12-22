@@ -39,14 +39,10 @@ class AllJourneysViewModel @Inject constructor(
                 val (routes, visitedStations, visitedProvinces) = withContext(Dispatchers.Default) {
                     val computedRoutes = completed.mapNotNull { record ->
                         val stations = record.path.path
-                        if (stations.size > 2) {
-                            // 路径已包含实际完整经过的车站序列（铁路沿线真实站点经纬度）
-                            stations.map { station -> LatLng(station.lat, station.lng) }
-                        } else if (stations.size == 2) {
-                            // 若历史记录只存了起终两站（或直达标记），通过高铁路网图算法实时恢复两站间的真实铁路沿线物理走线
-                            val realPath = railGraph.findFastestPath(stations.first().id, stations.last().id)
-                            val resolvedStations = realPath?.path?.takeIf { it.size >= 2 } ?: stations
-                            resolvedStations.map { station -> LatLng(station.lat, station.lng) }
+                        if (stations.size >= 2) {
+                            // 按真实 OSM 物理铁路折线还原整段走线（含历史两站旧记录自动补全途经站）
+                            val pts = railGraph.resolveFullRoutePolyline(stations)
+                            pts.takeIf { it.size >= 2 }?.map { pt -> LatLng(pt.lat, pt.lng) }
                         } else {
                             null
                         }

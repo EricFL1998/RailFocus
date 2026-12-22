@@ -13,42 +13,63 @@ object RailColors {
     val PrimaryContainer = Color(0xFFA5D6A7)  // 浅绿色容器
     val OnPrimaryContainer = Color(0xFF1B5E20)// 深绿色文字
 
-    // Secondary Colors - 辅助色
-    val Secondary = Color(0xFF66BB6A)         // 中绿色
+    // Secondary Colors - 辅助色（确保与 OnSecondary 满足 WCAG AA >= 4.5:1 对比度）
+    val Secondary = Color(0xFF3B6B42)         // 沉稳林绿
     val OnSecondary = Color(0xFFFFFFFF)       // 白色文字
     val SecondaryContainer = Color(0xFFC8E6C9)// 极浅绿色
     val OnSecondaryContainer = Color(0xFF1B5E20)
 
-    // Tertiary Colors - 第三色（铁轨棕色）
-    val Tertiary = Color(0xFF8D6E63)          // 棕色
+    // Tertiary Colors - 第三色（铁轨暖棕）
+    val Tertiary = Color(0xFF795548)          // 暖棕色
     val OnTertiary = Color(0xFFFFFFFF)
-    val TertiaryContainer = Color(0xFFD7CCC8)
-    val OnTertiaryContainer = Color(0xFF4E342E)
+    val TertiaryContainer = Color(0xFFE7D6CF)
+    val OnTertiaryContainer = Color(0xFF3E2723)
 
     // Error Colors
-    val Error = Color(0xFFD32F2F)
+    val Error = Color(0xFFBA1A1A)
     val OnError = Color(0xFFFFFFFF)
-    val ErrorContainer = Color(0xFFFFCDD2)
-    val OnErrorContainer = Color(0xFFB71C1C)
+    val ErrorContainer = Color(0xFFFFDAD6)
+    val OnErrorContainer = Color(0xFF410002)
 
-    // Background & Surface
-    val Background = Color(0xFFF5F5F5)        // 浅灰背景
-    val OnBackground = Color(0xFF212121)      // 深灰文字
-    val Surface = Color(0xFFFFFFFF)           // 白色表面
-    val OnSurface = Color(0xFF212121)         // 深灰文字
-    val SurfaceVariant = Color(0xFFE8F5E9)    // 淡绿色表面变体
-    val OnSurfaceVariant = Color(0xFF424242)  // 中灰文字
+    // Background & Surface（Material 3 Expressive 浅色五级表面容器）
+    val Background = Color(0xFFF6F7F2)        // 暖纸浅底
+    val OnBackground = Color(0xFF191D19)      // 深炭绿字
+    val Surface = Color(0xFFF6F7F2)           // 主表面
+    val OnSurface = Color(0xFF191D19)         // 深炭绿字
+    val SurfaceVariant = Color(0xFFE0E8DE)    // 浅绿灰变体
+    val OnSurfaceVariant = Color(0xFF414941)  // 次级可读文字
+    val SurfaceContainerLowest = Color(0xFFFFFFFF)
+    val SurfaceContainerLow = Color(0xFFF0F3EC)
+    val SurfaceContainer = Color(0xFFEAEFE6)
+    val SurfaceContainerHigh = Color(0xFFE3E9DF)
+    val SurfaceContainerHighest = Color(0xFFDCE4D8)
 
-    // Dark Mode Specific Colors（带铁路绿暗色调性，避免死黑）
+    // Dark Mode Specific Colors（带铁路绿暗色调性，避免死黑且满足 WCAG 对比度）
     val DarkBackground = Color(0xFF0D130F)    // 极暗绿黑背景
-    val DarkSurface = Color(0xFF151D18)       // 深绿灰表面
-    val DarkSurfaceVariant = Color(0xFF1F2A23) // 绿调表面变体，卡片层次
+    val DarkSurface = Color(0xFF111813)       // 深绿灰表面
+    val DarkSurfaceVariant = Color(0xFF26322A) // 绿调表面变体
+    val DarkOnSurfaceVariant = Color(0xFFC1CCC3)
+    val DarkSurfaceContainerLowest = Color(0xFF0A0F0C)
+    val DarkSurfaceContainerLow = Color(0xFF161E18)
+    val DarkSurfaceContainer = Color(0xFF1B241E)
+    val DarkSurfaceContainerHigh = Color(0xFF242F27)
+    val DarkSurfaceContainerHighest = Color(0xFF2E3B32)
     val DarkPrimaryContainer = Color(0xFF1B5E20)
-    val DarkOnPrimaryContainer = Color(0xFFA5D6A7)
-    val DarkSecondaryContainer = Color(0xFF388E3C)
-    val DarkOnSecondaryContainer = Color(0xFFC8E6C9)
-    val DarkErrorContainer = Color(0xFFB71C1C)
-    val DarkOnErrorContainer = Color(0xFFFFCDD2)
+    val DarkOnPrimaryContainer = Color(0xFFC8E6C9)
+    val DarkSecondary = Color(0xFFA2D2A6)
+    val DarkOnSecondary = Color(0xFF0B3814)
+    val DarkSecondaryContainer = Color(0xFF254D2B)
+    val DarkOnSecondaryContainer = Color(0xFFD2F0D5)
+    val DarkTertiary = Color(0xFFD7CCC8)
+    val DarkOnTertiary = Color(0xFF3E2723)
+    val DarkTertiaryContainer = Color(0xFF533A31)
+    val DarkOnTertiaryContainer = Color(0xFFF3E2DC)
+    val DarkError = Color(0xFFFFB4AB)
+    val DarkOnError = Color(0xFF690005)
+    val DarkErrorContainer = Color(0xFF93000A)
+    val DarkOnErrorContainer = Color(0xFFFFDAD6)
+    val DarkOutline = Color(0xFF8B958C)
+    val DarkOutlineVariant = Color(0xFF404A42)
 
     // Outline & Other
     val Outline = Color(0xFFBDBDBD)           // 边框灰色

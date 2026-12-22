@@ -62,10 +62,12 @@ class JourneyProgressTracker @Inject constructor() {
             if (remaining < segmentTime) {
                 val fraction = if (segmentTime > 0) remaining.toFloat() / segmentTime else 0f
                 val distanceInSegment = fraction * segmentDistance
+                val segmentMaxSpeed = (path.edges.getOrNull(i)?.maxSpeedKmh ?: 300).toFloat()
                 val currentSpeed = speedModel.calculateSpeed(
                     distanceInSegment = distanceInSegment,
                     segmentTotalDistance = segmentDistance,
                     elapsedSeconds = elapsedSeconds,
+                    maxSpeedKmh = segmentMaxSpeed,
                 )
                 val isApproaching = speedModel.isApproachingStation(
                     distanceInSegment = distanceInSegment,

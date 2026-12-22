@@ -1,7 +1,10 @@
 package com.hsr.railfocus.ui.home.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -38,6 +41,8 @@ import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.history.TrainTicketModel
 import com.hsr.railfocus.ui.history.components.TrainTicketCard
+import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.pressScale
 
 /**
  * 我的 内容面板 - 卡包风格
@@ -58,24 +63,32 @@ fun MyJourneysContent(
             .fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 头部
+        // 头部：Material 3 Expressive 醒目标题 + 色调圆形设置按钮
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Spacer(modifier = Modifier.width(48.dp))
             Text(
                 text = stringResource(R.string.history_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-                color = MaterialTheme.colorScheme.onBackground
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Black,
+                color = MaterialTheme.colorScheme.onSurface
             )
-            IconButton(
+            val settingsSource = remember { MutableInteractionSource() }
+            FilledTonalIconButton(
                 onClick = onSettingsClick,
-                modifier = Modifier.size(48.dp),
-                colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onBackground)
+                interactionSource = settingsSource,
+                shape = CircleShape,
+                modifier = Modifier
+                    .size(44.dp)
+                    .pressScale(settingsSource),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                )
             ) {
                 Icon(
                     imageVector = Icons.Default.Settings,
@@ -84,11 +97,7 @@ fun MyJourneysContent(
             }
         }
 
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant,
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         // 专注场景管理卡片：置顶在我的旅程面板最上面
         FocusManagementCard(
@@ -264,40 +273,57 @@ private fun FilterChip(
     value: String? = null,
     onClick: () -> Unit
 ) {
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-    }
-    
-    val contentColor = if (selected) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = spring(dampingRatio = 1f, stiffness = 800f),
+        label = "filter_chip_bg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = spring(dampingRatio = 1f, stiffness = 800f),
+        label = "filter_chip_fg",
+    )
+    // Material 3 Expressive：未选中胶囊 -> 选中态微收圆角为 12dp 方圆
+    val cornerRadius by animateDpAsState(
+        targetValue = if (selected) 12.dp else 22.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+        label = "filter_chip_radius",
+    )
 
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
+        modifier = Modifier.pressScale(interactionSource),
         color = containerColor,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(cornerRadius),
+        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         shadowElevation = if (selected) 2.dp else 0.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = value ?: label,
                 color = contentColor,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
             )
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = null,
-                tint = contentColor.copy(alpha = 0.5f),
-                modifier = Modifier.size(14.dp)
+                tint = contentColor.copy(alpha = 0.7f),
+                modifier = Modifier.size(16.dp)
             )
         }
     }
@@ -308,6 +334,7 @@ private fun CardStack(
     tickets: List<TrainTicketModel>
 ) {
     var expandedTicketId by remember { mutableStateOf<String?>(null) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -319,6 +346,7 @@ private fun CardStack(
             key = { _, ticket -> ticket.record.id }
         ) { index, ticket ->
             val isExpanded = expandedTicketId == ticket.record.id
+            val cardInteractionSource = remember { MutableInteractionSource() }
             val defaultRotation = when (index % 4) {
                 0 -> -1.5f
                 1 -> 1.0f
@@ -327,27 +355,36 @@ private fun CardStack(
             }
             val rotationAnim = animateFloatAsState(
                 targetValue = if (isExpanded) 0f else defaultRotation,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                animationSpec = Motion.expressiveSpatial,
                 label = "ticket_rotation"
             )
             val scaleAnim = animateFloatAsState(
-                targetValue = if (isExpanded) 1.02f else 1f,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                targetValue = if (isExpanded) 1.035f else 1f,
+                animationSpec = Motion.expressiveSpatial,
                 label = "ticket_scale"
+            )
+            val liftAnim = animateDpAsState(
+                targetValue = if (isExpanded) (-8).dp else 0.dp,
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+                label = "ticket_lift"
             )
 
             TrainTicketCard(
                 ticket = ticket,
+                interactionSource = cardInteractionSource,
                 onClick = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                     expandedTicketId = if (isExpanded) null else ticket.record.id
                 },
                 modifier = Modifier
                     .animateItem()
+                    .pressScale(cardInteractionSource, pressedScale = 0.975f)
                     .graphicsLayer {
                         // 将动画状态读取下沉至 graphicsLayer lambda 内部，完全规避展开/收起时的全列表重组
                         rotationZ = rotationAnim.value
                         scaleX = scaleAnim.value
                         scaleY = scaleAnim.value
+                        translationY = liftAnim.value.toPx()
                     }
                     .zIndex(if (isExpanded) 100f else index.toFloat())
             )
@@ -376,10 +413,11 @@ fun MyJourneysBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         modifier = Modifier.fillMaxHeight(),
-        containerColor = MaterialTheme.colorScheme.background,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
-            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f))
+            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant)
         },
     ) {
         MyJourneysContent(
@@ -400,54 +438,59 @@ fun FocusManagementCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Card(
+        onClick = onClick,
+        interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(24.dp),
+            .pressScale(interactionSource),
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ),
     ) {
         Row(
             modifier = Modifier
-                .padding(20.dp)
+                .padding(horizontal = 20.dp, vertical = 18.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Surface(
                 modifier = Modifier.size(48.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.1f)
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Default.Brush,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = stringResource(R.string.settings_focus_management),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 Text(
                     text = stringResource(R.string.settings_scene_custom_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                 )
             }
 
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.5f),
+                tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.65f),
             )
         }
     }

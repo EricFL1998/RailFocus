@@ -16,11 +16,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -46,7 +46,7 @@ fun RailFocusNavGraph(
     onSeatSelectionVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     val viewModel: StartDestinationViewModel = hiltViewModel()
-    val startDestination by viewModel.startDestination.collectAsState()
+    val startDestination by viewModel.startDestination.collectAsStateWithLifecycle()
 
     startDestination?.let { initialRoute ->
         NavHost(
@@ -80,6 +80,7 @@ fun RailFocusNavGraph(
                     onSettingsClick = { navController.navigate(Screen.Settings) },
                     onAllJourneysClick = { navController.navigate(Screen.AllJourneys) },
                     onFocusTypeSettingsClick = { navController.navigate(Screen.FocusTypeSettings) },
+                    onAnnualSummaryClick = { navController.navigate(Screen.AnnualSummary) },
                     sharedTransitionScope = sharedTransitionScope,
                     onPhaseChanged = onHomePhaseChanged,
                     onSeatSelectionVisibilityChanged = onSeatSelectionVisibilityChanged,
@@ -109,7 +110,7 @@ fun RailFocusNavGraph(
                 FocusSessionScreen(
                     onBackHome = {
                         navController.navigate(Screen.Home) {
-                            popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                            popUpTo<Screen.Home> { inclusive = false }
                             launchSingleTop = true
                         }
                     },
@@ -153,6 +154,18 @@ fun RailFocusNavGraph(
                 com.hsr.railfocus.ui.settings.FocusTypeSettingsScreen(
                     onBack = { navController.popBackStack() },
                     viewModel = hiltViewModel()
+                )
+            }
+
+            // 年度旅程总结页（每年 12/21 ~ 12/31 限时解锁）
+            composable<Screen.AnnualSummary>(
+                enterTransition = { pagePushEnter() },
+                exitTransition = { pagePushExit() },
+                popEnterTransition = { pagePopEnter() },
+                popExitTransition = { pagePopExit() },
+            ) {
+                com.hsr.railfocus.ui.annual.AnnualSummaryScreen(
+                    onBack = { navController.popBackStack() },
                 )
             }
         }
@@ -205,4 +218,5 @@ private fun NavDestination.isSlidePage(): Boolean =
     hasRoute<Screen.Settings>() ||
         hasRoute<Screen.AllJourneys>() ||
         hasRoute<Screen.FocusTypeSettings>() ||
-        hasRoute<Screen.TimeSelection>()
+        hasRoute<Screen.TimeSelection>() ||
+        hasRoute<Screen.AnnualSummary>()

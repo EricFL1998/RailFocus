@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.hsr.railfocus.domain.model.FrequentFlyerState
@@ -63,7 +64,7 @@ class UserPreferencesRepository @Inject constructor(
      */
     val onboardingCompleted: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[Keys.ONBOARDING_COMPLETED] ?: false
-    }
+    }.distinctUntilChanged()
 
     /**
      * 标记引导已完成
@@ -81,7 +82,7 @@ class UserPreferencesRepository @Inject constructor(
      */
     val unlockedCityFacts: Flow<Set<String>> = context.dataStore.data.map { preferences ->
         preferences[Keys.UNLOCKED_CITY_FACTS] ?: emptySet()
-    }
+    }.distinctUntilChanged()
 
     /** 将某城市的一条知识标记为已解锁 */
     suspend fun unlockCityFact(city: String, content: String) {
@@ -115,7 +116,7 @@ class UserPreferencesRepository @Inject constructor(
      */
     val keepScreenOnEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[Keys.KEEP_SCREEN_ON_ENABLED] ?: true
-    }
+    }.distinctUntilChanged()
 
     /**
      * 设置专注常亮开关
@@ -131,7 +132,7 @@ class UserPreferencesRepository @Inject constructor(
      */
     val stationAnnouncementEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[Keys.STATION_ANNOUNCEMENT_ENABLED] ?: true
-    }
+    }.distinctUntilChanged()
 
     /**
      * 设置站台播报开关
@@ -147,7 +148,7 @@ class UserPreferencesRepository @Inject constructor(
      */
     val ambientSoundEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[Keys.AMBIENT_SOUND_ENABLED] ?: true
-    }
+    }.distinctUntilChanged()
 
     /**
      * 设置专注环境音开关
@@ -163,7 +164,7 @@ class UserPreferencesRepository @Inject constructor(
      */
     val ambientSoundVolume: Flow<Int> = context.dataStore.data.map { preferences ->
         preferences[Keys.AMBIENT_SOUND_VOLUME] ?: 30
-    }
+    }.distinctUntilChanged()
 
     /**
      * 设置白噪音环境音量
@@ -238,7 +239,7 @@ class UserPreferencesRepository @Inject constructor(
             daysUntilDowngrade = daysUntilDowngrade,
             isDowngradeWarning = isWarning,
         )
-    }
+    }.distinctUntilChanged()
 
     /**
      * 每日专注目标状态。
@@ -255,7 +256,7 @@ class UserPreferencesRepository @Inject constructor(
             goalMin = preferences[Keys.DAILY_GOAL_MIN] ?: DEFAULT_DAILY_GOAL_MIN,
             todayFocusMin = todayMin,
         )
-    }
+    }.distinctUntilChanged()
 
     /**
      * 设置每日专注目标（分钟）
@@ -331,7 +332,7 @@ class UserPreferencesRepository @Inject constructor(
         } else {
             null
         }
-    }
+    }.distinctUntilChanged()
 
     /**
      * 保存当前位置
@@ -364,7 +365,7 @@ class UserPreferencesRepository @Inject constructor(
      */
     val themeMode: Flow<String> = context.dataStore.data.map { preferences ->
         preferences[Keys.THEME_MODE] ?: "auto"
-    }
+    }.distinctUntilChanged()
 
     /**
      * 设置主题模式
@@ -380,7 +381,7 @@ class UserPreferencesRepository @Inject constructor(
      */
     val preferredLocationProvider: Flow<String> = context.dataStore.data.map { preferences ->
         preferences[Keys.PREFERRED_LOCATION_PROVIDER] ?: "auto"
-    }
+    }.distinctUntilChanged()
 
     /**
      * 设置偏好的定位提供商
@@ -396,7 +397,7 @@ class UserPreferencesRepository @Inject constructor(
      */
     val weatherDisplayEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[Keys.WEATHER_DISPLAY_ENABLED] ?: true
-    }
+    }.distinctUntilChanged()
 
     suspend fun setWeatherDisplayEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
@@ -407,7 +408,7 @@ class UserPreferencesRepository @Inject constructor(
     /** 专注页信息密度："pure" / "standard" / "full" */
     val focusDensity: Flow<String> = context.dataStore.data.map { preferences ->
         preferences[Keys.FOCUS_DENSITY] ?: "standard"
-    }
+    }.distinctUntilChanged()
 
     suspend fun setFocusDensity(density: String) {
         context.dataStore.edit { preferences ->

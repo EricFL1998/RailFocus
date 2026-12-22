@@ -465,10 +465,10 @@ fun JournalEditDialog(
                         }
                     }
 
-                    // 保存手账按钮
+                    // 保存手账按钮（录音进行中禁用保存，避免保存未封口文件随后在 onDispose 中被删除）
                     Button(
                         onClick = {
-                            if (!isSaving && (contentText.isNotBlank() || selectedImages.isNotEmpty() || recordedAudioPath != null)) {
+                            if (!isSaving && !isRecording && (contentText.isNotBlank() || selectedImages.isNotEmpty() || recordedAudioPath != null)) {
                                 isSaving = true
                                 triggerVibration()
                                 onSave(contentText.trim(), selectedImages, recordedAudioPath, recordedDurationSec)
@@ -478,7 +478,7 @@ fun JournalEditDialog(
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = RoundedCornerShape(24.dp),
-                        enabled = !isSaving && (contentText.isNotBlank() || selectedImages.isNotEmpty() || recordedAudioPath != null),
+                        enabled = !isSaving && !isRecording && (contentText.isNotBlank() || selectedImages.isNotEmpty() || recordedAudioPath != null),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,

@@ -23,15 +23,17 @@ class StartDestinationViewModel @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
 ) : ViewModel() {
 
-    private val _startDestination = MutableStateFlow<Any?>(Screen.Home)
+    private val _startDestination = MutableStateFlow<Any?>(null)
     val startDestination: StateFlow<Any?> = _startDestination.asStateFlow()
 
     init {
         viewModelScope.launch {
             val overview = checkPermissionsUseCase()
             val onboardingCompleted = userPreferencesRepository.onboardingCompleted.first()
-            if (!overview.allRequiredGranted || !onboardingCompleted) {
-                _startDestination.value = Screen.Onboarding(startAtPermissions = onboardingCompleted)
+            _startDestination.value = if (!overview.allRequiredGranted || !onboardingCompleted) {
+                Screen.Onboarding(startAtPermissions = onboardingCompleted)
+            } else {
+                Screen.Home
             }
         }
     }

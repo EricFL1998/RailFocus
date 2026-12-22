@@ -309,8 +309,11 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    private var weatherJob: kotlinx.coroutines.Job? = null
+
     private fun refreshCurrentStationWeather(station: Station) {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        weatherJob?.cancel()
+        weatherJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 if (!preferencesRepository.weatherDisplayEnabled.first()) {
                     _uiState.update { it.copy(weatherInfo = null) }

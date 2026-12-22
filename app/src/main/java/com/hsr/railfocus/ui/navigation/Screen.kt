@@ -27,4 +27,8 @@ sealed interface Screen {
 
     @Serializable
     data object FocusTypeSettings : Screen
+
+    /** 年度旅程总结（每年 12 月 21 日至 12 月 31 日开放） */
+    @Serializable
+    data object AnnualSummary : Screen
 }

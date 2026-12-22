@@ -64,7 +64,6 @@ class FocusTimerService : Service() {
 
         private const val AMBIENT_NORMAL_VOLUME = 0.3f
         private const val AMBIENT_DUCK_VOLUME = 0.1f
-        private var currentAmbientVolumeFraction = 0.3f
 
         fun createStartIntent(context: Context, destinationJson: String): Intent {
             return Intent(context, FocusTimerService::class.java).apply {
@@ -111,8 +110,15 @@ class FocusTimerService : Service() {
 
     private var audioManager: android.media.AudioManager? = null
     private var audioFocusRequest: android.media.AudioFocusRequest? = null
+    @Volatile
+    private var currentAmbientVolumeFraction: Float = AMBIENT_NORMAL_VOLUME
+    private var cachedActiveJourneyId: String? = null
+    private var lastNotificationUpdateMs: Long = 0L
+    private var lastNotifiedStationId: String? = null
+    private var lastNotifiedDwelling: Boolean? = null
 
     private fun requestAudioFocus(): Boolean {
+        abandonAudioFocus()
         if (audioManager == null) {
             audioManager = getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
         }
@@ -170,7 +176,9 @@ class FocusTimerService : Service() {
             ACTION_PAUSE -> {
                 timerService.pause()
                 pauseAmbience()
-                updateNotification()
+                releaseWakeLock()
+                flushCheckpointAndWidget(timerService.getRemainingSeconds())
+                updateNotification(force = true)
             }
             ACTION_RESUME -> handleResume()
             ACTION_STOP -> {
@@ -240,9 +248,10 @@ class FocusTimerService : Service() {
         if (timerService.state.value is JourneyTimerService.TimerState.Paused) {
             val remaining = timerService.getRemainingSeconds()
             absoluteEndTimeMillis = System.currentTimeMillis() + (remaining * 1000L)
+            acquireWakeLock(remaining)
             timerService.resume(serviceScope)
             resumeAmbience()
-            updateNotification()
+            updateNotification(force = true)
             return
         }
         // 进程被杀后从通知恢复：计时器单例已随进程重建为 Idle，resume() 是 no-op，
@@ -290,7 +299,7 @@ class FocusTimerService : Service() {
             }
             observeStationAnnouncementPreference()
             observeTimer()
-            updateNotification()
+            updateNotification(force = true)
         }
     }
 
@@ -346,18 +355,26 @@ class FocusTimerService : Service() {
             ambientPlayer?.setVolume(AMBIENT_DUCK_VOLUME, AMBIENT_DUCK_VOLUME)
             val player = MediaPlayer.create(this, soundRes)
             if (player != null) {
-               player.setOnCompletionListener {
-                   announcementPlayer = null
-                   runCatching { it.release() }
+                player.setOnCompletionListener {
+                    announcementPlayer = null
+                    runCatching { it.release() }
                     ambientPlayer?.setVolume(currentAmbientVolumeFraction, currentAmbientVolumeFraction)
-                   onComplete?.invoke()
-               }
-               player.start()
-               announcementPlayer = player
-           } else {
-               // 创建失败时恢复环境音音量
+                    abandonAudioFocus()
+                    onComplete?.invoke()
+                }
+                player.setOnErrorListener { mp, _, _ ->
+                    announcementPlayer = null
+                    runCatching { mp.release() }
+                    ambientPlayer?.setVolume(currentAmbientVolumeFraction, currentAmbientVolumeFraction)
+                    abandonAudioFocus()
+                    true
+                }
+                player.start()
+                announcementPlayer = player
+            } else {
                 ambientPlayer?.setVolume(currentAmbientVolumeFraction, currentAmbientVolumeFraction)
-           }
+                abandonAudioFocus()
+            }
         }
     }
 
@@ -398,14 +415,19 @@ class FocusTimerService : Service() {
                 when (state) {
                     is JourneyTimerService.TimerState.Running -> {
                         resumeAmbience()
-                        updateNotification()
+                        // Running 状态每秒发射，避免与 progressJob 重复触发 1Hz 通知重建
+                        if (lastNotifiedDwelling == null) {
+                            updateNotification(force = true)
+                        }
                     }
                     is JourneyTimerService.TimerState.Paused -> {
                         pauseAmbience()
-                        updateNotification()
+                        releaseWakeLock()
+                        updateNotification(force = true)
                     }
                     is JourneyTimerService.TimerState.Completed -> {
                         pauseAmbience()
+                        releaseWakeLock()
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         serviceScope.launch {
                             try {
@@ -424,7 +446,13 @@ class FocusTimerService : Service() {
         val progressJob = timerService.progress
             .onEach { progress ->
                 if (progress != null) {
-                    updateNotification()
+                    val curStationId = progress.currentSegmentStartStation?.id
+                    val stationOrDwellChanged =
+                        curStationId != lastNotifiedStationId || progress.isDwelling != lastNotifiedDwelling
+                    lastNotifiedStationId = curStationId
+                    lastNotifiedDwelling = progress.isDwelling
+                    // 通知已使用原生 Chronometer 托管倒计时：仅在站次/停靠变更或满 15 秒时才推送 Binder IPC
+                    updateNotification(force = stationOrDwellChanged)
                     val remaining = timerService.getRemainingSeconds()
                     updateWidgetThrottled(remaining)
                 }
@@ -457,13 +485,13 @@ class FocusTimerService : Service() {
     private fun announce(text: String, vibrate: Boolean) {
         arrivalAnnouncement = text
         if (vibrate) vibrateOnce()
-        updateNotification()
+        updateNotification(force = true)
 
         announcementClearJob?.cancel()
         announcementClearJob = serviceScope.launch {
             delay(8_000)
             arrivalAnnouncement = null
-            updateNotification()
+            updateNotification(force = true)
         }
     }
 
@@ -481,11 +509,14 @@ class FocusTimerService : Service() {
         } catch (_: Exception) {}
     }
 
-    private fun updateNotification() {
+    private fun updateNotification(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastNotificationUpdateMs < 15_000L) return
         // 完成或停止后不再重新弹出常驻通知，避免完成卡片展示后通知残留
         when (timerService.state.value) {
             is JourneyTimerService.TimerState.Running,
             is JourneyTimerService.TimerState.Paused -> {
+                lastNotificationUpdateMs = now
                 val manager = getSystemService(NotificationManager::class.java)
                 manager.notify(NOTIFICATION_ID, buildNotification())
             }
@@ -493,22 +524,30 @@ class FocusTimerService : Service() {
         }
     }
 
-    /** 小组件刷新节流：每 5 秒最多一次，避免频繁跨进程刷新，同时同步 remainingSec 到数据库 */
+    /** 小组件与检查点刷新节流：每 30 秒最多一次，缓存活跃旅程 ID 且无桌面小组件时跳过 IPC */
     private fun updateWidgetThrottled(remainingSeconds: Int) {
         val now = System.currentTimeMillis()
-        if (now - lastWidgetUpdateMs < 5_000) return
+        if (now - lastWidgetUpdateMs < 30_000L) return
         lastWidgetUpdateMs = now
-        serviceScope.launch {
+        flushCheckpointAndWidget(remainingSeconds)
+    }
+
+    private fun flushCheckpointAndWidget(remainingSeconds: Int) {
+        serviceScope.launch(Dispatchers.IO) {
             runCatching {
-                val active = journeyRepository.getActiveJourney()
-                if (active != null) {
-                    journeyRepository.updateRemaining(active.id, remainingSeconds)
+                val journeyId = cachedActiveJourneyId ?: journeyRepository.getActiveJourney()?.id?.also {
+                    cachedActiveJourneyId = it
+                }
+                if (journeyId != null) {
+                    journeyRepository.updateRemaining(journeyId, remainingSeconds)
                 }
             }
             runCatching {
                 val manager = GlanceAppWidgetManager(this@FocusTimerService)
-                manager.getGlanceIds(FocusTimerWidget::class.java).forEach { id ->
-                    FocusTimerWidget().update(this@FocusTimerService, id)
+                val ids = manager.getGlanceIds(FocusTimerWidget::class.java)
+                if (ids.isNotEmpty()) {
+                    val widget = FocusTimerWidget()
+                    ids.forEach { id -> widget.update(this@FocusTimerService, id) }
                 }
             }
         }
@@ -752,9 +791,20 @@ class FocusTimerService : Service() {
 
     private fun acquireWakeLock(timeoutSeconds: Int) {
         try {
+            releaseWakeLock()
             val powerManager = getSystemService(POWER_SERVICE) as PowerManager
-            wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RailFocus::FocusTimerWakeLock").apply { setReferenceCounted(false); acquire((timeoutSeconds * 1000L) + 60_000L) }
+            wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RailFocus::FocusTimerWakeLock").apply {
+                setReferenceCounted(false)
+                acquire((timeoutSeconds * 1000L) + 60_000L)
+            }
         } catch (_: Exception) {}
+    }
+
+    private fun releaseWakeLock() {
+        runCatching {
+            wakeLock?.takeIf { it.isHeld }?.release()
+            wakeLock = null
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

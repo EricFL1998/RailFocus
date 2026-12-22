@@ -61,6 +61,9 @@ class JournalAudioRecorder(private val context: Context) {
             recorder.stop()
             recorder.release()
             mediaRecorder = null
+            // 录音已正常落盘，清空引用避免后续 cancel() 误删已完成文件
+            currentOutputFile = null
+            startRealtimeMs = 0L
             durationSec
         } catch (_: Exception) {
             cancel()

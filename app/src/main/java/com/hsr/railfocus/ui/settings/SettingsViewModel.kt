@@ -231,12 +231,14 @@ class SettingsViewModel @Inject constructor(
             userPreferencesRepository.clearLastLocation()
             destinationCalculator.clearCache()
             userPreferencesRepository.setThemeMode("auto")
-            try {
-                val dir = File(context.filesDir, "journals")
-                if (dir.exists()) {
-                    dir.deleteRecursively()
-                }
-            } catch (_: Exception) {}
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    val dir = File(context.filesDir, "journals")
+                    if (dir.exists()) {
+                        dir.deleteRecursively()
+                    }
+                } catch (_: Exception) {}
+            }
         }
     }
 }

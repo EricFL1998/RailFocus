@@ -72,26 +72,28 @@ class DestinationCalculator @Inject constructor(
             return it
         }
 
-        android.util.Log.d("RouteCache", "Cache MISS for $cacheKey, calculating...")
-        // 使用单次 Dijkstra 获取所有可达路径，极大提高计算效率。
+        // 动态容差：时长的 10%，且至少 6 分钟、最多 30 分钟
+        val tolerance = (durationMinutes * 0.1).toInt().coerceIn(6, 30)
+        val minDuration = (durationMinutes - tolerance).coerceAtLeast(1)
+
+        // 将精确的时间窗 [minDuration, durationMinutes + tolerance] 直接传入 Dijkstra，
+        // 避免搜索超出容差或为近距离站点浪费构造大量最终会被丢弃的 PathResult。
         val reachablePaths = railGraph.findAllReachablePathsWithinDuration(
             fromId = startStation.id,
-            durationMin = durationMinutes
+            durationMin = durationMinutes,
+            toleranceMin = tolerance,
+            minDurationMin = minDuration,
         )
 
         if (reachablePaths.isEmpty()) return emptyList()
 
         val visitedStationIds = visitedStationIds()
-        val results = mutableListOf<DestinationOption>()
-
-        // 动态容差：时长的 10%，且至少 6 分钟、最多 30 分钟
-        val tolerance = (durationMinutes * 0.1).toInt().coerceIn(6, 30)
+        val results = ArrayList<DestinationOption>(reachablePaths.size)
 
         for ((stationId, pathResult) in reachablePaths) {
             val station = pathResult.path.last()
             val isVisited = stationId in visitedStationIds
 
-            // 只保留在目标时长容差范围内的车站
             if (kotlin.math.abs(pathResult.totalDurationMin - durationMinutes) > tolerance) continue
 
             results.add(

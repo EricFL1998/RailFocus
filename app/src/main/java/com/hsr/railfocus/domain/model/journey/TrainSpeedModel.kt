@@ -89,6 +89,7 @@ class TrainSpeedModel {
         distanceInSegment: Float,
         segmentTotalDistance: Float,
         elapsedSeconds: Int,
+        maxSpeedKmh: Float = MAX_SPEED,
     ): Float {
         // 1. 鲁棒性检查：如果计时已开始，根据时间计算起步速度，避免 UI 显示 0
         // 防止因距离计算精度、NaN 或极小值导致速度卡在 0
@@ -105,27 +106,35 @@ class TrainSpeedModel {
         // 3. 计算距离段末尾的剩余距离
         val remainingDistance = segmentTotalDistance - distanceInSegment
         if (remainingDistance <= 0f || remainingDistance.isNaN()) return 0f
+
+        val vMax = maxSpeedKmh.coerceIn(60f, 380f)
+        val speedRatioSq = (vMax / MAX_SPEED) * (vMax / MAX_SPEED)
+        val accDistance = ACCELERATION_DISTANCE * speedRatioSq
+        val decDistance = DECELERATION_DISTANCE * speedRatioSq
         
         // 4. 判断当前处于哪个阶段
         return when {
             // A. 特殊情况：短距离段，加速和减速阶段重叠
-            distanceInSegment < ACCELERATION_DISTANCE && remainingDistance < DECELERATION_DISTANCE -> {
-                min(calculateAccelerationSpeed(distanceInSegment), calculateDecelerationSpeed(remainingDistance))
+            distanceInSegment < accDistance && remainingDistance < decDistance -> {
+                min(
+                    calculateAccelerationSpeed(distanceInSegment, vMax),
+                    calculateDecelerationSpeed(remainingDistance, vMax),
+                )
             }
 
-            // B. 加速阶段（段开始的前 ACCELERATION_DISTANCE km）
-            distanceInSegment < ACCELERATION_DISTANCE -> {
-                calculateAccelerationSpeed(distanceInSegment)
+            // B. 加速阶段
+            distanceInSegment < accDistance -> {
+                calculateAccelerationSpeed(distanceInSegment, vMax)
             }
             
-            // C. 减速阶段（段末尾的最后 DECELERATION_DISTANCE km）
-            remainingDistance < DECELERATION_DISTANCE -> {
-                calculateDecelerationSpeed(remainingDistance)
+            // C. 减速阶段
+            remainingDistance < decDistance -> {
+                calculateDecelerationSpeed(remainingDistance, vMax)
             }
             
             // D. 巡航阶段（中间部分）
             else -> {
-                calculateCruiseSpeed(elapsedSeconds)
+                calculateCruiseSpeed(elapsedSeconds, vMax)
             }
         }
     }
@@ -138,7 +147,7 @@ class TrainSpeedModel {
      * 
      * 速度曲线为抛物线型，符合真实物理
      */
-    private fun calculateAccelerationSpeed(distance: Float): Float {
+    private fun calculateAccelerationSpeed(distance: Float, maxSpeedKmh: Float = MAX_SPEED): Float {
         // 将加速度从 m/s² 转换为 km/h² 的等效值：
         // 1 m/s² = 12960 km/h² = 3600² / 1000
         val accelerationKmH = ACCELERATION * 12960f
@@ -148,7 +157,7 @@ class TrainSpeedModel {
         val speed = sqrt(speedSquared)
         
         // 限制最高速度
-        return min(speed, MAX_SPEED)
+        return min(speed, maxSpeedKmh)
     }
     
     /**
@@ -157,7 +166,7 @@ class TrainSpeedModel {
      * 使用反向的物理公式：v² = 2as
      * 速度从最高速度逐渐降至 0
      */
-    private fun calculateDecelerationSpeed(remainingDistance: Float): Float {
+    private fun calculateDecelerationSpeed(remainingDistance: Float, maxSpeedKmh: Float = MAX_SPEED): Float {
         // 将减速度从 m/s² 转换为 km/h² 的等效值：
         // 1 m/s² = 12960 km/h² = 3600² / 1000
         val decelerationKmH = DECELERATION * 12960f
@@ -167,7 +176,7 @@ class TrainSpeedModel {
         val speed = sqrt(speedSquared)
         
         // 限制最高速度
-        return min(speed, MAX_SPEED)
+        return min(speed, maxSpeedKmh)
     }
     
     /**
@@ -179,11 +188,11 @@ class TrainSpeedModel {
      * - 牵引力调整
      * - 弯道限速
      */
-    private fun calculateCruiseSpeed(elapsedSeconds: Int): Float {
+    private fun calculateCruiseSpeed(elapsedSeconds: Int, maxSpeedKmh: Float = MAX_SPEED): Float {
         val variation = generateSpeedVariation(elapsedSeconds)
         
         // 基础速度 + 波动
-        return MAX_SPEED * (1f + variation)
+        return maxSpeedKmh * (1f + variation)
     }
     
     /**
@@ -257,21 +266,25 @@ class TrainSpeedModel {
      * @param distanceKm 段距离 (km)
      * @return 旅行时间（秒），至少为 1 秒
      */
-    fun computeTravelTimeSeconds(distanceKm: Float): Int {
+    fun computeTravelTimeSeconds(
+        distanceKm: Float,
+        maxSpeedKmh: Float = MAX_SPEED,
+    ): Int {
         if (distanceKm <= 0f) return 0
 
+        val vMax = maxSpeedKmh.coerceIn(60f, 380f)
         // 解析闭式解 (O(1))：直接计算加减速与巡航耗时，替代数百万次耗时的数值积分循环，极大提升冷启动性能
         val aKmH = ACCELERATION * 12960f
         val decKmH = DECELERATION * 12960f
-        val dAcc = (MAX_SPEED * MAX_SPEED) / (2f * aKmH)
-        val dDec = (MAX_SPEED * MAX_SPEED) / (2f * decKmH)
+        val dAcc = (vMax * vMax) / (2f * aKmH)
+        val dDec = (vMax * vMax) / (2f * decKmH)
         val dCrit = dAcc + dDec
-        val tAcc = (MAX_SPEED / aKmH) * 3600f
-        val tDec = (MAX_SPEED / decKmH) * 3600f
+        val tAcc = (vMax / aKmH) * 3600f
+        val tDec = (vMax / decKmH) * 3600f
 
         val totalTime = if (distanceKm >= dCrit) {
             val dCruise = distanceKm - dCrit
-            val tCruise = (dCruise / MAX_SPEED) * 3600f
+            val tCruise = (dCruise / vMax) * 3600f
             tAcc + tDec + tCruise
         } else {
             val vPeak = sqrt(2f * aKmH * decKmH * distanceKm / (aKmH + decKmH))
@@ -286,9 +299,13 @@ class TrainSpeedModel {
      * 便于与图搜索中的 durationMin 对接
      *
      * @param distanceKm 段距离 (km)
+     * @param maxSpeedKmh 该区间线路设计/运营限速 (km/h)
      * @return 旅行时间（分钟），至少为 1 分钟
      */
-    fun computeTravelTimeMinutes(distanceKm: Float): Int {
-        return (computeTravelTimeSeconds(distanceKm) / 60f).toInt().coerceAtLeast(1)
+    fun computeTravelTimeMinutes(
+        distanceKm: Float,
+        maxSpeedKmh: Float = MAX_SPEED,
+    ): Int {
+        return (computeTravelTimeSeconds(distanceKm, maxSpeedKmh) / 60f).toInt().coerceAtLeast(1)
     }
 }

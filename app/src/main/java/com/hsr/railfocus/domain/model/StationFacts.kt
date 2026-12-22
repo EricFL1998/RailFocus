@@ -6,6 +6,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 城市趣味知识数据类（含铁路、地标、趣闻、风物、漫游等新类别）
@@ -29,15 +30,20 @@ data class StationFact(
 object StationFactsProvider {
 
     /** 原始城市 JSON 树（含全部城市），作为惰性展开的后备数据源 */
+    @Volatile
     private var citiesObj: JSONObject? = null
 
-    /** 已展开城市的条目缓存，仅存放实际访问过的城市 */
-    private val factsCache = mutableMapOf<String, List<StationFact>>()
+    /** 已展开城市的条目缓存（线程安全），仅存放实际访问过的城市 */
+    private val factsCache = ConcurrentHashMap<String, List<StationFact>>()
 
     /** 记录每个城市上一次展示的知识内容，用于避免连续重复 */
-    private val lastFactByCity = mutableMapOf<String, String>()
+    private val lastFactByCity = ConcurrentHashMap<String, String>()
 
     private val loadMutex = Mutex()
+    private val adminSuffixRegex = Regex("(市|县|区)$")
+    private val stationQualifierRegex = Regex(
+        "(机场|新区|开发区|高新区|经开区|工业园区|保税区|港区|港城|空港|海港|铁路|高铁|客运|货运|编组|枢纽|[东南西北中]|所|场|城|镇|乡|村|街道|区|县)+$"
+    )
 
     private val fallbackFacts = listOf(
         StationFact("", "铁路", "中国高铁总里程已超过 4.5 万公里，居世界第一。"),
@@ -139,15 +145,14 @@ object StationFactsProvider {
         cityAliases[city]?.let { alias -> hit(alias)?.let { return it } }
 
         // 2) 去掉“市/县/区”等行政后缀再匹配
-        val noSuffix = city.replace(Regex("(市|县|区)$"), "")
+        val noSuffix = city.replace(adminSuffixRegex, "")
         if (noSuffix.isNotEmpty() && noSuffix != city) {
             hit(noSuffix)?.let { return it }
             cityAliases[noSuffix]?.let { alias -> hit(alias)?.let { return it } }
         }
 
-        // 3) 尝试去掉“东/西/南/北/中/机场/新区”等方位及功能后缀匹配
-        val trimmed = city.replace(Regex("[东南西北中]|机场|新区|开发区|高新区|经开区|工业园区|保税区区|港区区|港城|空港|海港|铁路|高铁|客运|货运|编组|枢纽|所|场$|城$|镇$|乡$|村$|街道$|区$|县$"), "")
-            .trim()
+        // 3) 仅去掉末尾的“东/西/南/北/中/机场/新区”等方位及功能后缀，避免误删“南京/北京/西安/中山”等城市名首字
+        val trimmed = city.replace(stationQualifierRegex, "").trim()
         if (trimmed.isNotEmpty() && trimmed != city) {
             hit(trimmed)?.let { return it }
             cityAliases[trimmed]?.let { alias -> hit(alias)?.let { return it } }

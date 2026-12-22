@@ -15,11 +15,14 @@ import com.hsr.railfocus.domain.usecase.GetMemoryRecallUseCase
 import android.content.Context
 import android.content.Intent
 import com.hsr.railfocus.service.FocusTimerService
+import com.hsr.railfocus.data.graph.RailGraph
+import com.hsr.railfocus.data.repository.FocusTypeRepository
 import com.hsr.railfocus.data.repository.JourneyRepository
 import com.hsr.railfocus.data.repository.JournalRepository
 import com.hsr.railfocus.util.JournalImageManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +33,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -51,12 +55,15 @@ class FocusSessionViewModel @Inject constructor(
     private val cancelJourneyUseCase: CancelJourneyUseCase,
     private val journeyRepository: JourneyRepository,
     private val journalRepository: JournalRepository,
+    private val focusTypeRepository: FocusTypeRepository,
     private val getMemoryRecallUseCase: GetMemoryRecallUseCase,
     private val preferencesRepository: com.hsr.railfocus.data.preferences.UserPreferencesRepository,
+    private val railGraph: RailGraph,
 ) : ViewModel() {
 
     companion object {
-        const val ARG_DESTINATION_JSON = "destination_json"
+        const val ARG_DESTINATION_JSON = "destinationJson"
+        private const val LEGACY_ARG_DESTINATION_JSON = "destination_json"
     }
 
     private val _uiState = MutableStateFlow(FocusSessionUiState())
@@ -107,9 +114,11 @@ class FocusSessionViewModel @Inject constructor(
                 return@launch
             }
 
-            // 3. Recover from SavedStateHandle if present (for backward compatibility/deep links)
-            val destination: DestinationOption? = savedStateHandle.get<String>(ARG_DESTINATION_JSON)
-                ?.let { DestinationOption.fromJson(it) }
+            // 3. Recover from SavedStateHandle if present (supports both typed route & legacy key)
+            val destination: DestinationOption? = (
+                savedStateHandle.get<String>(ARG_DESTINATION_JSON)
+                    ?: savedStateHandle.get<String>(LEGACY_ARG_DESTINATION_JSON)
+                )?.let { DestinationOption.fromJson(it) }
 
             if (destination != null) {
                 startJourney(destination)
@@ -139,6 +148,7 @@ class FocusSessionViewModel @Inject constructor(
 
         val totalSeconds = destination.travelTimeMinutes * 60
         val assignedCarriage = carriageNumber ?: (1..16).random().toString()
+        val nowMillis = System.currentTimeMillis()
 
         _uiState.update {
             it.copy(
@@ -148,8 +158,10 @@ class FocusSessionViewModel @Inject constructor(
                 startStation = destination.pathStations.firstOrNull() ?: Station.DEFAULT,
                 endStation = destination.station,
                 path = path,
+                routeSegments = emptyList(),
                 remainingSeconds = totalSeconds,
                 totalSeconds = totalSeconds,
+                sessionStartTimeMillis = nowMillis,
                 isCompleted = false,
                 isStopped = false,
                 focusType = focusType,
@@ -163,6 +175,18 @@ class FocusSessionViewModel @Inject constructor(
 
         timerService.startWithProgress(path, totalSeconds, viewModelScope)
 
+        // 按需异步加载真实铁路物理折线（< 1ms），同步更新地图渲染与跨城天气插值
+        if (path.path.size >= 2) {
+            viewModelScope.launch {
+                val segments = runCatching { railGraph.getRouteSegmentGeometries(path.path) }
+                    .getOrDefault(emptyList())
+                if (segments.isNotEmpty() && _uiState.value.path == path) {
+                    _uiState.update { it.copy(routeSegments = segments) }
+                    timerService.updateSegmentGeometries(segments)
+                }
+            }
+        }
+
         // 立即以 ACTIVE 状态落库，作为进程被杀后的恢复依据
         viewModelScope.launch {
             try {
@@ -175,7 +199,7 @@ class FocusSessionViewModel @Inject constructor(
                     status = com.hsr.railfocus.domain.model.JourneyStatus.ACTIVE,
                     focusType = focusType?.displayName,
                     seatNumber = seatNumber,
-                    carriageNumber = carriageNumber,
+                    carriageNumber = assignedCarriage,
                     completedAt = null,
                 )
                 _uiState.update { it.copy(journeyId = record.id) }
@@ -201,6 +225,11 @@ class FocusSessionViewModel @Inject constructor(
             isVisited = false,
         )
 
+        val restoredFocusType = resolveFocusTypeByName(record.focusType)
+        val restoredSegments = if (record.path.path.size >= 2) {
+            runCatching { railGraph.getRouteSegmentGeometries(record.path.path) }.getOrDefault(emptyList())
+        } else emptyList()
+
         _uiState.update {
             it.copy(
                 journeyId = record.id,
@@ -209,11 +238,14 @@ class FocusSessionViewModel @Inject constructor(
                 startStation = record.startStation,
                 endStation = record.endStation,
                 path = record.path,
+                routeSegments = restoredSegments,
                 remainingSeconds = remaining,
                 totalSeconds = totalSeconds,
+                sessionStartTimeMillis = record.createdAt,
                 isCompleted = false,
                 isStopped = false,
                 isPaused = false,
+                focusType = restoredFocusType,
                 seatNumber = record.seatNumber,
                 carriageNumber = record.carriageNumber,
                 error = null,
@@ -222,7 +254,7 @@ class FocusSessionViewModel @Inject constructor(
         hasFinished = false
         lastCheckpointRemaining = remaining
 
-        timerService.restoreProgress(record.path, totalSeconds, remaining, viewModelScope)
+        timerService.restoreProgress(record.path, totalSeconds, remaining, viewModelScope, restoredSegments)
     }
 
     private fun recoverExistingSession() {
@@ -256,6 +288,11 @@ class FocusSessionViewModel @Inject constructor(
         val endStation = path?.path?.lastOrNull() ?: latest?.endStation ?: Station.DEFAULT
         val totalSec = latest?.let { it.plannedDurationMin * 60 } ?: 0
         val existingJournal = latest?.id?.let { journalRepository.getByJourneyId(it) }
+        val resolvedFocusType = resolveFocusTypeByName(latest?.focusType)
+        val resolvedPath = path ?: latest?.path
+        val completedSegments = if (resolvedPath != null && resolvedPath.path.size >= 2) {
+            runCatching { railGraph.getRouteSegmentGeometries(resolvedPath.path) }.getOrDefault(emptyList())
+        } else emptyList()
 
         _uiState.update {
             it.copy(
@@ -263,12 +300,14 @@ class FocusSessionViewModel @Inject constructor(
                 isRestored = true,
                 startStation = startStation,
                 endStation = endStation,
-                path = path ?: latest?.path,
+                path = resolvedPath,
+                routeSegments = completedSegments,
                 remainingSeconds = 0,
                 totalSeconds = totalSec,
+                sessionStartTimeMillis = latest?.createdAt ?: System.currentTimeMillis(),
                 isCompleted = true,
                 delayMinutes = latest?.delayMinutes ?: timerService.delayMinutes,
-                focusType = latest?.focusType?.let { name -> FocusType.DEFAULT_LIST.find { it.displayName == name } },
+                focusType = resolvedFocusType,
                 seatNumber = latest?.seatNumber,
                 carriageNumber = latest?.carriageNumber,
                 journal = existingJournal,
@@ -276,6 +315,14 @@ class FocusSessionViewModel @Inject constructor(
         }
         loadStationFact()
         checkMemoryRecall(endStation.id, latest?.id)
+    }
+
+    private suspend fun resolveFocusTypeByName(displayName: String?): FocusType? {
+        if (displayName.isNullOrBlank()) return null
+        val allTypes = runCatching { focusTypeRepository.getFocusTypesFlow().first() }
+            .getOrDefault(FocusType.DEFAULT_LIST)
+        return allTypes.find { it.displayName == displayName }
+            ?: FocusType.DEFAULT_LIST.find { it.displayName == displayName }
     }
 
     private fun checkMemoryRecall(stationId: String, currentJourneyId: String?) {
@@ -472,29 +519,32 @@ class FocusSessionViewModel @Inject constructor(
                 val state = _uiState.value
                 val jId = state.journeyId ?: journeyRepository.getJourneyHistoryFlow().first().firstOrNull()?.id ?: return@launch
 
-                val savedImagePaths = images.mapNotNull { uri ->
-                    JournalImageManager.saveImageFromUri(context, jId, uri)
-                }
+                val (savedImagePaths, durableAudioPath) = withContext(Dispatchers.IO) {
+                    val savedImages = images.mapNotNull { uri ->
+                        JournalImageManager.saveImageFromUri(context, jId, uri)
+                    }
 
-                // 语音临时文件在 cacheDir，系统可能随时清掉；
-                // 保存时迁移到 files/journals/{journeyId}/，与图片一样长期保留
-                val durableAudioPath = audioPath?.let { path ->
-                    val src = java.io.File(path)
-                    if (!src.exists()) {
-                        null
-                    } else if (path.startsWith(context.filesDir.absolutePath)) {
-                        path
-                    } else {
-                        try {
-                            val dir = java.io.File(context.filesDir, "journals/$jId").apply { mkdirs() }
-                            val target = java.io.File(dir, "audio_${src.name}")
-                            src.copyTo(target, overwrite = true)
-                            src.delete()
-                            target.absolutePath
-                        } catch (_: Exception) {
+                    // 语音临时文件在 cacheDir，系统可能随时清掉；
+                    // 保存时迁移到 files/journals/{journeyId}/，与图片一样长期保留
+                    val audio = audioPath?.let { path ->
+                        val src = java.io.File(path)
+                        if (!src.exists()) {
+                            null
+                        } else if (path.startsWith(context.filesDir.absolutePath)) {
                             path
+                        } else {
+                            try {
+                                val dir = java.io.File(context.filesDir, "journals/$jId").apply { mkdirs() }
+                                val target = java.io.File(dir, "audio_${src.name}")
+                                src.copyTo(target, overwrite = true)
+                                src.delete()
+                                target.absolutePath
+                            } catch (_: Exception) {
+                                path
+                            }
                         }
                     }
+                    savedImages to audio
                 }
 
                 val fullContent = if (!sticker.isNullOrBlank()) {

@@ -107,6 +107,9 @@ class CityTransitionTracker @Inject constructor(
         // 4. 查询前瞻点所属区域
         val aheadWeather = weatherRepository.getWeather(aheadLat, aheadLon) ?: return null
 
+        // 无论是否跨城/跨区，该前方网格已成功探测过即记入集合，避免在同城网格内每秒重复请求
+        prefetchedAheadGrids.add(aheadGrid)
+
         val isDifferentCity = !aheadWeather.cityName.isNullOrBlank() &&
                 currentCity != null &&
                 aheadWeather.cityName != currentCity
@@ -115,9 +118,8 @@ class CityTransitionTracker @Inject constructor(
                 currentArea != null &&
                 aheadWeather.areaName != currentArea
 
-        // 5. 探测到前方快要跨越市界或县界 -> 标记预取完成并返回天气
+        // 5. 探测到前方快要跨越市界或县界 -> 返回天气供提前切换
         if (isDifferentCity || isDifferentArea) {
-            prefetchedAheadGrids.add(aheadGrid)
             return aheadWeather
         }
 

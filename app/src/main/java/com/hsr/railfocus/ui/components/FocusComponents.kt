@@ -14,6 +14,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -21,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -66,318 +68,33 @@ import com.hsr.railfocus.domain.model.JourneyJournal
 import com.hsr.railfocus.ui.journal.CompletionJournalCard
 import com.hsr.railfocus.ui.journal.MemoryRecallCard
 import com.hsr.railfocus.ui.focus.*
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailColors
-
-@Composable
-fun CountdownDisplay(remainingSeconds: Int, modifier: Modifier = Modifier) {
-    val minutes = (remainingSeconds / 60).coerceAtLeast(0)
-    val seconds = (remainingSeconds % 60).coerceAtLeast(0)
-
-    val minTens = minutes / 10
-    val minOnes = minutes % 10
-    val secTens = seconds / 10
-    val secOnes = seconds % 10
-
-    // 去噪：去掉冒号闪烁、边框、阴影，只留玻璃底 + 数字
-    com.hsr.railfocus.ui.theme.RailMaterial.GlassSurface(
-        modifier = modifier,
-        shape = RoundedCornerShape(28.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 26.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            RollingDigit(minTens)
-            RollingDigit(minOnes)
-            Text(
-                text = ":",
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontFeatureSettings = "tnum",
-                    fontWeight = FontWeight.Black
-                ),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .padding(horizontal = 4.dp)
-                    .offset(y = (-2).dp)
-            )
-            RollingDigit(secTens)
-            RollingDigit(secOnes)
-        }
-    }
-}
-
-@Composable
-private fun RollingDigit(digit: Int) {
-    AnimatedContent(
-        targetState = digit,
-        transitionSpec = {
-            if (targetState < initialState) {
-                (slideInVertically(animationSpec = tween(240, easing = FastOutSlowInEasing)) { -it / 2 } + fadeIn(tween(180)))
-                    .togetherWith(slideOutVertically(animationSpec = tween(240, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)))
-            } else {
-                (slideInVertically(animationSpec = tween(240, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)))
-                    .togetherWith(slideOutVertically(animationSpec = tween(240, easing = FastOutSlowInEasing)) { -it / 2 } + fadeOut(tween(140)))
-            }
-        },
-        label = "digit_slide"
-    ) { d ->
-        Text(
-            text = d.toString(),
-            style = MaterialTheme.typography.displayLarge.copy(
-                fontFeatureSettings = "tnum",
-                letterSpacing = (-1).sp
-            ),
-            fontWeight = FontWeight.Black,
-            color = MaterialTheme.colorScheme.primary,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-fun StationInfoCard(
-    currentStation: Station?,
-    nextStation: Station?,
-    speed: Float,
-    isDwelling: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
-    ) {
-        AnimatedContent(
-            targetState = isDwelling,
-            transitionSpec = {
-                (slideInVertically(animationSpec = tween(320, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(220)))
-                    .togetherWith(slideOutVertically(animationSpec = tween(320, easing = FastOutSlowInEasing)) { -it / 2 } + fadeOut(tween(180)))
-            },
-            label = "station_card_dwell_anim"
-        ) { dwelling ->
-            if (dwelling) {
-                // 已到站停靠面板
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1.4f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary)
-                                )
-                                Text(
-                                    text = stringResource(R.string.focus_dwelling_label),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                        Text(
-                            text = currentStation?.name ?: "--",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Clip,
-                        autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, stepSize = 2.sp)
-                        )
-                    }
-
-                    // 中间：前进路线指示图标（到站停靠面板不显示速度）
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .size(22.dp),
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                    )
-
-                    // 右侧：下一站（弱化，非核心）
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.focus_next_station_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                        )
-                        Text(
-                            text = nextStation?.name ?: "--",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    StationLabel(
-                        title = stringResource(R.string.focus_current_station),
-                        name = currentStation?.name ?: "--",
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    // 速度块不参与权重分配，按内容取宽；左右两站再平分剩余空间。
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            AnimatedContent(
-                                targetState = speed.toInt(),
-                                transitionSpec = {
-                                    if (targetState > initialState) {
-                                        (slideInVertically { it / 2 } + fadeIn(tween(140))).togetherWith(
-                                            slideOutVertically { -it / 2 } + fadeOut(tween(140))
-                                        )
-                                    } else {
-                                        (slideInVertically { -it / 2 } + fadeIn(tween(140))).togetherWith(
-                                            slideOutVertically { it / 2 } + fadeOut(tween(140))
-                                        )
-                                    }
-                                },
-                                label = "speed_anim"
-                            ) { speedInt ->
-                                Text(
-                                    text = speedInt.toString(),
-                                    style = MaterialTheme.typography.displaySmall,
-                                    fontWeight = FontWeight.Black,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier.width(84.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text(
-                                text = stringResource(R.string.focus_speed_unit),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(bottom = 4.dp)
-                            )
-                        }
-                    }
-
-                    StationLabel(
-                        title = stringResource(R.string.focus_next_station),
-                        name = nextStation?.name ?: "--",
-                        modifier = Modifier.weight(1f),
-                        alignRight = true
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun StationLabel(
-    title: String,
-    name: String,
-    modifier: Modifier = Modifier,
-    alignRight: Boolean = false
-) {
-    val density = LocalDensity.current
-    var widthPx by remember { mutableStateOf(0) }
-    Column(
-        modifier = modifier.onSizeChanged { widthPx = it.width },
-        horizontalAlignment = if (alignRight) Alignment.End else Alignment.Start
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-        )
-        // 以三字站名为基准字号：更少的字不放大，更多的字才缩小；宽度固定后不再跳动
-        val referenceChars = name.length.coerceAtLeast(3)
-        val defaultSize = MaterialTheme.typography.headlineSmall.fontSize
-        val nameSize = if (widthPx > 0) {
-            val widthDp = with(density) { widthPx.toDp() }
-            val perChar = widthDp / referenceChars
-            val fit = with(density) { perChar.toSp() } * 0.94f
-            if (fit.value < defaultSize.value) fit else defaultSize
-        } else {
-            defaultSize
-        }
-        Text(
-            text = name,
-            style = MaterialTheme.typography.headlineSmall.copy(fontSize = nameSize),
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Clip
-        )
-    }
-}
+import com.hsr.railfocus.ui.theme.pressScale
 
 /**
  * 高铁车厢经由路线示意条 (Route Progression Strip)
  *
- * 模仿中国高铁车厢门上方的动态站点全景示意条：
- * - 实时显示整条专注旅程的所有停靠站/经由站；
- * - 已通过车站标记为实心绿色对勾；
- * - 当前区间/正在停靠车站有迷你高铁动车组图标与动态脉冲指示；
- * - 即将到达的下一站与终点站清晰可见，赋予用户强烈的空间前行感。
+ * 采用 Material 3 Expressive 色调表面（surfaceContainerHigh），
+ * 仅在停靠且未开启减弱动效时启动脉冲动效，并在 drawBehind 阶段绘制避免整条重排。
  */
 @Composable
 fun RouteProgressionStrip(
     stations: List<Station>,
     currentStation: Station?,
     nextStation: Station?,
-    overallProgress: Float,
+    progressPercent: Int,
     isDwelling: Boolean,
     modifier: Modifier = Modifier
 ) {
     if (stations.size < 2) return
 
+    val reduceMotion = LocalReduceMotion.current
     val currentStationIndex = remember(stations, currentStation) {
         val idx = stations.indexOfFirst { it.id == currentStation?.id }
         if (idx >= 0) idx else 0
     }
-    val progressClamped = overallProgress.coerceIn(0f, 1f)
+    val clampedPercent = progressPercent.coerceIn(0, 100)
     val scrollState = rememberScrollState()
 
     // 当站点较多时，自动随进度平滑滚动居中当前车站
@@ -390,11 +107,11 @@ fun RouteProgressionStrip(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 2.dp,
-        shadowElevation = 1.dp
+        shadowElevation = 3.dp
     ) {
         Column(
             modifier = Modifier
@@ -430,7 +147,7 @@ fun RouteProgressionStrip(
                 ) {
                     if (isDwelling) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.padding(end = 4.dp)
                         ) {
@@ -439,30 +156,18 @@ fun RouteProgressionStrip(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
                     }
                     Text(
-                        text = "${(progressClamped * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = "$clampedPercent%",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-
-            // 站点轨道示意图
-            val infiniteTransition = rememberInfiniteTransition(label = "pulse_train")
-            val pulseAlpha by infiniteTransition.animateFloat(
-                initialValue = 0.6f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(900, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "pulse_train_alpha"
-            )
 
             val isCompact = stations.size <= 5
             val contentModifier = if (isCompact) {
@@ -512,19 +217,10 @@ fun RouteProgressionStrip(
                                 }
                                 isCurrent -> {
                                     if (isDwelling) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = pulseAlpha * 0.35f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(12.dp)
-                                            ) {}
-                                        }
+                                        DwellingStationNode(
+                                            primaryColor = MaterialTheme.colorScheme.primary,
+                                            reduceMotion = reduceMotion,
+                                        )
                                     } else {
                                         BulletTrainIcon(
                                             size = 20.dp,
@@ -536,7 +232,7 @@ fun RouteProgressionStrip(
                                     Surface(
                                         shape = CircleShape,
                                         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                                        color = MaterialTheme.colorScheme.surface,
+                                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
                                         modifier = Modifier.size(12.dp)
                                     ) {}
                                 }
@@ -550,8 +246,8 @@ fun RouteProgressionStrip(
                             fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Medium,
                             color = when {
                                 isCurrent -> MaterialTheme.colorScheme.primary
-                                isPassed -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                                isPassed -> MaterialTheme.colorScheme.onSurface
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -566,22 +262,22 @@ fun RouteProgressionStrip(
                         val lineColor = when {
                             isSegmentPassed -> MaterialTheme.colorScheme.primary
                             isSegmentCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-                            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                         }
 
                         val lineModifier = if (isCompact) {
                             Modifier
                                 .weight(1f)
-                                .height(2.5.dp)
+                                .height(3.dp)
                                 .padding(horizontal = 2.dp)
                                 .offset(y = (-11).dp)
-                                .background(lineColor, RoundedCornerShape(1.dp))
+                                .background(lineColor, CircleShape)
                         } else {
                             Modifier
                                 .width(32.dp)
-                                .height(2.5.dp)
+                                .height(3.dp)
                                 .offset(y = (-11).dp)
-                                .background(lineColor, RoundedCornerShape(1.dp))
+                                .background(lineColor, CircleShape)
                         }
 
                         Box(modifier = lineModifier)
@@ -592,123 +288,53 @@ fun RouteProgressionStrip(
     }
 }
 
-/**
- * 车厢电子内屏状态条 (Carriage Status HUD)
- *
- * 仿中国高铁车厢两端数字显示屏：
- * 呈现车型车次编号、车厢席位、实时运行状态，以及快捷车厢环境音切换按钮。
- */
 @Composable
-fun CarriageStatusHud(
-    trainSeriesName: String,
-    trainNumber: String,
-    carriageNumber: String?,
-    seatNumber: String?,
-    focusType: FocusType?,
-    speed: Float,
-    isDwelling: Boolean,
-    isPaused: Boolean,
-    isAmbientEnabled: Boolean,
-    onToggleAmbient: () -> Unit,
-    modifier: Modifier = Modifier
+private fun DwellingStationNode(
+    primaryColor: Color,
+    reduceMotion: Boolean,
 ) {
-    val haptic = LocalHapticFeedback.current
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        tonalElevation = 1.dp
-    ) {
-        Row(
+    if (reduceMotion) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .size(20.dp)
+                .drawBehind {
+                    drawCircle(color = primaryColor.copy(alpha = 0.28f))
+                },
+            contentAlignment = Alignment.Center,
         ) {
-            // 左侧：列车车次与车厢信息
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                    contentColor = MaterialTheme.colorScheme.primary
-                ) {
-                    Text(
-                        text = "$trainSeriesName $trainNumber",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                    )
-                }
-
-                val seatClean = seatNumber?.replace("号", "")?.replace(Regex("^[0-9]+车"), "")
-                val seatDisplay = if (carriageNumber != null && seatClean != null) {
-                    "${carriageNumber}车 $seatClean"
-                } else if (carriageNumber != null) {
-                    "${carriageNumber}车"
-                } else null
-
-                seatDisplay?.let { seat ->
-                    Text(
-                        text = seat,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                focusType?.let { ft ->
-                    Text(
-                        text = "· ${ft.displayName}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    )
-                }
-            }
-
-            // 右侧：车厢白噪音快捷控制微胶囊
             Surface(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onToggleAmbient()
-                },
-                shape = RoundedCornerShape(12.dp),
-                color = if (isAmbientEnabled) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)
-                },
-                contentColor = if (isAmbientEnabled) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                },
-                tonalElevation = 1.dp
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isAmbientEnabled) Icons.Default.Headphones else Icons.Default.VolumeOff,
-                        contentDescription = stringResource(R.string.settings_ambient_sound),
-                        modifier = Modifier.size(15.dp),
-                        tint = if (isAmbientEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    )
-                    Text(
-                        text = if (isAmbientEnabled) stringResource(R.string.focus_ambient_playing) else stringResource(R.string.focus_ambient_muted),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+                shape = CircleShape,
+                color = primaryColor,
+                modifier = Modifier.size(12.dp),
+            ) {}
         }
+        return
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "pulse_train")
+    val pulseAlphaState = infiniteTransition.animateFloat(
+        initialValue = 0.2f,
+        targetValue = 0.42f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pulse_train_alpha",
+    )
+
+    Box(
+        modifier = Modifier
+            .size(20.dp)
+            .drawBehind {
+                drawCircle(color = primaryColor.copy(alpha = pulseAlphaState.value))
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = primaryColor,
+            modifier = Modifier.size(12.dp),
+        ) {}
     }
 }
 
@@ -728,35 +354,42 @@ fun CompletionOverlay(
     onWriteJournal: (() -> Unit)? = null,
     onBackHome: () -> Unit
 ) {
-    val scaleAnim = remember { androidx.compose.animation.core.Animatable(0.9f) }
-    val alphaAnim = remember { androidx.compose.animation.core.Animatable(0f) }
-    val offsetYAnim = remember { androidx.compose.animation.core.Animatable(70f) }
+    val reduceMotion = LocalReduceMotion.current
+    val scaleAnim = remember { Animatable(if (reduceMotion) 1f else 0.9f) }
+    val alphaAnim = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val offsetYAnim = remember { Animatable(if (reduceMotion) 0f else 70f) }
 
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.coroutineScope {
-            launch {
-                alphaAnim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.LinearOutSlowInEasing)
-                )
-            }
-            launch {
-                offsetYAnim.animateTo(
-                    targetValue = 0f,
-                    animationSpec = androidx.compose.animation.core.spring(
-                        dampingRatio = 0.82f,
-                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) {
+            alphaAnim.snapTo(1f)
+            offsetYAnim.snapTo(0f)
+            scaleAnim.snapTo(1f)
+        } else {
+            kotlinx.coroutines.coroutineScope {
+                launch {
+                    alphaAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(260, easing = LinearOutSlowInEasing)
                     )
-                )
-            }
-            launch {
-                scaleAnim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = androidx.compose.animation.core.spring(
-                        dampingRatio = 0.82f,
-                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                }
+                launch {
+                    offsetYAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = 0.82f,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
                     )
-                )
+                }
+                launch {
+                    scaleAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = 0.82f,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )
+                }
             }
         }
     }
@@ -771,7 +404,7 @@ fun CompletionOverlay(
         Card(
             shape = RoundedCornerShape(32.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
             ),
             elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
             modifier = Modifier
@@ -870,9 +503,10 @@ fun CompletionOverlay(
 
                     Box(modifier = Modifier.fillMaxWidth()) {
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -940,14 +574,20 @@ fun CompletionOverlay(
                         }
                     }
                         if (completed) {
-                            val arrivalStampScale by animateFloatAsState(
-                                targetValue = 1f,
-                                animationSpec = spring(
-                                    dampingRatio = 0.6f,
-                                    stiffness = Spring.StiffnessMedium
-                                ),
-                                label = "arrival_stamp_scale"
-                            )
+                            val arrivalStampScale = remember { Animatable(if (reduceMotion) 1f else 1.55f) }
+                            LaunchedEffect(reduceMotion) {
+                                if (reduceMotion) {
+                                    arrivalStampScale.snapTo(1f)
+                                } else {
+                                    arrivalStampScale.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.58f,
+                                            stiffness = Spring.StiffnessMedium
+                                        ),
+                                    )
+                                }
+                            }
                             val isDelayed = delayMinutes > 0
                             val stampColor = if (isDelayed) {
                                 MaterialTheme.colorScheme.tertiary
@@ -964,8 +604,8 @@ fun CompletionOverlay(
                                     .align(Alignment.TopEnd)
                                     .offset(x = 10.dp, y = (-10).dp)
                                     .graphicsLayer {
-                                        scaleX = arrivalStampScale
-                                        scaleY = arrivalStampScale
+                                        scaleX = arrivalStampScale.value
+                                        scaleY = arrivalStampScale.value
                                         rotationZ = -12f
                                     },
                                 shape = RoundedCornerShape(8.dp),
@@ -1024,21 +664,30 @@ fun CompletionOverlay(
                         }
 
                         Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
-                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            shape = RoundedCornerShape(22.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.Top,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Icon(
-                                    imageVector = categoryIcon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(24.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+                                Surface(
+                                    modifier = Modifier.size(36.dp),
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = categoryIcon,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
                                         text = stationFact.category,
@@ -1059,19 +708,22 @@ fun CompletionOverlay(
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (completed) {
                             if (hasJournal) {
+                                val sealedSource = remember { MutableInteractionSource() }
                                 OutlinedButton(
                                     onClick = { onWriteJournal?.invoke() },
+                                    interactionSource = sealedSource,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(46.dp),
+                                        .height(50.dp)
+                                        .pressScale(sealedSource),
                                     shape = RoundedCornerShape(25.dp),
-                                    border = androidx.compose.foundation.BorderStroke(
+                                    border = BorderStroke(
                                         1.dp,
-                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                        MaterialTheme.colorScheme.outlineVariant
                                     ),
                                 ) {
                                     Icon(
@@ -1084,21 +736,25 @@ fun CompletionOverlay(
                                     Text(
                                         text = stringResource(R.string.completion_journal_sealed),
                                         style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             } else {
+                                val journalBtnSource = remember { MutableInteractionSource() }
                                 Button(
                                     onClick = { onWriteJournal?.invoke() },
+                                    interactionSource = journalBtnSource,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(48.dp),
+                                        .height(54.dp)
+                                        .pressScale(journalBtnSource),
                                     shape = RoundedCornerShape(27.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary,
                                     ),
-                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Edit,
@@ -1109,44 +765,49 @@ fun CompletionOverlay(
                                     Text(
                                         text = stringResource(if (memoryRecall != null) R.string.completion_write_new_journal else R.string.completion_write_journal),
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.ExtraBold
                                     )
                                 }
                             }
                         }
 
                         if (completed) {
-                            OutlinedButton(
+                            val finishSource = remember { MutableInteractionSource() }
+                            FilledTonalButton(
                                 onClick = onBackHome,
+                                interactionSource = finishSource,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp),
-                                shape = RoundedCornerShape(27.dp),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                    .height(52.dp)
+                                    .pressScale(finishSource),
+                                shape = RoundedCornerShape(26.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
                                 ),
                             ) {
                                 Text(
                                     text = stringResource(R.string.completion_finish),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontWeight = FontWeight.Bold,
                                 )
                             }
                         } else {
+                            val backHomeSource = remember { MutableInteractionSource() }
                             Button(
                                 onClick = onBackHome,
+                                interactionSource = backHomeSource,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(56.dp),
+                                    .height(56.dp)
+                                    .pressScale(backHomeSource),
                                 shape = RoundedCornerShape(28.dp),
                                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                             ) {
                                 Text(
                                     text = stringResource(R.string.completion_back_home),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.ExtraBold
                                 )
                             }
                         }

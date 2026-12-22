@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -65,25 +68,34 @@ class HistoryViewModel @Inject constructor(
 
     private fun observeHistory() {
         getJourneyHistoryUseCase()
-            .onEach { records ->
+            .map { records ->
                 val tickets = records
                     .asSequence()
                     // 排除进行中的旅程；完成的和取消的（未完成车票）都展示
                     .filter { it.status != com.hsr.railfocus.domain.model.JourneyStatus.ACTIVE }
                     .map { record ->
-                        // 关键：车票只呈现该次旅程完成时所达到的常客等级（earnedTier）；
-                        // 早期完成的车票永远保持当年的样子，不随用户后续升级或掉级被改动！
+                        // 关键：车票只呈现该次旅程完成时所达到的常客等级（earnedTier）
                         record.toTrainTicketModel(record.earnedTier)
                     }
                     .toList()
-
                 val availableTypes = tickets.asSequence().mapNotNull { it.record.focusType }.distinct().sorted().toList()
-
-                _uiState.update {
-                    it.copy(
+                tickets to availableTypes
+            }
+            .catch { e ->
+                _uiState.update { it.copy(isLoading = false, error = e.message) }
+            }
+            .onEach { (tickets, availableTypes) ->
+                _uiState.update { current ->
+                    val filtered = filterAndSort(
+                        tickets = tickets,
+                        status = current.selectedStatus,
+                        focusType = current.selectedFocusType,
+                        descending = current.isSortedByDateDesc,
+                    )
+                    current.copy(
                         isLoading = false,
                         tickets = tickets,
-                        filteredTickets = tickets,
+                        filteredTickets = filtered,
                         availableFocusTypes = availableTypes,
                         error = null,
                     )
@@ -93,39 +105,50 @@ class HistoryViewModel @Inject constructor(
     }
 
     fun setStatusFilter(status: com.hsr.railfocus.domain.model.JourneyStatus?) {
-        _uiState.update { it.copy(selectedStatus = status) }
-        applyFilters()
+        _uiState.update { state ->
+            state.copy(
+                selectedStatus = status,
+                filteredTickets = filterAndSort(state.tickets, status, state.selectedFocusType, state.isSortedByDateDesc),
+            )
+        }
     }
 
     fun setFocusTypeFilter(type: String?) {
-        _uiState.update { it.copy(selectedFocusType = type) }
-        applyFilters()
+        _uiState.update { state ->
+            state.copy(
+                selectedFocusType = type,
+                filteredTickets = filterAndSort(state.tickets, state.selectedStatus, type, state.isSortedByDateDesc),
+            )
+        }
     }
 
     fun setSortOrder(descending: Boolean) {
-        _uiState.update { it.copy(isSortedByDateDesc = descending) }
-        applyFilters()
+        _uiState.update { state ->
+            state.copy(
+                isSortedByDateDesc = descending,
+                filteredTickets = filterAndSort(state.tickets, state.selectedStatus, state.selectedFocusType, descending),
+            )
+        }
     }
 
-    private fun applyFilters() {
-        val state = _uiState.value
-        var filtered = state.tickets
-
-        state.selectedStatus?.let { status ->
+    private fun filterAndSort(
+        tickets: List<TrainTicketModel>,
+        status: com.hsr.railfocus.domain.model.JourneyStatus?,
+        focusType: String?,
+        descending: Boolean,
+    ): List<TrainTicketModel> {
+        var filtered = tickets
+        if (status != null) {
             filtered = filtered.filter { it.record.status == status }
         }
-
-        state.selectedFocusType?.let { type ->
-            filtered = filtered.filter { it.record.focusType == type }
+        if (focusType != null) {
+            filtered = filtered.filter { it.record.focusType == focusType }
         }
-
-        filtered = if (state.isSortedByDateDesc) {
+        return if (descending) {
             filtered.sortedByDescending { it.record.completedAt ?: it.record.createdAt }
         } else {
             filtered.sortedBy { it.record.completedAt ?: it.record.createdAt }
         }
-
-        _uiState.update { it.copy(filteredTickets = filtered) }
     }
 
     fun JourneyRecord.toTrainTicketModel(tierName: String? = null): TrainTicketModel {

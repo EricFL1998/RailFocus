@@ -21,8 +21,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hsr.railfocus.R
+import com.hsr.railfocus.data.graph.RailGraph
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.util.ChinaBounds
+import com.hsr.railfocus.util.GeoPoint
+import com.hsr.railfocus.util.TrackPolyline
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
@@ -58,6 +61,8 @@ fun MapLibreView(
     showStationMarkers: Boolean = true,
     cameraTargetBounds: List<LatLng> = emptyList(),
     routeStations: List<Station> = emptyList(),
+    // 逐段真实物理铁路折线（第 i 段对应 routeStations[i] -> routeStations[i+1]）；为空时自动回退到站间直连。
+    routeSegments: List<List<GeoPoint>> = emptyList(),
     // 多条线路叠加（如总旅程视图的全部已完成线路）：每条线路一组坐标，
     // 合成为一个 MultiLineString 绘制，与 routeStations 的单条高亮路线互不影响。
     overlayRoutes: List<List<LatLng>> = emptyList(),
@@ -95,18 +100,21 @@ fun MapLibreView(
     val primaryContainerArgb = remember(colorScheme) { colorScheme.primaryContainer.toArgb() }
     val onPrimaryContainerArgb = remember(colorScheme) { colorScheme.onPrimaryContainer.toArgb() }
     val primaryArgb = remember(colorScheme) { colorScheme.primary.toArgb() }
+    val onPrimaryArgb = remember(colorScheme) { colorScheme.onPrimary.toArgb() }
+    val surfaceContainerLowestArgb = remember(colorScheme) { colorScheme.surfaceContainerLowest.toArgb() }
+    val onSurfaceArgb = remember(colorScheme) { colorScheme.onSurface.toArgb() }
+    val outlineVariantArgb = remember(colorScheme) { colorScheme.outlineVariant.toArgb() }
 
     // 复用池中的 MapView 时沿用其样式状态，避免每次导航都整包重载样式
     var styleLoaded by remember { mutableStateOf(pooledStyleIsDark) }
 
-    DisposableEffect(Unit) {
-        MapLibre.getInstance(context)
-        onDispose { }
-    }
-
     // 跨页面复用 MapView：导航往返不再反复创建原生 GL 上下文。
     // 池中实例在离开组合时回收（不销毁），Activity 销毁时统一 onDestroy。
+    // 注意：必须在构造 MapView 之前同步调用 MapLibre.getInstance(...)，
+    // 不能放到 DisposableEffect 中（DisposableEffect 在组合提交后才执行）。
     val mapView = remember {
+        MapLibre.getInstance(context.applicationContext)
+        registerLowMemoryCallback(context.applicationContext)
         acquirePooledMapView() ?: MapView(
             context,
             org.maplibre.android.maps.MapLibreMapOptions.createFromAttributes(context)
@@ -152,6 +160,10 @@ fun MapLibreView(
 
     var latchedBounds by remember { mutableStateOf<List<LatLng>>(emptyList()) }
     var latchedStations by remember { mutableStateOf<List<Station>>(emptyList()) }
+    var latchedSegments by remember { mutableStateOf<List<List<GeoPoint>>>(emptyList()) }
+    val latchedSegmentTracks = remember(latchedSegments) {
+        latchedSegments.map { TrackPolyline(it) }
+    }
     var contentReadyForCamera by remember { mutableStateOf(true) }
     var targetCameraState by remember { mutableStateOf<Pair<LatLng, Double>?>(null) }
     var lastFramedBounds by remember { mutableStateOf<List<LatLng>>(emptyList()) }
@@ -204,6 +216,7 @@ fun MapLibreView(
     LaunchedEffect(
         cameraTargetBounds,
         routeStations,
+        routeSegments,
         mapInstance,
         cameraInsetLeftDp,
         cameraInsetTopDp,
@@ -212,8 +225,10 @@ fun MapLibreView(
     ) {
         if (cameraTargetBounds.isNotEmpty()) {
             val isInitialEntry = latchedBounds.isEmpty()
+            val boundsChanged = latchedBounds != cameraTargetBounds
             latchedBounds = cameraTargetBounds
             latchedStations = routeStations
+            latchedSegments = routeSegments
 
             mapInstance?.let { map ->
                 val state = calculateTargetCameraState(
@@ -228,7 +243,7 @@ fun MapLibreView(
                 if (state != null) targetCameraState = state
             }
 
-            if (!isInitialEntry && transitionProgress >= 0.9f) {
+            if (!isInitialEntry && boundsChanged && transitionProgress >= 0.9f) {
                 contentReadyForCamera = false
                 delay(kotlin.time.Duration.parse("150ms"))
                 contentReadyForCamera = true
@@ -236,12 +251,6 @@ fun MapLibreView(
                 contentReadyForCamera = true
             }
         }
-    }
-
-    LaunchedEffect(transitionProgress) {
-        // 关键：不要在这里清除 latchedBounds。
-        // 当 transitionProgress 到达 0 时，我们在主 LaunchedEffect 逻辑块的最后统一清除。
-        // 这样可以确保退出动画过程中，地图上依然能渲染路线数据。
     }
 
     var lastFramingTime by remember { mutableLongStateOf(0L) }
@@ -305,7 +314,7 @@ fun MapLibreView(
         val w = mapView.width
         val h = mapView.height
         val density = context.resources.displayMetrics.density
-        val usable = homeClampActive() && zoom >= 7.0 && lastCenteredHomeTarget != null && viewportFitsInHomeRegion(zoom, w, h, density)
+        val usable = homeClampActive() && lastCenteredHomeTarget != null && viewportFitsInHomeRegion(zoom, w, h, density)
         if (!usable) {
             releaseNativeCenterBounds(map)
             return
@@ -411,14 +420,14 @@ fun MapLibreView(
                     }
                 }
             }
-            // 相机静止（缓存已刷新）：刷新边界 + 支点 + 修正残余越界
+            // 相机静止（缓存已刷新）：先结束归位标志再布防原生边界，避免漏夹取
             val idleListener = MapLibreMap.OnCameraIdleListener {
                 if (!cameraEventGuard.value) {
                     cameraEventGuard.value = true
                     try {
+                        isMovingToHome = false
                         syncNativeCenterBounds(map, map.zoom)
                         updateZoomPivot()
-                        isMovingToHome = false
                         // clampViewportToHomeBounds(map) -- disabled: was causing double-padding drift into the sea
                     } finally {
                         cameraEventGuard.value = false
@@ -515,6 +524,7 @@ fun MapLibreView(
         }
 
         // 1. 初次进入主页（包括本地存储位置异步就绪）：直接居中"我的位置"，绝不播放任何移动动画
+        var justCenteredDirectly = false
         if (transitionProgress <= 0f && cameraTargetBounds.isEmpty()) {
             if (lastCenteredHomeTarget != homeTarget) {
                 lastCenteredHomeTarget = homeTarget
@@ -523,6 +533,7 @@ fun MapLibreView(
                 if (!hasExitedFromRoute) {
                     // 初次进入主页：直接 moveCamera 瞬时落位居中，0 移动动画
                     map.moveCamera(CameraUpdateFactory.newLatLngZoom(homeTarget, homeZoom))
+                    justCenteredDirectly = true
                 } else {
                     map.easeCamera(CameraUpdateFactory.newLatLngZoom(homeTarget, homeZoom), 500)
                 }
@@ -534,25 +545,44 @@ fun MapLibreView(
             val curPos = map.cameraPosition
             val curTarget = curPos.target
             val curZoom = curPos.zoom
-            val isOffCenter = curTarget == null ||
-                curTarget.distanceTo(homeTarget) > 100.0 ||
-                kotlin.math.abs(curZoom - homeZoom) > 0.1
+            val isOffCenter = !justCenteredDirectly && (
+                curTarget == null ||
+                    curTarget.distanceTo(homeTarget) > 100.0 ||
+                    kotlin.math.abs(curZoom - homeZoom) > 0.1
+                )
 
             if (wasRouteActive || isOffCenter) {
                 isMovingToHome = true
                 hasExitedFromRoute = true
                 releaseNativeCenterBounds(map)
                 map.uiSettings.setFocalPoint(null)
-                map.easeCamera(CameraUpdateFactory.newLatLngZoom(homeTarget, homeZoom), 500)
+                map.easeCamera(
+                    CameraUpdateFactory.newLatLngZoom(homeTarget, homeZoom),
+                    500,
+                    object : MapLibreMap.CancelableCallback {
+                        override fun onFinish() {
+                            isMovingToHome = false
+                            syncNativeCenterBounds(map, map.zoom)
+                        }
+
+                        override fun onCancel() {
+                            isMovingToHome = false
+                            syncNativeCenterBounds(map, map.zoom)
+                        }
+                    }
+                )
+            } else {
+                isMovingToHome = false
+                syncNativeCenterBounds(map, homeZoom)
             }
             lastAnimatedPosition = homeTarget
             lastAnimatedZoom = homeZoom
             isMovingToRoute = false
             wasRouteActive = false
-            isMovingToHome = false
             if (cameraTargetBounds.isEmpty()) {
                 latchedBounds = emptyList()
                 latchedStations = emptyList()
+                latchedSegments = emptyList()
                 targetCameraState = null
             }
             previousTransitionProgress = transitionProgress
@@ -666,6 +696,7 @@ fun MapLibreView(
         transitionProgress,
         enableGestures,
         latchedStations,
+        latchedSegmentTracks,
         targetCameraState
     ) {
         val map = mapInstance ?: return@LaunchedEffect
@@ -674,7 +705,11 @@ fun MapLibreView(
             val isLongEnoughForFollow = routeZoom < 7.5
 
             if (isLongEnoughForFollow) {
-                val (trainPos, _) = interpolatePositionAndBearingAlongRoute(latchedStations, trainProgress.coerceIn(0f, 1f))
+                val (trainPos, _) = interpolatePositionAndBearingAlongRoute(
+                    routeStations = latchedStations,
+                    segmentTracks = latchedSegmentTracks,
+                    progress = trainProgress.coerceIn(0f, 1f),
+                )
                 val followZoom = 8.2
 
                 try {
@@ -692,6 +727,7 @@ fun MapLibreView(
     // 记录上一次应用的模式，用于在 update 时强制刷新样式；
     // 复用池中的 MapView 时从其样式状态初始化，避免每次导航都整包重载样式
     var lastAppliedDarkMode by remember { mutableStateOf<Boolean?>(pooledStyleIsDark) }
+    var lastNotifiedMapReady by remember { mutableStateOf<MapLibreMap?>(null) }
 
     Box(modifier = modifier) {
     AndroidView(
@@ -719,10 +755,6 @@ fun MapLibreView(
                     map.setMaxZoomPreference(maxZoom)
                 }
 
-                // 首页边界不用 setLatLngBoundsForCameraTarget：
-                // 惯性滑动（fling）会走 easeTo 的视口约束，屏幕大于边界时
-                // 会强制放大并把相机锁死在边界中心。改为手动夹取（见下方监听器）。
-
                 val currentStyle = map.style
                 val needsStyleReload = currentStyle == null ||
                                      !currentStyle.isFullyLoaded ||
@@ -730,7 +762,6 @@ fun MapLibreView(
                                      lastAppliedDarkMode != isDarkMode
 
                 if (needsStyleReload) {
-                    android.util.Log.d("MapLibreView", "Reloading style: isDarkMode=$isDarkMode")
                     lastAppliedDarkMode = isDarkMode
                     map.setStyle(Style.Builder().fromJson(createMinimalOSMStyle(isDarkMode, basemapLabelOpacity))) { style ->
                         styleLoaded = isDarkMode
@@ -742,15 +773,25 @@ fun MapLibreView(
                             stations = stations,
                             showStationMarkers = showStationMarkers,
                             latchedStations = latchedStations,
+                            latchedSegments = latchedSegments,
+                            latchedSegmentTracks = latchedSegmentTracks,
                             overlayRoutes = overlayRoutes,
                             trainProgress = trainProgress,
                             showTrainMarker = showTrainMarker,
                             primaryContainerArgb = primaryContainerArgb,
                             onPrimaryContainerArgb = onPrimaryContainerArgb,
                             primaryArgb = primaryArgb,
-                            onMapLoaded = onMapLoaded,
+                            onPrimaryArgb = onPrimaryArgb,
+                            surfaceContainerLowestArgb = surfaceContainerLowestArgb,
+                            onSurfaceArgb = onSurfaceArgb,
+                            outlineVariantArgb = outlineVariantArgb,
+                            isDarkMode = isDarkMode,
+                            maxStationLabels = maxStationLabels,
+                            basemapLabelOpacity = basemapLabelOpacity,
                             transitionProgress = transitionProgress,
                         )
+                        onMapLoaded()
+                        lastNotifiedMapReady = map
                         onMapReady(map)
                     }
                 } else {
@@ -761,16 +802,28 @@ fun MapLibreView(
                         stations = stations,
                         showStationMarkers = showStationMarkers,
                         latchedStations = latchedStations,
+                        latchedSegments = latchedSegments,
+                        latchedSegmentTracks = latchedSegmentTracks,
                         overlayRoutes = overlayRoutes,
                         trainProgress = trainProgress,
                         showTrainMarker = showTrainMarker,
                         primaryContainerArgb = primaryContainerArgb,
                         onPrimaryContainerArgb = onPrimaryContainerArgb,
                         primaryArgb = primaryArgb,
-                        onMapLoaded = onMapLoaded,
+                        onPrimaryArgb = onPrimaryArgb,
+                        surfaceContainerLowestArgb = surfaceContainerLowestArgb,
+                        onSurfaceArgb = onSurfaceArgb,
+                        outlineVariantArgb = outlineVariantArgb,
+                        isDarkMode = isDarkMode,
+                        maxStationLabels = maxStationLabels,
+                        basemapLabelOpacity = basemapLabelOpacity,
                         transitionProgress = transitionProgress,
                     )
-                    onMapReady(map)
+                    if (lastNotifiedMapReady !== map) {
+                        lastNotifiedMapReady = map
+                        onMapLoaded()
+                        onMapReady(map)
+                    }
                 }
             }
         }
@@ -867,18 +920,30 @@ private fun allowedHomeCenterRange(
 
 private class StyleLayerStateHolder {
     var routeKey: String? = null
+    var routeSegmentsRef: List<List<GeoPoint>>? = null
     var routeColor: Int = 0
     var routeOpacity: Float = -1f
     var destinationId: String? = null
+    var destinationColor: Int = 0
     var destinationOpacity: Float = -1f
     var pillsKey: String? = null
     var pillsColor: Int = 0
     var pillsOpacity: Float = -1f
+    val activePillImageIds: MutableSet<String> = mutableSetOf()
     var markersKey: String? = null
+    var markersColor: Int = 0
     var markersOpacity: Float = -1f
     var currentLocation: LatLng? = null
-    var overlayKey: Int = 0
+    var currentLocationColor: Int = 0
+    var overlayRoutesRef: List<List<LatLng>>? = null
+    var overlayColor: Int = 0
     var overlayOpacity: Float = -1f
+    var hasTrainLayer: Boolean = false
+    var lastTrainColor: Int = 0
+    var lastTrainProgress: Float = Float.NaN
+    var lastTrainOpacity: Float = -1f
+    var lastTrainTracksRef: List<TrackPolyline>? = null
+    var basemapLabelOpacity: Float = -1f
 }
 
 private val styleStateHolders = java.util.WeakHashMap<Style, StyleLayerStateHolder>()
@@ -890,12 +955,20 @@ private fun updateMapLayers(
     stations: List<Station>,
     showStationMarkers: Boolean,
     latchedStations: List<Station>,
+    latchedSegments: List<List<GeoPoint>> = emptyList(),
+    latchedSegmentTracks: List<TrackPolyline> = emptyList(),
     trainProgress: Float,
     showTrainMarker: Boolean,
     primaryContainerArgb: Int,
     onPrimaryContainerArgb: Int,
     primaryArgb: Int,
-    onMapLoaded: () -> Unit,
+    onPrimaryArgb: Int,
+    surfaceContainerLowestArgb: Int,
+    onSurfaceArgb: Int,
+    outlineVariantArgb: Int,
+    isDarkMode: Boolean,
+    maxStationLabels: Int = Int.MAX_VALUE,
+    basemapLabelOpacity: Float = 1.0f,
     overlayRoutes: List<List<LatLng>> = emptyList(),
     transitionProgress: Float = 1.0f,
 ) {
@@ -904,62 +977,75 @@ private fun updateMapLayers(
     val contentOpacity = transitionProgress.coerceIn(0f, 1f)
     val holder = styleStateHolders.getOrPut(style) { StyleLayerStateHolder() }
 
+    // 0. 动态更新底图地名透明度（无需整包重载样式）
+    if (holder.basemapLabelOpacity != basemapLabelOpacity) {
+        holder.basemapLabelOpacity = basemapLabelOpacity
+        style.getLayer("place-city")?.setProperties(PropertyFactory.textOpacity(basemapLabelOpacity))
+        style.getLayer("place-town")?.setProperties(PropertyFactory.textOpacity(basemapLabelOpacity))
+    }
+
     val currentRouteKey = if (latchedStations.size >= 2) {
         latchedStations.joinToString(separator = ",") { it.id }
     } else null
 
-    // 1. 路线 Polyline：仅当站点或主颜色变化时重新序列化 GeoJson；仅透明度变化时直接属性更新
+    // 1. 路线 Polyline：Material 3 Expressive 轨道外框 + 品牌主色核心 + 柔和辉光
+    val casingColor = if (isDarkMode) "#0B0F0C".toColorInt() else "#FFFDF8".toColorInt()
     if (latchedStations.size >= 2) {
-        if (holder.routeKey != currentRouteKey || holder.routeColor != primaryArgb) {
+        if (holder.routeKey != currentRouteKey || holder.routeSegmentsRef !== latchedSegments || holder.routeColor != primaryArgb) {
             holder.routeKey = currentRouteKey
+            holder.routeSegmentsRef = latchedSegments
             holder.routeColor = primaryArgb
             holder.routeOpacity = contentOpacity
-            addRoutePolyline(style, latchedStations, primaryArgb, contentOpacity)
+            addRoutePolyline(style, latchedStations, latchedSegments, primaryArgb, casingColor, contentOpacity)
         } else if (holder.routeOpacity != contentOpacity) {
             holder.routeOpacity = contentOpacity
             style.getLayer("route-layer")?.setProperties(PropertyFactory.lineOpacity(contentOpacity))
-            style.getLayer("route-glow-mid")?.setProperties(PropertyFactory.lineOpacity(contentOpacity * 0.28f))
-            style.getLayer("route-glow-outer")?.setProperties(PropertyFactory.lineOpacity(contentOpacity * 0.10f))
+            style.getLayer("route-casing")?.setProperties(PropertyFactory.lineOpacity(contentOpacity * 0.92f))
+            style.getLayer("route-glow-outer")?.setProperties(PropertyFactory.lineOpacity(contentOpacity * 0.16f))
         }
     } else {
         if (holder.routeKey != null) {
             holder.routeKey = null
-            removeSourceAndLayer(style, "route-source", "route-layer", "route-glow-mid", "route-glow-outer")
+            holder.routeSegmentsRef = null
+            removeSourceAndLayer(style, "route-source", "route-layer", "route-casing", "route-glow-outer")
         }
     }
 
-    // 2. 多线路叠加层（总旅程视图）
-    val currentOverlayKey = overlayRoutes.hashCode()
+    // 2. 多线路叠加层（总旅程视图）：柔和外发光 + 主线路层
     if (overlayRoutes.isNotEmpty()) {
-        if (holder.overlayKey != currentOverlayKey || holder.routeColor != primaryArgb) {
-            holder.overlayKey = currentOverlayKey
+        if (holder.overlayRoutesRef != overlayRoutes || holder.overlayColor != primaryArgb) {
+            holder.overlayRoutesRef = overlayRoutes
+            holder.overlayColor = primaryArgb
             holder.overlayOpacity = contentOpacity
             addOverlayRoutes(style, overlayRoutes, primaryArgb, contentOpacity)
         } else if (holder.overlayOpacity != contentOpacity) {
             holder.overlayOpacity = contentOpacity
-            style.getLayer("overlay-routes-layer")?.setProperties(PropertyFactory.lineOpacity(contentOpacity))
+            style.getLayer("overlay-routes-layer")?.setProperties(PropertyFactory.lineOpacity(contentOpacity * 0.72f))
+            style.getLayer("overlay-routes-glow")?.setProperties(PropertyFactory.lineOpacity(contentOpacity * 0.18f))
         }
     } else {
-        if (holder.overlayKey != 0) {
-            holder.overlayKey = 0
-            removeSourceAndLayer(style, "overlay-routes-source", "overlay-routes-layer")
+        if (holder.overlayRoutesRef != null) {
+            holder.overlayRoutesRef = null
+            holder.overlayColor = 0
+            removeSourceAndLayer(style, "overlay-routes-source", "overlay-routes-layer", "overlay-routes-glow")
         }
     }
 
-    // 3. 当前位置标点：仅在定位变化时更新
-    if (holder.currentLocation != initialPosition) {
+    // 3. 当前位置标点：Material 3 Expressive 三层同心色调信标
+    if (holder.currentLocation != initialPosition || holder.currentLocationColor != primaryArgb) {
         holder.currentLocation = initialPosition
-        updateCurrentLocationMarker(style, initialPosition)
+        holder.currentLocationColor = primaryArgb
+        updateCurrentLocationMarker(style, initialPosition, primaryArgb, primaryContainerArgb, surfaceContainerLowestArgb)
     }
 
-    // 4. 站点标记：仅在站点列表或显示模式变化时重新解析
+    // 4. 站点标记：矢量圆环途经站节点（清晰贴合弯曲铁路线）
     val startStationId = latchedStations.firstOrNull()?.id
     val endStationId = latchedStations.lastOrNull()?.id
     val intermediateStations = if (showStationMarkers && latchedStations.size > 2) {
         latchedStations.subList(1, latchedStations.size - 1)
     } else emptyList()
 
-    val backgroundMarkers = if (showStationMarkers) {
+    val backgroundMarkers = if (showStationMarkers && stations.isNotEmpty()) {
         stations.filter { station ->
             station.id != startStationId &&
             station.id != endStationId &&
@@ -967,24 +1053,41 @@ private fun updateMapLayers(
         }
     } else emptyList()
 
-    val allMarkersToShow = (intermediateStations + backgroundMarkers).distinctBy { it.id }
+    val allMarkersToShow = if (backgroundMarkers.isEmpty()) {
+        intermediateStations
+    } else {
+        (intermediateStations + backgroundMarkers).distinctBy { it.id }
+    }
     val currentMarkersKey = "${allMarkersToShow.size}-$startStationId-$endStationId-$showStationMarkers"
-    if (holder.markersKey != currentMarkersKey) {
+    if (holder.markersKey != currentMarkersKey || holder.markersColor != primaryArgb) {
         holder.markersKey = currentMarkersKey
+        holder.markersColor = primaryArgb
         holder.markersOpacity = contentOpacity
-        addStationMarkers(context, style, allMarkersToShow, true, contentOpacity)
+        addStationMarkers(style, allMarkersToShow, true, primaryArgb, surfaceContainerLowestArgb, contentOpacity)
     } else if (holder.markersOpacity != contentOpacity) {
         holder.markersOpacity = contentOpacity
-        style.getLayer("stations-layer")?.setProperties(PropertyFactory.iconOpacity(contentOpacity))
+        style.getLayer("stations-layer")?.setProperties(
+            PropertyFactory.circleOpacity(contentOpacity),
+            PropertyFactory.circleStrokeOpacity(contentOpacity),
+        )
     }
 
-    // 5. 终点图钉标记
+    // 5. 终点图钉标记：Material 3 Expressive 定制主题色圆润信标
     val currentDestination = latchedStations.lastOrNull()
     if (latchedStations.size >= 2 && currentDestination != null) {
-        if (holder.destinationId != currentDestination.id) {
+        if (holder.destinationId != currentDestination.id || holder.destinationColor != primaryArgb) {
             holder.destinationId = currentDestination.id
+            holder.destinationColor = primaryArgb
             holder.destinationOpacity = contentOpacity
-            addDestinationMarker(context, style, currentDestination, contentOpacity)
+            addDestinationMarker(
+                context = context,
+                style = style,
+                destination = currentDestination,
+                primaryArgb = primaryArgb,
+                onPrimaryArgb = onPrimaryArgb,
+                haloSurfaceArgb = surfaceContainerLowestArgb,
+                opacity = contentOpacity,
+            )
         } else if (holder.destinationOpacity != contentOpacity) {
             holder.destinationOpacity = contentOpacity
             style.getLayer("destination-layer")?.setProperties(PropertyFactory.iconOpacity(contentOpacity))
@@ -992,25 +1095,32 @@ private fun updateMapLayers(
     } else {
         if (holder.destinationId != null) {
             holder.destinationId = null
+            holder.destinationColor = 0
             removeSourceAndLayer(style, "destination-source", "destination-layer")
         }
     }
 
-    // 6. 路线高亮车站药丸 (Pills)
+    // 6. 路线高亮车站药丸 (Pills)：终点站主色高亮 + 途经/起点站柔和表面胶囊 + 底部圆润指示小尖
     if (latchedStations.size >= 2) {
-        if (holder.pillsKey != currentRouteKey || holder.pillsColor != primaryArgb) {
-            holder.pillsKey = currentRouteKey
+        val currentPillsKey = "$currentRouteKey|$showTrainMarker|$primaryContainerArgb|$surfaceContainerLowestArgb|$maxStationLabels"
+        if (holder.pillsKey != currentPillsKey || holder.pillsColor != primaryArgb) {
+            holder.pillsKey = currentPillsKey
             holder.pillsColor = primaryArgb
             holder.pillsOpacity = contentOpacity
             addRouteStationPills(
-                context,
-                style,
-                if (showTrainMarker) listOf(latchedStations.last()) else latchedStations,
-                primaryContainerArgb,
-                onPrimaryContainerArgb,
-                primaryArgb,
-                primaryArgb,
-                contentOpacity,
+                context = context,
+                style = style,
+                stations = if (showTrainMarker) listOf(latchedStations.last()) else latchedStations,
+                destinationId = latchedStations.last().id,
+                surfaceBgColor = surfaceContainerLowestArgb,
+                surfaceTextColor = onSurfaceArgb,
+                primaryBgColor = primaryArgb,
+                primaryTextColor = onPrimaryArgb,
+                dotColor = primaryArgb,
+                borderColor = outlineVariantArgb,
+                opacity = contentOpacity,
+                maxLabels = maxStationLabels,
+                activeImageIds = holder.activePillImageIds,
             )
         } else if (holder.pillsOpacity != contentOpacity) {
             holder.pillsOpacity = contentOpacity
@@ -1020,16 +1130,45 @@ private fun updateMapLayers(
         if (holder.pillsKey != null) {
             holder.pillsKey = null
             removeSourceAndLayer(style, "highlighted-pill-source", "highlighted-pill-layer")
+            holder.activePillImageIds.forEach { oldId -> style.removeImage(oldId) }
+            holder.activePillImageIds.clear()
         }
     }
 
-    // 7. 动态列车标点：随 trainProgress 持续平滑更新（不触发上方任何静态图层重建）
+    // 7. 动态列车标点：Material 3 Expressive 悬浮导航圆盘 + 航向动车箭头
     if (showTrainMarker && latchedStations.size >= 2) {
-        updateTrainMarker(context, style, latchedStations, trainProgress, showTrainMarker, contentOpacity)
-    } else {
+        if (
+            !holder.hasTrainLayer ||
+            holder.lastTrainColor != primaryArgb ||
+            holder.lastTrainProgress != trainProgress ||
+            holder.lastTrainOpacity != contentOpacity ||
+            holder.lastTrainTracksRef !== latchedSegmentTracks
+        ) {
+            updateTrainMarker(
+                context = context,
+                style = style,
+                routeStations = latchedStations,
+                segmentTracks = latchedSegmentTracks,
+                progress = trainProgress,
+                showTrainMarker = true,
+                primaryArgb = primaryArgb,
+                shieldSurfaceArgb = surfaceContainerLowestArgb,
+                opacity = contentOpacity,
+            )
+            holder.hasTrainLayer = true
+            holder.lastTrainColor = primaryArgb
+            holder.lastTrainProgress = trainProgress
+            holder.lastTrainOpacity = contentOpacity
+            holder.lastTrainTracksRef = latchedSegmentTracks
+        }
+    } else if (holder.hasTrainLayer) {
+        holder.hasTrainLayer = false
+        holder.lastTrainColor = 0
+        holder.lastTrainProgress = Float.NaN
+        holder.lastTrainOpacity = -1f
+        holder.lastTrainTracksRef = null
         removeSourceAndLayer(style, "train-source", "train-layer")
     }
-    onMapLoaded()
 }
 
 private fun frameCamera(
@@ -1122,13 +1261,20 @@ private fun removeSourceAndLayer(style: Style, sourceId: String, vararg layerIds
     style.getSource(sourceId)?.let { style.removeSource(it) }
 }
 
-private fun updateCurrentLocationMarker(style: Style, position: LatLng) {
+private fun updateCurrentLocationMarker(
+    style: Style,
+    position: LatLng,
+    primaryArgb: Int,
+    primaryContainerArgb: Int,
+    surfaceContainerLowestArgb: Int,
+) {
     if (position.latitude == 0.0 && position.longitude == 0.0) {
         // 专注页通过 (0,0) 表示隐藏；必须移除复用地图上的旧标记
         removeSourceAndLayer(
             style,
             "current-location-source",
             "current-location-outer",
+            "current-location-ring",
             "current-location-inner",
         )
         return
@@ -1141,42 +1287,54 @@ private fun updateCurrentLocationMarker(style: Style, position: LatLng) {
     val existingSource = style.getSourceAs<GeoJsonSource>("current-location-source")
     if (existingSource != null) {
         existingSource.setGeoJson(geoJson.toString())
+        style.getLayer("current-location-outer")?.setProperties(PropertyFactory.circleColor(primaryArgb))
+        style.getLayer("current-location-ring")?.setProperties(PropertyFactory.circleColor(primaryContainerArgb))
+        style.getLayer("current-location-inner")?.setProperties(
+            PropertyFactory.circleColor(primaryArgb),
+            PropertyFactory.circleStrokeColor(surfaceContainerLowestArgb),
+        )
     } else {
         val source = GeoJsonSource("current-location-source", geoJson.toString())
         style.addSource(source)
         val outerCircle = CircleLayer("current-location-outer", "current-location-source")
         outerCircle.withProperties(
-            PropertyFactory.circleRadius(20f),
-            PropertyFactory.circleColor("#81C784".toColorInt()),
-            PropertyFactory.circleOpacity(0.3f),
-            PropertyFactory.circleBlur(1f)
+            PropertyFactory.circleRadius(24f),
+            PropertyFactory.circleColor(primaryArgb),
+            PropertyFactory.circleOpacity(0.18f),
+            PropertyFactory.circleBlur(0.85f)
         )
         style.addLayer(outerCircle)
+        val midRing = CircleLayer("current-location-ring", "current-location-source")
+        midRing.withProperties(
+            PropertyFactory.circleRadius(13f),
+            PropertyFactory.circleColor(primaryContainerArgb),
+            PropertyFactory.circleOpacity(0.55f),
+        )
+        style.addLayer(midRing)
         val innerCircle = CircleLayer("current-location-inner", "current-location-source")
         innerCircle.withProperties(
-            PropertyFactory.circleRadius(8f),
-            PropertyFactory.circleColor("#2E7D32".toColorInt()),
+            PropertyFactory.circleRadius(7.5f),
+            PropertyFactory.circleColor(primaryArgb),
             PropertyFactory.circleOpacity(1f),
-            PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
-            PropertyFactory.circleStrokeWidth(3f)
+            PropertyFactory.circleStrokeColor(surfaceContainerLowestArgb),
+            PropertyFactory.circleStrokeWidth(3.2f)
         )
         style.addLayer(innerCircle)
     }
 }
 
 private fun addStationMarkers(
-    context: android.content.Context,
     style: Style,
     stations: List<Station>,
     visible: Boolean,
+    primaryArgb: Int,
+    surfaceContainerLowestArgb: Int,
     opacity: Float = 1.0f
 ) {
     if (!visible || stations.isEmpty()) {
         removeSourceAndLayer(style, "stations-source", "stations-layer")
         return
     }
-    val pinBitmap = createVectorIconBitmap(context, R.drawable.ic_location_pin, androidx.compose.ui.graphics.Color.Unspecified, 22)
-    style.addImage("station-pin-marker", pinBitmap)
     val features = JSONArray().apply {
         stations.forEach { station ->
             put(JSONObject().apply {
@@ -1195,30 +1353,44 @@ private fun addStationMarkers(
     val existingSource = style.getSourceAs<GeoJsonSource>("stations-source")
     if (existingSource != null) {
         existingSource.setGeoJson(geoJson)
+        style.getLayer("stations-layer")?.setProperties(
+            PropertyFactory.circleColor(surfaceContainerLowestArgb),
+            PropertyFactory.circleStrokeColor(primaryArgb),
+            PropertyFactory.circleOpacity(opacity),
+            PropertyFactory.circleStrokeOpacity(opacity),
+        )
     } else {
         val source = GeoJsonSource("stations-source", geoJson)
         style.addSource(source)
-        val layer = SymbolLayer("stations-layer", "stations-source")
+        // 矢量交通站点圆环：在任意缩放级别下边缘都清晰锐利，贴合弯曲铁路线
+        val layer = CircleLayer("stations-layer", "stations-source")
         layer.withProperties(
-            PropertyFactory.iconImage("station-pin-marker"),
-            PropertyFactory.iconAnchor("bottom"),
-            PropertyFactory.iconAllowOverlap(true),
-            PropertyFactory.iconIgnorePlacement(true),
-            PropertyFactory.iconOpacity(opacity)
+            PropertyFactory.circleRadius(5.2f),
+            PropertyFactory.circleColor(surfaceContainerLowestArgb),
+            PropertyFactory.circleStrokeColor(primaryArgb),
+            PropertyFactory.circleStrokeWidth(2.6f),
+            PropertyFactory.circleOpacity(opacity),
+            PropertyFactory.circleStrokeOpacity(opacity),
         )
         style.addLayer(layer)
     }
-    style.getLayer("stations-layer")?.setProperties(PropertyFactory.iconOpacity(opacity))
 }
 
 private fun addDestinationMarker(
     context: android.content.Context,
     style: Style,
     destination: Station,
+    primaryArgb: Int,
+    onPrimaryArgb: Int,
+    haloSurfaceArgb: Int,
     opacity: Float = 1.0f
 ) {
-    val pinBitmap = createVectorIconBitmap(context, R.drawable.ic_destination_marker, androidx.compose.ui.graphics.Color.Unspecified, 28)
-    style.addImage("destination-pin-marker", pinBitmap)
+    val imageId = "dest-beacon-$primaryArgb-$haloSurfaceArgb"
+    if (style.getImage(imageId) == null) {
+        val pinBitmap = createExpressiveDestinationBitmap(context, primaryArgb, onPrimaryArgb, haloSurfaceArgb)
+        style.addImage(imageId, pinBitmap)
+        pinBitmap.recycle()
+    }
     val geoJson = JSONObject().apply {
         put("type", "Feature")
         put("geometry", JSONObject().apply {
@@ -1229,32 +1401,48 @@ private fun addDestinationMarker(
     val existingSource = style.getSourceAs<GeoJsonSource>("destination-source")
     if (existingSource != null) {
         existingSource.setGeoJson(geoJson)
+        style.getLayer("destination-layer")?.setProperties(
+            PropertyFactory.iconImage(imageId),
+            PropertyFactory.iconOpacity(opacity),
+        )
     } else {
         val source = GeoJsonSource("destination-source", geoJson)
         style.addSource(source)
         val layer = SymbolLayer("destination-layer", "destination-source")
         layer.withProperties(
-            PropertyFactory.iconImage("destination-pin-marker"),
+            PropertyFactory.iconImage(imageId),
             PropertyFactory.iconAnchor("bottom"),
-            PropertyFactory.iconOffset(arrayOf(0f, 4f)),
+            PropertyFactory.iconOffset(arrayOf(0f, 6f)),
             PropertyFactory.iconAllowOverlap(true),
             PropertyFactory.iconIgnorePlacement(true),
             PropertyFactory.iconOpacity(opacity)
         )
         style.addLayer(layer)
     }
-    style.getLayer("destination-layer")?.setProperties(PropertyFactory.iconOpacity(opacity))
 }
 
 private fun addRoutePolyline(
     style: Style,
     stations: List<Station>,
+    routeSegments: List<List<GeoPoint>>,
     lineColor: Int,
+    casingColor: Int,
     opacity: Float = 1.0f
 ): List<Station> {
+    val stitched = if (routeSegments.size == stations.size - 1) {
+        RailGraph.stitchSegments(routeSegments)
+    } else {
+        emptyList()
+    }
     val coordinates = JSONArray().apply {
-        stations.forEach { station ->
-            put(JSONArray().apply { put(station.lng); put(station.lat) })
+        if (stitched.size >= 2) {
+            stitched.forEach { pt ->
+                put(JSONArray().apply { put(pt.lng); put(pt.lat) })
+            }
+        } else {
+            stations.forEach { station ->
+                put(JSONArray().apply { put(station.lng); put(station.lat) })
+            }
         }
     }
     val geoJson = JSONObject().apply {
@@ -1264,45 +1452,51 @@ private fun addRoutePolyline(
     val existingSource = style.getSourceAs<GeoJsonSource>("route-source")
     if (existingSource != null) {
         existingSource.setGeoJson(geoJson)
+        style.getLayer("route-glow-outer")?.setProperties(
+            PropertyFactory.lineColor(lineColor),
+            PropertyFactory.lineOpacity(opacity * 0.16f),
+        )
+        style.getLayer("route-casing")?.setProperties(
+            PropertyFactory.lineColor(casingColor),
+            PropertyFactory.lineOpacity(opacity * 0.92f),
+        )
+        style.getLayer("route-layer")?.setProperties(
+            PropertyFactory.lineColor(lineColor),
+            PropertyFactory.lineOpacity(opacity),
+        )
     } else {
         val source = GeoJsonSource("route-source", geoJson)
         style.addSource(source)
-        // 三层辉光：外圈宽而淡 + 中层 + 亮芯，伪造「光 = 进度」的能量感
+        // 三层 Material 3 Expressive 轨道：柔和光晕 + 高对比描边外框 + 品牌主色高铁芯线
         style.addLayer(LineLayer("route-glow-outer", "route-source").withProperties(
             PropertyFactory.lineColor(lineColor),
-            PropertyFactory.lineWidth(18f),
-            PropertyFactory.lineOpacity(opacity * 0.10f),
-            PropertyFactory.lineBlur(8f),
+            PropertyFactory.lineWidth(16f),
+            PropertyFactory.lineOpacity(opacity * 0.16f),
+            PropertyFactory.lineBlur(6f),
             PropertyFactory.lineCap("round"),
             PropertyFactory.lineJoin("round"),
         ))
-        style.addLayer(LineLayer("route-glow-mid", "route-source").withProperties(
-            PropertyFactory.lineColor(lineColor),
-            PropertyFactory.lineWidth(7f),
-            PropertyFactory.lineOpacity(opacity * 0.28f),
-            PropertyFactory.lineBlur(2f),
+        style.addLayer(LineLayer("route-casing", "route-source").withProperties(
+            PropertyFactory.lineColor(casingColor),
+            PropertyFactory.lineWidth(7.2f),
+            PropertyFactory.lineOpacity(opacity * 0.92f),
             PropertyFactory.lineCap("round"),
             PropertyFactory.lineJoin("round"),
         ))
         style.addLayer(LineLayer("route-layer", "route-source").withProperties(
             PropertyFactory.lineColor(lineColor),
-            PropertyFactory.lineWidth(3f),
+            PropertyFactory.lineWidth(4.2f),
             PropertyFactory.lineOpacity(opacity),
             PropertyFactory.lineCap("round"),
             PropertyFactory.lineJoin("round"),
         ))
     }
-    style.getLayer("route-layer")?.setProperties(PropertyFactory.lineOpacity(opacity))
-    style.getLayer("route-glow-mid")?.setProperties(PropertyFactory.lineOpacity(opacity * 0.28f))
-    style.getLayer("route-glow-outer")?.setProperties(PropertyFactory.lineOpacity(opacity * 0.10f))
     return stations
 }
 
 /**
  * 多线路叠加层：把若干条独立线路（如全部已完成旅程）合成为一个 FeatureCollection，
- * 用同一个图层绘制；线宽、透明度、圆头圆角都跟路线选择页的单条线路（addRoutePolyline）
- * 完全一致，两处地图上的线路看起来是同一种线。
- * 同一区段被多条线路覆盖时透明度自然叠深，走得多的地方颜色更重。
+ * 搭配柔和外发光底衬，呈现点亮华夏铁道网的图谱质感。
  */
 private fun addOverlayRoutes(
     style: Style,
@@ -1312,7 +1506,7 @@ private fun addOverlayRoutes(
 ) {
     val validRoutes = routes.filter { it.size >= 2 }
     if (validRoutes.isEmpty()) {
-        removeSourceAndLayer(style, "overlay-routes-source", "overlay-routes-layer")
+        removeSourceAndLayer(style, "overlay-routes-source", "overlay-routes-layer", "overlay-routes-glow")
         return
     }
     val features = JSONArray().apply {
@@ -1340,18 +1534,32 @@ private fun addOverlayRoutes(
         existingSource.setGeoJson(geoJson)
     } else {
         style.addSource(GeoJsonSource("overlay-routes-source", geoJson))
+        style.addLayer(
+            LineLayer("overlay-routes-glow", "overlay-routes-source").withProperties(
+                PropertyFactory.lineColor(lineColor),
+                PropertyFactory.lineWidth(8.5f),
+                PropertyFactory.lineOpacity(opacity * 0.18f),
+                PropertyFactory.lineBlur(3.5f),
+                PropertyFactory.lineCap("round"),
+                PropertyFactory.lineJoin("round"),
+            )
+        )
         val lineLayer = LineLayer("overlay-routes-layer", "overlay-routes-source")
         lineLayer.withProperties(
             PropertyFactory.lineColor(lineColor),
-            PropertyFactory.lineWidth(3f),
-            PropertyFactory.lineOpacity(opacity * 0.6f),
+            PropertyFactory.lineWidth(3.2f),
+            PropertyFactory.lineOpacity(opacity * 0.72f),
             PropertyFactory.lineCap("round"),
             PropertyFactory.lineJoin("round"),
         )
         style.addLayer(lineLayer)
     }
+    style.getLayer("overlay-routes-glow")?.setProperties(
+        PropertyFactory.lineOpacity(opacity * 0.18f),
+        PropertyFactory.lineColor(lineColor),
+    )
     style.getLayer("overlay-routes-layer")?.setProperties(
-        PropertyFactory.lineOpacity(opacity * 0.6f),
+        PropertyFactory.lineOpacity(opacity * 0.72f),
         PropertyFactory.lineColor(lineColor),
     )
 }
@@ -1360,33 +1568,38 @@ private fun updateTrainMarker(
     context: android.content.Context,
     style: Style,
     routeStations: List<Station>,
+    segmentTracks: List<TrackPolyline>,
     progress: Float,
     showTrainMarker: Boolean,
+    primaryArgb: Int,
+    shieldSurfaceArgb: Int,
     opacity: Float = 1.0f
 ) {
     if (!showTrainMarker || routeStations.size < 2) {
         removeSourceAndLayer(style, "train-source", "train-layer")
         return
     }
-    val (position, bearing) = interpolatePositionAndBearingAlongRoute(routeStations, progress.coerceIn(0f, 1f))
-    val existingImage = style.getImage("train-marker")
-    if (existingImage == null) {
-        val trainBitmap = createVectorIconBitmap(context, R.drawable.ic_train_arrow_marker, androidx.compose.ui.graphics.Color.Unspecified, 24)
-        style.addImage("train-marker", trainBitmap)
+    val (position, bearing) = interpolatePositionAndBearingAlongRoute(
+        routeStations = routeStations,
+        segmentTracks = segmentTracks,
+        progress = progress.coerceIn(0f, 1f),
+    )
+    val imageId = "train-puck-$primaryArgb-$shieldSurfaceArgb"
+    if (style.getImage(imageId) == null) {
+        val trainBitmap = createExpressiveTrainPuckBitmap(context, primaryArgb, shieldSurfaceArgb)
+        style.addImage(imageId, trainBitmap)
+        trainBitmap.recycle()
     }
-    val geoJson = JSONObject().apply {
-        put("type", "Point")
-        put("coordinates", JSONArray().apply { put(position.longitude); put(position.latitude) })
-    }.toString()
+    val point = org.maplibre.geojson.Point.fromLngLat(position.longitude, position.latitude)
     val existingSource = style.getSourceAs<GeoJsonSource>("train-source")
     if (existingSource != null) {
-        existingSource.setGeoJson(geoJson)
+        existingSource.setGeoJson(point)
     } else {
-        val source = GeoJsonSource("train-source", geoJson)
+        val source = GeoJsonSource("train-source", point)
         style.addSource(source)
         val layer = SymbolLayer("train-layer", "train-source")
         layer.withProperties(
-            PropertyFactory.iconImage("train-marker"),
+            PropertyFactory.iconImage(imageId),
             PropertyFactory.iconAnchor("center"),
             PropertyFactory.iconAllowOverlap(true),
             PropertyFactory.iconIgnorePlacement(true),
@@ -1396,7 +1609,11 @@ private fun updateTrainMarker(
         )
         style.addLayer(layer)
     }
-    style.getLayer("train-layer")?.setProperties(PropertyFactory.iconOpacity(opacity), PropertyFactory.iconRotate(bearing))
+    style.getLayer("train-layer")?.setProperties(
+        PropertyFactory.iconImage(imageId),
+        PropertyFactory.iconOpacity(opacity),
+        PropertyFactory.iconRotate(bearing),
+    )
 }
 
 private fun calculateBearing(start: LatLng, end: LatLng): Float {
@@ -1412,6 +1629,7 @@ private fun calculateBearing(start: LatLng, end: LatLng): Float {
 
 private fun interpolatePositionAndBearingAlongRoute(
     routeStations: List<Station>,
+    segmentTracks: List<TrackPolyline> = emptyList(),
     progress: Float,
 ): Pair<LatLng, Float> {
     if (routeStations.size < 2) {
@@ -1431,6 +1649,11 @@ private fun interpolatePositionAndBearingAlongRoute(
         1f
     } else {
         (rawSegmentIndex - segmentIndex).coerceIn(0f, 1f)
+    }
+    val track = segmentTracks.getOrNull(segmentIndex)
+    if (track != null && track.points.size >= 2 && track.totalKm > 1e-6) {
+        val (pt, bearing) = track.positionAndBearingAtFraction(segmentProgress.toDouble())
+        return LatLng(pt.lat, pt.lng) to bearing
     }
     val start = routeStations[segmentIndex]
     val end = routeStations[segmentIndex + 1]
@@ -1461,36 +1684,190 @@ private fun createVectorIconBitmap(
     return bitmap
 }
 
+/**
+ * 绘制 Material 3 Expressive 终点信标：柔和外圈光晕 + 双描边圆润水滴 + 中心亮白高光点
+ */
+private fun createExpressiveDestinationBitmap(
+    context: android.content.Context,
+    primaryArgb: Int,
+    onPrimaryArgb: Int,
+    haloSurfaceArgb: Int,
+): Bitmap {
+    val d = context.resources.displayMetrics.density
+    val w = (40f * d).toInt()
+    val h = (46f * d).toInt()
+    val bitmap = createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val cx = w / 2f
+    val tipY = h - 7f * d
+    val headCy = 16f * d
+    val headR = 11.5f * d
+
+    // 底部柔和落地光晕
+    val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = android.graphics.RadialGradient(
+            cx, tipY, 13f * d,
+            intArrayOf((primaryArgb and 0x00FFFFFF) or 0x55000000, primaryArgb and 0x00FFFFFF),
+            floatArrayOf(0f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+    }
+    canvas.drawCircle(cx, tipY, 13f * d, haloPaint)
+
+    // 圆润水滴轮廓 Path
+    val pinPath = android.graphics.Path().apply {
+        moveTo(cx, tipY)
+        cubicTo(cx - headR * 0.65f, headCy + headR * 0.95f, cx - headR, headCy + headR * 0.4f, cx - headR, headCy)
+        arcTo(RectF(cx - headR, headCy - headR, cx + headR, headCy + headR), 180f, 180f, false)
+        cubicTo(cx + headR, headCy + headR * 0.4f, cx + headR * 0.65f, headCy + headR * 0.95f, cx, tipY)
+        close()
+    }
+
+    // 投影
+    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x42000000
+        maskFilter = android.graphics.BlurMaskFilter(3f * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
+    }
+    canvas.save()
+    canvas.translate(0f, 1.5f * d)
+    canvas.drawPath(pinPath, shadowPaint)
+    canvas.restore()
+
+    // 外层对比描边
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = haloSurfaceArgb
+        style = Paint.Style.STROKE
+        strokeWidth = 3f * d
+        strokeJoin = Paint.Join.ROUND
+    }
+    canvas.drawPath(pinPath, borderPaint)
+
+    // 主体填充
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = primaryArgb }
+    canvas.drawPath(pinPath, fillPaint)
+
+    // 内部圆心高光点
+    val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = onPrimaryArgb }
+    canvas.drawCircle(cx, headCy, 4.5f * d, corePaint)
+    return bitmap
+}
+
+/**
+ * 绘制 Material 3 Expressive 动态列车导航圆盘：外层微光 + 悬浮白底盾牌 + 品牌主色流线动车箭头
+ */
+private fun createExpressiveTrainPuckBitmap(
+    context: android.content.Context,
+    primaryArgb: Int,
+    shieldSurfaceArgb: Int,
+): Bitmap {
+    val d = context.resources.displayMetrics.density
+    val sizePx = (40f * d).toInt()
+    val bitmap = createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val c = sizePx / 2f
+
+    // 1. 柔和外围脉冲感辉光
+    val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = android.graphics.RadialGradient(
+            c, c, c,
+            intArrayOf((primaryArgb and 0x00FFFFFF) or 0x48000000, primaryArgb and 0x00FFFFFF),
+            floatArrayOf(0.45f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+    }
+    canvas.drawCircle(c, c, c, glowPaint)
+
+    val puckR = 13f * d
+    // 2. 弥散阴影
+    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x3D000000
+        maskFilter = android.graphics.BlurMaskFilter(2.5f * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
+    }
+    canvas.drawCircle(c, c + 1.2f * d, puckR, shadowPaint)
+
+    // 3. 悬浮圆盘底盾 + 主题色细环
+    val shieldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = shieldSurfaceArgb }
+    canvas.drawCircle(c, c, puckR, shieldPaint)
+    val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = primaryArgb
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * d
+    }
+    canvas.drawCircle(c, c, puckR - 1f * d, ringPaint)
+
+    // 4. 朝北（0°）的流线高铁导航箭头，由 MapLibre iconRotate 按真实铁路切线实时旋转
+    val arrowPath = android.graphics.Path().apply {
+        moveTo(c, c - 7.5f * d)
+        lineTo(c + 6f * d, c + 5.8f * d)
+        lineTo(c, c + 2.6f * d)
+        lineTo(c - 6f * d, c + 5.8f * d)
+        close()
+    }
+    val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = primaryArgb
+        style = Paint.Style.FILL
+    }
+    canvas.drawPath(arrowPath, arrowPaint)
+    return bitmap
+}
+
 private fun addRouteStationPills(
     context: android.content.Context,
     style: Style,
     stations: List<Station>,
-    backgroundColor: Int,
-    textColor: Int,
+    destinationId: String,
+    surfaceBgColor: Int,
+    surfaceTextColor: Int,
+    primaryBgColor: Int,
+    primaryTextColor: Int,
     dotColor: Int,
     borderColor: Int,
     opacity: Float = 1.0f,
     maxLabels: Int = Int.MAX_VALUE,
+    activeImageIds: MutableSet<String> = mutableSetOf(),
 ) {
-    if (stations.isEmpty()) { removeSourceAndLayer(style, "highlighted-pill-source", "highlighted-pill-layer"); return }
-    // 专注页只保留关键站点标签：起点、当前站、下一站、终点
+    if (stations.isEmpty()) {
+        removeSourceAndLayer(style, "highlighted-pill-source", "highlighted-pill-layer")
+        activeImageIds.forEach { style.removeImage(it) }
+        activeImageIds.clear()
+        return
+    }
     val keyStations = if (maxLabels < stations.size) {
         val indices = mutableSetOf(0, stations.lastIndex)
-        // 当前站与下一站由调用方通过 stations 列表顺序体现，取前 2 个作为近似
         if (stations.size > 2) indices.add(1)
         if (stations.size > 3) indices.add(2)
         stations.filterIndexed { i, _ -> i in indices }
     } else stations
+
+    val nextImageIds = mutableSetOf<String>()
     keyStations.forEach { station ->
-        val imageId = "pill-${station.id}-$backgroundColor-$textColor"
+        val isDest = station.id == destinationId
+        val bg = if (isDest) primaryBgColor else surfaceBgColor
+        val fg = if (isDest) primaryTextColor else surfaceTextColor
+        val dot = if (isDest) primaryTextColor else dotColor
+        val border = if (isDest) null else borderColor
+        val imageId = "pill2-${station.id}-$isDest-$bg-$fg"
+        nextImageIds.add(imageId)
         if (style.getImage(imageId) == null) {
-            val bitmap = createPillBitmap(context, station.name, backgroundColor, textColor, dotColor, borderColor)
+            val bitmap = createPillBitmap(context, station.name, bg, fg, dot, border)
             style.addImage(imageId, bitmap)
+            bitmap.recycle()
         }
     }
+    // 清理不再显示的旧站名药丸纹理，防止 MapLibre GPU 图集无限累积
+    activeImageIds.forEach { oldId ->
+        if (oldId !in nextImageIds) {
+            style.removeImage(oldId)
+        }
+    }
+    activeImageIds.clear()
+    activeImageIds.addAll(nextImageIds)
     val features = JSONArray().apply {
         keyStations.forEach { station ->
-            val imageId = "pill-${station.id}-$backgroundColor-$textColor"
+            val isDest = station.id == destinationId
+            val bg = if (isDest) primaryBgColor else surfaceBgColor
+            val fg = if (isDest) primaryTextColor else surfaceTextColor
+            val imageId = "pill2-${station.id}-$isDest-$bg-$fg"
             put(JSONObject().apply {
                 put("type", "Feature")
                 put("properties", JSONObject().apply { put("image-id", imageId) })
@@ -1515,7 +1892,7 @@ private fun addRouteStationPills(
         symbolLayer.withProperties(
             PropertyFactory.iconImage("{image-id}"),
             PropertyFactory.iconAnchor("bottom"),
-            PropertyFactory.iconOffset(arrayOf(0f, -36f)),
+            PropertyFactory.iconOffset(arrayOf(0f, -24f)),
             PropertyFactory.iconAllowOverlap(true),
             PropertyFactory.iconIgnorePlacement(true),
             PropertyFactory.iconOpacity(opacity)
@@ -1534,30 +1911,70 @@ private fun createPillBitmap(
     borderColor: Int?,
 ): Bitmap {
     val density = context.resources.displayMetrics.density
-    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.textSize = 12f * density; this.color = textColor }
-    val dotSize = (6f * density).toInt(); val dotGap = (6f * density).toInt()
-    val paddingX = (12f * density).toInt(); val paddingY = (6f * density).toInt()
-    val textBounds = Rect(); textPaint.getTextBounds(text, 0, text.length, textBounds)
-    val width = textBounds.width() + paddingX * 2 + dotSize + dotGap
-    val height = maxOf(textBounds.height(), dotSize) + paddingY * 2
-    val cornerRadius = height / 2f
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 12.5f * density
+        color = textColor
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    val dotSize = (6.5f * density).toInt()
+    val dotGap = (6.5f * density).toInt()
+    val paddingX = (12.5f * density).toInt()
+    val paddingY = (7f * density).toInt()
+    val textBounds = Rect()
+    textPaint.getTextBounds(text, 0, text.length, textBounds)
+    val pillWidth = textBounds.width() + paddingX * 2 + dotSize + dotGap
+    val pillHeight = maxOf(textBounds.height(), dotSize) + paddingY * 2
+    val pointerHeight = (5f * density).toInt()
+    val shadowPad = kotlin.math.ceil(4f * density).toInt()
+    val width = pillWidth + shadowPad * 2
+    val height = pillHeight + pointerHeight + shadowPad * 2
+    val cornerRadius = pillHeight / 2f
     val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x40000000; maskFilter = android.graphics.BlurMaskFilter(2f * density, android.graphics.BlurMaskFilter.Blur.NORMAL) }
-    val shadowRect = RectF(1f * density, 1f * density, width.toFloat(), height.toFloat())
+
+    val left = shadowPad.toFloat()
+    val top = shadowPad.toFloat() * 0.6f
+    val rect = RectF(left, top, left + pillWidth, top + pillHeight)
+    val cx = rect.centerX()
+
+    // 底部圆润指示小尖
+    val pointerPath = android.graphics.Path().apply {
+        moveTo(cx - 5.5f * density, rect.bottom - 1f * density)
+        quadTo(cx, rect.bottom + pointerHeight + 1f * density, cx + 5.5f * density, rect.bottom - 1f * density)
+        close()
+    }
+
+    // 柔和弥散阴影
+    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x36000000
+        maskFilter = android.graphics.BlurMaskFilter(3f * density, android.graphics.BlurMaskFilter.Blur.NORMAL)
+    }
+    val shadowRect = RectF(rect.left, rect.top + 1.8f * density, rect.right, rect.bottom + 1.8f * density)
     canvas.drawRoundRect(shadowRect, cornerRadius, cornerRadius, shadowPaint)
+
+    // 胶囊主体 + 底部指示尖
     val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = backgroundColor }
-    val rect = RectF(0f, 0f, width.toFloat(), height.toFloat())
+    canvas.drawPath(pointerPath, backgroundPaint)
     canvas.drawRoundRect(rect, cornerRadius, cornerRadius, backgroundPaint)
+
     borderColor?.let { color ->
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; this.style = Paint.Style.STROKE; this.strokeWidth = 1f * density }
-        val strokeRect = RectF(borderPaint.strokeWidth / 2f, borderPaint.strokeWidth / 2f, width.toFloat() - borderPaint.strokeWidth / 2f, height.toFloat() - borderPaint.strokeWidth / 2f)
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            this.style = Paint.Style.STROKE
+            this.strokeWidth = 1.2f * density
+        }
+        val inset = borderPaint.strokeWidth / 2f
+        val strokeRect = RectF(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset)
         canvas.drawRoundRect(strokeRect, cornerRadius, cornerRadius, borderPaint)
     }
+
     val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = dotColor }
-    val dotCx = (paddingX + dotSize / 2f); val dotCy = height / 2f
+    val dotCx = rect.left + paddingX + dotSize / 2f
+    val dotCy = rect.centerY()
     canvas.drawCircle(dotCx, dotCy, dotSize / 2f, dotPaint)
-    val textX = paddingX + dotSize + dotGap.toFloat(); val textY = height / 2f - textBounds.exactCenterY()
+
+    val textX = rect.left + paddingX + dotSize + dotGap
+    val textY = rect.centerY() - textBounds.exactCenterY()
     canvas.drawText(text, textX, textY, textPaint)
     return bitmap
 }
@@ -1762,10 +2179,42 @@ private val mapViewPool = java.util.ArrayList<MapView>()
 @Volatile
 private var pooledStyleIsDark: Boolean? = null
 
-/** 已销毁实例集合：保证每个 MapView 的 onDestroy 全局至多调用一次 */
-private val destroyedMapViews = java.util.Collections.newSetFromMap(
-    java.util.concurrent.ConcurrentHashMap<MapView, Boolean>()
+/** 已销毁实例集合（弱引用，避免永久持有已销毁 MapView 及其 Activity Context 造成内存泄漏） */
+private val destroyedMapViews: MutableSet<MapView> = java.util.Collections.synchronizedSet(
+    java.util.Collections.newSetFromMap(java.util.WeakHashMap<MapView, Boolean>())
 )
+
+@Volatile
+private var lowMemoryCallbackRegistered = false
+
+private fun registerLowMemoryCallback(appContext: android.content.Context) {
+    if (lowMemoryCallbackRegistered) return
+    synchronized(mapViewPool) {
+        if (lowMemoryCallbackRegistered) return
+        lowMemoryCallbackRegistered = true
+        appContext.registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+                    notifyPooledLowMemory()
+                }
+            }
+            override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() {
+                notifyPooledLowMemory()
+            }
+        })
+    }
+}
+
+private fun notifyPooledLowMemory() {
+    val views = synchronized(mapViewPool) { mapViewPool.toList() }
+    views.forEach { view ->
+        if (!destroyedMapViews.contains(view)) {
+            runCatching { view.onLowMemory() }
+        }
+    }
+}
 
 private fun acquirePooledMapView(): MapView? {
     synchronized(mapViewPool) {
@@ -1779,6 +2228,11 @@ private fun acquirePooledMapView(): MapView? {
 
 private fun recycleMapView(view: MapView) {
     if (destroyedMapViews.contains(view)) return
+    // 入池前暂停与停止 GL 渲染循环，避免后台/切页后持续空转耗电
+    runCatching {
+        view.onPause()
+        view.onStop()
+    }
     synchronized(mapViewPool) {
         if (!mapViewPool.contains(view)) mapViewPool.add(view)
     }
@@ -1787,7 +2241,11 @@ private fun recycleMapView(view: MapView) {
 private fun destroyMapView(view: MapView) {
     if (destroyedMapViews.add(view)) {
         pooledStyleIsDark = null
-        view.onDestroy()
+        runCatching {
+            view.onPause()
+            view.onStop()
+            view.onDestroy()
+        }
     }
 }
 
