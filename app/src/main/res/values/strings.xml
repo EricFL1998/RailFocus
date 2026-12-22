@@ -98,6 +98,9 @@
     <string name="history_status_delayed">晚点%1$d分</string>
    <string name="history_distance">距离</string>
     <string name="history_unit_km">km</string>
+    <string name="history_ticket_holder_title">车票夹</string>
+    <string name="history_ticket_holder_count">%1$d张车票</string>
+    <string name="history_ticket_holder_collapse">收起</string>
 
     <!-- Data / Statistics -->
     <string name="data_title">数据</string>
@@ -473,4 +476,29 @@
     <string name="settings_app_whitelist_all_apps">未限制应用（默认放行所有通知）</string>
     <string name="settings_app_whitelist_selected_count">已放行 %1$d 款应用</string>
     <string name="settings_app_whitelist_open_picker">设置应用名单</string>
+
+    <!-- 记录本（护照式省份与城市印章追踪） -->
+    <string name="passport_title">记录本</string>
+    <string name="passport_cover_title">记录本</string>
+    <string name="passport_pocket_summary">已点亮 %1$d/%2$d 省 · 集齐 %3$d 枚城市印章</string>
+    <string name="passport_close">收起记录本</string>
+    <string name="passport_prev_page">上一页</string>
+    <string name="passport_next_page">下一页</string>
+    <string name="passport_tab_map">省级打卡图</string>
+    <string name="passport_tab_stamps">城市印章 · 第 %1$d 页</string>
+    <string name="passport_map_header">PROVINCE MAP · 省级足迹</string>
+    <string name="passport_map_title">中国铁路足迹</string>
+    <string name="passport_map_subtitle">已点亮 %1$d / %2$d 省级行政区</string>
+    <string name="passport_map_empty_hint">完成高铁旅程即可点亮沿途与目的地省份</string>
+    <string name="passport_map_tap_hint">点地图省份看明细</string>
+    <string name="passport_turn_to_stamps">城市章 (%1$d) →</string>
+    <string name="passport_province_lit">已点亮</string>
+    <string name="passport_province_unlit">待探索</string>
+    <string name="passport_province_cities">已盖章城市：%1$s</string>
+    <string name="passport_province_passed_through">列车曾驶过此省</string>
+    <string name="passport_province_explore_hint">搭乘高铁前往即可在地图上点亮</string>
+    <string name="passport_stamps_header">CITY STAMPS · 城市纪念印章</string>
+    <string name="passport_stamps_empty_title">尚待落印</string>
+    <string name="passport_stamps_empty_hint">完成第一趟高铁专注旅程后，\n将在此页为你盖下首枚城市特色纪念章</string>
+    <string name="passport_stamp_dialog_meta">首次到达 %1$s · 累计到访 %2$d 次</string>
 </resources>

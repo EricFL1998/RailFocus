@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,13 +32,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Public
@@ -55,12 +49,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -93,46 +85,26 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import com.hsr.railfocus.data.preferences.DailyGoalState
-import com.hsr.railfocus.domain.model.FrequentFlyerState
-import com.hsr.railfocus.domain.model.MembershipTier
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.HistoryEdu
-import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.LocalMall
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Whatshot
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalContext
-import com.hsr.railfocus.domain.model.StationFact
-import com.hsr.railfocus.domain.model.StationFactsProvider
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.HistoryViewModel
-import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.pressScale
-import com.hsr.railfocus.util.ProvinceFormatter
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /**
- * 数据 内容面板
+ * 数据 内容面板（纯粹的运行与专注数据报表）
  *
- * 顶部展示专注目标、总里程与近期专注曲线，其余统计板块折叠成一行摘要，点开即可查看明细。
+ * 展示总里程与总旅程地图入口、近期专注曲线、详细统计指标网格及常去目的地排行。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DataContent(
     uiState: HistoryUiState,
     dailyGoal: DailyGoalState = DailyGoalState(45, 0),
-    frequentFlyer: FrequentFlyerState = FrequentFlyerState(),
-    unlockedFacts: Set<String> = emptySet(),
     onGoalSelected: (Int) -> Unit = {},
     onAllJourneysClick: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -165,12 +137,7 @@ fun DataContent(
             )
         }
 
-        // 专注目标与总里程：页面顶部的两张主卡
-        FrequentFlyerCard(
-            flyerState = frequentFlyer,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
+        // 1. 总里程与总旅程地图主卡
         TotalDistanceCard(
             totalDistanceKm = stats.totalDistanceKm,
             totalJourneys = stats.totalJourneys,
@@ -178,33 +145,23 @@ fun DataContent(
             onAllJourneysClick = onAllJourneysClick,
         )
 
+        // 2. 近期专注趋势图
         WeeklyFocusChart(
             data = stats.weeklyFocus,
             modifier = Modifier.fillMaxWidth(),
         )
 
-        // 其余数据板块默认折叠成一行摘要，可随时展开查看明细
+        // 3. 详细统计数据网格（精简后的「数据」页空间充裕，默认展开一目了然）
         StatsSection(
             stats = stats,
             modifier = Modifier.fillMaxWidth(),
         )
 
-        ProvincesSection(
-            litProvinces = stats.visitedProvinces,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        CityAlbumSection(
-            visitedCities = stats.visitedCities,
-            unlockedFacts = unlockedFacts,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
+        // 4. 常去目的地排行
         TopDestinationsSection(
             destinations = stats.topDestinations,
             modifier = Modifier.fillMaxWidth(),
         )
-
 
         Spacer(
             modifier = Modifier
@@ -229,8 +186,6 @@ fun DataBottomSheet(
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val dailyGoal by viewModel.dailyGoalState.collectAsStateWithLifecycle()
-    val frequentFlyer by viewModel.frequentFlyerState.collectAsStateWithLifecycle()
-    val unlockedFacts by viewModel.unlockedCityFacts.collectAsStateWithLifecycle()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -246,239 +201,10 @@ fun DataBottomSheet(
         DataContent(
             uiState = uiState,
             dailyGoal = dailyGoal,
-            frequentFlyer = frequentFlyer,
-        unlockedFacts = unlockedFacts,
             onGoalSelected = viewModel::setDailyGoal,
             onAllJourneysClick = onAllJourneysClick,
             modifier = Modifier.fillMaxWidth(),
         )
-    }
-}
-
-@Composable
-private fun FrequentFlyerCard(
-    flyerState: FrequentFlyerState,
-    modifier: Modifier = Modifier,
-) {
-    val tier = flyerState.tier
-    val nextTier = tier.nextTier
-    val progress = if (nextTier != null) {
-        val tierSpan = (nextTier.requiredMinutes - tier.requiredMinutes).coerceAtLeast(1)
-        val currentInTier = (flyerState.totalFocusMinutes - tier.requiredMinutes).coerceAtLeast(0)
-        (currentInTier.toFloat() / tierSpan).coerceIn(0f, 1f)
-    } else 1f
-
-    val style = when (tier) {
-        MembershipTier.CLASSIC -> MetalCardStyle(
-            bg = Brush.linearGradient(listOf(Color(0xFF333842), Color(0xFF1E222A), Color(0xFF14171E))),
-            sheen = Brush.linearGradient(listOf(Color(0xFFE2E8F0).copy(alpha = 0.12f), Color.Transparent, Color(0xFF94A3B8).copy(alpha = 0.08f))),
-            border = BorderStroke(1.dp, Color(0xFF64748B).copy(alpha = 0.5f)),
-            text = Color(0xFFF1F5F9),
-            accent = Color(0xFF94A3B8),
-            isGoldChip = false
-        )
-        MembershipTier.SILVER -> MetalCardStyle(
-            bg = Brush.linearGradient(listOf(Color(0xFF475569), Color(0xFF1E293B), Color(0xFF0F172A))),
-            sheen = Brush.linearGradient(listOf(Color(0xFFFFFFFF).copy(alpha = 0.22f), Color.Transparent, Color(0xFFCBD5E1).copy(alpha = 0.15f))),
-            border = BorderStroke(1.2.dp, Color(0xFFE2E8F0).copy(alpha = 0.8f)),
-            text = Color(0xFFF8FAFC),
-            accent = Color(0xFFCBD5E1),
-            isGoldChip = false
-        )
-        MembershipTier.GOLD -> MetalCardStyle(
-            bg = Brush.linearGradient(listOf(Color(0xFF452E07), Color(0xFF261903), Color(0xFF170F02))),
-            sheen = Brush.linearGradient(listOf(Color(0xFFFDE68A).copy(alpha = 0.28f), Color.Transparent, Color(0xFFF59E0B).copy(alpha = 0.15f))),
-            border = BorderStroke(1.5.dp, Color(0xFFF59E0B).copy(alpha = 0.85f)),
-            text = Color(0xFFFFFBEB),
-            accent = Color(0xFFFBBF24),
-            isGoldChip = true
-        )
-        MembershipTier.PLATINUM -> MetalCardStyle(
-            bg = Brush.linearGradient(listOf(Color(0xFF0C2B45), Color(0xFF061826), Color(0xFF020B12))),
-            sheen = Brush.linearGradient(listOf(Color(0xFF7DD3FC).copy(alpha = 0.25f), Color.Transparent, Color(0xFF0284C7).copy(alpha = 0.16f))),
-            border = BorderStroke(1.5.dp, Color(0xFF38BDF8).copy(alpha = 0.85f)),
-            text = Color(0xFFF0F9FF),
-            accent = Color(0xFF38BDF8),
-            isGoldChip = false
-        )
-        MembershipTier.DIAMOND -> MetalCardStyle(
-            bg = Brush.linearGradient(listOf(Color(0xFF1E1035), Color(0xFF0F071D), Color(0xFF05020A))),
-            sheen = Brush.linearGradient(listOf(Color(0xFFC084FC).copy(alpha = 0.3f), Color.Transparent, Color(0xFF6366F1).copy(alpha = 0.2f))),
-            border = BorderStroke(1.5.dp, Color(0xFFA855F7).copy(alpha = 0.9f)),
-            text = Color(0xFFFAF5FF),
-            accent = Color(0xFFC084FC),
-            isGoldChip = true
-        )
-    }
-
-    val reduceMotion = LocalReduceMotion.current
-
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(208.dp),
-        shape = RoundedCornerShape(28.dp),
-        border = style.border,
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(style.bg)
-        ) {
-            val sheenOffset = if (reduceMotion) {
-                0.25f
-            } else {
-                val infiniteTransition = rememberInfiniteTransition(label = "metal_sheen")
-                infiniteTransition.animateFloat(
-                    initialValue = -0.5f,
-                    targetValue = 1.5f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(4000, easing = LinearEasing),
-                        repeatMode = RepeatMode.Restart
-                    ),
-                    label = "sheen_offset"
-                ).value
-            }
-
-            // 1. 金属拉丝斜切全息反光层与动态扫光（尊重减弱动效/省电模式）
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawRect(style.sheen)
-                if (!reduceMotion) {
-                    val sheenX = size.width * sheenOffset
-                    val sheenW = size.width * 0.35f
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                style.accent.copy(alpha = 0.16f),
-                                Color.Transparent
-                            ),
-                            start = Offset(sheenX, 0f),
-                            end = Offset(sheenX + sheenW, size.height)
-                        )
-                    )
-                }
-                // 实体物理卡顶部的微光高光边缘线
-                drawLine(
-                    color = Color.White.copy(alpha = 0.25f),
-                    start = Offset(0f, 1f),
-                    end = Offset(size.width, 1f),
-                    strokeWidth = 1.5f
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 22.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                // 顶部：俱乐部Logo与物理芯片 (EMV Chip)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_bullet_train),
-                            contentDescription = null,
-                            tint = style.accent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.club_brand_name),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = style.text.copy(alpha = 0.8f),
-                            letterSpacing = 1.sp
-                        )
-                    }
-
-
-                }
-
-                // 中部：卡名与有效期居左排布
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = stringResource(tier.titleRes),
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Black,
-                        color = style.text,
-                        letterSpacing = 1.2.sp
-                    )
-
-                    val validityHint = when {
-                        tier == MembershipTier.CLASSIC -> stringResource(R.string.club_validity_permanent)
-                        flyerState.isDowngradeWarning -> stringResource(R.string.club_validity_warning, flyerState.daysUntilDowngrade)
-                        else -> stringResource(R.string.club_validity_remaining, flyerState.daysUntilDowngrade)
-                    }
-                    Text(
-                        text = validityHint,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (flyerState.isDowngradeWarning) Color(0xFFEF5350) else style.text.copy(alpha = 0.65f)
-                    )
-                }
-
-                // 底部：压印卡号、定级里程与流光进度条
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.club_total_focus_minutes, flyerState.totalFocusMinutes),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = style.text.copy(alpha = 0.75f),
-                            letterSpacing = 1.sp
-                        )
-                        if (nextTier != null) {
-                            val remaining = (nextTier.requiredMinutes - flyerState.totalFocusMinutes).coerceAtLeast(0)
-                            Text(
-                                text = stringResource(R.string.club_upgrade_required, stringResource(nextTier.titleRes), remaining),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = style.accent,
-                            )
-                        } else {
-                            Text(
-                                text = stringResource(R.string.club_max_tier_reached),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = style.accent,
-                            )
-                        }
-                    }
-
-                    // 进度条（内嵌凹槽质感）
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(2.5.dp))
-                            .background(Color.Black.copy(alpha = 0.35f))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(2.5.dp))
-                                .background(style.accent)
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1068,6 +794,7 @@ private fun StatsSection(
         title = stringResource(R.string.data_stats_grid),
         summary = stringResource(R.string.data_stats_summary, stats.totalFocusMinutes, stats.uniqueCities),
         icon = Icons.Default.Schedule,
+        initialExpanded = true,
         modifier = modifier,
     ) {
         tiles.chunked(2).forEach { rowTiles ->
@@ -1167,9 +894,10 @@ private fun ExpandableSection(
     summary: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
+    initialExpanded: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(initialExpanded) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = Motion.expressiveSpatial,
@@ -1334,168 +1062,6 @@ private fun TopDestinationsSection(
     }
 }
 
-/** 省份打卡：33 个省级行政区，按地理分区陈列（不含台湾） */
-private val PROVINCE_REGIONS: List<Pair<String, List<String>>> = listOf(
-    "华北" to listOf("北京市", "天津市", "河北省", "山西省", "内蒙古自治区"),
-    "东北" to listOf("辽宁省", "吉林省", "黑龙江省"),
-    "华东" to listOf("上海市", "江苏省", "浙江省", "安徽省", "福建省", "江西省", "山东省"),
-    "华中" to listOf("河南省", "湖北省", "湖南省"),
-    "华南" to listOf("广东省", "广西壮族自治区", "海南省", "香港特别行政区", "澳门特别行政区"),
-    "西南" to listOf("重庆市", "四川省", "贵州省", "云南省", "西藏自治区"),
-    "西北" to listOf("陕西省", "甘肃省", "青海省", "宁夏回族自治区", "新疆维吾尔自治区"),
-)
-
-/** 全部可点亮的省份 */
-private val ALL_PROVINCES: List<String> = PROVINCE_REGIONS.flatMap { it.second }
-
-@Composable
-private fun ProvincesSection(
-    litProvinces: List<String>,
-    modifier: Modifier = Modifier,
-) {
-    val lit = litProvinces.toSet()
-    val total = ALL_PROVINCES.size
-    val litCount = ALL_PROVINCES.count { lit.contains(it) }
-    val progress = if (total == 0) 0f else litCount.toFloat() / total
-
-    ExpandableSection(
-        title = stringResource(R.string.data_provinces_title),
-        summary = stringResource(
-            R.string.data_provinces_summary,
-            litCount,
-            total,
-            (progress * 100).roundToInt(),
-        ),
-        icon = Icons.Default.Check,
-        modifier = modifier,
-    ) {
-        // 打卡总进度
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.data_provinces_progress, litCount, total),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.data_provinces_percent, (progress * 100).roundToInt()),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(CircleShape),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            )
-            if (litCount == 0) {
-                Text(
-                    text = stringResource(R.string.data_provinces_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                )
-            }
-        }
-
-        // 分区打卡
-        PROVINCE_REGIONS.forEach { (region, provinces) ->
-            val regionLit = provinces.count { lit.contains(it) }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = region,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                    )
-                    Text(
-                        text = regionLit.toString() + "/" + provinces.size.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (regionLit > 0) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        },
-                    )
-                }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    provinces.forEach { province ->
-                        ProvinceChip(name = province, lit = lit.contains(province))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProvinceChip(
-    name: String,
-    lit: Boolean,
-) {
-    Surface(
-        shape = CircleShape,
-        color = if (lit) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (lit) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                )
-            }
-            Text(
-                text = name,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (lit) FontWeight.Bold else FontWeight.Medium,
-                color = if (lit) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                },
-            )
-        }
-    }
-}
-
-
 /** 卡片内的空状态占位：图标 + 说明文字 */
 @Composable
 private fun EmptyHint(
@@ -1542,7 +1108,6 @@ data class DataStats(
     val totalJourneys: Int,
     val totalFocusMinutes: Int,
     val totalDistanceKm: Double,
-    val visitedProvinces: List<String>,
     val uniqueCities: Int,
     val longestJourneyKm: Double,
     val shortestJourneyKm: Double,
@@ -1550,7 +1115,6 @@ data class DataStats(
     val chinaCrossings: Double,
     val averageFocusMinutes: Int,
     val streakDays: Int,
-    val visitedCities: List<String>,
     val weeklyFocus: List<Pair<String, Int>>,
     val topDestinations: List<Pair<String, Int>>,
 )
@@ -1578,14 +1142,6 @@ private fun calculateDataStats(records: List<com.hsr.railfocus.domain.model.Jour
             date to record.actualDurationMin
         }
 
-    val visitedProvinces = records
-        .asSequence()
-        .flatMap { it.path.path.asSequence() }
-        .map { ProvinceFormatter.format(it.province) }
-        .filter { it.isNotEmpty() }
-        .distinct()
-        .toList()
-
     val topDestinations = records
         .groupingBy { it.endStation.city }
         .eachCount()
@@ -1610,13 +1166,11 @@ private fun calculateDataStats(records: List<com.hsr.railfocus.domain.model.Jour
             back++
         }
     }
-    val visitedCities = records.map { it.endStation.city }.filter { it.isNotBlank() }.distinct().sorted()
 
     return DataStats(
         totalJourneys = totalJourneys,
         totalFocusMinutes = totalFocusMinutes,
         totalDistanceKm = totalDistanceKm,
-        visitedProvinces = visitedProvinces,
         uniqueCities = uniqueCities,
         longestJourneyKm = longestJourneyKm,
         shortestJourneyKm = shortestJourneyKm,
@@ -1624,189 +1178,7 @@ private fun calculateDataStats(records: List<com.hsr.railfocus.domain.model.Jour
         chinaCrossings = chinaCrossings,
         averageFocusMinutes = averageFocusMinutes,
         streakDays = streakDays,
-        visitedCities = visitedCities,
         weeklyFocus = weeklyFocus,
         topDestinations = topDestinations,
     )
 }
-
-private fun albumFactIcon(category: String): ImageVector = when (category) {
-    "美食" -> Icons.Default.Restaurant
-    "历史" -> Icons.Default.HistoryEdu
-    "地理" -> Icons.Default.Public
-    "人文" -> Icons.Default.Palette
-    "铁路" -> Icons.Default.Train
-    "地标" -> Icons.Default.Place
-    "趣闻" -> Icons.Default.AutoAwesome
-    "风物" -> Icons.Default.LocalMall
-    "漫游" -> Icons.Default.TravelExplore
-    else -> Icons.Default.Lightbulb
-}
-
-
-
-/** 城市图鉴：完成旅程到过的城市会点亮，点开可看该城的小知识 */
-@Composable
-private fun CityAlbumSection(
-    visitedCities: List<String>,
-    unlockedFacts: Set<String> = emptySet(),
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    var openCity by remember { mutableStateOf<String?>(null) }
-    var facts by remember { mutableStateOf<List<StationFact>>(emptyList()) }
-
-    LaunchedEffect(openCity, unlockedFacts) {
-        val c = openCity
-        facts = emptyList()
-        if (c != null) {
-            StationFactsProvider.load(context)
-            facts = StationFactsProvider.getFactsForCity(c).filter { (c + "|" + it.content) in unlockedFacts }
-        }
-    }
-
-    ExpandableSection(
-        title = stringResource(R.string.data_album_title),
-        summary = stringResource(R.string.data_album_summary, visitedCities.size),
-        icon = Icons.Default.EmojiEvents,
-        modifier = modifier,
-    ) {
-        if (visitedCities.isEmpty()) {
-            Text(
-                text = stringResource(R.string.data_album_empty),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            )
-        } else {
-            Text(
-                text = stringResource(R.string.data_album_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                visitedCities.forEach { city ->
-                    Surface(
-                        onClick = { openCity = city },
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ) {
-                        Text(
-                            text = city,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    val opened = openCity
-    if (opened != null) {
-        AlertDialog(
-            onDismissRequest = { openCity = null },
-            shape = RoundedCornerShape(24.dp),
-            title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Place,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(9.dp),
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = opened,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = stringResource(R.string.album_unlocked_count, facts.size),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            },
-            text = {
-                if (facts.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.album_no_unlocked),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .heightIn(max = 380.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        facts.forEach { f ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = albumFactIcon(f.category),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(
-                                            text = f.category,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                        Text(
-                                            text = f.content,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            lineHeight = 20.sp,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { openCity = null }) {
-                    Text(text = stringResource(R.string.album_dialog_close), fontWeight = FontWeight.Bold)
-                }
-            },
-        )
-    }
-}
-
-private data class MetalCardStyle(
-    val bg: Brush,
-    val sheen: Brush,
-    val border: BorderStroke,
-    val text: Color,
-    val accent: Color,
-    val isGoldChip: Boolean
-)

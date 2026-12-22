@@ -1,29 +1,48 @@
 package com.hsr.railfocus.ui.focus
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.R
@@ -32,7 +51,6 @@ import com.hsr.railfocus.domain.model.JourneyStatus
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
-import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.history.TrainTicketHelper
 import com.hsr.railfocus.ui.history.TrainTicketModel
 import com.hsr.railfocus.ui.history.components.TrainTicketCard
@@ -46,9 +64,9 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 发车前：车票悬浮检票页面
+ * 发车前：极简车票悬浮检票页面
  *
- * 悬浮于地图路线之上，车票样式与历史票夹 (TrainTicketCard) 完全一致；
+ * 仅保留悬浮于地图路线之上的纸质车票本体，无多余悬浮胶囊或引导遮挡；
  * 用户轻触车票直接打孔验票并触发清脆音效与触感震动，随后平滑推入专注旅程。
  */
 @Composable
@@ -73,18 +91,12 @@ fun TicketCheckInScreen(
     val (trainSeries, prefix, maxSpeed) = remember(plannedMinutes, focusType) {
         TrainTicketHelper.determineTrainSeries(plannedMinutes, focusType = focusType?.displayName)
     }
-    val trainSeriesName = when (trainSeries) {
-        com.hsr.railfocus.ui.history.TrainSeries.G_SERIES -> "复兴号"
-        com.hsr.railfocus.ui.history.TrainSeries.D_SERIES -> "和谐号"
-        com.hsr.railfocus.ui.history.TrainSeries.C_SERIES -> "城际"
-        com.hsr.railfocus.ui.history.TrainSeries.SLEEPER -> "动卧"
-    }
     val trainNumber = remember(prefix, startStation, endStation, plannedMinutes) {
-        com.hsr.railfocus.ui.history.TrainTicketHelper.synthesizeTrainNumber(
+        TrainTicketHelper.synthesizeTrainNumber(
             prefix,
             startStation,
             endStation,
-            plannedMinutes
+            plannedMinutes,
         )
     }
     val now = remember { System.currentTimeMillis() }
@@ -97,6 +109,7 @@ fun TicketCheckInScreen(
     val statusCheckedIn = stringResource(R.string.ticket_status_checked_in)
     val stateWaiting = stringResource(R.string.ticket_focus_state_waiting)
     val stateShowTicket = stringResource(R.string.ticket_focus_state_show_ticket)
+    val tapPromptDescription = stringResource(R.string.checkin_tap_prompt)
 
     val seatClean = remember(seatNumber) {
         seatNumber?.replace("号", "")?.replace(Regex("^[0-9]+车"), "") ?: "01A"
@@ -108,17 +121,6 @@ fun TicketCheckInScreen(
     var isPunched by remember { mutableStateOf(false) }
     var isPunchingInProgress by remember { mutableStateOf(false) }
     var isCompleted by remember { mutableStateOf(false) }
-    var showInactivityGuide by remember { mutableStateOf(false) }
-
-    // 用户超过 10 秒未点击时触发动画手势引导
-    LaunchedEffect(isPunchingInProgress) {
-        if (!isPunchingInProgress) {
-            delay(10_000L)
-            showInactivityGuide = true
-        } else {
-            showInactivityGuide = false
-        }
-    }
 
     // 构建与历史车票完全一致的数据模型
     val ticketModel = remember(destination, focusType, seatNumber, carriageNumber, isPunched) {
@@ -176,8 +178,6 @@ fun TicketCheckInScreen(
     val ticketDepartAnim = remember { Animatable(0f) }
     // 5. 打孔缺口纸屑抛落 + 6 粒色调礼花微爆
     val scrapAnim = remember { Animatable(0f) }
-    // 6. 上下悬浮胶囊的错峰入场
-    var chromeEntered by remember { mutableStateOf(reduceMotion) }
 
     // 实时按压交互态：手指按下即刻获得 Expressive 弹性下压与轻微倾斜反馈
     val ticketInteractionSource = remember { MutableInteractionSource() }
@@ -199,7 +199,6 @@ fun TicketCheckInScreen(
         if (reduceMotion) {
             scrimAlphaAnim.snapTo(0.42f)
             ticketEnterAnim.snapTo(1f)
-            chromeEntered = true
         } else {
             launch { scrimAlphaAnim.animateTo(0.42f, tween(260, easing = FastOutSlowInEasing)) }
             launch {
@@ -208,15 +207,12 @@ fun TicketCheckInScreen(
                     animationSpec = spring(dampingRatio = 0.66f, stiffness = 430f),
                 )
             }
-            delay(90)
-            chromeEntered = true
         }
     }
 
     // 核心点击车票打孔交互：弹性冲击回弹 + 纸屑礼花微爆 + 红章压印 + 蓄力上推发车
     val handleTicketClick = {
         if (!isPunchingInProgress && !isCompleted) {
-            showInactivityGuide = false
             isPunchingInProgress = true
             scope.launch {
                 isPunched = true
@@ -258,7 +254,7 @@ fun TicketCheckInScreen(
                     scrimAlphaAnim.animateTo(0f, tween(160))
                 } else {
                     launch { scrimAlphaAnim.animateTo(0f, tween(340, easing = FastOutSlowInEasing)) }
-                    // 极短下沉蓄力 (-0.06f) 后高速丝滑上推离场
+                    // 极短下沉蓄力 (-0.055f) 后高速丝滑上推离场
                     ticketDepartAnim.animateTo(-0.055f, tween(80, easing = FastOutSlowInEasing))
                     ticketDepartAnim.animateTo(
                         targetValue = 1f,
@@ -278,7 +274,6 @@ fun TicketCheckInScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .graphicsLayer { }
             .background(Color.Black.copy(alpha = scrimAlphaAnim.value))
             .clickable(
                 enabled = !isPunchingInProgress && !isCompleted,
@@ -292,9 +287,9 @@ fun TicketCheckInScreen(
                         }
                         onCancel()
                     }
-                }
+                },
             ),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
@@ -323,11 +318,7 @@ fun TicketCheckInScreen(
                 }
                 .fillMaxWidth()
                 .wrapContentHeight()
-                .clickable(
-                    interactionSource = ticketInteractionSource,
-                    indication = null,
-                    onClick = handleTicketClick
-                )
+                .semantics { contentDescription = tapPromptDescription },
         ) {
             // 直接复用历史车票组件，强制浅色模式以呈现经典纸质票面；透传 interactionSource 以驱动实时弹性按压
             TrainTicketCard(
@@ -336,64 +327,8 @@ fun TicketCheckInScreen(
                 forceDarkTheme = false,
                 interactionSource = ticketInteractionSource,
                 onClick = handleTicketClick,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
-
-            // 顶部登机前确认胶囊：Material 3 Expressive surfaceContainerHigh 悬浮药丸（错峰弹性入场）
-            AnimatedVisibility(
-                visible = chromeEntered && !isPunched,
-                enter = fadeIn(tween(220)) +
-                    slideInVertically(spring(dampingRatio = 0.7f, stiffness = 480f)) { -it / 2 } +
-                    scaleIn(spring(dampingRatio = 0.7f, stiffness = 480f), initialScale = 0.9f),
-                exit = fadeOut(tween(150)) +
-                    slideOutVertically(tween(180)) { -it / 3 } +
-                    scaleOut(tween(150), targetScale = 0.92f),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = (-68).dp),
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                    tonalElevation = 4.dp,
-                    shadowElevation = 8.dp,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(32.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                BulletTrainIcon(
-                                    size = 16.dp,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = stringResource(R.string.checkin_train_info, trainSeriesName, trainNumber, focusType?.displayName ?: ""),
-                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.checkin_seat_info, seatInfo),
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
 
             // 打孔切落的纸屑抛落 + Material 3 Expressive 色调粒子微爆（Canvas 单层零分配）
             if (isPunched && !reduceMotion && scrapAnim.value > 0f && scrapAnim.value < 1f) {
@@ -401,7 +336,7 @@ fun TicketCheckInScreen(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .offset(x = 12.dp, y = (-32).dp)
-                        .size(120.dp)
+                        .size(120.dp),
                 ) {
                     val t = scrapAnim.value
                     val origin = Offset(size.width * 0.72f, size.height * 0.32f)
@@ -436,7 +371,7 @@ fun TicketCheckInScreen(
                         color = Color(0xFFCBD5E1).copy(alpha = discAlpha),
                         radius = discR,
                         center = Offset(discX, discY),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.8.dp.toPx()),
+                        style = Stroke(width = 0.8.dp.toPx()),
                     )
                 }
             }
@@ -478,160 +413,27 @@ fun TicketCheckInScreen(
                         },
                     shape = RoundedCornerShape(12.dp),
                     color = Color(0xFFD32F2F).copy(alpha = 0.06f),
-                    border = BorderStroke(2.4.dp, Color(0xFFD32F2F))
+                    border = BorderStroke(2.4.dp, Color(0xFFD32F2F)),
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
                             text = stringResource(R.string.checkin_ticket_punch_mark),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Black,
-                            color = Color(0xFFD32F2F)
+                            color = Color(0xFFD32F2F),
                         )
                         Text(
                             text = departureTime,
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFD32F2F)
+                            color = Color(0xFFD32F2F),
                         )
                     }
                 }
-            }
-
-            // 底部轻触引导提示胶囊：Material 3 Expressive primaryContainer 悬浮药丸
-            AnimatedVisibility(
-                visible = chromeEntered && !isPunchingInProgress && !isCompleted,
-                enter = fadeIn(tween(240)) +
-                    slideInVertically(spring(dampingRatio = 0.7f, stiffness = 480f)) { it / 2 } +
-                    scaleIn(spring(dampingRatio = 0.7f, stiffness = 480f), initialScale = 0.9f),
-                exit = fadeOut(tween(140)) +
-                    slideOutVertically(tween(160)) { it / 3 } +
-                    scaleOut(tween(140), targetScale = 0.9f),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .offset(y = 56.dp),
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    tonalElevation = 4.dp,
-                    shadowElevation = 6.dp,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.TouchApp,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.checkin_tap_prompt),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                }
-            }
-
-            // 用户超过10秒未点击时出现的动画手势与波纹引导
-            AnimatedVisibility(
-                visible = showInactivityGuide && !isPunchingInProgress,
-                enter = fadeIn(tween(400)) + scaleIn(spring(dampingRatio = 0.68f, stiffness = 460f)),
-                exit = fadeOut(tween(180)) + scaleOut(tween(150), targetScale = 0.85f),
-                modifier = Modifier.align(Alignment.Center)
-            ) {
-                InactivityTapGuide()
             }
         }
-    }
-}
-
-
-/**
- * 超过 10 秒未操作时的动态手势引导组件
- * 模拟手指下压动作与同心水波纹涟漪扩散，优雅引导用户触碰车票
- */
-@Composable
-private fun InactivityTapGuide(
-    modifier: Modifier = Modifier,
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "inactivity_tap")
-
-    // 手指按压点击动效：1f -> 0.82f -> 1f
-    val tapScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.82f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(650, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "tap_scale"
-    )
-
-    // 水波纹扩散动画
-    val rippleScale by infiniteTransition.animateFloat(
-        initialValue = 0.6f,
-        targetValue = 2.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1300, easing = LinearOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ripple_scale"
-    )
-    val rippleAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.65f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1300, easing = LinearOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ripple_alpha"
-    )
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier.size(80.dp)
-    ) {
-        // 外圈扩散水波纹
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .graphicsLayer {
-                    scaleX = rippleScale
-                    scaleY = rippleScale
-                    alpha = rippleAlpha
-                }
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
-        )
-
-        // 触摸点半透明高亮底圈
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-            modifier = Modifier.size(54.dp)
-        ) {}
-
-        // 点击手势图标
-        Icon(
-            imageVector = Icons.Default.TouchApp,
-            contentDescription = null,
-            modifier = Modifier
-                .size(40.dp)
-                .graphicsLayer {
-                    scaleX = tapScale
-                    scaleY = tapScale
-                    rotationZ = -6f
-                },
-            tint = MaterialTheme.colorScheme.primary
-        )
     }
 }
