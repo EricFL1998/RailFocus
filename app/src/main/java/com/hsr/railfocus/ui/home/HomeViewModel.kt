@@ -68,7 +68,7 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * 打开应用时自动检查一次 GitHub 最新发布，发现新版本时弹出更新提示。
+     * 打开应用时自动检查一次更新，发现新版本时弹出更新提示。
      */
     private fun checkForUpdateOnLaunch() {
         viewModelScope.launch {

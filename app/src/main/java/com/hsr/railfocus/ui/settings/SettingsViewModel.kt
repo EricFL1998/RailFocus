@@ -57,7 +57,7 @@ class SettingsViewModel @Inject constructor(
     val updateCheckState: StateFlow<UpdateCheckState> = _updateCheckState.asStateFlow()
 
     /**
-     * 检查 GitHub 上的最新发布版本。
+     * 自动检查优先读官方清单，手动检查同时核对 GitHub 上的最新发布版本。
      *
      * @param silent 为 true 时（自动检查）没有新版本则静默结束，不打扰用户；
      *               手动检查会把“已是最新/失败”等结果也抛给 UI 提示。
@@ -66,7 +66,7 @@ class SettingsViewModel @Inject constructor(
         if (_updateCheckState.value == UpdateCheckState.Checking) return
         viewModelScope.launch {
             _updateCheckState.value = UpdateCheckState.Checking
-            val result = appUpdateRepository.checkForUpdate(currentVersion)
+            val result = appUpdateRepository.checkForUpdate(currentVersion, manual = !silent)
             _updateCheckState.value = when {
                 silent && result !is UpdateCheckResult.UpdateAvailable -> UpdateCheckState.Idle
                 else -> UpdateCheckState.Done(result)

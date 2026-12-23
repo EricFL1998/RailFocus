@@ -1,0 +1,60 @@
+name: Sync official update
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: railfocus-official-update
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      vars.RAILFOCUS_COS_ENABLED == 'true' &&
+      github.repository == 'EricFL1998/RailFocus' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'release' && !github.event.release.prerelease))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Download the latest public APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > release.json
+          tag=$(jq -er .tag_name release.json)
+          [[ "$tag" =~ ^[0-9]+(\.[0-9]+)+$ ]]
+          if [[ -n "$RELEASE_TAG" && "$tag" != "$RELEASE_TAG" ]]; then
+            echo "The published release is not the latest stable version."
+            exit 1
+          fi
+          apk="RailFocus-$tag.apk"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$apk"
+          echo "APK=$apk" >> "$GITHUB_ENV"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          test -x "$tools/apksigner" && test -x "$tools/aapt"
+          echo "$tools" >> "$GITHUB_PATH"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install cos-python-sdk-v5==1.9.47
+      - name: Verify the signed APK and upload the manifest last
+        env:
+          COS_BUCKET: ${{ vars.COS_BUCKET }}
+          COS_REGION: ${{ vars.COS_REGION }}
+          COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
+          COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
+        run: python scripts/publish_update.py release.json "$APK" --upload
