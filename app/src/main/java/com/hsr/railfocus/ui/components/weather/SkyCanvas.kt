@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.hsr.railfocus.domain.model.WeatherCondition
 import kotlin.math.sin
@@ -26,6 +27,13 @@ internal fun featheredBrush(core: Color, edge: Color = core): Brush =
         center = Offset.Zero,
         radius = BASE_RADIUS,
     )
+
+// 只缩短 drawRect 会截断按整张画布计算的渐变。让笔刷在天幕下缘恰好淡到透明。
+internal fun DrawScope.drawSkyWash(brush: Brush, heightFraction: Float, alpha: Float) {
+    inset(left = 0f, top = 0f, right = 0f, bottom = size.height * (1f - heightFraction)) {
+        drawRect(brush, alpha = alpha)
+    }
+}
 
 internal fun DrawScope.drawFeatheredLight(
     brush: Brush,
@@ -102,9 +110,9 @@ internal fun SkyCanvas(condition: WeatherCondition, isNight: Boolean, isDarkSurf
         val pulse = sin(t * 0.38f)
         if (overcast || isNight) {
             val opacity = if (overcast) 0.29f else 0.23f
-            drawRect(
+            drawSkyWash(
                 sky,
-                size = size.copy(height = h * if (overcast) 0.68f else 0.43f),
+                heightFraction = if (overcast) 0.68f else 0.43f,
                 alpha = opacity * if (isDarkSurface) 0.60f else 1f,
             )
         }

@@ -145,6 +145,41 @@ class WeatherAnimationOverlayTest {
     }
 
     @Test
+    fun skyTintFadesToTheMapBeforeItsLowerEdge() {
+        val condition = mutableStateOf(WeatherCondition.OVERCAST)
+        val darkMap = Color(0xFF10292F)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val dark = condition.value == WeatherCondition.OVERCAST || condition.value == WeatherCondition.HEAVY_FOG
+            RailFocusTheme(darkTheme = dark) {
+                CompositionLocalProvider(LocalReduceMotion provides false) {
+                    Box(Modifier.size(220.dp, 480.dp).background(if (dark) darkMap else Color.White).testTag("map")) {
+                        WeatherAnimationOverlay(condition.value, isNight = true)
+                    }
+                }
+            }
+        }
+
+        for ((weather, edge) in listOf(
+            WeatherCondition.OVERCAST to 0.68f,
+            WeatherCondition.CLOUDY to 0.43f,
+            WeatherCondition.CLEAR to 0.43f,
+            WeatherCondition.HEAVY_FOG to 0.78f,
+        )) {
+            compose.runOnUiThread { condition.value = weather }
+            compose.mainClock.advanceTimeBy(1000)
+            val pixels = compose.onNodeWithTag("map").captureToImage().toPixelMap()
+            val y = (pixels.height * edge).toInt()
+            // 取边界上下的整行平均值，避免把单个像素的抖色当成接缝。
+            fun rowRed(row: Int) = (0 until pixels.width step 4).map { x -> pixels[x, row].red }.average()
+            val below = rowRed(y + 3)
+            val jump = abs(rowRed(y - 3) - below)
+            assertTrue("$weather: jump=$jump", jump < 1.5 / 255)
+            assertTrue("$weather: missing sky tint", abs(rowRed(2) - below) > 0.03)
+        }
+    }
+
+    @Test
     fun rainIsVisibleAndNeutralOnBothMapThemesAtNight() {
         val dark = mutableStateOf(false)
         compose.mainClock.autoAdvance = false

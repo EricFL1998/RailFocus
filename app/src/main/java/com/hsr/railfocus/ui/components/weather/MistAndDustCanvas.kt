@@ -66,7 +66,7 @@ internal fun MistAndDustCanvas(condition: WeatherCondition, isDarkSurface: Boole
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
         val t = clock.value
-        drawRect(wash, size = size.copy(height = h * 0.78f), alpha = strength * 0.36f)
+        drawSkyWash(wash, heightFraction = 0.78f, alpha = strength * 0.36f)
 
         // 冷雾分成几缕低缓的雾带，霾和沙尘则更均匀。用缓慢往复的位移避免宽雾带突然回绕。
         val fog = air == Air.Fog
