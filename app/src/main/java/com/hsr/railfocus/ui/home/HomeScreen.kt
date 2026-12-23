@@ -586,7 +586,6 @@ private fun HomeState(
                     cityName = if (uiState.currentStationName == "南京") stringResource(R.string.home_city_placeholder) else uiState.currentStationName,
                     stationName = if (uiState.currentStationDisplayName == "南京南站") stringResource(R.string.home_location_placeholder) else uiState.currentStationDisplayName,
                     weatherInfo = uiState.weatherInfo,
-                    weatherEnabled = uiState.weatherDisplayEnabled,
                     isNight = solarHeaderState.second,
                     modifier = Modifier.then(
                         if (animatedVisibilityScope != null) {

@@ -363,8 +363,6 @@
     <string name="settings_perm_location">位置</string>
     <string name="settings_perm_notification">通知</string>
     <string name="settings_permissions_missing_hint">以下权限未开启，点按逐项开启</string>
-    <string name="settings_weather_display">天气显示</string>
-    <string name="settings_weather_display_summary">开关天气相关功能</string>
     <string name="settings_scene_custom_desc">自定义您的专注场景和图标</string>
     <string name="settings_section_appearance">外观</string>
     <string name="settings_export_failed_short">导出失败</string>

@@ -132,19 +132,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    val weatherDisplayEnabled = userPreferencesRepository.weatherDisplayEnabled
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = true,
-        )
-
-    fun setWeatherDisplayEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferencesRepository.setWeatherDisplayEnabled(enabled)
-        }
-    }
-
     val focusDensity = userPreferencesRepository.focusDensity
         .stateIn(
             scope = viewModelScope,

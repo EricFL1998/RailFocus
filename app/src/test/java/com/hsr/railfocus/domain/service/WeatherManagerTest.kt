@@ -1,24 +1,17 @@
 package com.hsr.railfocus.domain.service
 
-import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.domain.model.WeatherCondition
 import com.hsr.railfocus.domain.model.WeatherInfo
-import io.mockk.every
-import io.mockk.mockk
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Before
 import org.junit.Test
 
 class WeatherManagerTest {
 
-    private val prefs: UserPreferencesRepository = mockk()
-    private val weatherEnabledFlow = MutableStateFlow(true)
-    private lateinit var weatherManager: WeatherManager
+    private val weatherManager = WeatherManager()
 
     private val homeRain = WeatherInfo(
         locationKey = "weathercn:101051306",
@@ -37,12 +30,6 @@ class WeatherManagerTest {
         temperatureC = -2.0,
         fetchedAt = 2000L,
     )
-
-    @Before
-    fun setUp() {
-        every { prefs.weatherDisplayEnabled } returns weatherEnabledFlow
-        weatherManager = WeatherManager(prefs)
-    }
 
     @Test
     fun homeWeather_drivesActiveConditionWhenNoJourney() = runTest {
@@ -75,13 +62,20 @@ class WeatherManagerTest {
     }
 
     @Test
-    fun switchDisabled_clearsAllActiveWeather() = runTest {
+    fun activeJourney_usesHomeWeatherUntilJourneyWeatherArrives() = runTest {
+        weatherManager.setJourneyActive(true)
+        weatherManager.setHomeWeather(homeRain)
+        assertEquals(homeRain, weatherManager.activeWeather.filterNotNull().first())
+        assertEquals(WeatherCondition.LIGHT_RAIN, weatherManager.activeCondition.filterNotNull().first())
+    }
+
+    @Test
+    fun missingStationWeather_clearsPreviousCondition() = runTest {
         weatherManager.setHomeWeather(homeRain)
         assertEquals(WeatherCondition.LIGHT_RAIN, weatherManager.activeCondition.filterNotNull().first())
 
-        // 用户关闭设置中的“天气显示”开关
-        weatherEnabledFlow.value = false
-        assertEquals(null, weatherManager.activeWeather.first { it == null })
-        assertEquals(null, weatherManager.activeCondition.first { it == null })
+        weatherManager.setHomeWeather(null)
+        assertNull(weatherManager.activeWeather.first { it == null })
+        assertNull(weatherManager.activeCondition.first { it == null })
     }
 }

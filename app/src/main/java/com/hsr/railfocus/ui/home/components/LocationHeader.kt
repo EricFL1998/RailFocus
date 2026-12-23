@@ -47,7 +47,6 @@ fun LocationHeader(
     cityName: String,
     stationName: String,
     weatherInfo: WeatherInfo? = null,
-    weatherEnabled: Boolean = true,
     isNight: Boolean = com.hsr.railfocus.domain.model.isNightNow(),
     modifier: Modifier = Modifier,
 ) {
@@ -156,7 +155,7 @@ fun LocationHeader(
             }
 
             // 右侧天气模块：独立色调小胶囊，视觉层次更立体
-            if (weatherEnabled && weatherInfo != null) {
+            if (weatherInfo != null) {
                 Spacer(modifier = Modifier.width(12.dp))
                 Surface(
                     shape = RoundedCornerShape(18.dp),

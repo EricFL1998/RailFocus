@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -39,7 +38,6 @@ class JourneyTimerService @Inject constructor(
     private val cityTransitionTracker: CityTransitionTracker? = null,
     private val weatherRepository: WeatherRepository? = null,
     private val weatherManager: WeatherManager? = null,
-    private val preferencesRepository: com.hsr.railfocus.data.preferences.UserPreferencesRepository? = null,
 ) {
 
     sealed class TimerState {
@@ -51,9 +49,6 @@ class JourneyTimerService @Inject constructor(
 
     private var timerJob: Job? = null
     private var weatherCheckJob: Job? = null
-    private var weatherPrefJob: Job? = null
-    @Volatile
-    private var weatherDisplayEnabledCached: Boolean = true
     
     // 计时器状态
     private val _state = MutableStateFlow<TimerState>(TimerState.Idle)
@@ -250,12 +245,6 @@ class JourneyTimerService @Inject constructor(
         path: PathResult,
         scope: CoroutineScope,
     ): Job {
-        weatherPrefJob?.cancel()
-        weatherPrefJob = preferencesRepository?.weatherDisplayEnabled?.let { flow ->
-            scope.launch {
-                flow.collect { enabled -> weatherDisplayEnabledCached = enabled }
-            }
-        }
         return scope.launch {
         val totalSeconds = totalSessionSeconds
 
@@ -283,7 +272,7 @@ class JourneyTimerService @Inject constructor(
             // 将跨城/前瞻天气网络查询解耦到独立非阻塞协程（若上次请求未完成则跳过本次，绝不卡死 1 秒倒计时循环）
             val startStation = currentProgress.currentSegmentStartStation
             val endStation = currentProgress.currentSegmentEndStation
-            if (weatherDisplayEnabledCached && startStation != null && endStation != null && cityTransitionTracker != null) {
+            if (startStation != null && endStation != null && cityTransitionTracker != null) {
                 val segTotalDist = currentProgress.currentSegmentTotalDistance.toDouble()
                 if (segTotalDist > 0 && (weatherCheckJob == null || weatherCheckJob?.isActive != true)) {
                     val curDist = currentProgress.distanceInCurrentSegment.toDouble()
@@ -357,7 +346,6 @@ class JourneyTimerService @Inject constructor(
                 // 当列车快到下一个地点时，后台静默拉取并缓存该地点的天气数据
                 weatherRepository?.let { repo ->
                     scope.launch {
-                        if (!weatherDisplayEnabledCached) return@launch
                         val weather = repo.getWeather(upcomingStation.lat, upcomingStation.lng)
                         if (weather != null) {
                             weatherManager?.setJourneyWeather(weather)
@@ -398,7 +386,6 @@ class JourneyTimerService @Inject constructor(
     fun stop() {
         timerJob?.cancel()
         weatherCheckJob?.cancel()
-        weatherPrefJob?.cancel()
         pauseStartRealtimeMillis = 0L
         totalPauseRealtimeMillis = 0L
         startRealtimeMillis = 0L

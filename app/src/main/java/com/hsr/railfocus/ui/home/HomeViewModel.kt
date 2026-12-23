@@ -15,6 +15,7 @@ import com.hsr.railfocus.domain.model.WeatherInfo
 import com.hsr.railfocus.domain.service.WeatherManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,7 +65,6 @@ class HomeViewModel @Inject constructor(
         loadNearbyStations()
         observeSavedLocationChanges()
         checkForUpdateOnLaunch()
-        observeWeatherPreference()
     }
 
     /**
@@ -153,7 +153,6 @@ class HomeViewModel @Inject constructor(
                             greeting = getGreeting(),
                             isLoading = false
                         )
-                    refreshCurrentStationWeather(allStations.firstOrNull { it.id == _uiState.value.currentStation.id } ?: _uiState.value.currentStation)
                         return@launch
                     }
                 }
@@ -290,42 +289,18 @@ class HomeViewModel @Inject constructor(
         return com.hsr.railfocus.util.SolarTimeCalculator.greetingKey(lat = lat, lng = lng)
     }
 
-    private fun observeWeatherPreference() {
-        viewModelScope.launch {
-            preferencesRepository.weatherDisplayEnabled.collect { enabled ->
-                _uiState.update {
-                    it.copy(
-                        weatherDisplayEnabled = enabled,
-                        weatherInfo = if (enabled) it.weatherInfo else null
-                    )
-                }
-                if (enabled) {
-                    refreshCurrentStationWeather(_uiState.value.currentStation)
-                } else {
-                    weatherManager.setHomeWeather(null)
-                }
-            }
-        }
-    }
-
     private var weatherJob: kotlinx.coroutines.Job? = null
 
     private fun refreshCurrentStationWeather(station: Station) {
         weatherManager.updateCoordinates(station.lat, station.lng)
         weatherJob?.cancel()
         weatherJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                if (!preferencesRepository.weatherDisplayEnabled.first()) {
-                    _uiState.update { it.copy(weatherInfo = null) }
-                    weatherManager.setHomeWeather(null)
-                    return@launch
-                }
-                val weather = weatherRepository.getWeather(station.lat, station.lng)
-                if (preferencesRepository.weatherDisplayEnabled.first()) {
-                    _uiState.update { it.copy(weatherInfo = weather) }
-                    weatherManager.setHomeWeather(weather)
-                }
-            }
+            val weather = runCatching {
+                weatherRepository.getWeather(station.lat, station.lng)
+            }.getOrNull()
+            ensureActive()
+            _uiState.update { it.copy(weatherInfo = weather) }
+            weatherManager.setHomeWeather(weather)
         }
     }
 }
@@ -340,5 +315,4 @@ data class HomeUiState(
     val needsLocationPermission: Boolean = false,
     val error: String? = null,
     val weatherInfo: WeatherInfo? = null,
-    val weatherDisplayEnabled: Boolean = true,
 )

@@ -61,7 +61,6 @@ fun SettingsScreen(
     val ambientVolume by viewModel.ambientSoundVolume.collectAsState()
     val stationAnnouncementEnabled by viewModel.stationAnnouncementEnabled.collectAsState()
     val keepScreenOnEnabled by viewModel.keepScreenOnEnabled.collectAsState()
-    val weatherDisplayEnabled by viewModel.weatherDisplayEnabled.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     // 供启动器回调等非 Composable 上下文使用的文案模板，需在 composable 中提前求值
@@ -269,15 +268,6 @@ fun SettingsScreen(
                 summaryRes = R.string.settings_keep_screen_on_summary,
                 enabled = keepScreenOnEnabled,
                 onToggle = viewModel::setKeepScreenOnEnabled,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-
-            SoundToggleSection(
-                icon = Icons.Default.WbSunny,
-                titleRes = R.string.settings_weather_display,
-                summaryRes = R.string.settings_weather_display_summary,
-                enabled = weatherDisplayEnabled,
-                onToggle = viewModel::setWeatherDisplayEnabled,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 

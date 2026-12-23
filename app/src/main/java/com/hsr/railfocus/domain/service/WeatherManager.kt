@@ -1,6 +1,5 @@
 package com.hsr.railfocus.domain.service
 
-import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.domain.model.WeatherCondition
 import com.hsr.railfocus.domain.model.WeatherInfo
 import kotlinx.coroutines.CoroutineScope
@@ -11,6 +10,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,13 +20,10 @@ import javax.inject.Singleton
  *
  * 统一协调当前 App 界面应该生效的天气效果：
  * - 旅程进行中：使用列车沿途实时探测并跨城更新的天气 [journeyWeather]；
- * - 旅程未开始/已结束（首页）：使用当前所在车站的天气 [homeWeather]；
- * - 遵从设置开关：若用户在设置中关闭了“天气显示”开关，则清空天气，不触发任何动效。
+ * - 旅程未开始、已结束或沿途天气尚未返回时，使用当前车站的天气 [homeWeather]。
  */
 @Singleton
-class WeatherManager @Inject constructor(
-    private val preferencesRepository: UserPreferencesRepository,
-) {
+class WeatherManager @Inject constructor() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val _homeWeather = MutableStateFlow<WeatherInfo?>(null)
@@ -52,11 +49,8 @@ class WeatherManager @Inject constructor(
         _homeWeather,
         _journeyWeather,
         _isJourneyActive,
-        preferencesRepository.weatherDisplayEnabled,
-    ) { home, journey, journeyActive, enabled ->
-        if (!enabled) null
-        else if (journeyActive && journey != null) journey
-        else home
+    ) { home, journey, journeyActive ->
+        if (journeyActive && journey != null) journey else home
     }.stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
@@ -66,11 +60,8 @@ class WeatherManager @Inject constructor(
     /**
      * 当前界面生效的天气现象（驱动粒子动效）
      */
-    val activeCondition: StateFlow<WeatherCondition?> = combine(
-        activeWeather,
-        preferencesRepository.weatherDisplayEnabled,
-    ) { weather, enabled ->
-        if (!enabled) null else weather?.condition
+    val activeCondition: StateFlow<WeatherCondition?> = activeWeather.map { weather ->
+        weather?.condition
     }.stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
