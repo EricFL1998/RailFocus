@@ -287,6 +287,51 @@ class JourneyPocketTest {
     }
 
     @Test
+    fun ticketKeepsItsSizeWhileLeavingThePocketAndWhenLifted() {
+        showJourneys(count = 4, dark = true)
+        val first = compose.onNodeWithText("D266").performScrollTo()
+        val closedWidth = first.fetchSemanticsNode().boundsInRoot.width
+        fun checkWidth() {
+            // 旋转会略微改变轴对齐外框，但不应产生从九成宽放大至满宽的效果。
+            val width = first.fetchSemanticsNode().boundsInRoot.width
+            assertEquals(closedWidth, width, closedWidth * 0.04f)
+        }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("车票夹").performClick()
+        compose.mainClock.advanceTimeBy(144)
+        checkWidth()
+        compose.mainClock.advanceTimeBy(224)
+        checkWidth()
+        compose.mainClock.autoAdvance = true
+        first.performClick()
+        checkWidth()
+    }
+
+    @Test
+    fun leatherRemainsBehindTheLastTicketWhenScrolledToTheEnd() {
+        showJourneys(count = 4, dark = false, reduceMotion = true)
+        val pouch = compose.onNodeWithText("车票夹")
+        pouch.performClick()
+        compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("D266")))
+            .performScrollToIndex(3)
+        val front = pouch.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val last = compose.onNodeWithText("D269").assertIsDisplayed()
+        fun checkLining() {
+            val pixels = compose.onRoot().captureToImage().toPixelMap()
+            // 末票两侧，袋口上方应露出同一块墨绿皮革。
+            val inset = front.width * 0.025f
+            val y = front.top - with(compose.density) { 32.dp.toPx() }
+            for (x in listOf(front.left + inset, front.right - inset)) {
+                val pixel = pixels[x.toInt(), y.toInt()]
+                assertTrue("lining at ($x, $y): $pixel", pixel.green > pixel.red + 0.05f && pixel.green > pixel.blue)
+            }
+        }
+        checkLining()
+        last.performClick()
+        checkLining()
+    }
+
+    @Test
     fun ticketsExpandFromTheVisiblePocket() {
         showJourneys(count = 3, dark = true)
         val first = compose.onNodeWithText("D266")

@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -80,12 +81,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -104,6 +107,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -216,6 +220,17 @@ fun MyJourneysContent(
     val anchorTopInViewportPx = remember { mutableFloatStateOf(0f) }
     val filterHeightPx = remember { mutableFloatStateOf(0f) }
 
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val pouchInDeck = isDeckMounted && uiState.filteredTickets.isNotEmpty()
+
+    fun holderStartTopPx() = anchorTopInViewportPx.floatValue - filterHeightPx.floatValue
+
+    // 相对于筛选栏下方的列表，供背板、票面裁剪和前袋共同使用。
+    fun pouchTopPx() = stack.pouchTopPx(
+        listState, uiState.filteredTickets.lastIndex, holderStartTopPx(), deckExpandAnim.value, density,
+    )
+
     fun expandHolderSmoothly() {
         if (isDeckMounted || uiState.tickets.isEmpty()) return
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -297,10 +312,26 @@ fun MyJourneysContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .clipToBounds()
                 .onGloballyPositioned { coords ->
                     viewportTopInRoot.floatValue = coords.positionInRoot().y
                 },
         ) {
+            // 从列表末尾收回时，架上的预览票先露出来，背板必须在两组车票下方。
+            if (pouchInDeck) {
+                PocketLining(
+                    PocketStyle.Ticket,
+                    Modifier
+                        .padding(horizontal = PocketSideInset)
+                        .fillMaxWidth()
+                        .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                        .height(stack.liningRise + ticketFrontHeight())
+                        .graphicsLayer {
+                            translationY = filterHeightPx.floatValue + pouchTopPx() - stack.liningRise.roundToPx()
+                        },
+                )
+            }
+
             // 1. 随身铁路票证架（专注场景管理、会员卡、车票夹、记录本）
             Column(
                 modifier = Modifier
@@ -314,7 +345,7 @@ fun MyJourneysContent(
                         scaleY = s
                     }
                     .verticalScroll(shelfScrollState, enabled = !isDeckMounted)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = PocketSideInset),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Spacer(modifier = Modifier.height(2.dp))
@@ -359,7 +390,7 @@ fun MyJourneysContent(
                 } else {
                     TicketHolderSlot(
                         stack = stack,
-                        pouchInDeck = isDeckMounted && uiState.filteredTickets.isNotEmpty(),
+                        pouchInDeck = pouchInDeck,
                         onPositionedInRoot = { topY -> holderSlotTopInRoot.floatValue = topY },
                         onClick = { expandHolderSmoothly() },
                         modifier = Modifier.fillMaxWidth(),
@@ -441,7 +472,9 @@ fun MyJourneysContent(
                             stack = stack,
                             stage = deckStage,
                             expandState = deckExpandAnim.asState(),
-                            holderStartTopPx = { anchorTopInViewportPx.floatValue - filterHeightPx.floatValue },
+                            listState = listState,
+                            holderStartTopPx = ::holderStartTopPx,
+                            pouchTopPx = ::pouchTopPx,
                             onCollapse = { collapseHolderSmoothly() },
                         )
                     }
@@ -492,18 +525,65 @@ private fun deckProgress(fraction: Float, index: Int = 0): Float {
 
 private const val MaxStackSize = 5
 
-private fun ticketScale(depth: Int) = 0.90f - depth.coerceAtMost(MaxStackSize - 1) * 0.026f
+private const val PocketTicketScale = 0.90f
+private val PocketSideInset = 16.dp
+private val LiningTopInset = 30.dp
+private val DeckTopPadding = 16.dp
+// 末票多留一截空白纸，即使提起时也盖过弧形袋口，时间行仍然可见。
+private val TicketPocketInset = 40.dp
+private val TicketTuck = TicketPocketInset * PocketTicketScale
+private const val TicketFooterKey = "ticket_holder_footer_anchor"
+
+// 夹内、展开和提起共用同一张纸的尺寸。列表按缩放后的实际高度排版，袋口也以此定位。
+private fun Modifier.pocketTicket(pose: GraphicsLayerScope.() -> Unit) = layout { measurable, constraints ->
+    val ticket = measurable.measure(constraints)
+    layout(ticket.width, (ticket.height * PocketTicketScale).roundToInt()) {
+        ticket.placeWithLayer(0, 0) {
+            transformOrigin = TransformOrigin(0.5f, 0f)
+            scaleX = PocketTicketScale
+            scaleY = PocketTicketScale
+            pose()
+        }
+    }
+}
 
 // 后排共享一段逐渐收窄的高度，沿用真实票头，由前一张自然遮挡文字。
-private class TicketStack(tickets: List<TrainTicketModel>, frontHeader: Dp) {
+private class TicketStack(tickets: List<TrainTicketModel>, header: Dp, route: Dp) {
     val total = tickets.size
     val visible = tickets.take(MaxStackSize)
     private val rearCount = visible.lastIndex.coerceAtLeast(0)
     private val spread = 3f / (total + 1).coerceAtLeast(3)
     private val step = (14.dp + 22.dp * spread) / rearCount.coerceAtLeast(1)
-    val lipTop = top(0) + frontHeader * ticketScale(0)
+    val lipTop = top(0) + (54.dp + header + route) * PocketTicketScale
+    val liningRise = lipTop - LiningTopInset
+    // 盖到下一张票日期行与车站名之间的留白，避免斜放时露出半行字。
+    val overlap = (20.dp + header + 8.dp) * PocketTicketScale
 
     fun top(depth: Int) = 10.dp + step * (rearCount - depth).coerceAtLeast(0)
+
+    fun pouchTopPx(
+        listState: LazyListState,
+        lastIndex: Int,
+        startTop: Float,
+        fraction: Float,
+        density: Density,
+    ): Float = with(density) {
+        val depth = (lastIndex - listState.firstVisibleItemIndex).coerceAtLeast(0)
+        val layout = listState.layoutInfo
+        val tail = layout.visibleItemsInfo.lastOrNull()
+        // 背板顶部先于袋口进入视口，末票可见时即按它的底边定位。
+        val bottom = when {
+            tail?.key == TicketFooterKey -> tail.offset + overlap.roundToPx()
+            tail?.index == lastIndex -> tail.offset + tail.size
+            else -> null
+        }
+        val expanded = if (bottom != null) {
+            (layout.beforeContentPadding + bottom - TicketTuck.roundToPx()).toFloat()
+        } else {
+            layout.viewportSize.height + liningRise.toPx() + 16.dp.toPx()
+        }
+        lerpF(startTop + lipTop.toPx(), expanded, deckProgress(fraction, depth))
+    }
 
     fun tilt(depth: Int): Float {
         val angle = if (depth % 2 == 1) 0.75f else -0.65f
@@ -517,7 +597,7 @@ private fun rememberTicketStack(tickets: List<TrainTicketModel>): TicketStack = 
     val header = maxOf(type.labelLarge.lineHeight.toDp(), type.labelMedium.lineHeight.toDp())
     val route = type.headlineLarge.lineHeight.toDp() + type.bodySmall.lineHeight.toDp()
     remember(tickets, header, route) {
-        TicketStack(tickets, frontHeader = 54.dp + header + route)
+        TicketStack(tickets, header, route)
     }
 }
 
@@ -528,9 +608,11 @@ private fun ticketFrontHeight() = with(LocalDensity.current) {
 }
 
 @Composable
-private fun TicketPocketBack(stack: TicketStack, modifier: Modifier = Modifier) {
+private fun TicketPocketBack(stack: TicketStack, pouchInDeck: Boolean, modifier: Modifier = Modifier) {
     Box(modifier) {
-        PocketLining(PocketStyle.Ticket, Modifier.matchParentSize().padding(top = 30.dp))
+        if (!pouchInDeck) {
+            PocketLining(PocketStyle.Ticket, Modifier.matchParentSize().padding(top = LiningTopInset))
+        }
         for (depth in stack.visible.lastIndex downTo 1) {
             TrainTicketHeader(
                 ticket = stack.visible[depth],
@@ -538,13 +620,8 @@ private fun TicketPocketBack(stack: TicketStack, modifier: Modifier = Modifier) 
                     .fillMaxWidth()
                     .padding(top = stack.top(depth))
                     .then(if (stack.total > 2) Modifier.clearAndSetSemantics {} else Modifier)
-                    .graphicsLayer {
-                        transformOrigin = TransformOrigin(0.5f, 0f)
-                        scaleX = ticketScale(depth)
-                        scaleY = ticketScale(depth)
+                    .pocketTicket {
                         rotationZ = stack.tilt(depth)
-                        rotationX = 6f
-                        cameraDistance = 14f * density
                     },
             )
         }
@@ -598,7 +675,7 @@ private fun TicketHolderSlot(
                 onClick = onClick,
             ),
     ) {
-        TicketPocketBack(stack, Modifier.matchParentSize())
+        TicketPocketBack(stack, pouchInDeck, Modifier.matchParentSize())
         TrainTicketCard(
             ticket = latest,
             onClick = onClick,
@@ -612,13 +689,8 @@ private fun TicketHolderSlot(
                     clipRect(top = -stackTop.toPx(), bottom = cutoff) { this@drawWithContent.drawContent() }
                 }
                 .wrapContentHeight(align = Alignment.Top, unbounded = true)
-                .graphicsLayer {
-                    transformOrigin = TransformOrigin(0.5f, 0f)
-                    scaleX = ticketScale(0)
-                    scaleY = ticketScale(0)
+                .pocketTicket {
                     rotationZ = stack.tilt(0) + press.value
-                    rotationX = 6f + 4f * press.value
-                    cameraDistance = 14f * density
                     translationY = -5.dp.toPx() * press.value
                 }
                 .ticketFinish(),
@@ -844,7 +916,9 @@ private fun TicketHolderDeck(
     stack: TicketStack,
     stage: DeckStage,
     expandState: State<Float>,
+    listState: LazyListState,
     holderStartTopPx: () -> Float,
+    pouchTopPx: () -> Float,
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -852,7 +926,6 @@ private fun TicketHolderDeck(
     val density = LocalDensity.current
 
     // 收起过程中保留可见票的位置和层级，完全隐藏后再准备下次的首屏。
-    val listState = rememberLazyListState()
     var liftedTicketId by remember { mutableStateOf<String?>(null) }
     val canLift by rememberUpdatedState(stage == DeckStage.Open)
     LaunchedEffect(stage) {
@@ -868,54 +941,22 @@ private fun TicketHolderDeck(
         }
     }
 
-    val containerHeightPx = remember { mutableFloatStateOf(with(density) { 640.dp.toPx() }) }
-
-    val lipTop = stack.lipTop
     val pouchHeightDp = ticketFrontHeight()
-    val lipTopPx = with(density) { lipTop.toPx() }
-    val insidePocketPx = with(density) { (lipTop + PocketStyle.Ticket.lipDepth + 12.dp).toPx() }
+    val insidePocketPx = with(density) { (stack.lipTop + PocketStyle.Ticket.lipDepth + 12.dp).toPx() }
     val navBarBottomDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
-    val overlapPx = with(density) { 38.dp.toPx() }
-    val listTopPadPx = with(density) { 16.dp.toPx() }
-    // The last ticket needs blank paper below the time row for the curved lip.
-    val pocketInset = 36.dp
-    val pouchFooterNudgePx = listTopPadPx + overlapPx - with(density) { pocketInset.toPx() }
-    val offscreenPouchExtraPx = with(density) { 48.dp.toPx() }
-
+    val listTopPadPx = with(density) { DeckTopPadding.roundToPx() }
     val holderPressSource = remember { MutableInteractionSource() }
 
     fun visibleDepth(index: Int) = (index - listState.firstVisibleItemIndex).coerceAtLeast(0)
 
-    fun computeCurrentPouchTopPx(): Float {
-        // 皮夹跟随最后一张可见票，避免袋口先于车票滑走、露出空隙。
-        val t = deckProgress(expandState.value, visibleDepth(tickets.lastIndex))
-        val footerInfo = listState.layoutInfo.visibleItemsInfo
-            .firstOrNull { it.key == "ticket_holder_footer_anchor" }
-        val expandedPouchY = if (footerInfo != null) {
-            footerInfo.offset.toFloat() + pouchFooterNudgePx
-        } else {
-            containerHeightPx.floatValue + offscreenPouchExtraPx
-        }
-        return lerpF(holderStartTopPx() + lipTopPx, expandedPouchY, t)
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .onGloballyPositioned { coords ->
-                val h = coords.size.height.toFloat()
-                if (h > 100f && abs(h - containerHeightPx.floatValue) > 2f) {
-                    containerHeightPx.floatValue = h
-                }
-            },
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
         // 2. 唯一车票层：底边实时以当前帧袋口下沿做 GPU clipRect 裁剪，杜绝任何穿透
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(5f)
                 .drawWithContent {
-                    val pouchTop = computeCurrentPouchTopPx()
+                    val pouchTop = pouchTopPx()
                     val clipBottom = (pouchTop + PocketStyle.Ticket.lipDepth.toPx() + 2.dp.toPx()).coerceIn(0f, size.height)
                     clipRect(left = 0f, top = 0f, right = size.width, bottom = clipBottom) {
                         this@drawWithContent.drawContent()
@@ -928,12 +969,12 @@ private fun TicketHolderDeck(
                 // 裁剪线在外层移动，票面只需要更新各自的变换。
                 modifier = Modifier.fillMaxSize().graphicsLayer(),
                 contentPadding = PaddingValues(
-                    top = 16.dp,
+                    top = DeckTopPadding,
                     bottom = 28.dp + navBarBottomDp,
-                    start = 16.dp,
-                    end = 16.dp,
+                    start = PocketSideInset,
+                    end = PocketSideInset,
                 ),
-                verticalArrangement = Arrangement.spacedBy((-38).dp),
+                verticalArrangement = Arrangement.spacedBy(-stack.overlap),
             ) {
                 itemsIndexed(
                     items = tickets,
@@ -943,17 +984,18 @@ private fun TicketHolderDeck(
                     val lastInPocket = index == tickets.lastIndex
                     val inStack = stack.visible.getOrNull(index)?.record?.id == ticket.record.id
                     val cardInteractionSource = remember { MutableInteractionSource() }
+                    val press = rememberPocketPress(cardInteractionSource)
 
                     val (expandedRotation, expandedOffsetXDp, expandedJitterYDp) = remember(ticket.record.id) {
                         val rng = Random(ticket.record.id.hashCode() * 31 + 0x5f3759df)
-                        val rawRot = (rng.nextFloat() * 5.2f) - 2.6f
+                        val rawRot = (rng.nextFloat() * 3f) - 1.5f
                         val rot = if (abs(rawRot) < 0.45f) {
                             if (rawRot >= 0f) 0.75f else -0.75f
                         } else {
                             rawRot
                         }
                         val offsetX = (rng.nextFloat() * 10f) - 5f
-                        val jitterY = (rng.nextFloat() * 7f) - 3f
+                        val jitterY = (rng.nextFloat() * 3f) - 1.5f
                         Triple(rot, offsetX, jitterY)
                     }
 
@@ -969,7 +1011,7 @@ private fun TicketHolderDeck(
                     TrainTicketCard(
                         ticket = ticket,
                         interactionSource = cardInteractionSource,
-                        pocketInset = if (lastInPocket) pocketInset else 0.dp,
+                        pocketInset = if (lastInPocket) TicketPocketInset else 0.dp,
                         detailsModifier = Modifier.padding(top = 8.dp).graphicsLayer {
                             alpha = (deckProgress(expandState.value, visibleDepth(index)) * 3f).coerceIn(0f, 1f)
                         },
@@ -980,8 +1022,7 @@ private fun TicketHolderDeck(
                             }
                         },
                         modifier = Modifier
-                            .pressScale(cardInteractionSource, pressedScale = 0.975f)
-                            .graphicsLayer {
+                            .pocketTicket {
                                 val depth = visibleDepth(index)
                                 val t = deckProgress(expandState.value, depth)
                                 val matchesPreview = inStack && listState.firstVisibleItemIndex == 0
@@ -998,17 +1039,12 @@ private fun TicketHolderDeck(
                                     holderStartTopPx() + localTopPx - listTopPadPx - offset
                                 } else 0f
 
-                                transformOrigin = TransformOrigin(0.5f, 0f)
                                 val raised = lift.value
-                                val baseScale = lerpF(ticketScale(depth), 1f + 0.035f * raised, t)
-                                scaleX = if (lastInPocket) baseScale.coerceAtMost(0.97f) else baseScale
-                                scaleY = baseScale
                                 val angle = if (lastInPocket) expandedRotation * 0.25f else expandedRotation
                                 rotationZ = lerpF(stack.tilt(depth), angle * (1f - raised), t)
-                                rotationX = 6f * (1f - t)
-                                cameraDistance = 14f * density.density
                                 translationX = if (lastInPocket) 0f else expandedOffsetXPx * (1f - raised) * t
-                                translationY = lerpF(collapseDeltaY, expandedJitterYPx - 14.dp.toPx() * raised, t)
+                                val liftPx = 14.dp.toPx() * raised + 3.dp.toPx() * press.value
+                                translationY = lerpF(collapseDeltaY, expandedJitterYPx - liftPx, t)
                                 alpha = if (matchesPreview || depth == 0) 1f else (t / 0.14f).coerceIn(0f, 1f)
                             }
                             .then(if (index == 0) Modifier.ticketFinish(expandState).graphicsLayer() else Modifier)
@@ -1017,11 +1053,11 @@ private fun TicketHolderDeck(
                 }
 
                 // 末尾锚点：展开后皮质车票夹直接精准贴合在全部车票最末尾
-                item(key = "ticket_holder_footer_anchor") {
+                item(key = TicketFooterKey) {
                     Spacer(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(pouchHeightDp + 16.dp),
+                            .height(pouchHeightDp + stack.overlap - TicketTuck),
                     )
                 }
             }
@@ -1031,14 +1067,13 @@ private fun TicketHolderDeck(
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = PocketSideInset)
                 .fillMaxWidth()
                 .height(pouchHeightDp)
                 .zIndex(2500f)
                 .graphicsLayer {
-                    translationY = computeCurrentPouchTopPx()
+                    translationY = pouchTopPx()
                 }
-                .pressScale(holderPressSource, pressedScale = 0.985f)
                 .clickable(
                     interactionSource = holderPressSource,
                     indication = null,
