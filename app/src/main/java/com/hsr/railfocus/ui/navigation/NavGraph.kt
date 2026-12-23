@@ -125,6 +125,7 @@ fun RailFocusNavGraph(
             ) {
                 com.hsr.railfocus.ui.settings.SettingsScreen(
                     onBack = { navController.popBackStack() },
+                    onNavigateToFocusTypeSettings = { navController.navigate(Screen.FocusTypeSettings) },
                 )
             }
 

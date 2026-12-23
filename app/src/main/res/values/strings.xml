@@ -208,9 +208,10 @@
     <!-- Settings -->
     <string name="settings_title">设置</string>
     <string name="settings_focus_management">专注场景管理</string>
-    <string name="settings_theme_auto">跟随系统</string>
-    <string name="settings_theme_light">浅色模式</string>
-    <string name="settings_theme_dark">深色模式</string>
+    <string name="settings_scene_preferences">管理勿扰、通知、来电和暂停应用</string>
+    <string name="settings_theme_auto">系统</string>
+    <string name="settings_theme_light">浅色</string>
+    <string name="settings_theme_dark">深色</string>
     <string name="settings_check_update">检查更新</string>
     <string name="settings_checking_update">正在检查更新…</string>
     <string name="settings_current_version">当前版本 %1$s</string>
@@ -433,7 +434,8 @@
     <string name="settings_edit_scene_title">编辑专注场景</string>
     <string name="settings_notif_filter_title">通知筛选与管理</string>
     <string name="settings_allow_notif">允许应用通知</string>
-    <string name="settings_allow_notif_desc">开启后仅放行白名单中所选应用的通知</string>
+    <string name="settings_allow_notif_desc">可用白名单限制通知来源</string>
+    <string name="settings_notifications_muted">应用通知已静音</string>
     <string name="settings_notif_cat_im">即时通讯与社媒</string>
     <string name="settings_notif_cat_im_desc">微信、QQ、短信等重要社交消息</string>
     <string name="settings_notif_cat_work">办公与邮件</string>
@@ -442,25 +444,27 @@
     <string name="settings_notif_cat_system_desc">日历日程、待办提醒与系统警报</string>
     <string name="settings_notif_cat_media">资讯与娱乐推送</string>
     <string name="settings_notif_cat_media_desc">视频媒体、资讯快报与营销通知</string>
-    <string name="settings_mute_preview">隐藏通知详情预览</string>
-    <string name="settings_mute_preview_desc">专注期间仅提示有新消息，隐藏正文摘要</string>
+    <string name="settings_mute_preview">隐藏通知详情</string>
+    <string name="settings_mute_preview_desc">只提示有新消息，隐藏正文</string>
     <string name="settings_dnd_section">勿扰模式 (DND)</string>
     <string name="settings_dnd_mode_label">勿扰等级</string>
-    <string name="settings_dnd_off">不开启</string>
-    <string name="settings_dnd_priority">仅优先提醒</string>
+    <string name="settings_dnd_off">关闭勿扰</string>
+    <string name="settings_dnd_priority">优先提醒</string>
     <string name="settings_dnd_alarms">仅闹钟</string>
     <string name="settings_dnd_total_silence">全面静音</string>
     <string name="settings_call_section">通话与呼叫过滤</string>
     <string name="settings_call_filter_label">允许来电范围</string>
     <string name="settings_call_everyone">所有人</string>
-    <string name="settings_call_contacts">仅通讯录联系人</string>
-    <string name="settings_call_starred">仅特别关注/收藏联系人</string>
-    <string name="settings_call_none">静音所有来电</string>
+    <string name="settings_call_contacts">仅通讯录</string>
+    <string name="settings_call_starred">特别关注</string>
+    <string name="settings_call_none">静音来电</string>
+    <string name="settings_call_summary">来电：%1$s</string>
     <string name="settings_call_repeat">允许重复来电</string>
-    <string name="settings_call_repeat_desc">3分钟内同一号码再次呼叫时正常响铃</string>
+    <string name="settings_call_repeat_desc">同一号码 3 分钟内再次来电会响铃</string>
     <string name="settings_auto_reply_sms">自动短信回复</string>
     <string name="settings_auto_reply_sms_desc">拒接时自动回复“正在高铁专注中，稍后联系您”</string>
-    <string name="settings_keep_screen_on_label">专注时屏幕保持常亮</string>
+    <string name="settings_keep_screen_on_label">保持屏幕常亮</string>
+    <string name="settings_keep_screen_on_desc">专注期间屏幕不会自动熄灭</string>
     <string name="settings_save_settings">保存设置</string>
 
     <!-- 应用选择器与白名单 -->
@@ -478,9 +482,21 @@
     <string name="settings_app_picker_confirm">确认 (%1$d)</string>
     <string name="settings_app_whitelist_card_title">放行应用白名单</string>
     <string name="settings_app_whitelist_btn">选择放行应用</string>
-    <string name="settings_app_whitelist_all_apps">未限制应用（默认放行所有通知）</string>
+    <string name="settings_app_whitelist_all_apps">默认放行全部应用通知</string>
     <string name="settings_app_whitelist_selected_count">已放行 %1$d 款应用</string>
     <string name="settings_app_whitelist_open_picker">设置应用名单</string>
+    <string name="scene_pause_apps">暂停应用</string>
+    <string name="scene_pause_picker">选择暂停的应用</string>
+    <string name="scene_pause_picker_hint">专注时拦截打开，暂停计时或结束旅程后放行</string>
+    <string name="scene_pause_empty">选择专注时暂时不使用的应用</string>
+    <string name="scene_pause_count">已选 %1$d 款应用</string>
+    <string name="scene_pause_permission_hint">开启以下权限后生效。仅在专注时识别前台应用并显示拦截页。</string>
+    <string name="scene_pause_permission_error">请在系统设置中为 Rail Focus 开启对应权限</string>
+    <string name="scene_pause_unavailable">应用不可用</string>
+    <string name="scene_pause_title">%1$s 已暂停</string>
+    <string name="scene_pause_message">专注结束后即可使用，也可以返回 Rail Focus 暂停计时。</string>
+    <string name="scene_pause_back">返回专注</string>
+    <string name="scene_pause_home">回到桌面</string>
 
     <!-- 记录本（护照式省份与城市印章追踪） -->
     <string name="passport_title">记录本</string>

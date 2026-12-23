@@ -1,8 +1,10 @@
 package com.hsr.railfocus.data.repository
 
 import com.hsr.railfocus.data.local.dataaccess.FocusTypeDataAccess
+import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.domain.model.FocusType
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -13,6 +15,7 @@ import javax.inject.Singleton
 @Singleton
 class FocusTypeRepository @Inject constructor(
     private val focusTypeDataAccess: FocusTypeDataAccess,
+    private val preferences: UserPreferencesRepository,
 ) {
     /**
      * 获取所有专注类型流，如果数据库为空则初始化默认值
@@ -31,6 +34,8 @@ class FocusTypeRepository @Inject constructor(
                     } ?: dbType
                 }
             }
+        }.combine(preferences.pausedAppsByScene) { types, apps ->
+            types.map { type -> type.copy(pausedAppPackages = apps[type.id].orEmpty()) }
         }
     }
 
@@ -52,6 +57,7 @@ class FocusTypeRepository @Inject constructor(
     suspend fun saveFocusType(focusType: FocusType, order: Int? = null) {
         val targetOrder = order ?: (focusTypeDataAccess.getById(focusType.id)?.order ?: focusTypeDataAccess.getCount())
         focusTypeDataAccess.insert(focusType.toEntity(targetOrder))
+        preferences.setPausedApps(focusType.id, focusType.pausedAppPackages)
     }
 
     /**
@@ -59,6 +65,7 @@ class FocusTypeRepository @Inject constructor(
      */
     suspend fun deleteFocusType(id: String) {
         focusTypeDataAccess.deleteById(id)
+        preferences.setPausedApps(id, emptySet())
     }
 
     /**
@@ -66,6 +73,7 @@ class FocusTypeRepository @Inject constructor(
      */
     suspend fun clearAll() {
         focusTypeDataAccess.deleteAll()
+        preferences.clearPausedApps()
         initializeDefaults()
     }
 }

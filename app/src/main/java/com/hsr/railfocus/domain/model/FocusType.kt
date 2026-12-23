@@ -26,6 +26,8 @@ data class FocusType(
     val keepScreenOn: Boolean = true,
     // 应用选择器：逗号分隔的允许通知的包名列表，如 "com.tencent.mm,com.alibaba.android.rimet"
     val allowedAppPackages: String = "",
+    // 本机应用名单由仓库按场景 ID 合并，与通知放行名单相互独立。
+    val pausedAppPackages: Set<String> = emptySet(),
 ) {
     fun toEntity(order: Int = 0): FocusTypeEntity = FocusTypeEntity(
         id = id,

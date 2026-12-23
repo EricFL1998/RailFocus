@@ -335,7 +335,7 @@ fun HomeScreen(
                                     activeDestinationJson = destination.toJson()
                                     try {
                                         context.startForegroundService(
-                                            FocusTimerService.createStartIntent(context, destination.toJson())
+                                            FocusTimerService.createStartIntent(context, activeDestinationJson, pendingFocusType?.id)
                                         )
                                     } catch (_: Exception) {}
 

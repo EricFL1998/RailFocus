@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -27,16 +29,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.PhoneCallback
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,10 +53,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,7 +67,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.hsr.railfocus.R
+import com.hsr.railfocus.domain.model.PermissionStatus
+import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.ui.focus.*
 import com.hsr.railfocus.ui.theme.pressScale
 import java.util.UUID
@@ -85,6 +99,11 @@ fun FocusTypeSettingsScreen(
     viewModel: SettingsViewModel,
 ) {
     val focusTypes by viewModel.focusTypes.collectAsState()
+    val permissions by viewModel.permissionStates.collectAsState()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshPermissions() }
+    val missing = listOf(PermissionType.USAGE_STATS, PermissionType.SYSTEM_ALERT_WINDOW).filter { permission ->
+        permissions.none { it.type == permission && it.status == PermissionStatus.GRANTED }
+    }
     var showAddDialog by remember { mutableStateOf(false) }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -150,7 +169,7 @@ fun FocusTypeSettingsScreen(
     ) { innerPadding ->
         val removableFocusTypes = focusTypes.filter { it.isRemovable }
         var typeToDelete by remember { mutableStateOf<FocusType?>(null) }
-        var typeToEdit by remember { mutableStateOf<FocusType?>(null) }
+        var editingId by rememberSaveable { mutableStateOf<String?>(null) }
 
         if (removableFocusTypes.isEmpty()) {
             Box(
@@ -205,20 +224,22 @@ fun FocusTypeSettingsScreen(
                     FocusTypeItem(
                         type = type,
                         modifier = Modifier.animateItem(),
-                        onEdit = { typeToEdit = type },
+                        onEdit = { editingId = type.id },
                         onDelete = { typeToDelete = type },
                     )
                 }
             }
         }
 
-        typeToEdit?.let { type ->
+        focusTypes.firstOrNull { it.id == editingId }?.let { type ->
             EditFocusTypeSheet(
                 focusType = type,
-                onDismiss = { typeToEdit = null },
+                missingPermissions = missing,
+                onGrant = viewModel::requestPausePermission,
+                onDismiss = { editingId = null },
                 onSave = { updated ->
                     viewModel.addFocusType(updated)
-                    typeToEdit = null
+                    editingId = null
                 },
             )
         }
@@ -289,7 +310,7 @@ fun FocusTypeSettingsScreen(
  * 简洁有序的场景卡片：统一中性色调底板 + 场景主题色方圆图标徽章，点击整卡即进入编辑。
  */
 @Composable
-private fun FocusTypeItem(
+internal fun FocusTypeItem(
     type: FocusType,
     modifier: Modifier = Modifier,
     onEdit: () -> Unit,
@@ -312,7 +333,7 @@ private fun FocusTypeItem(
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // 主题色方圆图标徽章（清晰区分场景，画面干净不杂乱）
             Surface(
@@ -342,33 +363,7 @@ private fun FocusTypeItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val dndSummary = when (type.dndMode) {
-                    "OFF" -> "勿扰关"
-                    "ALARMS_ONLY" -> "仅闹钟"
-                    "TOTAL_SILENCE" -> "全静音"
-                    else -> "优先勿扰"
-                }
-                val callSummary = when (type.callFilter) {
-                    "EVERYONE" -> "所有人来电"
-                    "CONTACTS" -> "仅通讯录"
-                    "NONE" -> "静音来电"
-                    else -> "特别关注"
-                }
-                val notifSummary = if (!type.allowNotifications) {
-                    "通知静音"
-                } else {
-                    val appCount = type.allowedAppPackages
-                        .split(",")
-                        .count { it.isNotBlank() }
-                    if (appCount > 0) "放行 $appCount 款应用" else "允许通知"
-                }
-                Text(
-                    text = "$dndSummary · $callSummary · $notifSummary",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                ScenePreferenceIcons(type)
             }
 
             if (type.isRemovable) {
@@ -404,8 +399,10 @@ private fun FocusTypeItem(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EditFocusTypeSheet(
+internal fun EditFocusTypeSheet(
     focusType: FocusType,
+    missingPermissions: List<PermissionType>,
+    onGrant: (PermissionType) -> Unit,
     onDismiss: () -> Unit,
     onSave: (FocusType) -> Unit,
 ) {
@@ -424,7 +421,7 @@ private fun EditFocusTypeSheet(
     var autoReplySms by remember(focusType.id) { mutableStateOf(focusType.autoReplySms) }
     var keepScreenOn by remember(focusType.id) { mutableStateOf(focusType.keepScreenOn) }
 
-    var selectedAppPackages by remember(focusType.id) {
+    var selectedAppPackages by rememberSaveable(focusType.id) {
         mutableStateOf(
             focusType.allowedAppPackages
                 .split(",")
@@ -435,6 +432,8 @@ private fun EditFocusTypeSheet(
     }
 
     var showAppPicker by remember { mutableStateOf(false) }
+    var showPausePicker by remember { mutableStateOf(false) }
+    var pausedApps by rememberSaveable(focusType.id) { mutableStateOf(focusType.pausedAppPackages) }
     var showIconPicker by remember { mutableStateOf(false) }
     var showFullColorPicker by remember { mutableStateOf(false) }
 
@@ -445,6 +444,19 @@ private fun EditFocusTypeSheet(
     )
 
     val canSave = displayName.isNotBlank()
+
+    if (showPausePicker) {
+        AppPickerDialog(
+            initialSelectedPackages = pausedApps,
+            themeColor = animatedAccent,
+            forPause = true,
+            onDismiss = { showPausePicker = false },
+            onConfirm = {
+                pausedApps = it
+                showPausePicker = false
+            },
+        )
+    }
 
     if (showAppPicker) {
         AppPickerDialog(
@@ -539,8 +551,8 @@ private fun EditFocusTypeSheet(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
+                    .verticalScroll(rememberScrollState(), overscrollEffect = null)
+                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 // ====== 分组 1：外观与名称（直接可改图标、名称、主题色） ======
@@ -644,6 +656,35 @@ private fun EditFocusTypeSheet(
                     )
                 }
 
+                ExpressiveGroupCard {
+                    SceneAppsEditor(
+                        title = stringResource(R.string.scene_pause_apps),
+                        summary = if (pausedApps.isEmpty()) {
+                            stringResource(R.string.scene_pause_empty)
+                        } else {
+                            stringResource(R.string.scene_pause_count, pausedApps.size)
+                        },
+                        icon = Icons.Default.PauseCircle,
+                        packages = pausedApps,
+                        accent = animatedAccent,
+                        onClick = { showPausePicker = true },
+                    )
+                    if (pausedApps.isNotEmpty() && missingPermissions.isNotEmpty()) {
+                        EditorInsetDivider()
+                        Text(
+                            stringResource(R.string.scene_pause_permission_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        for (permission in missingPermissions) {
+                            TextButton(onClick = { onGrant(permission) }) {
+                                Text(stringResource(permission.titleRes))
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                            }
+                        }
+                    }
+                }
+
                 // ====== 分组 2：勿扰与通知 ======
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     EditorSectionLabel(text = "勿扰与通知")
@@ -657,12 +698,7 @@ private fun EditFocusTypeSheet(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         ExpressiveOptionGrid(
-                            options = listOf(
-                                "OFF" to "关闭勿扰",
-                                "PRIORITY" to "优先提醒",
-                                "ALARMS_ONLY" to "仅闹钟",
-                                "TOTAL_SILENCE" to "全面静音",
-                            ),
+                            options = dndChoices,
                             selectedKey = dndMode,
                             accentColor = animatedAccent,
                             onSelect = {
@@ -674,6 +710,7 @@ private fun EditFocusTypeSheet(
                         EditorInsetDivider()
 
                         EditorSwitchRow(
+                            icon = notificationIcon(allowNotifications, selectedAppPackages.isNotEmpty()),
                             title = stringResource(R.string.settings_allow_notif),
                             subtitle = stringResource(R.string.settings_allow_notif_desc),
                             checked = allowNotifications,
@@ -684,87 +721,29 @@ private fun EditFocusTypeSheet(
                         // 开启允许通知后平滑展开子选项（扁平同层，无嵌套边框卡片）
                         AnimatedVisibility(
                             visible = allowNotifications,
-                            enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 420f)) + fadeIn(),
-                            exit = shrinkVertically(spring(dampingRatio = 0.9f, stiffness = 460f)) + fadeOut(),
+                            enter = expandVertically(spring(dampingRatio = 1f, stiffness = 420f)) + fadeIn(),
+                            exit = shrinkVertically(spring(dampingRatio = 1f, stiffness = 460f)) + fadeOut(),
                         ) {
                             Column {
                                 EditorInsetDivider()
 
-                                // 应用白名单单行入口（简洁状态胶囊 + 箭头，避免堆砌杂乱包名芯片）
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable { showAppPicker = true }
-                                        .padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Surface(
-                                        modifier = Modifier.size(36.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = animatedAccent.copy(alpha = 0.14f),
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.Apps,
-                                                contentDescription = null,
-                                                tint = animatedAccent,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    }
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.settings_app_whitelist_card_title),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                        Text(
-                                            text = if (selectedAppPackages.isEmpty()) {
-                                                "默认放行全部应用通知"
-                                            } else {
-                                                "仅放行已选的 ${selectedAppPackages.size} 款应用"
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = if (selectedAppPackages.isEmpty()) {
-                                            MaterialTheme.colorScheme.surfaceContainerHigh
-                                        } else {
-                                            animatedAccent.copy(alpha = 0.14f)
-                                        },
-                                    ) {
-                                        Text(
-                                            text = if (selectedAppPackages.isEmpty()) "全部" else "${selectedAppPackages.size} 款",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (selectedAppPackages.isEmpty()) {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            } else {
-                                                animatedAccent
-                                            },
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        )
-                                    }
-
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
+                                SceneAppsEditor(
+                                    title = stringResource(R.string.settings_app_whitelist_card_title),
+                                    summary = if (selectedAppPackages.isEmpty()) {
+                                        stringResource(R.string.settings_app_whitelist_all_apps)
+                                    } else {
+                                        stringResource(R.string.settings_app_whitelist_selected_count, selectedAppPackages.size)
+                                    },
+                                    icon = Icons.Default.Apps,
+                                    packages = selectedAppPackages,
+                                    accent = animatedAccent,
+                                    onClick = { showAppPicker = true },
+                                )
 
                                 EditorInsetDivider()
 
                                 EditorSwitchRow(
+                                    icon = Icons.Default.VisibilityOff,
                                     title = stringResource(R.string.settings_mute_preview),
                                     subtitle = stringResource(R.string.settings_mute_preview_desc),
                                     checked = muteNotificationPreview,
@@ -789,12 +768,7 @@ private fun EditFocusTypeSheet(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         ExpressiveOptionGrid(
-                            options = listOf(
-                                "STARRED" to "特别关注",
-                                "CONTACTS" to "仅通讯录",
-                                "EVERYONE" to "所有人",
-                                "NONE" to "静音来电",
-                            ),
+                            options = callChoices,
                             selectedKey = callFilter,
                             accentColor = animatedAccent,
                             onSelect = {
@@ -806,6 +780,7 @@ private fun EditFocusTypeSheet(
                         EditorInsetDivider()
 
                         EditorSwitchRow(
+                            icon = Icons.AutoMirrored.Filled.PhoneCallback,
                             title = stringResource(R.string.settings_call_repeat),
                             subtitle = stringResource(R.string.settings_call_repeat_desc),
                             checked = allowRepeatedCalls,
@@ -816,6 +791,7 @@ private fun EditFocusTypeSheet(
                         EditorInsetDivider()
 
                         EditorSwitchRow(
+                            icon = Icons.Default.Sms,
                             title = stringResource(R.string.settings_auto_reply_sms),
                             subtitle = stringResource(R.string.settings_auto_reply_sms_desc),
                             checked = autoReplySms,
@@ -830,16 +806,15 @@ private fun EditFocusTypeSheet(
                     EditorSectionLabel(text = "屏幕显示")
                     ExpressiveGroupCard {
                         EditorSwitchRow(
+                            icon = Icons.Default.BrightnessHigh,
                             title = stringResource(R.string.settings_keep_screen_on_label),
-                            subtitle = "旅程运行期间保持屏幕常亮",
+                            subtitle = stringResource(R.string.settings_keep_screen_on_desc),
                             checked = keepScreenOn,
                             accentColor = animatedAccent,
                             onCheckedChange = { keepScreenOn = it },
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
             }
 
             // 3. 底部固定胶囊操作栏（大圆角高触感，单手易达）
@@ -891,6 +866,7 @@ private fun EditFocusTypeSheet(
                                     autoReplySms = autoReplySms,
                                     keepScreenOn = keepScreenOn,
                                     allowedAppPackages = selectedAppPackages.joinToString(","),
+                                    pausedAppPackages = pausedApps,
                                 )
                                 onSave(updated)
                             }
@@ -963,6 +939,7 @@ private fun EditorInsetDivider() {
 
 @Composable
 private fun EditorSwitchRow(
+    icon: ImageVector,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -972,10 +949,19 @@ private fun EditorSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (checked) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(21.dp),
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -994,7 +980,7 @@ private fun EditorSwitchRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = accentColor,
@@ -1009,21 +995,21 @@ private fun EditorSwitchRow(
  */
 @Composable
 private fun ExpressiveOptionGrid(
-    options: List<Pair<String, String>>,
+    options: List<PreferenceChoice>,
     selectedKey: String,
     accentColor: Color,
     onSelect: (String) -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         options.chunked(2).forEach { rowOptions ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                rowOptions.forEach { (key, label) ->
+                rowOptions.forEach { (key, label, icon) ->
                     val isSelected = selectedKey == key
                     val interactionSource = remember { MutableInteractionSource() }
                     val bgColor by animateColorAsState(
@@ -1043,11 +1029,13 @@ private fun ExpressiveOptionGrid(
                     )
 
                     Surface(
+                        selected = isSelected,
                         onClick = { onSelect(key) },
                         interactionSource = interactionSource,
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .fillMaxHeight()
+                            .heightIn(min = 48.dp)
                             .pressScale(interactionSource, pressedScale = 0.96f),
                         shape = RoundedCornerShape(cornerRadius),
                         color = bgColor,
@@ -1055,28 +1043,22 @@ private fun ExpressiveOptionGrid(
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 12.dp),
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                         ) {
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = textColor,
-                                    modifier = Modifier
-                                        .size(15.dp)
-                                        .padding(end = 2.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                            }
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = textColor,
+                                modifier = Modifier.size(18.dp),
+                            )
                             Text(
-                                text = label,
+                                text = stringResource(label),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
                                 color = textColor,
-                                maxLines = 1,
-                                softWrap = false,
+                                textAlign = TextAlign.Center,
                             )
                         }
                     }

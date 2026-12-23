@@ -56,6 +56,33 @@ class UserPreferencesRepository @Inject constructor(
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val UNLOCKED_CITY_FACTS = stringSetPreferencesKey("unlocked_city_facts")
         val FOCUS_DENSITY = stringPreferencesKey("focus_density")
+        const val PAUSED_APPS_PREFIX = "paused_apps."
+    }
+
+    // 包名只对当前设备有意义，单独保存在本机，不随旅程导出。
+    val pausedAppsByScene: Flow<Map<String, Set<String>>> = context.dataStore.data.map { prefs ->
+        buildMap {
+            for (key in prefs.asMap().keys) {
+                if (!key.name.startsWith(Keys.PAUSED_APPS_PREFIX)) continue
+                val packages = prefs[stringSetPreferencesKey(key.name)].orEmpty()
+                put(key.name.removePrefix(Keys.PAUSED_APPS_PREFIX), packages)
+            }
+        }
+    }.distinctUntilChanged()
+
+    suspend fun setPausedApps(sceneId: String, packages: Set<String>) {
+        val key = stringSetPreferencesKey(Keys.PAUSED_APPS_PREFIX + sceneId)
+        context.dataStore.edit { prefs ->
+            if (packages.isEmpty()) prefs.remove(key) else prefs[key] = packages
+        }
+    }
+
+    suspend fun clearPausedApps() {
+        context.dataStore.edit { prefs ->
+            for (key in prefs.asMap().keys.filter { it.name.startsWith(Keys.PAUSED_APPS_PREFIX) }) {
+                prefs.remove(key)
+            }
+        }
     }
 
     /**

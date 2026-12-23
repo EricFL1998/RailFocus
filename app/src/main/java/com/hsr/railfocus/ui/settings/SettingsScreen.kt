@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -245,11 +247,25 @@ fun SettingsScreen(
                 )
             }
 
-            ThemeSection(
-                currentMode = uiState.themeMode,
-                onModeSelected = viewModel::setThemeMode,
+            SettingsChoiceSection(
+                title = stringResource(R.string.settings_section_appearance),
+                icon = Icons.Default.Brush,
+                options = themeChoices,
+                selectedKey = uiState.themeMode,
+                onSelect = viewModel::setThemeMode,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
+
+            onNavigateToFocusTypeSettings?.let { openScenes ->
+                SettingsSection(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SettingsClickableItem(
+                        icon = Icons.Default.Tune,
+                        title = stringResource(R.string.settings_focus_management),
+                        summary = stringResource(R.string.settings_scene_preferences),
+                        onClick = openScenes,
+                    )
+                }
+            }
 
             // 声音设置：车厢环境音与到站发车提示音合为一个面板
             CombinedSoundSection(
@@ -272,9 +288,12 @@ fun SettingsScreen(
             )
 
             // 专注页密度设置
-            FocusDensitySection(
-                currentDensity = viewModel.focusDensity.collectAsState().value,
-                onDensitySelected = viewModel::setFocusDensity,
+            SettingsChoiceSection(
+                title = stringResource(R.string.settings_focus_density),
+                icon = Icons.Default.CenterFocusStrong,
+                options = densityChoices,
+                selectedKey = viewModel.focusDensity.collectAsState().value,
+                onSelect = viewModel::setFocusDensity,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 
@@ -792,53 +811,68 @@ private fun SoundToggleSection(
     }
 }
 
+private val themeChoices = listOf(
+    PreferenceChoice("auto", R.string.settings_theme_auto, Icons.Default.BrightnessAuto),
+    PreferenceChoice("light", R.string.settings_theme_light, Icons.Default.LightMode),
+    PreferenceChoice("dark", R.string.settings_theme_dark, Icons.Default.DarkMode),
+)
+
+private val densityChoices = listOf(
+    PreferenceChoice("pure", R.string.focus_density_pure, Icons.Default.CropSquare),
+    PreferenceChoice("standard", R.string.focus_density_standard, Icons.Default.ViewAgenda),
+    PreferenceChoice("full", R.string.focus_density_full, Icons.Default.Dashboard),
+)
+
 @Composable
-private fun ThemeSection(
-    currentMode: String,
-    onModeSelected: (String) -> Unit,
-    modifier: Modifier = Modifier
+private fun SettingsChoiceSection(
+    title: String,
+    icon: ImageVector,
+    options: List<PreferenceChoice>,
+    selectedKey: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
+    SettingsSection(modifier = modifier) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                SettingsIconBadge(icon = Icons.Default.Brush)
-                Text(
-                    text = stringResource(R.string.settings_section_appearance),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                SettingsIconBadge(icon = icon)
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
-
-            val modes = listOf(
-                "auto" to stringResource(R.string.settings_theme_auto),
-                "light" to stringResource(R.string.settings_theme_light),
-                "dark" to stringResource(R.string.settings_theme_dark),
-            )
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                modes.forEachIndexed { index, (mode, label) ->
-                    SegmentedButton(
-                        selected = currentMode == mode,
-                        onClick = { onModeSelected(mode) },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = modes.size,
-                        ),
+            Row(
+                modifier = Modifier.fillMaxWidth().selectableGroup().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                options.forEach { (key, label, optionIcon) ->
+                    val selected = key == selectedKey
+                    Surface(
+                        selected = selected,
+                        onClick = { onSelect(key) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
                     ) {
-                        Text(label, fontWeight = if (currentMode == mode) FontWeight.Bold else FontWeight.Medium)
+                        Column(
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+                        ) {
+                            Icon(optionIcon, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = stringResource(label),
+                                style = MaterialTheme.typography.labelLarge,
+                                textAlign = TextAlign.Center,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
                     }
                 }
             }
@@ -861,60 +895,6 @@ private fun SettingsSection(
     ) {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             content()
-        }
-    }
-}
-
-@Composable
-private fun FocusDensitySection(
-    currentDensity: String,
-    onDensitySelected: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                SettingsIconBadge(icon = Icons.Default.CenterFocusStrong)
-                Text(
-                    text = stringResource(R.string.settings_focus_density),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-
-            val densities = listOf(
-                "pure" to stringResource(R.string.focus_density_pure),
-                "standard" to stringResource(R.string.focus_density_standard),
-                "full" to stringResource(R.string.focus_density_full),
-            )
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                densities.forEachIndexed { index, (density, label) ->
-                    SegmentedButton(
-                        selected = currentDensity == density,
-                        onClick = { onDensitySelected(density) },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = densities.size,
-                        ),
-                    ) {
-                        Text(label, fontWeight = if (currentDensity == density) FontWeight.Bold else FontWeight.Medium)
-                    }
-                }
-            }
         }
     }
 }

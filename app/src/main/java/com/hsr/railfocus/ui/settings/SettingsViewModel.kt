@@ -8,6 +8,7 @@ import com.hsr.railfocus.data.repository.UpdateCheckResult
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.domain.service.DestinationCalculator
 import com.hsr.railfocus.domain.model.PermissionState
+import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.domain.repository.PermissionRepository
 import com.hsr.railfocus.domain.usecase.ExportUserDataUseCase
 import com.hsr.railfocus.domain.usecase.ImportUserDataUseCase
@@ -50,6 +51,16 @@ class SettingsViewModel @Inject constructor(
     fun refreshPermissions() {
         viewModelScope.launch {
             _permissionStates.value = permissionRepository.checkAllPermissions()
+        }
+    }
+
+    fun requestPausePermission(type: PermissionType) {
+        viewModelScope.launch {
+            try {
+                permissionRepository.requestSpecialPermission(type)
+            } catch (_: android.content.ActivityNotFoundException) {
+                android.widget.Toast.makeText(context, R.string.scene_pause_permission_error, android.widget.Toast.LENGTH_LONG).show()
+            }
         }
     }
 

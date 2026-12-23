@@ -95,13 +95,12 @@ fun FocusSessionScreen(
         onDispose { view.keepScreenOn = false }
     }
 
-    // 仅在独立导航入口（showMap == true）且带有有效 destinationJson 时补启前台服务，
-    // 托管在 HomeScreen 时已在 TicketCheckInScreen.onDepartStart 中启动，避免重复 startForegroundService。
-    LaunchedEffect(showMap, destinationJson) {
-        if (showMap && destinationJson.isNotBlank() && uiState.isRunning) {
+    // 从检查点恢复时没有检票动画，和独立导航入口一样需要重新托管计时及应用限制。
+    LaunchedEffect(showMap, destinationJson, uiState.isRestored, uiState.focusType?.id) {
+        if ((showMap || uiState.isRestored) && destinationJson.isNotBlank() && uiState.isRunning) {
             runCatching {
                 context.startForegroundService(
-                    FocusTimerService.createStartIntent(context, destinationJson),
+                    FocusTimerService.createStartIntent(context, destinationJson, uiState.focusType?.id),
                 )
             }
         }

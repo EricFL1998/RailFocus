@@ -47,6 +47,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.util.protectedFocusPackages
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -67,8 +68,8 @@ object AppListLoader {
     @Volatile
     private var cachedAppsRef: java.lang.ref.SoftReference<List<AppItem>>? = null
 
-    suspend fun getInstalledApps(context: Context): List<AppItem> = withContext(Dispatchers.IO) {
-        cachedAppsRef?.get()?.let { return@withContext it }
+    suspend fun getInstalledApps(context: Context, refresh: Boolean = false): List<AppItem> = withContext(Dispatchers.IO) {
+        if (!refresh) cachedAppsRef?.get()?.let { return@withContext it }
 
         val pm = context.packageManager
         val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
@@ -137,12 +138,13 @@ enum class AppCategoryFilter {
 }
 
 /**
- * 应用白名单选择器 — Material 3 Expressive 简洁风格
+ * 场景通知与暂停应用共用选择器，分别提交各自的名单。
  */
 @Composable
 fun AppPickerDialog(
     initialSelectedPackages: Set<String>,
     themeColor: Color,
+    forPause: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (Set<String>) -> Unit,
 ) {
@@ -151,8 +153,16 @@ fun AppPickerDialog(
     var searchQuery by remember { mutableStateOf("") }
     var currentFilter by remember { mutableStateOf(AppCategoryFilter.ALL) }
 
-    val appListState = produceState<List<AppItem>?>(initialValue = null) {
-        value = AppListLoader.getInstalledApps(context)
+    val appListState = produceState<List<AppItem>?>(initialValue = null, forPause) {
+        val installed = AppListLoader.getInstalledApps(context, refresh = forPause)
+        if (forPause) {
+            val excluded = withContext(Dispatchers.IO) { context.protectedFocusPackages() }
+            val eligible = installed.filterNot { it.packageName in excluded }
+            selectedPackages = selectedPackages.intersect(eligible.map { it.packageName }.toSet())
+            value = eligible
+        } else {
+            value = installed
+        }
     }
 
     Dialog(
@@ -177,15 +187,15 @@ fun AppPickerDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = stringResource(R.string.settings_app_picker_title),
+                            text = stringResource(if (forPause) R.string.scene_pause_picker else R.string.settings_app_picker_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Black,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = stringResource(R.string.settings_app_picker_subtitle),
+                            text = stringResource(if (forPause) R.string.scene_pause_picker_hint else R.string.settings_app_picker_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -582,6 +592,7 @@ fun AppPickerDialog(
                     val confirmSource = remember { MutableInteractionSource() }
                     Button(
                         onClick = { onConfirm(selectedPackages) },
+                        enabled = appListState.value != null,
                         interactionSource = confirmSource,
                         modifier = Modifier
                             .weight(1.5f)
