@@ -106,6 +106,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.zIndex
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.StationFact
 import com.hsr.railfocus.domain.model.StationFactsProvider
@@ -647,10 +648,11 @@ fun RailfanPassportOverlay(
                         },
                     )
 
-                // 右半页主体（第 1 页中国省份打卡图 + 后续城市印章页；支持点击左右边缘及左右滑动触发 3D 翻页）
+                // 翻动时，纸背会从左侧封面内衬上方经过书脊。
                 Box(
                     modifier = Modifier
                         .matchParentSize()
+                        .zIndex(if (pageTurn != null && flip == 1f) 1f else 0f)
                         .graphicsLayer {
                             shape = BookShape
                             shadowElevation = (14f + 4f * zoom).dp.toPx() * rise(travel.value)
@@ -658,17 +660,8 @@ fun RailfanPassportOverlay(
                         .background(PassportPalette.PaperBase, BookShape)
                         .drawWithCache {
                             val outline = BookShape.createOutline(size, layoutDirection, this)
-                            val spine = Brush.horizontalGradient(
-                                listOf(
-                                    PassportPalette.CoverDarkEdge,
-                                    PassportPalette.CoverDeep,
-                                    PassportPalette.PaperGutterShadow.copy(alpha = 0.55f),
-                                ),
-                                endX = 7.dp.toPx(),
-                            )
                             onDrawWithContent {
                                 drawContent()
-                                clipRect(right = 7.dp.toPx()) { drawOutline(outline, spine) }
                                 if (flip > 0f && flip < 0.7f) {
                                     val shade = 1f - flip / 0.7f
                                     drawOutline(
@@ -688,7 +681,7 @@ fun RailfanPassportOverlay(
                     for (page in (turn?.base ?: currentPage) downTo (turn?.leaf ?: currentPage)) {
                         key(page) {
                             val leaf = turn?.takeIf { it.leaf == page }
-                            Box(modifier = Modifier.fillMaxSize().passportSheet(leaf)) {
+                            Box(modifier = Modifier.fillMaxSize().passportSheet(leaf, firstPage = page == 0)) {
                                 RenderPassportPage(page)
                             }
                         }
@@ -753,6 +746,14 @@ fun RailfanPassportOverlay(
                             cityStampCount = cityStamps.size,
                             modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = -1f },
                         )
+                        // 最上面一张由翻页动画接手，下方有已翻过的纸时才遮住红色内衬。
+                        if ((pageTurn?.leaf ?: currentPage) > 0) {
+                            Box(
+                                Modifier.size(pageW, pageH).background(
+                                    paperBackBrush(pageWidthPx, 0f), RoundedCornerShape(0, 6, 6, 0),
+                                ),
+                            )
+                        }
                     } else {
                         RailfanPassportCover(coverPress, Modifier.fillMaxSize())
                     }

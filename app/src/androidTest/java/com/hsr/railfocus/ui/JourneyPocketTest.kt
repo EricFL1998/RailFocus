@@ -89,6 +89,32 @@ class JourneyPocketTest {
         }
     }
 
+    @Test
+    fun turningBackLiftsTheLeftSheetBeforeShowingItsFront() {
+        val turn = PassportPageTurn(1, 0)
+        compose.setContent {
+            Box(
+                Modifier.size(300.dp).testTag("book").background(Color.Blue)
+                    .padding(start = 100.dp, top = 20.dp, bottom = 20.dp),
+            ) {
+                Box(Modifier.fillMaxSize().passportSheet(turn).background(Color.Red))
+            }
+        }
+        val book = compose.onNodeWithTag("book")
+        fun sample(progress: Float, x: Int): Color {
+            compose.runOnIdle { turn.progress = progress }
+            val pixels = book.captureToImage().toPixelMap()
+            return pixels[with(compose.density) { x.dp.roundToPx() }, pixels.height / 2]
+        }
+        // 装订线在 100dp。纸背先离开左边，越过装订线才看得见红色正面。
+        assertTrue(sample(0f, 60).green > 0.7f)
+        assertTrue(sample(0.2f, 60).blue > 0.9f)
+        assertTrue(sample(0.2f, 95).green > 0.55f)
+        assertTrue(sample(0.2f, 130).red < 0.3f)
+        assertTrue(sample(0.5f, 130).red > 0.7f)
+        assertTrue(sample(1f, 275).red > 0.9f)
+    }
+
     private fun showJourneys(
         count: Int,
         dark: Boolean,
@@ -168,22 +194,34 @@ class JourneyPocketTest {
     }
 
     @Test
-    fun openPassportKeepsRedLeatherAtTheLeftOfMapAndStamps() {
-        showJourneys(count = 3, dark = true, reduceMotion = true)
+    fun onlyTheMapShowsLeatherToTheLeftOfTheBinding() {
+        val stops = listOf("台州", "温州", "宁波", "杭州", "绍兴", "金华").map { city ->
+            Station(id = city, name = city, city = city, province = "浙江省")
+        }
+        showJourneys(count = stops.size, dark = true, reduceMotion = true, destinations = stops)
         compose.onNodeWithText("枚城市印章", substring = true).performClick()
         compose.onNodeWithText("RAIL FOCUS").performClick()
         val book = compose.onNode(isDialog())
-        fun assertLeatherAtEdge() {
+        fun assertLeftPage(page: Int) {
+            compose.onNodeWithText("P.0$page / 03").assertIsDisplayed()
             val pixels = book.captureToImage().toPixelMap()
             val x = with(compose.density) { 2.dp.roundToPx() }
             val color = pixels[x, pixels.height / 2]
-            assertTrue("leather=$color", color.red > color.green + 0.10f && color.red > color.blue)
+            if (page == 1) {
+                assertTrue("leather=$color", color.red > color.green + 0.10f && color.green < 0.4f)
+            } else {
+                assertTrue("paper=$color", color.red > 0.75f && color.green > 0.7f && color.blue > 0.55f)
+            }
         }
-        compose.onNodeWithText("中国铁路足迹").assertIsDisplayed()
-        assertLeatherAtEdge()
-        book.performTouchInput { swipeLeft(startX = width * 0.7f, endX = width * 0.3f) }
-        compose.onNodeWithText("城市纪念印章", substring = true).assertIsDisplayed()
-        assertLeatherAtEdge()
+        assertLeftPage(1)
+        for (page in 2..3) {
+            book.performTouchInput { swipeLeft(startX = width * 0.7f, endX = width * 0.3f) }
+            assertLeftPage(page)
+        }
+        for (page in 2 downTo 1) {
+            book.performTouchInput { swipeRight(startX = width * 0.3f, endX = width * 0.7f) }
+            assertLeftPage(page)
+        }
     }
 
     @Test
