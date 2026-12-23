@@ -1,8 +1,15 @@
 package com.hsr.railfocus.ui.journeys
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,13 +32,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.MapLibreView
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.util.ChinaBounds
@@ -199,14 +205,15 @@ fun AllJourneysScreen(
  * 华夏铁路足迹 · 通关文牒悬浮卡片
  */
 @Composable
-private fun RailwayFootprintCard(
+internal fun RailwayFootprintCard(
     uiState: AllJourneysUiState,
     modifier: Modifier = Modifier,
 ) {
     var isExpanded by remember { mutableStateOf(true) }
+    val reduceMotion = LocalReduceMotion.current
     val chevronRotation by animateFloatAsState(
         targetValue = if (isExpanded) 0f else 180f,
-        animationSpec = Motion.expressiveSpatial,
+        animationSpec = if (reduceMotion) snap() else Motion.enter(),
         label = "footprint_chevron",
     )
 
@@ -214,8 +221,7 @@ private fun RailwayFootprintCard(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .animateContentSize(),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -223,10 +229,7 @@ private fun RailwayFootprintCard(
         shadowElevation = 8.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        Column(modifier = Modifier.padding(18.dp)) {
             // 头部标题与折叠切换
             Row(
                 modifier = Modifier
@@ -282,7 +285,10 @@ private fun RailwayFootprintCard(
             val litProvinces = uiState.visitedProvinceCount.coerceIn(0, totalProvinces)
             val litPercent = (litProvinces.toFloat() / totalProvinces).coerceIn(0f, 1f)
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier.padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -312,8 +318,18 @@ private fun RailwayFootprintCard(
                 )
             }
 
-            AnimatedVisibility(visible = isExpanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 底边由父布局固定。只让详情区改变高度，顶部间距随内容一起收至零。
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = if (reduceMotion) EnterTransition.None else
+                    expandVertically(Motion.enter(), expandFrom = Alignment.Bottom) + fadeIn(Motion.enter()),
+                exit = if (reduceMotion) ExitTransition.None else
+                    shrinkVertically(Motion.enter(), shrinkTowards = Alignment.Bottom) + fadeOut(tween(Motion.Fast)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
