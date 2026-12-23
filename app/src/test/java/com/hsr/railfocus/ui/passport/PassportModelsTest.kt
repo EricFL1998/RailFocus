@@ -46,6 +46,11 @@ class PassportModelsTest {
             }
             // 所有城市按原顺序无遗漏保留
             assertEquals(stamps, pages.flatMap { it.stamps })
+            for ((current, next) in pages.zipWithNext()) {
+                if (current.stamps.size == next.stamps.size) {
+                    assertTrue(current.arrangement != next.arrangement)
+                }
+            }
             // 确定性：重复调用结果一致
             assertEquals(pages, partitionStampsIntoPages(stamps))
         }

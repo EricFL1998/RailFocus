@@ -49,6 +49,7 @@ import com.hsr.railfocus.ui.theme.LocalReduceMotion
 fun FrequentFlyerCard(
     flyerState: FrequentFlyerState,
     modifier: Modifier = Modifier,
+    animateSheen: Boolean = true,
 ) {
     val tier = flyerState.tier
     val nextTier = tier.nextTier
@@ -116,8 +117,8 @@ fun FrequentFlyerCard(
                 .fillMaxSize()
                 .background(style.bg),
         ) {
-            val sheenOffset = if (reduceMotion) {
-                0.25f
+            val sheenOffset = if (reduceMotion || !animateSheen) {
+                null
             } else {
                 val infiniteTransition = rememberInfiniteTransition(label = "metal_sheen")
                 infiniteTransition.animateFloat(
@@ -128,14 +129,14 @@ fun FrequentFlyerCard(
                         repeatMode = RepeatMode.Restart,
                     ),
                     label = "sheen_offset",
-                ).value
+                )
             }
 
             // 金属拉丝斜切全息反光层与动态扫光（尊重减弱动效/省电模式）
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawRect(style.sheen)
-                if (!reduceMotion) {
-                    val sheenX = size.width * sheenOffset
+                if (sheenOffset != null) {
+                    val sheenX = size.width * sheenOffset.value
                     val sheenW = size.width * 0.35f
                     drawRect(
                         brush = Brush.linearGradient(

@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,9 +20,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,6 +51,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,7 +77,8 @@ data class ChinaMapAsset(
 
 object ChinaProvinceMapLoader {
     @Volatile
-    private var cached: ChinaMapAsset? = null
+    internal var cached: ChinaMapAsset? = null
+        private set
 
     suspend fun load(context: Context): ChinaMapAsset {
         cached?.let { return it }
@@ -123,7 +129,7 @@ fun ChinaProvinceMapPage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var mapAsset by remember { mutableStateOf<ChinaMapAsset?>(null) }
+    var mapAsset by remember { mutableStateOf(ChinaProvinceMapLoader.cached) }
     var selectedProvince by remember { mutableStateOf<ProvinceMapShape?>(null) }
 
     LaunchedEffect(Unit) {
@@ -585,28 +591,38 @@ fun PassportPaperFrame(
                 .fillMaxSize()
                 .padding(start = 26.dp, end = 24.dp, top = 20.dp, bottom = 18.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = headerLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 1.sp,
                     fontWeight = FontWeight.Bold,
                     color = PassportPalette.InkMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    fontFeatureSettings = "tnum",
                 )
-                Text(
-                    text = String.format("P.%02d / %02d", pageNumber, totalPages),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFeatureSettings = "tnum",
-                        letterSpacing = 0.8.sp,
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = PassportPalette.InkMuted,
-                )
+                val counter = String.format("P.%02d / %02d", pageNumber, totalPages)
+                val fullWidth = rememberTextMeasurer().measure("$headerLabel  $counter", style).size.width
+                val label = if (fullWidth <= constraints.maxWidth) headerLabel else headerLabel.substringAfter(" · ")
+                val counterWidth = maxWidth * 0.46f
+                val fit = TextAutoSize.StepBased(6.sp, style.fontSize, 0.5.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BasicText(
+                        text = label,
+                        modifier = Modifier.weight(1f),
+                        style = style,
+                        maxLines = 1,
+                        autoSize = fit,
+                    )
+                    BasicText(
+                        text = counter,
+                        modifier = Modifier.widthIn(max = counterWidth),
+                        style = style,
+                        maxLines = 1,
+                        autoSize = fit,
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))

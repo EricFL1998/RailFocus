@@ -27,6 +27,7 @@ data class PassportStampPage(
     val pageIndex: Int,
     val stamps: List<VisitedCityStamp>,
     val layoutSeed: Long,
+    val arrangement: StampArrangement = chooseStampArrangement(stamps.size, layoutSeed),
 )
 
 /**
@@ -66,12 +67,20 @@ enum class StampEmblemType {
 }
 
 /**
- * 铁路纪念章的外框形态：圆形双圈、车票方章、八角徽章。
+ * 铁路纪念章的版式，按城市名称稳定分配。
  */
 enum class StampShapeStyle {
     ROUND,
     TICKET_RECT,
     OCTAGON,
+    POSTAGE,        // 齿孔邮票
+    STATION_ARCH,   // 拱形站房
+    SHIELD,         // 路徽盾牌
+    ROSETTE,        // 花边纪念章
+    RAIL_SIGN,      // 六角站名牌
+    OVAL,           // 椭圆邮戳
+    TICKET_STUB,    // 两侧打孔的票根
+    STATION_PLATE,  // 横长方形站名章
 }
 
 data class CityStampSpec(
@@ -128,19 +137,12 @@ object PassportPalette {
  */
 fun partitionStampsIntoPages(
     stamps: List<VisitedCityStamp>,
+    opening: Int = 0,
 ): List<PassportStampPage> {
     if (stamps.isEmpty()) return emptyList()
-    if (stamps.size <= 5) {
-        return listOf(
-            PassportStampPage(
-                pageIndex = 0,
-                stamps = stamps,
-                layoutSeed = computePageSeed(0, stamps),
-            ),
-        )
-    }
 
     val pages = mutableListOf<PassportStampPage>()
+    val usedArrangements = mutableMapOf<Int, MutableSet<StampArrangement>>()
     val globalSeed = stamps.fold(0x517cc1b727220a95L) { acc, item ->
         acc * 31L + item.city.hashCode().toLong() + item.firstArrivalTimeMillis
     }
@@ -160,11 +162,14 @@ fun partitionStampsIntoPages(
             }
         }
         val slice = stamps.subList(cursor, cursor + take)
+        val seed = computePageSeed(pageIdx, slice)
+        val used = usedArrangements.getOrPut(take) { linkedSetOf() }
         pages.add(
             PassportStampPage(
                 pageIndex = pageIdx,
                 stamps = slice,
-                layoutSeed = computePageSeed(pageIdx, slice),
+                layoutSeed = seed,
+                arrangement = chooseStampArrangement(take, seed, used, opening),
             ),
         )
         cursor += take

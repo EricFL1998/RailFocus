@@ -1,6 +1,7 @@
 package com.hsr.railfocus.ui.passport
 
 import kotlin.math.abs
+import kotlin.random.Random
 
 /**
  * 中国铁路城市特色印章图鉴目录：
@@ -292,12 +293,26 @@ object CityStampCatalog {
             ?: PROVINCE_FALLBACK[province]
             ?: (StampEmblemType.HIGH_SPEED_BRIDGE to "铁道山河")
 
-        val hash = abs(normalizedCity.hashCode())
+        val hash = abs(normalizedCity.hashCode()).coerceAtLeast(0)
         val ink = PassportPalette.StampInks[hash % PassportPalette.StampInks.size]
-        val shape = StampShapeStyle.entries[(hash / 7) % StampShapeStyle.entries.size]
-        // 真实手盖印章微倾角：-8.5° ~ +8.5°（避开绝对水平 0°）
-        val rawTilt = ((hash % 17) - 8).toFloat()
-        val tilt = if (rawTilt == 0f) -3.5f else rawTilt * 0.95f
+        // 让几条常见线路的相邻大站有各自的造型，其他城市按名称稳定选版。
+        val shape = when (normalizedCity) {
+            "上海" -> StampShapeStyle.TICKET_STUB
+            "成都" -> StampShapeStyle.ROSETTE
+            "西安" -> StampShapeStyle.STATION_ARCH
+            "重庆" -> StampShapeStyle.SHIELD
+            "乐清", "深圳" -> StampShapeStyle.STATION_PLATE
+            else -> {
+                // 单独抽取横章，保留其余城市原先的十款印版分配。
+                val plates = StampShapeStyle.entries
+                val index = hash / 7
+                if (index / 10 % plates.size == 0) StampShapeStyle.STATION_PLATE else plates[index % 10]
+            }
+        }
+        // 用城市名固定落章角度，翻页、重排和更换屏幕尺寸时不再重新掷点。
+        val random = Random(normalizedCity.hashCode() xor 0x5241494C)
+        val angle = 1.5f + random.nextFloat() * 14.5f
+        val tilt = if (random.nextBoolean()) angle else -angle
 
         return CityStampSpec(
             emblem = emblem,

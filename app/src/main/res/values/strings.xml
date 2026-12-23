@@ -481,6 +481,8 @@
     <string name="passport_title">记录本</string>
     <string name="passport_cover_title">记录本</string>
     <string name="passport_pocket_summary">已点亮 %1$d/%2$d 省 · 集齐 %3$d 枚城市印章</string>
+    <string name="passport_pocket_provinces">已点亮 %1$d/%2$d 省</string>
+    <string name="passport_pocket_stamps">集齐 %1$d 枚城市印章</string>
     <string name="passport_close">收起记录本</string>
     <string name="passport_prev_page">上一页</string>
     <string name="passport_next_page">下一页</string>

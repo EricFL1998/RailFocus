@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Train
@@ -61,13 +63,58 @@ fun TrainTicketCard(
     forceDarkTheme: Boolean? = null,
     isPunched: Boolean = true,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    detailsModifier: Modifier = Modifier,
+    pocketInset: Dp = 0.dp,
     onClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val captureLayer = rememberGraphicsLayer()
-    val notchSize = 16.dp
+    val interactions = Modifier
+        .drawWithContent {
+            captureLayer.record { this@drawWithContent.drawContent() }
+            drawLayer(captureLayer)
+        }
+        .combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = { onClick?.invoke() },
+            onLongClick = {
+                if (ticket.isCompleted) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    scope.launch { shareTicket(context, captureLayer, ticket) }
+                }
+            }
+        )
+    TrainTicketFace(
+        ticket = ticket,
+        modifier = modifier,
+        forceDarkTheme = forceDarkTheme,
+        isPunched = isPunched,
+        interactions = interactions,
+        detailsModifier = detailsModifier,
+        pocketInset = pocketInset,
+    )
+}
+
+// 后排只排版实际露出的票头，共用票面材质、会员边框与状态，不创建分享图层或点击区域。
+@Composable
+internal fun TrainTicketHeader(ticket: TrainTicketModel, modifier: Modifier = Modifier) {
+    TrainTicketFace(ticket, modifier, isPunched = false, headerOnly = true)
+}
+
+@Composable
+private fun TrainTicketFace(
+    ticket: TrainTicketModel,
+    modifier: Modifier,
+    isPunched: Boolean,
+    forceDarkTheme: Boolean? = null,
+    interactions: Modifier = Modifier,
+    detailsModifier: Modifier = Modifier,
+    pocketInset: Dp = 0.dp,
+    headerOnly: Boolean = false,
+) {
 
     // 自动适配深色模式（根据主题背景明度），也可通过 forceDarkTheme 显式指定
     val isDark = forceDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
@@ -131,7 +178,9 @@ fun TrainTicketCard(
         else -> baseBorder
     }
     val cardElevation = if (isDark) 3.dp else 2.dp
-    val ticketShape = remember(isPunched) { TrainTicketShape(notchSize = 10.dp, cornerRadius = 24.dp, isPunched = isPunched) }
+    val ticketShape = remember(isPunched, pocketInset) {
+        TrainTicketShape(isPunched = isPunched, pocketInset = pocketInset)
+    }
 
     val isSleeper = ticket.trainSeries == TrainSeries.SLEEPER
     val primaryTextColor = if (isDark || isSleeper) Color(0xFFF1F5F2) else Color.Black
@@ -171,21 +220,7 @@ fun TrainTicketCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .wrapContentHeight()
-                .drawWithContent {
-                    captureLayer.record { this@drawWithContent.drawContent() }
-                    drawLayer(captureLayer)
-                }
-                .combinedClickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = { onClick?.invoke() },
-                    onLongClick = {
-                        if (ticket.isCompleted) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            scope.launch { shareTicket(context, captureLayer, ticket) }
-                        }
-                    }
-                ),
+                .then(interactions),
             shape = ticketShape,
             colors = CardDefaults.cardColors(containerColor = containerColor),
             border = cardBorder,
@@ -319,26 +354,31 @@ fun TrainTicketCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .wrapContentHeight()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(horizontal = 24.dp, vertical = 20.dp)
+                .padding(bottom = pocketInset),
         ) {
-          // 顶部：日期与状态
-          Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-          ) {
-              Text(
-                  text = ticket.ticketDate,
-                  style = MaterialTheme.typography.labelMedium,
-                  color = secondaryTextColor
-              )
-               Text(
-                   text = displayStatus,
-                   style = MaterialTheme.typography.labelLarge,
-                   color = statusColor,
-                   fontWeight = FontWeight.Bold
-               )
-          }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = ticket.ticketDate,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = secondaryTextColor,
+                )
+                Text(
+                    text = displayStatus,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = statusColor,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            if (headerOnly) {
+                // 下沿藏在前一张票的圆角后面。
+                Spacer(Modifier.height(40.dp))
+                return@Column
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -349,12 +389,15 @@ fun TrainTicketCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 // 左侧车站
-                Column(horizontalAlignment = Alignment.Start) {
-                    Text(
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                    BasicText(
                         text = ticket.record.startStation.name,
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Black,
-                        color = primaryTextColor
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            color = primaryTextColor,
+                            fontWeight = FontWeight.Black,
+                        ),
+                        maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(12.sp, 32.sp, 1.sp),
                     )
                     Text(
                         text = ticket.record.startStation.city,
@@ -366,14 +409,14 @@ fun TrainTicketCard(
                 // 中间虚线 + 图标 + 时长（自适应剩余宽度）
                 Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 12.dp),
+                        .weight(0.88f)
+                        .padding(horizontal = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Box(
                             modifier = Modifier
@@ -424,12 +467,15 @@ fun TrainTicketCard(
                 }
 
                 // 右侧车站
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    BasicText(
                         text = ticket.record.endStation.name,
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Black,
-                        color = primaryTextColor
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            color = primaryTextColor,
+                            fontWeight = FontWeight.Black,
+                        ),
+                        maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(12.sp, 32.sp, 1.sp),
                     )
                     Text(
                         text = ticket.record.endStation.city,
@@ -440,15 +486,14 @@ fun TrainTicketCard(
             }
 
             // 车型标签 / 专注类型 / 座位信息
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+            FlowRow(
+                modifier = detailsModifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = seriesBadgeBg,
-                    modifier = Modifier.padding(end = 8.dp)
                 ) {
                     Text(
                         text = seriesLabel,
@@ -462,7 +507,6 @@ fun TrainTicketCard(
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = seatClassContainer,
-                        modifier = Modifier.padding(end = 8.dp)
                     ) {
                         Text(
                             text = seatClass,
@@ -487,7 +531,6 @@ fun TrainTicketCard(
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = (if (isDark) Color(0xFFEF5350) else Color(0xFFF44336)).copy(alpha = 0.15f),
-                        modifier = Modifier.padding(start = 8.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.history_status_delayed, ticket.delayMinutes),
@@ -501,7 +544,6 @@ fun TrainTicketCard(
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = (if (isDark) Color(0xFF81C784) else Color(0xFF4CAF50)).copy(alpha = 0.15f),
-                        modifier = Modifier.padding(start = 8.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.history_status_on_time),
@@ -514,13 +556,12 @@ fun TrainTicketCard(
                 }
            }
 
-           Spacer(modifier = Modifier.height(16.dp))
-
-            // 虚线与左右车票半圆打孔
+            val showStamp = ticket.completionStatus != statusPending && ticket.completionStatus != statusCheckedIn
+            // Keep the stamp in its own row so it cannot cover the arrival time.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp),
+                    .padding(vertical = if (showStamp) 6.dp else 20.dp),
                 contentAlignment = Alignment.Center
             ) {
                 DashedDivider(
@@ -529,6 +570,15 @@ fun TrainTicketCard(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                 )
+                if (showStamp) {
+                    JourneyStatusStamp(
+                        ticket = ticket,
+                        isDark = isDark,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .graphicsLayer { rotationZ = -10f },
+                    )
+                }
             }
 
             // 底部：详细时间与距离
@@ -559,17 +609,6 @@ fun TrainTicketCard(
             }
         }
 
-        // 真实中国铁路验票红色印章（在已完成或已终止的车票右下侧印刻专属检票印记）
-        if (ticket.completionStatus != statusPending && ticket.completionStatus != statusCheckedIn) {
-            TicketInspectionStamp(
-                isCompleted = ticket.isCompleted,
-                isDark = isDark,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 42.dp)
-                    .graphicsLayer { rotationZ = -12f }
-            )
-        }
         }
         }
 
@@ -578,22 +617,23 @@ fun TrainTicketCard(
 }
 
 /**
- * 中国铁路客票风格检票印章 (验讫印章)
+ * 旅程结束后的票面印章，正点或晚点信息由座席旁的标签展示。
  */
 @Composable
-private fun TicketInspectionStamp(
-    isCompleted: Boolean,
+private fun JourneyStatusStamp(
+    ticket: TrainTicketModel,
     isDark: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val isCompleted = ticket.isCompleted
     val stampColor = if (isCompleted) {
         if (isDark) Color(0xFFEF5350).copy(alpha = 0.82f) else Color(0xFFD32F2F).copy(alpha = 0.85f)
     } else {
         if (isDark) Color(0xFF90A4AE).copy(alpha = 0.7f) else Color(0xFF78909C).copy(alpha = 0.75f)
     }
     val titleText = if (isCompleted) "中国铁路" else "客票作废"
-    val mainText = if (isCompleted) "检票讫" else "已终止"
-    val subText = if (isCompleted) "准点到达" else "未达成"
+    val mainText = if (isCompleted) stringResource(R.string.history_status_completed) else "已终止"
+    val subText = if (isCompleted) ticket.focusState else "未达成"
 
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -608,21 +648,21 @@ private fun TicketInspectionStamp(
         ) {
             Text(
                 text = titleText,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 10.sp),
                 color = stampColor,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
             )
             Text(
                 text = mainText,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 14.sp),
                 color = stampColor,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 2.sp
             )
             Text(
                 text = subText,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp, lineHeight = 9.sp),
                 color = stampColor,
                 fontWeight = FontWeight.Medium
             )
@@ -684,6 +724,7 @@ class TrainTicketShape(
     val notchSize: Dp = 10.dp,
     val cornerRadius: Dp = 24.dp,
     val isPunched: Boolean = true,
+    val pocketInset: Dp = 0.dp,
 ) : Shape {
     override fun createOutline(
         size: Size,
@@ -694,7 +735,7 @@ class TrainTicketShape(
         val corner = with(density) { cornerRadius.toPx() }
         val width = size.width
         val height = size.height
-        val notchY = height - with(density) { 50.dp.toPx() }
+        val notchY = height - with(density) { (50.dp + pocketInset).toPx() }
 
         val path = Path().apply {
             moveTo(corner, 0f)
