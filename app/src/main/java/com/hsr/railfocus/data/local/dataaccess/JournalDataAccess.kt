@@ -26,6 +26,9 @@ interface JournalDataAccess {
     @Query("SELECT * FROM journey_journals WHERE journeyId = :journeyId LIMIT 1")
     fun getByJourneyIdFlow(journeyId: String): Flow<JourneyJournalEntity?>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM journey_journals)")
+    fun observeHasEntries(): Flow<Boolean>
+
     @Query("SELECT * FROM journey_journals WHERE stationId = :stationId ORDER BY createdAt DESC")
     suspend fun getByStationId(stationId: String): List<JourneyJournalEntity>
 

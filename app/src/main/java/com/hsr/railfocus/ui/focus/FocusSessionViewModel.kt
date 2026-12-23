@@ -69,6 +69,9 @@ class FocusSessionViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(FocusSessionUiState())
     val uiState: StateFlow<FocusSessionUiState> = _uiState.asStateFlow()
 
+    val hasJournalEntries = journalRepository.observeHasEntries()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), false)
+
     val focusDensity: StateFlow<String> = preferencesRepository.focusDensity
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), "standard")
 
@@ -433,7 +436,7 @@ class FocusSessionViewModel @Inject constructor(
                             cancelJourneyUseCase(journeyId, actualDurationMin, delayMinutes)
                     }
                 } else {
-                    startJourneyUseCase(
+                    val record = startJourneyUseCase(
                         startStation = state.startStation,
                         endStation = state.endStation,
                         path = path,
@@ -447,6 +450,7 @@ class FocusSessionViewModel @Inject constructor(
                         delayMinutes = delayMinutes,
                         earnedTier = tierToRecord,
                     )
+                    _uiState.update { it.copy(journeyId = record.id) }
                     if (status == com.hsr.railfocus.domain.model.JourneyStatus.COMPLETED) {
                         preferencesRepository.recordFocusMinutes(actualDurationMin.coerceAtLeast(1))
                     }
@@ -503,69 +507,54 @@ class FocusSessionViewModel @Inject constructor(
         context.stopService(Intent(context, FocusTimerService::class.java))
     }
 
-    /**
-     * 保存旅行手账（图文、印章贴纸）
-     */
+    /** 所有附件落盘且手账写入成功后，界面才合本。失败时保留临时录音供重试。 */
     fun saveJournal(
         content: String,
         images: List<android.net.Uri>,
-        audioPath: String? = null,
-        audioDurationSec: Int = 0,
-        sticker: String? = null,
-        onComplete: () -> Unit = {}
+        audioPath: String?,
+        audioDurationSec: Int,
     ) {
+        val state = _uiState.value
+        if (state.isSavingJournal) return
+        _uiState.update { it.copy(isSavingJournal = true) }
         viewModelScope.launch {
+            val created = mutableListOf<java.io.File>()
             try {
-                val state = _uiState.value
-                val jId = state.journeyId ?: journeyRepository.getJourneyHistoryFlow().first().firstOrNull()?.id ?: return@launch
-
-                val (savedImagePaths, durableAudioPath) = withContext(Dispatchers.IO) {
-                    val savedImages = images.mapNotNull { uri ->
-                        JournalImageManager.saveImageFromUri(context, jId, uri)
+                val journeyId = checkNotNull(state.journeyId)
+                val (photos, audio) = withContext(Dispatchers.IO) {
+                    val photos = images.map { uri ->
+                        val path = checkNotNull(JournalImageManager.saveImageFromUri(context, journeyId, uri))
+                        if (path != uri.path) created += java.io.File(path)
+                        path
                     }
-
-                    // 语音临时文件在 cacheDir，系统可能随时清掉；
-                    // 保存时迁移到 files/journals/{journeyId}/，与图片一样长期保留
                     val audio = audioPath?.let { path ->
-                        val src = java.io.File(path)
-                        if (!src.exists()) {
-                            null
-                        } else if (path.startsWith(context.filesDir.absolutePath)) {
-                            path
-                        } else {
-                            try {
-                                val dir = java.io.File(context.filesDir, "journals/$jId").apply { mkdirs() }
-                                val target = java.io.File(dir, "audio_${src.name}")
-                                src.copyTo(target, overwrite = true)
-                                src.delete()
-                                target.absolutePath
-                            } catch (_: Exception) {
-                                path
-                            }
-                        }
+                        val source = java.io.File(path)
+                        check(source.isFile && source.length() > 0)
+                        if (source.parentFile == context.cacheDir) {
+                            val target = java.io.File(context.filesDir, "journals/$journeyId/audio_${source.name}")
+                            target.parentFile?.mkdirs()
+                            created += target
+                            source.copyTo(target).absolutePath
+                        } else path
                     }
-                    savedImages to audio
+                    photos to audio
                 }
-
-                val fullContent = if (!sticker.isNullOrBlank()) {
-                    if (content.isBlank()) "【$sticker】" else "$content\n\n【$sticker】"
-                } else {
-                    content
-                }
-
                 val saved = journalRepository.saveJournal(
-                    journeyId = jId,
+                    journeyId = journeyId,
                     stationId = state.endStation.id,
                     stationName = state.endStation.name,
-                    content = fullContent,
-                    imagePaths = savedImagePaths,
-                    audioPath = durableAudioPath,
+                    content = content,
+                    imagePaths = photos,
+                    audioPath = audio,
                     audioDurationSec = audioDurationSec,
                 )
-                _uiState.update { it.copy(journal = saved) }
-                onComplete()
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message) }
+                _uiState.update { it.copy(journal = saved, isSavingJournal = false) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                withContext(Dispatchers.IO) { created.forEach { it.delete() } }
+                val error = context.getString(com.hsr.railfocus.R.string.journal_save_failed)
+                _uiState.update { it.copy(isSavingJournal = false, error = error) }
             }
         }
     }

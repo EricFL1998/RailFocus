@@ -1,506 +1,344 @@
 package com.hsr.railfocus.ui.journal
 
 import android.Manifest
-import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import coil.compose.AsyncImage
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.hsr.railfocus.R
-import com.hsr.railfocus.ui.theme.RailColors
+import com.hsr.railfocus.domain.model.JourneyJournal
 import com.hsr.railfocus.util.JournalAudioRecorder
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.UUID
 
-/**
- * 旅行手账编辑卡片（支持图文与语音录制）
- */
+private const val MaxPhotos = 3
+private const val MaxCharacters = 100
+private const val MaxSeconds = 60
+private val Pencil = Color(0xFF716856)
+private val LineSpacing = 31.sp
+
 @Composable
-fun JournalEditDialog(
+internal fun JournalEditDialog(
     startStation: String,
     endStation: String,
-    seatNumber: String? = null,
-    carriageNumber: String? = null,
-    initialContent: String = "",
-    initialImages: List<Uri> = emptyList(),
-    initialAudioPath: String? = null,
-    initialAudioDurationSec: Int = 0,
+    seatNumber: String?,
+    carriageNumber: String?,
+    journal: JourneyJournal?,
+    hasJournalEntries: Boolean,
+    isSaving: Boolean,
+    tabBounds: Rect,
+    progress: Animatable<Float, AnimationVector1D>,
     onDismiss: () -> Unit,
-    onSave: (content: String, images: List<Uri>, audioPath: String?, audioDurationSec: Int) -> Unit,
+    onSave: (String, List<Uri>, String?, Int) -> Unit,
 ) {
     val context = LocalContext.current
-    // 供启动器回调等非 Composable 上下文使用的文案，需在 composable 中提前求值
-    val micRequiredMsg = stringResource(R.string.journal_mic_required)
-    var contentText by remember { mutableStateOf(initialContent) }
-    var selectedImages by remember { mutableStateOf<List<Uri>>(initialImages) }
-    var recordedAudioPath by remember { mutableStateOf<String?>(initialAudioPath) }
-    var recordedDurationSec by remember { mutableIntStateOf(initialAudioDurationSec) }
-    var isRecording by remember { mutableStateOf(false) }
-    var recordingSeconds by remember { mutableIntStateOf(0) }
-    var isSaving by remember { mutableStateOf(false) }
-    var showCard by remember { mutableStateOf(false) }
-
-    val audioRecorder = remember { JournalAudioRecorder(context) }
-
-    LaunchedEffect(Unit) {
-        showCard = true
+    val focus = LocalFocusManager.current
+    val originalVersion = rememberSaveable { journal?.updatedAt ?: 0L }
+    // 打开时确定左页，第一次保存成功时不在合盖途中切换材质。
+    val showLeftPage = rememberSaveable { hasJournalEntries || journal != null }
+    var text by rememberSaveable { mutableStateOf(journal?.content.orEmpty()) }
+    val originalImages = remember(journal?.imagePaths) {
+        ArrayList(journal?.imagePaths.orEmpty().map { Uri.fromFile(File(it)) })
+    }
+    var images by rememberSaveable { mutableStateOf(originalImages) }
+    var audio by rememberSaveable { mutableStateOf(journal?.audioPath) }
+    var duration by rememberSaveable { mutableIntStateOf(journal?.audioDurationSec ?: 0) }
+    var closing by remember { mutableStateOf(false) }
+    val recorder = remember { JournalAudioRecorder(context.applicationContext) }
+    var recordingFile by remember { mutableStateOf<File?>(null) }
+    var seconds by remember { mutableIntStateOf(0) }
+    val recording = recordingFile != null
+    val editable = !closing && !isSaving
+    val scroll = rememberScrollState()
+    var revealAttachment by remember { mutableStateOf(false) }
+    LaunchedEffect(revealAttachment) {
+        if (revealAttachment) {
+            withFrameNanos { }
+            scroll.animateScrollTo(scroll.maxValue)
+            revealAttachment = false
+        }
+    }
+    val date = rememberSaveable {
+        SimpleDateFormat("yyyy.MM.dd  HH:mm", Locale.getDefault()).format(Date(journal?.createdAt ?: System.currentTimeMillis()))
     }
 
-    // 录音秒数计时
-    LaunchedEffect(isRecording) {
-        if (isRecording) {
-            recordingSeconds = 0
-            while (isActive && isRecording) {
-                delay(1000L)
-                recordingSeconds++
-                if (recordingSeconds >= 60) {
-                    // 单次录音上限 60 秒
-                    val dur = audioRecorder.stop()
-                    recordedDurationSec = dur
-                    isRecording = false
-                    break
-                }
-            }
+    fun discardTempAudio() {
+        audio?.let { path ->
+            val file = File(path)
+            if (file.parentFile == context.cacheDir && file.name.startsWith("voice_temp_")) file.delete()
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            if (isRecording) {
-                audioRecorder.cancel()
-            }
+    fun close() {
+        if (closing) return
+        focus.clearFocus()
+        if (recorder.isRecording) recorder.cancel()
+        recordingFile = null
+        closing = true
+    }
+
+    // 保存成功后才生成新版本。失败时原有纸页、附件和输入仍留在原处。
+    LaunchedEffect(journal?.updatedAt) {
+        if (journal != null && journal.updatedAt != originalVersion) close()
+    }
+    BackHandler { if (editable) close() }
+
+    fun recordingError() {
+        Toast.makeText(context, R.string.journal_record_failed, Toast.LENGTH_SHORT).show()
+    }
+    fun startRecording() {
+        if (!editable || recorder.isRecording) return
+        val file = File(context.cacheDir, "voice_temp_${System.currentTimeMillis()}.m4a")
+        if (recorder.start(file)) {
+            seconds = 0
+            recordingFile = file
+        } else recordingError()
+    }
+    fun stopRecording(): Boolean {
+        val file = recordingFile ?: return false
+        val length = recorder.stop()
+        recordingFile = null
+        if (length > 0) {
+            discardTempAudio()
+            audio = file.absolutePath
+            duration = length
+            revealAttachment = true
+        } else recordingError()
+        return length > 0
+    }
+
+    fun saveAndClose() {
+        if (!editable) return
+        focus.clearFocus()
+        if (recordingFile != null && !stopRecording()) return
+        val content = text.trim()
+        val empty = content.isEmpty() && images.isEmpty() && audio == null
+        val unchanged = journal != null && content == journal.content &&
+            images == originalImages && audio == journal.audioPath
+        if (empty || unchanged) close()
+        else onSave(content, images, audio, duration)
+    }
+
+    LaunchedEffect(recordingFile) {
+        if (recordingFile == null) return@LaunchedEffect
+        while (seconds < MaxSeconds) {
+            delay(1000L)
+            seconds++
+        }
+        stopRecording()
+    }
+    LifecycleStartEffect(recorder) {
+        onStopOrDispose { if (recorder.isRecording) stopRecording() }
+    }
+
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startRecording()
+        else Toast.makeText(context, R.string.journal_mic_required, Toast.LENGTH_SHORT).show()
+    }
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = MaxPhotos),
+    ) { picked ->
+        if (picked.isNotEmpty()) {
+            images = ArrayList((images + picked).distinct().take(MaxPhotos))
+            revealAttachment = true
         }
     }
 
-    BackHandler {
-        if (!isSaving) {
-            if (isRecording) audioRecorder.cancel()
+    NotebookSheet(
+        tabBounds = tabBounds,
+        progress = progress,
+        saved = journal != null,
+        showLeftPage = showLeftPage,
+        closing = closing,
+        onOutsideTap = { saveAndClose() },
+        onClosed = {
+            discardTempAudio()
             onDismiss()
-        }
-    }
-
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 3),
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            selectedImages = (selectedImages + uris).distinct().take(3)
-        }
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { isGranted ->
-        if (isGranted) {
-            val tempFile = File(context.cacheDir, "voice_temp_${System.currentTimeMillis()}.m4a")
-            if (audioRecorder.start(tempFile)) {
-                isRecording = true
-                recordedAudioPath = tempFile.absolutePath
-            }
-        } else {
-            android.widget.Toast.makeText(context, micRequiredMsg, android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    val arrivalTimeStr = remember {
-        val sdf = SimpleDateFormat("yyyy年MM月dd日 HH:mm", Locale.getDefault())
-        sdf.format(Date())
-    }
-
-    fun triggerVibration() {
-        try {
-            val vibrator = if (Build.VERSION.SDK_INT >= 31) {
-                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-            }
-            vibrator.vibrate(
-                VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE)
-            )
-        } catch (_: Exception) {}
-    }
-
-    fun toggleRecord() {
-        if (isRecording) {
-            val dur = audioRecorder.stop()
-            recordedDurationSec = dur
-            isRecording = false
-            triggerVibration()
-        } else {
-            val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            if (hasPerm) {
-                val tempFile = File(context.cacheDir, "voice_temp_${System.currentTimeMillis()}.m4a")
-                if (audioRecorder.start(tempFile)) {
-                    isRecording = true
-                    recordedAudioPath = tempFile.absolutePath
-                    triggerVibration()
-                }
-            } else {
-                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
-        }
-    }
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(RailColors.Scrim)
-            .padding(24.dp)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.Center
+        },
     ) {
-        AnimatedVisibility(
-            visible = showCard,
-            enter = slideInVertically(
-                initialOffsetY = { it / 2 },
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessLow
+        Column(Modifier.fillMaxSize().padding(start = 25.dp, end = 12.dp, top = 10.dp, bottom = 8.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(scroll)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.journal_card_label), color = JournalInk,
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "${text.length}/$MaxCharacters", color = Pencil, style = MaterialTheme.typography.labelSmall,
+                    )
+                    IconButton(onClick = { close() }, enabled = editable) {
+                        Icon(Icons.Default.Close, stringResource(R.string.action_close), tint = Pencil)
+                    }
+                }
+                Text(
+                    "$startStation  →  $endStation", color = JournalInk,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 )
-            ) + fadeIn(),
-        ) {
-            Card(
-                shape = RoundedCornerShape(32.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .wrapContentHeight()
-                    .heightIn(max = maxHeight - 32.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(24.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    // 顶部：路线与时间 + 右上角关闭叉号
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = startStation,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    text = endStation,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            Text(
-                                text = stringResource(R.string.journal_arrival_at, arrivalTimeStr),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                        Surface(
-                            onClick = onDismiss,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.action_close),
-                                modifier = Modifier.padding(6.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                val seat = if (!seatNumber.isNullOrBlank() && !carriageNumber.isNullOrBlank()) {
+                    "   ·   " + stringResource(R.string.ticket_seat_format, carriageNumber, seatNumber)
+                } else ""
+                Text(
+                    date + seat, color = Pencil, style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                )
+                HorizontalDivider(color = JournalInk.copy(alpha = 0.42f))
+                Column(Modifier.padding(top = 6.dp).wholeLines()) {
+                    RuledNote(text, editable, scroll.viewportSize, images.isNotEmpty() || audio != null) {
+                        if (it.length <= MaxCharacters) text = it
                     }
-
-                    // 中间：写文字的框（上限 100 字，无冗余说明）
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 100.dp, max = 150.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    ) {
-                        Column(modifier = Modifier.fillMaxSize().padding(10.dp)) {
-                            TextField(
-                                value = contentText,
-                                onValueChange = { if (it.length <= 100) contentText = it },
-                                placeholder = {
-                                    Text(
-                                        text = stringResource(R.string.journal_hint),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                    )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = 15.sp,
-                                    lineHeight = 22.sp,
-                                ),
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent,
-                                    disabledContainerColor = Color.Transparent,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                ),
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                Text(
-                                    text = "" + contentText.length + "/100",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                )
-                            }
-                        }
+                    if (images.isNotEmpty()) {
+                        PinnedPhotos(images) { uri -> if (editable) images = ArrayList(images - uri) }
                     }
-
-                    // 已录制语音的播放胶囊（若有）
-                    val currentAudio = recordedAudioPath
-                    if (currentAudio != null && File(currentAudio).exists() && !isRecording) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            VoicePlayPill(
-                                audioPath = currentAudio,
-                                durationSec = recordedDurationSec,
-                            )
-                            TextButton(
-                                onClick = {
-                                    try { File(currentAudio).delete() } catch (_: Exception) {}
-                                    recordedAudioPath = null
-                                    recordedDurationSec = 0
-                                }
-                            ) {
-                                Text(stringResource(R.string.action_rerecord), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    }
-
-                    // 媒体操作区域：图片按钮 + 录音按钮 + 缩略图
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        // 插入图片按钮
-                        OutlinedButton(
+                }
+                val path = audio
+                if (path != null && !recording) {
+                    val lineHeight = with(LocalDensity.current) { LineSpacing.toDp() }
+                    Row(Modifier.fillMaxWidth().height(lineHeight), verticalAlignment = Alignment.CenterVertically) {
+                        VoicePlayPill(audioPath = path, durationSec = duration, compact = true)
+                        IconButton(
+                            enabled = editable,
                             onClick = {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
+                                discardTempAudio()
+                                audio = null
+                                duration = 0
                             },
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            enabled = selectedImages.size < 3 && !isRecording,
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.AddPhotoAlternate,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            val label = if (selectedImages.isEmpty()) stringResource(R.string.journal_image_label) else stringResource(R.string.journal_image_count, selectedImages.size)
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-
-                        // 录制语音按钮
-                        val recTransition = rememberInfiniteTransition(label = "rec_pulse")
-                        val recPulseScale by recTransition.animateFloat(
-                            initialValue = 1f,
-                            targetValue = 1.05f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(600, easing = FastOutSlowInEasing),
-                                repeatMode = RepeatMode.Reverse
-                            ),
-                            label = "rec_scale"
-                        )
-
-                        OutlinedButton(
-                            onClick = { toggleRecord() },
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            border = if (isRecording) BorderStroke(1.5.dp, MaterialTheme.colorScheme.error) else null,
-                            colors = if (isRecording) ButtonDefaults.outlinedButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
-                                contentColor = MaterialTheme.colorScheme.error
-                            ) else ButtonDefaults.outlinedButtonColors(),
-                            modifier = if (isRecording) Modifier.graphicsLayer {
-                                scaleX = recPulseScale
-                                scaleY = recPulseScale
-                            } else Modifier
-                        ) {
-                            Icon(
-                                imageVector = if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (isRecording) stringResource(R.string.voice_stop_recording, recordingSeconds) else if (recordedAudioPath != null) stringResource(R.string.voice_rerecord) else stringResource(R.string.voice_record),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-
-                        // 已选照片缩略图横排
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            itemsIndexed(selectedImages) { index, uri ->
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                ) {
-                                    AsyncImage(
-                                        model = uri,
-                                        contentDescription = stringResource(R.string.journal_selected_image_cd),
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                    Surface(
-                                        onClick = {
-                                            selectedImages = selectedImages.toMutableList().apply { removeAt(index) }
-                                        },
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .size(14.dp),
-                                        shape = CircleShape,
-                                        color = Color.Black.copy(alpha = 0.6f),
-                                        contentColor = Color.White,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = stringResource(R.string.action_delete),
-                                            modifier = Modifier.padding(1.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 保存手账按钮（录音进行中禁用保存，避免保存未封口文件随后在 onDispose 中被删除）
-                    Button(
-                        onClick = {
-                            if (!isSaving && !isRecording && (contentText.isNotBlank() || selectedImages.isNotEmpty() || recordedAudioPath != null)) {
-                                isSaving = true
-                                triggerVibration()
-                                onSave(contentText.trim(), selectedImages, recordedAudioPath, recordedDurationSec)
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        enabled = !isSaving && !isRecording && (contentText.isNotBlank() || selectedImages.isNotEmpty() || recordedAudioPath != null),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
-                    ) {
-                        if (isSaving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        } else {
-                            Text(
-                                text = stringResource(R.string.action_save_journal),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            Icon(Icons.Default.Close, stringResource(R.string.journal_delete_voice), tint = Pencil)
                         }
                     }
                 }
             }
+
+            HorizontalDivider(color = JournalInk.copy(alpha = 0.25f))
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (!recording) {
+                    IconButton(
+                        enabled = editable && images.size < MaxPhotos,
+                        onClick = {
+                            focus.clearFocus()
+                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        colors = IconButtonDefaults.iconButtonColors(
+                            contentColor = JournalInk, disabledContentColor = Pencil.copy(alpha = 0.35f),
+                        ),
+                    ) {
+                        val label = if (images.isEmpty()) stringResource(R.string.journal_image_label)
+                        else stringResource(R.string.journal_image_count, images.size)
+                        Icon(Icons.Default.AddPhotoAlternate, label)
+                    }
+                }
+                TextButton(
+                    enabled = editable,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = if (recording) Color(0xFF9F3629) else JournalInk,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    onClick = {
+                        focus.clearFocus()
+                        when {
+                            recording -> stopRecording()
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                                PackageManager.PERMISSION_GRANTED -> startRecording()
+                            else -> microphone.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                ) {
+                    Icon(if (recording) Icons.Default.Stop else Icons.Default.Mic, null, Modifier.size(22.dp))
+                    Text(
+                        if (recording) stringResource(R.string.voice_stop_recording, seconds)
+                        else stringResource(R.string.voice_record),
+                    )
+                }
+                if (isSaving) {
+                    Spacer(Modifier.weight(1f))
+                    CircularProgressIndicator(Modifier.size(18.dp), color = JournalInk, strokeWidth = 2.dp)
+                }
+            }
         }
     }
+}
+
+// 文字和相片一共占整数行，下一行的语音始终在两条纸线正中。
+private fun Modifier.wholeLines() = layout { measurable, constraints ->
+    val body = measurable.measure(constraints)
+    val pitch = LineSpacing.toPx()
+    val rows = kotlin.math.ceil((body.height - 0.5f) / pitch).toInt()
+    val height = (rows * pitch + 0.5f).toInt().coerceIn(body.height, constraints.maxHeight)
+    layout(body.width, height) { body.placeRelative(0, 0) }
+}
+
+@Composable
+private fun RuledNote(
+    text: String,
+    enabled: Boolean,
+    viewportHeight: Int,
+    hasAttachments: Boolean,
+    onChange: (String) -> Unit,
+) {
+    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = LineSpacing)
+    BasicTextField(
+        value = text,
+        onValueChange = onChange,
+        enabled = enabled,
+        minLines = if (hasAttachments) 3 else 5,
+        textStyle = style.copy(color = Color(0xFF353832)),
+        cursorBrush = SolidColor(JournalInk),
+        modifier = Modifier.fillMaxWidth().drawBehind {
+            val step = LineSpacing.toPx()
+            var y = step
+            // 横线延伸至可滚动纸页的下沿，照片和录音自然叠在线上。
+            while (y <= size.height + viewportHeight) {
+                drawLine(Color(0x443C766E), Offset(0f, y), Offset(size.width, y), 0.65.dp.toPx())
+                y += step
+            }
+        },
+        decorationBox = { field ->
+            Box {
+                if (text.isEmpty()) Text(stringResource(R.string.journal_hint), style = style, color = Pencil)
+                field()
+            }
+        },
+    )
 }

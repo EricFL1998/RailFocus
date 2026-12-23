@@ -1,6 +1,5 @@
 package com.hsr.railfocus.ui.focus
 
-import android.net.Uri
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -49,10 +48,8 @@ import com.hsr.railfocus.ui.components.CompletionOverlay
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.components.MapLibreView
 import com.hsr.railfocus.ui.components.RouteProgressionStrip
-import com.hsr.railfocus.ui.journal.JournalEditDialog
 import com.hsr.railfocus.ui.theme.Motion
 import org.maplibre.android.geometry.LatLng
-import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -75,6 +72,7 @@ fun FocusSessionScreen(
     viewModel: FocusSessionViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val hasJournalEntries by viewModel.hasJournalEntries.collectAsStateWithLifecycle()
     val keepScreenOnEnabled by viewModel.keepScreenOnEnabled.collectAsStateWithLifecycle()
     val ambientEnabled by viewModel.ambientSoundEnabled.collectAsStateWithLifecycle()
     val focusDensity by viewModel.focusDensity.collectAsStateWithLifecycle()
@@ -82,7 +80,6 @@ fun FocusSessionScreen(
     val view = LocalView.current
 
     var showStopConfirm by remember { mutableStateOf(false) }
-    var showJournalDialog by remember { mutableStateOf(false) }
     var pureModeOverride by remember { mutableStateOf<Boolean?>(null) }
     var routeStripOverride by remember { mutableStateOf<Boolean?>(null) }
     var chromeAlpha by remember { mutableFloatStateOf(1f) }
@@ -275,33 +272,16 @@ fun FocusSessionScreen(
                 stationFact = uiState.stationFact,
                 delayMinutes = uiState.delayMinutes,
                 journal = uiState.journal,
+                hasJournalEntries = hasJournalEntries,
                 memoryRecall = uiState.memoryRecall,
-                onWriteJournal = { showJournalDialog = true },
+                seatNumber = uiState.seatNumber,
+                carriageNumber = uiState.carriageNumber,
+                isSavingJournal = uiState.isSavingJournal,
+                onSaveJournal = viewModel::saveJournal,
                 onBackHome = onBackHome,
             )
         }
 
-        if (showJournalDialog) {
-            val initialImages = remember(uiState.journal?.imagePaths) {
-                uiState.journal?.imagePaths?.map { Uri.fromFile(File(it)) } ?: emptyList()
-            }
-            JournalEditDialog(
-                startStation = uiState.startStation.name,
-                endStation = uiState.endStation.name,
-                seatNumber = uiState.seatNumber,
-                carriageNumber = uiState.carriageNumber,
-                initialContent = uiState.journal?.content ?: "",
-                initialImages = initialImages,
-                initialAudioPath = uiState.journal?.audioPath,
-                initialAudioDurationSec = uiState.journal?.audioDurationSec ?: 0,
-                onDismiss = { showJournalDialog = false },
-                onSave = { text, images, audioPath, audioDurationSec ->
-                    viewModel.saveJournal(text, images, audioPath, audioDurationSec) {
-                        showJournalDialog = false
-                    }
-                },
-            )
-        }
 
         // 取消后的"未完成"车票
         if (uiState.isStopped && !uiState.isCompleted) {

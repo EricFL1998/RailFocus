@@ -36,6 +36,7 @@ fun VoicePlayPill(
     durationSec: Int,
     modifier: Modifier = Modifier,
     labelPrefix: String? = null,
+    compact: Boolean = false,
 ) {
     val context = LocalContext.current
     var isPlaying by remember { mutableStateOf(false) }
@@ -115,10 +116,12 @@ fun VoicePlayPill(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = modifier.clickable { togglePlay() },
+        // 手账里的触控区域占整行，胶囊本身与上下横线留出相同间距。
+        modifier = modifier.clickable { togglePlay() }
+            .then(if (compact) Modifier.fillMaxHeight().wrapContentHeight() else Modifier),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 3.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -154,7 +157,7 @@ private fun AudioWaveVisualizer(
         Icon(
             imageVector = Icons.Default.GraphicEq,
             contentDescription = null,
-            modifier = modifier.size(15.dp),
+            modifier = modifier.size(16.dp),
             tint = tint,
         )
     } else {

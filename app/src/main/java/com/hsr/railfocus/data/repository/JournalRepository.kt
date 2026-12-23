@@ -35,8 +35,8 @@ class JournalRepository @Inject constructor(
             val updated = existing.copy(
                 content = content,
                 imagePathsJson = appJson.encodeToString(imagePaths),
-                audioPath = audioPath ?: existing.audioPath,
-                audioDurationSec = if (audioDurationSec > 0) audioDurationSec else existing.audioDurationSec,
+                audioPath = audioPath,
+                audioDurationSec = if (audioPath != null) audioDurationSec else 0,
                 updatedAt = now,
             )
             journalDataAccess.update(updated)
@@ -71,6 +71,8 @@ class JournalRepository @Inject constructor(
     suspend fun getByStationId(stationId: String): List<JourneyJournal> {
         return journalDataAccess.getByStationId(stationId).map { it.toDomain() }
     }
+
+    fun observeHasEntries(): Flow<Boolean> = journalDataAccess.observeHasEntries()
 
     fun getAllFlow(): Flow<List<JourneyJournal>> {
         return journalDataAccess.getAllFlow().map { list -> list.map { it.toDomain() } }

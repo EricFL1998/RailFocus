@@ -41,6 +41,7 @@ data class FocusSessionUiState(
     val restoredDestinationJson: String = "",
     /** 当前旅程关联的手账（若已写手账） */
     val journal: com.hsr.railfocus.domain.model.JourneyJournal? = null,
+    val isSavingJournal: Boolean = false,
     /** 【那年今日 · 车站旧忆】时光唤醒 */
     val memoryRecall: com.hsr.railfocus.domain.model.MemoryRecall? = null,
 ) {

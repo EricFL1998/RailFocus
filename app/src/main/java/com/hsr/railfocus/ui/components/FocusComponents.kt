@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Train
 import androidx.compose.material.icons.filled.Place
@@ -44,6 +43,7 @@ import androidx.compose.material.icons.filled.LocalMall
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,7 +66,8 @@ import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.model.StationFact
 import com.hsr.railfocus.domain.model.MemoryRecall
 import com.hsr.railfocus.domain.model.JourneyJournal
-import com.hsr.railfocus.ui.journal.CompletionJournalCard
+import com.hsr.railfocus.ui.journal.JournalEditDialog
+import com.hsr.railfocus.ui.journal.JournalTab
 import com.hsr.railfocus.ui.journal.MemoryRecallCard
 import com.hsr.railfocus.ui.focus.*
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
@@ -349,15 +351,21 @@ fun CompletionOverlay(
     completed: Boolean = true,
     delayMinutes: Int = 0,
     journal: JourneyJournal? = null,
-    hasJournal: Boolean = (journal != null),
+    hasJournalEntries: Boolean = false,
     memoryRecall: MemoryRecall? = null,
-    onWriteJournal: (() -> Unit)? = null,
+    seatNumber: String? = null,
+    carriageNumber: String? = null,
+    isSavingJournal: Boolean = false,
+    onSaveJournal: ((String, List<android.net.Uri>, String?, Int) -> Unit)? = null,
     onBackHome: () -> Unit
 ) {
     val reduceMotion = LocalReduceMotion.current
     val scaleAnim = remember { Animatable(if (reduceMotion) 1f else 0.9f) }
     val alphaAnim = remember { Animatable(if (reduceMotion) 1f else 0f) }
     val offsetYAnim = remember { Animatable(if (reduceMotion) 0f else 70f) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var tabBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    val notebook = remember { Animatable(0f) }
 
     LaunchedEffect(reduceMotion) {
         if (reduceMotion) {
@@ -397,20 +405,17 @@ fun CompletionOverlay(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(RailColors.Scrim)
-            .padding(24.dp),
+            .background(RailColors.Scrim),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            shape = RoundedCornerShape(32.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+        Box(
             modifier = Modifier
+                .padding(horizontal = 22.dp)
+                .widthIn(max = 480.dp)
                 .fillMaxWidth()
                 .wrapContentHeight()
-                .heightIn(max = (maxHeight - 64.dp))
+                .heightIn(max = (maxHeight - 96.dp).coerceAtLeast(100.dp))
+                .then(if (editing) Modifier.clearAndSetSemantics {} else Modifier)
                 .graphicsLayer {
                     alpha = alphaAnim.value
                     scaleX = scaleAnim.value
@@ -418,10 +423,16 @@ fun CompletionOverlay(
                     translationY = offsetYAnim.value
                 }
         ) {
+            Card(
+                shape = RoundedCornerShape(32.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 val cardScrollState = rememberScrollState()
                 Column(
                     modifier = Modifier
-                        .padding(horizontal = 24.dp, vertical = 20.dp)
+                        .padding(horizontal = if (this@BoxWithConstraints.maxWidth < 360.dp) 14.dp else 20.dp, vertical = 18.dp)
                         .verticalScroll(cardScrollState),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -711,69 +722,8 @@ fun CompletionOverlay(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (completed) {
-                            if (hasJournal) {
-                                val sealedSource = remember { MutableInteractionSource() }
-                                OutlinedButton(
-                                    onClick = { onWriteJournal?.invoke() },
-                                    interactionSource = sealedSource,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(50.dp)
-                                        .pressScale(sealedSource),
-                                    shape = RoundedCornerShape(25.dp),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant
-                                    ),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Done,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = stringResource(R.string.completion_journal_sealed),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            } else {
-                                val journalBtnSource = remember { MutableInteractionSource() }
-                                Button(
-                                    onClick = { onWriteJournal?.invoke() },
-                                    interactionSource = journalBtnSource,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(54.dp)
-                                        .pressScale(journalBtnSource),
-                                    shape = RoundedCornerShape(27.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    ),
-                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = stringResource(if (memoryRecall != null) R.string.completion_write_new_journal else R.string.completion_write_journal),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                }
-                            }
-                        }
-
-                        if (completed) {
                             val finishSource = remember { MutableInteractionSource() }
-                            FilledTonalButton(
+                            Button(
                                 onClick = onBackHome,
                                 interactionSource = finishSource,
                                 modifier = Modifier
@@ -781,10 +731,6 @@ fun CompletionOverlay(
                                     .height(52.dp)
                                     .pressScale(finishSource),
                                 shape = RoundedCornerShape(26.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                ),
                             ) {
                                 Text(
                                     text = stringResource(R.string.completion_finish),
@@ -814,7 +760,32 @@ fun CompletionOverlay(
                     }
                 }
             }
+            if (completed && onSaveJournal != null) {
+                JournalTab(
+                    saved = journal != null,
+                    progress = notebook.asState(),
+                    onPositioned = { tabBounds = it },
+                    onClick = { editing = true },
+                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = 16.dp),
+                )
+            }
         }
+        if (editing && completed && onSaveJournal != null) {
+            JournalEditDialog(
+                startStation = startStation,
+                endStation = endStation,
+                seatNumber = seatNumber,
+                carriageNumber = carriageNumber,
+                journal = journal,
+                hasJournalEntries = hasJournalEntries,
+                isSaving = isSavingJournal,
+                tabBounds = tabBounds,
+                progress = notebook,
+                onDismiss = { editing = false },
+                onSave = onSaveJournal,
+            )
+        }
+    }
 }
 
 @Composable
@@ -866,28 +837,14 @@ fun PlatformStationSign(
         shadowElevation = 3.dp,
         modifier = modifier
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "◀",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.65f)
-            )
-            Text(
-                text = stationName,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Black,
-                color = Color.White,
-                letterSpacing = 2.sp
-            )
-            Text(
-                text = "▶",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.65f)
-            )
-        }
+        Text(
+            text = stationName,
+            modifier = Modifier.widthIn(min = 144.dp).padding(horizontal = 22.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Black,
+            color = Color.White,
+            letterSpacing = 2.sp,
+            textAlign = TextAlign.Center,
+        )
     }
 }

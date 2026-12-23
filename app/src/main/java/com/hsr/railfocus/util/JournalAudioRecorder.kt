@@ -31,6 +31,7 @@ class JournalAudioRecorder(private val context: Context) {
                 MediaRecorder()
             }
 
+            mediaRecorder = recorder
             recorder.apply {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
@@ -43,7 +44,6 @@ class JournalAudioRecorder(private val context: Context) {
             }
 
             startRealtimeMs = SystemClock.elapsedRealtime()
-            mediaRecorder = recorder
             true
         } catch (_: Exception) {
             cancel()
