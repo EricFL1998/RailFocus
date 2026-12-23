@@ -42,8 +42,6 @@ import com.hsr.railfocus.ui.timeselection.TimeSelectionScreen
 fun RailFocusNavGraph(
     navController: NavHostController,
     sharedTransitionScope: SharedTransitionScope,
-    onHomePhaseChanged: (String) -> Unit = {},
-    onSeatSelectionVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     val viewModel: StartDestinationViewModel = hiltViewModel()
     val startDestination by viewModel.startDestination.collectAsStateWithLifecycle()
@@ -82,8 +80,6 @@ fun RailFocusNavGraph(
                     onFocusTypeSettingsClick = { navController.navigate(Screen.FocusTypeSettings) },
                     onAnnualSummaryClick = { navController.navigate(Screen.AnnualSummary) },
                     sharedTransitionScope = sharedTransitionScope,
-                    onPhaseChanged = onHomePhaseChanged,
-                    onSeatSelectionVisibilityChanged = onSeatSelectionVisibilityChanged,
                 )
             }
 

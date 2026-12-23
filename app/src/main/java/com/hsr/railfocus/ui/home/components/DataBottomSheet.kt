@@ -88,6 +88,7 @@ import com.hsr.railfocus.data.preferences.DailyGoalState
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.runtime.LaunchedEffect
 import com.hsr.railfocus.R
+import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.theme.Motion
@@ -198,13 +199,15 @@ fun DataBottomSheet(
             BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant)
         },
     ) {
-        DataContent(
-            uiState = uiState,
-            dailyGoal = dailyGoal,
-            onGoalSelected = viewModel::setDailyGoal,
-            onAllJourneysClick = onAllJourneysClick,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        WeatherPanel {
+            DataContent(
+                uiState = uiState,
+                dailyGoal = dailyGoal,
+                onGoalSelected = viewModel::setDailyGoal,
+                onAllJourneysClick = onAllJourneysClick,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

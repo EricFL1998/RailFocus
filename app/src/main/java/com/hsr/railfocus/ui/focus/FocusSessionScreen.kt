@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.service.FocusTimerService
 import com.hsr.railfocus.ui.components.CompletionOverlay
+import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.components.MapLibreView
 import com.hsr.railfocus.ui.components.RouteProgressionStrip
 import com.hsr.railfocus.ui.journal.JournalEditDialog
@@ -157,6 +158,10 @@ fun FocusSessionScreen(
                 cameraInsetBottomDp = if (isPureMode) 170 else 290,
                 showLocationMarker = false,
                 basemapLabelOpacity = 0.45f,
+            )
+            MapWeatherLayer(
+                visible = !uiState.isCompleted && !uiState.isStopped,
+                boundedToMap = true,
             )
         }
 

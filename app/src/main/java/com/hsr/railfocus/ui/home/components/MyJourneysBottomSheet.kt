@@ -108,6 +108,7 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.JourneyStatus
 import com.hsr.railfocus.ui.components.BulletTrainIcon
+import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.HistoryViewModel
 import androidx.compose.ui.graphics.luminance
@@ -1411,18 +1412,20 @@ fun MyJourneysBottomSheet(
             BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant)
         },
     ) {
-        MyJourneysContent(
-            uiState = uiState,
-            frequentFlyer = frequentFlyer,
-            unlockedFacts = unlockedFacts,
-            onSettingsClick = onSettingsClick,
-            onFocusTypeSettingsClick = onFocusTypeSettingsClick,
-            isFullyExpanded = isSheetFullyExpanded,
-            onStatusFilter = viewModel::setStatusFilter,
-            onFocusTypeFilter = viewModel::setFocusTypeFilter,
-            onSortOrder = viewModel::setSortOrder,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        WeatherPanel {
+            MyJourneysContent(
+                uiState = uiState,
+                frequentFlyer = frequentFlyer,
+                unlockedFacts = unlockedFacts,
+                onSettingsClick = onSettingsClick,
+                onFocusTypeSettingsClick = onFocusTypeSettingsClick,
+                isFullyExpanded = isSheetFullyExpanded,
+                onStatusFilter = viewModel::setStatusFilter,
+                onFocusTypeFilter = viewModel::setFocusTypeFilter,
+                onSortOrder = viewModel::setSortOrder,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

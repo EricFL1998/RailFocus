@@ -1,0 +1,89 @@
+package com.hsr.railfocus.ui.components.weather
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.hsr.railfocus.domain.model.WeatherCondition
+import com.hsr.railfocus.domain.model.isNightNow
+import com.hsr.railfocus.domain.service.WeatherManager
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
+import javax.inject.Inject
+
+@HiltViewModel
+internal class MapWeatherViewModel @Inject constructor(manager: WeatherManager) : ViewModel() {
+    val condition = manager.activeCondition
+    val coordinates = manager.activeCoordinates
+}
+
+/** 地图上的天气在操作控件下方。 */
+@Composable
+internal fun MapWeatherLayer(
+    visible: Boolean = true,
+    boundedToMap: Boolean = false,
+    viewModel: MapWeatherViewModel = hiltViewModel(),
+) {
+    val condition by viewModel.condition.collectAsStateWithLifecycle()
+    val active = if (visible) condition else null
+    val isNight = when (active) {
+        WeatherCondition.CLEAR, WeatherCondition.CLOUDY -> {
+            val coordinates by viewModel.coordinates.collectAsStateWithLifecycle()
+            rememberNightAt(coordinates)
+        }
+        else -> false
+    }
+
+    WeatherAnimationOverlay(
+        condition = active,
+        isNight = isNight,
+        boundedToMap = boundedToMap,
+        visible = visible,
+    )
+}
+
+/** 只包住次级内容，不改变布局或接收点击。主按钮、弹窗和车票独立绘制在外面。 */
+@Composable
+internal fun WeatherPanel(
+    condition: WeatherCondition? = hiltViewModel<MapWeatherViewModel>().condition.collectAsStateWithLifecycle().value,
+    content: @Composable () -> Unit,
+) {
+    Box {
+        content()
+        WeatherAnimationOverlay(
+            // 光晕和星空只属于地图上方，避免在面板里再出现一次天空。
+            condition = when (condition) {
+                WeatherCondition.CLEAR, WeatherCondition.CLOUDY, WeatherCondition.OVERCAST -> null
+                else -> condition
+            },
+            isNight = false,
+            modifier = Modifier.matchParentSize().graphicsLayer {
+                alpha = 0.42f
+                clip = true
+            },
+        )
+    }
+}
+
+@Composable
+private fun rememberNightAt(coordinates: Pair<Double, Double>): Boolean {
+    val owner = LocalLifecycleOwner.current
+    val initial = remember { isNightNow(coordinates.first, coordinates.second) }
+    return produceState(initialValue = initial, key1 = owner, key2 = coordinates) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = isNightNow(coordinates.first, coordinates.second)
+                delay(60_000L)
+            }
+        }
+    }.value
+}

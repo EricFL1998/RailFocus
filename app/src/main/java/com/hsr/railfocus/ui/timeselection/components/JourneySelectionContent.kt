@@ -39,6 +39,8 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.ui.components.BulletTrainIcon
+import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
+import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.ui.timeselection.TimeSelectionUiState
 import org.maplibre.android.geometry.LatLng
@@ -120,6 +122,7 @@ fun JourneySelectionContent(
                 cameraInsetRightDp = sideInsetDp,
                 cameraInsetBottomDp = bottomPanelHeightWithMargin,
             )
+            MapWeatherLayer()
         }
 
         // 2. 顶部搜索栏与操作区
@@ -311,23 +314,27 @@ fun JourneySelectionContent(
                     .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                TimeDurationPicker(
-                    minDuration = uiState.minDuration,
-                    maxDuration = uiState.maxDuration,
-                    selectedDuration = uiState.selectedDuration,
-                    onDurationSelected = onDurationSelected,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                WeatherPanel {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TimeDurationPicker(
+                            minDuration = uiState.minDuration,
+                            maxDuration = uiState.maxDuration,
+                            selectedDuration = uiState.selectedDuration,
+                            onDurationSelected = onDurationSelected,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
 
-                DestinationList(
-                    destinations = uiState.destinations,
-                    selectedIndex = uiState.selectedDestinationIndex,
-                    isLoading = uiState.isCalculating,
-                    onDestinationSelected = onDestinationSelected,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 220.dp),
-                )
+                        DestinationList(
+                            destinations = uiState.destinations,
+                            selectedIndex = uiState.selectedDestinationIndex,
+                            isLoading = uiState.isCalculating,
+                            onDestinationSelected = onDestinationSelected,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 220.dp),
+                        )
+                    }
+                }
 
                 val startBtnSource = remember { MutableInteractionSource() }
                 val startBtnPressed by startBtnSource.collectIsPressedAsState()

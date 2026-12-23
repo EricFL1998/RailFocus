@@ -16,6 +16,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -53,6 +54,7 @@ import com.hsr.railfocus.service.FocusTimerService
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.MapLibreView
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
+import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
 import com.hsr.railfocus.ui.focus.FocusSessionViewModel
 import com.hsr.railfocus.ui.focus.FocusTypeSelectionPopup
@@ -80,15 +82,12 @@ fun HomeScreen(
     sharedTransitionScope: SharedTransitionScope,
     viewModel: HomeViewModel = hiltViewModel(),
     focusSessionViewModel: FocusSessionViewModel = hiltViewModel(),
-    onPhaseChanged: (String) -> Unit = {},
-    onSeatSelectionVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val focusUiState by focusSessionViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var phase by rememberSaveable { mutableStateOf(HomePhase.None) }
-    LaunchedEffect(phase) { onPhaseChanged(phase.name) }
     var activeDestinationJson by rememberSaveable { mutableStateOf("") }
     var pendingDestination by remember { mutableStateOf<DestinationOption?>(null) }
     var showFocusTypePopup by remember { mutableStateOf(false) }
@@ -245,6 +244,16 @@ fun HomeScreen(
             }
 
             val isPanelActive = phase == HomePhase.MyJourneys || phase == HomePhase.Data
+            // 天气随同一张地图持续播放，位置卡、路线选择和专注控件始终在前景。
+            val phaseTransition = updateTransition(phase, label = "home_phase_content")
+            val inFocus = phase == HomePhase.FocusSession
+            // 返回首页时会先重置旅程状态，待车票退出动画结束再恢复天气。
+            val leavingFocus = phaseTransition.currentState == HomePhase.FocusSession && !inFocus
+            MapWeatherLayer(
+                visible = phase != HomePhase.CheckIn && !leavingFocus &&
+                    !(inFocus && (focusUiState.isCompleted || focusUiState.isStopped)),
+                boundedToMap = inFocus,
+            )
             // 首页层不能一离开 HomePhase.None 就退出组合：那样 location-header /
             // start-journey-button / menu-panel 的 sharedBounds 会瞬间失去形变起点，
             // 只剩一张空地图，路线面板随后才淡入，观感上就是闪现。
@@ -290,11 +299,9 @@ fun HomeScreen(
                 )
             }
 
-            AnimatedContent(
-                targetState = phase,
+            phaseTransition.AnimatedContent(
                 transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(
                     tween(300)) },
-                label = "home_phase_content"
             ) { targetPhase ->
                 when (targetPhase) {
                     HomePhase.JourneySelection -> {
@@ -369,6 +376,7 @@ fun HomeScreen(
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = this@AnimatedContent,
                             showMap = false,
+                            viewModel = focusSessionViewModel,
                         )
                     }
                     else -> Box(Modifier.fillMaxSize())
@@ -427,13 +435,9 @@ fun HomeScreen(
             val focusTypes by viewModel.focusTypes.collectAsStateWithLifecycle()
 
             LaunchedEffect(showFocusTypePopup) {
-                onSeatSelectionVisibilityChanged(showFocusTypePopup)
                 if (showFocusTypePopup) {
                     TicketFeedbackHelper.preload(context)
                 }
-            }
-            DisposableEffect(Unit) {
-                onDispose { onSeatSelectionVisibilityChanged(false) }
             }
 
             if (showFocusTypePopup && pendingDestination != null) {
