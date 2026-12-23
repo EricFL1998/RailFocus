@@ -1,18 +1,15 @@
 package com.hsr.railfocus.ui.passport
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
@@ -40,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.LocalMall
@@ -98,6 +93,8 @@ import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -313,22 +310,12 @@ fun RailfanPassportOverlay(
         }
     }
 
-    fun dismissSmoothly() {
+    fun returnToPocket() {
         if (isClosing) return
         isClosing = true
         scope.launch {
             if (!reduceMotion) {
-                // 从内页直接收起时，合盖和归袋重叠，不在屏幕中央停一次。
-                val folding = opening.value > 0f || opening.isRunning
-                if (folding) {
-                    launch { opening.animateTo(0f, tween(380, easing = LinearEasing)) }
-                }
-                val returnSpec = if (folding) {
-                    tween<Float>(720, easing = CubicBezierEasing(0.65f, 0f, 0.55f, 1f))
-                } else {
-                    tween<Float>(180 + (310 * travel.value).toInt(), easing = ReturnEasing)
-                }
-                travel.animateTo(0f, returnSpec)
+                travel.animateTo(0f, tween(180 + (310 * travel.value).toInt(), easing = ReturnEasing))
             }
             // 即使系统关闭动画或末帧被跳过，也给底层窗口一次绘制机会。
             onPulledOutChange(false)
@@ -454,10 +441,21 @@ fun RailfanPassportOverlay(
         )
     }
 
+    // 点书外和系统返回都只退一层。合盖动画期间不接受第二次收起。
+    fun closeOneStep() {
+        if (selectedStampForFacts != null) {
+            selectedStampForFacts = null
+            return
+        }
+        when (stage) {
+            PassportStage.OPEN -> settleCover(open = false)
+            PassportStage.FLOATING, PassportStage.PULLING_OUT -> returnToPocket()
+            PassportStage.OPENING -> Unit
+        }
+    }
+
     Dialog(
-        onDismissRequest = {
-            if (stage == PassportStage.OPEN) settleCover(open = false) else dismissSmoothly()
-        },
+        onDismissRequest = ::closeOneStep,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -474,13 +472,7 @@ fun RailfanPassportOverlay(
             onDispose {}
         }
 
-        BackHandler {
-            when {
-                selectedStampForFacts != null -> selectedStampForFacts = null
-                stage == PassportStage.OPEN -> settleCover(open = false)
-                else -> dismissSmoothly()
-            }
-        }
+        BackHandler(onBack = ::closeOneStep)
 
         BoxWithConstraints(
             modifier = Modifier
@@ -494,13 +486,7 @@ fun RailfanPassportOverlay(
                 .drawWithContent {
                     drawRect(Color.Black, alpha = 0.68f * travel.value)
                     drawContent()
-                }
-                .clickable(
-                    enabled = !isClosing && (stage == PassportStage.FLOATING || stage == PassportStage.PULLING_OUT),
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { dismissSmoothly() },
-                ),
+                },
             contentAlignment = Alignment.Center,
         ) {
             val screenW = maxWidth
@@ -511,11 +497,13 @@ fun RailfanPassportOverlay(
             // 右半页放大铺开后的目标尺寸（1:1 原生分辨率渲染，缩放只从 pocketScale -> closedScale -> 1.0）
             val pageW = (screenW - 24.dp).coerceIn(1.dp, 420.dp)
             val safe = WindowInsets.safeDrawing.asPaddingValues()
-            val topSpace = safe.calculateTopPadding() + if (screenW - pageW < 120.dp) 56.dp else 4.dp
-            val bottomSpace = safe.calculateBottomPadding() + 4.dp
+            // 窄屏侧边几乎没有留白，在上下两端都留出点按空间。
+            val clearanceY = if (screenW - pageW < 120.dp) 28.dp else 4.dp
+            val topSpace = safe.calculateTopPadding() + clearanceY
+            val bottomSpace = safe.calculateBottomPadding() + clearanceY
             val availableH = (screenH - topSpace - bottomSpace).coerceAtLeast(1.dp)
             val pageH = minOf(screenH * 0.78f, pageW * 1.48f).coerceAtLeast(430.dp).coerceAtMost(availableH)
-            // 矮屏仅在展开时让页面避开关闭按钮与系统栏，出袋时仍对齐原书脊。
+            // 矮屏仅在展开时让页面避开系统栏，出袋时仍对齐原书脊。
             val margin = (screenH - pageH) * 0.5f
             val openOffsetY = with(density) {
                 ((topSpace - margin).coerceAtLeast(0.dp) - (bottomSpace - margin).coerceAtLeast(0.dp)).toPx()
@@ -528,6 +516,27 @@ fun RailfanPassportOverlay(
             val zoom = FocusEasing.transform(((progress - 0.26f) / 0.74f).coerceIn(0f, 1f))
             val pageWidthPx = with(density) { pageW.toPx() }
             val pageHeightPx = with(density) { pageH.toPx() }
+
+            val closeLabel = stringResource(
+                if (stage == PassportStage.OPEN) R.string.passport_close_cover else R.string.passport_close,
+            )
+            val closeOnBlank = if (isClosing || stage == PassportStage.OPENING) Modifier else Modifier
+                .semantics {
+                    onClick(label = closeLabel) {
+                        closeOneStep()
+                        true
+                    }
+                }
+                .pointerInput(stage, pageWidthPx, pageHeightPx, openOffsetY) {
+                    // 展开后左侧内衬一直延伸到屏幕边缘，纸上的留白也属于书本。
+                    val top = (size.height - pageHeightPx) / 2f + openOffsetY
+                    val right = (size.width + pageWidthPx) / 2f
+                    detectTapGestures { tap ->
+                        val onBook = stage == PassportStage.OPEN &&
+                            tap.y in top..(top + pageHeightPx) && tap.x <= right
+                        if (!onBook) closeOneStep()
+                    }
+                }
 
             // 基于卡袋锚点计算精确的起始坐标、缩放比例与袋口裁剪线
             val origin = overlayOriginOnScreen
@@ -590,6 +599,7 @@ fun RailfanPassportOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(closeOnBlank)
                     .drawWithCache {
                         val lipPath = Path().apply {
                             pocketLip(
@@ -750,7 +760,7 @@ fun RailfanPassportOverlay(
                         if ((pageTurn?.leaf ?: currentPage) > 0) {
                             Box(
                                 Modifier.size(pageW, pageH).background(
-                                    paperBackBrush(pageWidthPx, 0f), RoundedCornerShape(0, 6, 6, 0),
+                                    paperBackBrush(pageWidthPx, 0f), BookShape,
                                 ),
                             )
                         }
@@ -778,34 +788,6 @@ fun RailfanPassportOverlay(
                             }
                             .padding(top = headroom),
                     )
-                }
-            }
-
-            // 展开阅读态：仅保留右上角轻关闭按钮，去掉轻触提示与底部页数栏
-            AnimatedVisibility(
-                visible = stage == PassportStage.OPEN && !isClosing,
-                enter = fadeIn(tween(220)),
-                exit = fadeOut(tween(140)),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 12.dp, end = 16.dp),
-            ) {
-                Surface(
-                    onClick = { dismissSmoothly() },
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.45f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.passport_close),
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
                 }
             }
         }
