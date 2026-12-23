@@ -31,42 +31,6 @@ data class PassportStampPage(
 )
 
 /**
- * 城市特色代表物矢量图章枚举。
- */
-enum class StampEmblemType {
-    TEMPLE_OF_HEAVEN,      // 北京 · 天坛祈年殿
-    ORIENTAL_PEARL,        // 上海 · 东方明珠
-    CANTON_TOWER,          // 广州 · 小蛮腰
-    PANDA,                 // 成都/四川 · 大熊猫
-    WEST_LAKE_PAGODA,      // 杭州 · 雷峰塔与西湖断桥
-    TERRACOTTA_PAGODA,     // 西安 · 大雁塔
-    YELLOW_CRANE_TOWER,    // 武汉 · 黄鹤楼
-    HONGYA_STILT_HOUSE,    // 重庆 · 吊脚楼山城
-    ZHONGSHAN_GATE,        // 南京 · 明城墙城门
-    SUZHOU_GARDEN,         // 苏州/江南 · 园林月洞门
-    TIANJIN_EYE,           // 天津 · 摩天轮之眼
-    SHENZHEN_SKYLINE,      // 深圳 · 现代摩天群
-    ST_SOPHIA_DOME,        // 哈尔滨/东北 · 洋葱头穹顶
-    KARST_PEAKS,           // 桂林/广西 · 喀斯特山水扁舟
-    POTALA_PALACE,         // 拉萨/西藏 · 布达拉宫
-    SNOW_LOTUS_TIANSHAN,   // 乌鲁木齐/新疆 · 天山雪峰弯月
-    COCONUT_PALM,          // 三亚/海南/厦门 · 椰林海浪
-    LIGHTHOUSE_SAIL,       // 青岛/大连/宁波/沿海 · 灯塔风帆
-    TENGWANG_PAVILION,     // 南昌/长沙/湖湘赣 · 飞檐古阁
-    PORCELAIN_VASE,        // 景德镇/陶瓷名城 · 青花瓷瓶
-    GRASSLAND_YURT,        // 呼和浩特/内蒙古 · 草原蒙古包
-    DESERT_CAMEL,          // 敦煌/兰州/大西北 · 丝路驼铃
-    PINE_MOUNTAIN,         // 黄山/泰安/云南/贵州 · 奇松云海
-    LOTUS_SPRING,          // 济南/郑州/中原 · 泉城荷韵
-    ANCIENT_COURTYARD,     // 太原/洛阳/晋冀豫 · 古城牌楼
-    BRIDGE_HARBOR,         // 香港/澳门/珠海 · 跨海大桥维港
-    INDUSTRIAL_STEAM_LOCO, // 沈阳/长春/工业重镇 · 经典机车
-    BAMBOO_TEA,            // 茶乡竹韵
-    RIVER_WATERFALL,       // 宜昌/安顺/三峡瀑布
-    HIGH_SPEED_BRIDGE,     // 通用铁路山河拱桥
-}
-
-/**
  * 铁路纪念章的版式，按城市名称稳定分配。
  */
 enum class StampShapeStyle {
