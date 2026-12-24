@@ -45,7 +45,7 @@ class HistoryViewModelTest {
         getJourneyHistoryUseCase = mockk()
         every { getJourneyHistoryUseCase.invoke() } returns flowOf(emptyList())
 
-        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
+        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true), mockk(relaxed = true))
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -60,7 +60,7 @@ class HistoryViewModelTest {
         getJourneyHistoryUseCase = mockk()
         every { getJourneyHistoryUseCase.invoke() } returns flowOf(listOf(record))
 
-        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
+        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true), mockk(relaxed = true))
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -87,7 +87,7 @@ class HistoryViewModelTest {
         getJourneyHistoryUseCase = mockk()
         every { getJourneyHistoryUseCase.invoke() } returns flowOf(listOf(cancelled))
 
-        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
+        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true), mockk(relaxed = true))
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -110,7 +110,7 @@ class HistoryViewModelTest {
         getJourneyHistoryUseCase = mockk()
         every { getJourneyHistoryUseCase.invoke() } returns flowOf(listOf(active))
 
-        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
+        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true), mockk(relaxed = true))
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -125,7 +125,7 @@ class HistoryViewModelTest {
         getJourneyHistoryUseCase = mockk()
         every { getJourneyHistoryUseCase.invoke() } returns flow
 
-        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
+        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true), mockk(relaxed = true))
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.isEmpty)
 

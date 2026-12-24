@@ -42,9 +42,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.hsr.railfocus.R
+import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.PermissionType
 import kotlinx.coroutines.launch
 import com.hsr.railfocus.data.repository.UpdateCheckResult
+import com.hsr.railfocus.ui.account.UserAvatar
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
 import com.hsr.railfocus.ui.theme.pressScale
 
@@ -56,9 +58,12 @@ import com.hsr.railfocus.ui.theme.pressScale
 fun SettingsScreen(
     onBack: () -> Unit,
     onNavigateToFocusTypeSettings: (() -> Unit)? = null,
+    onNavigateToAuth: (() -> Unit)? = null,
+    onNavigateToAccountSettings: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val authState by viewModel.authState.collectAsState()
     val ambientEnabled by viewModel.ambientSoundEnabled.collectAsState()
     val ambientVolume by viewModel.ambientSoundVolume.collectAsState()
     val stationAnnouncementEnabled by viewModel.stationAnnouncementEnabled.collectAsState()
@@ -111,9 +116,10 @@ fun SettingsScreen(
         }
     }
 
-    // 打开设置页时自动静默检查一次更新；有新版本时弹窗提示
+    // 打开设置页时自动静默检查一次更新，并同步最新账号资料
     LaunchedEffect(Unit) {
         viewModel.checkForUpdate(appVersion, silent = true)
+        viewModel.refreshAccountIfLoggedIn()
     }
 
     // 手动检查的结果通过 snackbar 反馈（有新版本时走弹窗，不在这里提示）
@@ -235,6 +241,19 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // 顶部独立账户信息块（已登录：头像 + 昵称，点击进入账户设置；未登录：显示未登录，点击去登录）
+            SettingsAccountCard(
+                authState = authState,
+                onClick = {
+                    if (authState is AuthState.LoggedIn) {
+                        onNavigateToAccountSettings?.invoke()
+                    } else {
+                        onNavigateToAuth?.invoke()
+                    }
+                },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+
             // 未授予的权限（含可选权限）逐项提醒
             val missingPermissions = permissionStates.filter {
                 it.status != com.hsr.railfocus.domain.model.PermissionStatus.GRANTED
@@ -934,5 +953,98 @@ private fun SettingsClickableItem(
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
             modifier = Modifier.size(18.dp)
         )
+    }
+}
+
+@Composable
+internal fun SettingsAccountCard(
+    authState: AuthState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val user = (authState as? AuthState.LoggedIn)?.user
+    val interactionSource = remember { MutableInteractionSource() }
+    Card(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        modifier = modifier
+            .fillMaxWidth()
+            .pressScale(interactionSource),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            UserAvatar(user = user, size = 52.dp)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (user != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = user.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                        )
+                        if (user.isPro()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (user.proExpiresAt == null) {
+                                            R.string.account_tier_pro_lifetime
+                                        } else {
+                                            R.string.account_tier_pro
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Black,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = user.email.ifBlank { stringResource(R.string.account_uid_format, user.uid) },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.account_not_logged_in),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.account_not_logged_in_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }

@@ -7,6 +7,7 @@ import com.hsr.railfocus.data.location.LocationManager
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.data.repository.AppUpdateInfo
 import com.hsr.railfocus.data.repository.AppUpdateRepository
+import com.hsr.railfocus.data.repository.FactsSyncRepository
 import com.hsr.railfocus.data.repository.UpdateCheckResult
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.data.repository.StationRepository
@@ -36,6 +37,7 @@ class HomeViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val focusTypeRepository: com.hsr.railfocus.data.repository.FocusTypeRepository,
     private val appUpdateRepository: AppUpdateRepository,
+    private val factsSyncRepository: FactsSyncRepository,
     private val weatherRepository: WeatherRepository,
     private val weatherManager: WeatherManager,
 ) : ViewModel() {
@@ -65,6 +67,20 @@ class HomeViewModel @Inject constructor(
         loadNearbyStations()
         observeSavedLocationChanges()
         checkForUpdateOnLaunch()
+        syncCloudFactsOnLaunch()
+    }
+
+    /**
+     * 冷启动静默同步云端趣味知识增量（6 小时节流，离线自动降级为内置知识库）。
+     */
+    private fun syncCloudFactsOnLaunch() {
+        viewModelScope.launch {
+            runCatching {
+                factsSyncRepository.warmUpFromLocalCache()
+                kotlinx.coroutines.delay(2000)
+                factsSyncRepository.syncIfNeeded(force = false)
+            }
+        }
     }
 
     /**

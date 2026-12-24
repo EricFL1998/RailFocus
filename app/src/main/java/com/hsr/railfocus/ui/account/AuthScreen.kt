@@ -1,0 +1,433 @@
+package com.hsr.railfocus.ui.account
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Pin
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hsr.railfocus.R
+import com.hsr.railfocus.ui.theme.pressScale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AuthScreen(
+    onBack: () -> Unit,
+    onAuthSuccess: () -> Unit,
+    viewModel: AuthViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(uiState.authCompleted) {
+        if (uiState.authCompleted) {
+            onAuthSuccess()
+        }
+    }
+
+    AuthScreenContent(
+        uiState = uiState,
+        onBack = onBack,
+        onModeChange = viewModel::setMode,
+        onEmailChange = viewModel::onEmailChanged,
+        onOtpCodeChange = viewModel::onOtpCodeChanged,
+        onPasswordChange = viewModel::onPasswordChanged,
+        onNicknameChange = viewModel::onNicknameChanged,
+        onSendOtp = viewModel::sendOtp,
+        onSubmit = viewModel::submit,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AuthScreenContent(
+    uiState: AuthUiState,
+    onBack: () -> Unit,
+    onModeChange: (AuthMode) -> Unit,
+    onEmailChange: (String) -> Unit,
+    onOtpCodeChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onNicknameChange: (String) -> Unit,
+    onSendOtp: () -> Unit,
+    onSubmit: () -> Unit,
+) {
+    var passwordVisible by remember { mutableStateOf(false) }
+
+    val titleRes = when (uiState.mode) {
+        AuthMode.LOGIN -> R.string.account_auth_login_title
+        AuthMode.REGISTER -> R.string.account_auth_register_title
+        AuthMode.RESET_PASSWORD -> R.string.account_auth_reset_title
+    }
+
+    Scaffold(
+        topBar = {
+            LargeTopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(titleRes),
+                        fontWeight = FontWeight.Black,
+                    )
+                },
+                navigationIcon = {
+                    val backSource = remember { MutableInteractionSource() }
+                    FilledTonalIconButton(
+                        onClick = onBack,
+                        interactionSource = backSource,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .pressScale(backSource),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.selection_back),
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                ),
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // 登录 / 注册 双段切换胶囊（找回密码时收起）
+            if (uiState.mode != AuthMode.RESET_PASSWORD) {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ModeChip(
+                            label = stringResource(R.string.account_tab_login),
+                            selected = uiState.mode == AuthMode.LOGIN,
+                            onClick = { onModeChange(AuthMode.LOGIN) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        ModeChip(
+                            label = stringResource(R.string.account_tab_register),
+                            selected = uiState.mode == AuthMode.REGISTER,
+                            onClick = { onModeChange(AuthMode.REGISTER) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            // 表单卡片
+            Card(
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    OutlinedTextField(
+                        value = uiState.email,
+                        onValueChange = onEmailChange,
+                        label = { Text(stringResource(R.string.account_email_label)) },
+                        placeholder = { Text(stringResource(R.string.account_email_placeholder)) },
+                        leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next,
+                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    AnimatedVisibility(
+                        visible = uiState.mode == AuthMode.REGISTER || uiState.mode == AuthMode.RESET_PASSWORD,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = uiState.otpCode,
+                                onValueChange = onOtpCodeChange,
+                                label = { Text(stringResource(R.string.account_otp_label)) },
+                                placeholder = { Text(stringResource(R.string.account_otp_placeholder)) },
+                                leadingIcon = { Icon(Icons.Default.Pin, contentDescription = null) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Next,
+                                ),
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                            FilledTonalButton(
+                                onClick = onSendOtp,
+                                enabled = !uiState.isSendingOtp && uiState.otpCooldownSec == 0,
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.height(54.dp),
+                            ) {
+                                if (uiState.isSendingOtp) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Text(
+                                        text = if (uiState.otpCooldownSec > 0) {
+                                            stringResource(R.string.account_send_otp_countdown, uiState.otpCooldownSec)
+                                        } else {
+                                            stringResource(R.string.account_send_otp)
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = uiState.password,
+                        onValueChange = onPasswordChange,
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (uiState.mode == AuthMode.RESET_PASSWORD) {
+                                        R.string.account_new_password_label
+                                    } else {
+                                        R.string.account_password_label
+                                    },
+                                ),
+                            )
+                        },
+                        placeholder = { Text(stringResource(R.string.account_password_hint)) },
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = null,
+                                )
+                            }
+                        },
+                        singleLine = true,
+                        visualTransformation = if (passwordVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = if (uiState.mode == AuthMode.REGISTER) ImeAction.Next else ImeAction.Done,
+                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    AnimatedVisibility(visible = uiState.mode == AuthMode.REGISTER) {
+                        OutlinedTextField(
+                            value = uiState.nickname,
+                            onValueChange = onNicknameChange,
+                            label = { Text(stringResource(R.string.account_nickname_label)) },
+                            placeholder = { Text(stringResource(R.string.account_nickname_placeholder)) },
+                            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    uiState.infoMessage?.let { info ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = info,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+
+                    uiState.errorMessage?.let { err ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    val actionLabel = when (uiState.mode) {
+                        AuthMode.LOGIN -> stringResource(R.string.account_action_login)
+                        AuthMode.REGISTER -> stringResource(R.string.account_action_register)
+                        AuthMode.RESET_PASSWORD -> stringResource(R.string.account_action_reset)
+                    }
+
+                    Button(
+                        onClick = onSubmit,
+                        enabled = !uiState.isSubmitting,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                    ) {
+                        if (uiState.isSubmitting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        } else {
+                            Text(
+                                text = actionLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 找回密码 / 返回登录入口
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                when (uiState.mode) {
+                    AuthMode.LOGIN -> TextButton(onClick = { onModeChange(AuthMode.RESET_PASSWORD) }) {
+                        Text(stringResource(R.string.account_forgot_password))
+                    }
+                    AuthMode.RESET_PASSWORD -> TextButton(onClick = { onModeChange(AuthMode.LOGIN) }) {
+                        Text(stringResource(R.string.account_back_to_login))
+                    }
+                    AuthMode.REGISTER -> Unit
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = modifier.height(44.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            )
+        }
+    }
+}

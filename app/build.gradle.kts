@@ -31,7 +31,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "SYNC_BASE_URL", "\"http://49.234.37.203:8080\"")
+        }
         release {
+            buildConfigField("String", "SYNC_BASE_URL", "\"https://sync.railfocus.cn\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -46,6 +50,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         // 面向直装 APK 分发（GitHub Releases / 本地安装）：启用 ZIP 压缩 native .so 与 .dex，大幅缩减安装包体积

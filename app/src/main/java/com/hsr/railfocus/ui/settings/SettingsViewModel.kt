@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hsr.railfocus.data.repository.AppUpdateRepository
 import com.hsr.railfocus.data.repository.AppUpdateInfo
+import com.hsr.railfocus.data.repository.AuthRepository
 import com.hsr.railfocus.data.repository.UpdateCheckResult
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.domain.service.DestinationCalculator
+import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.PermissionState
 import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.domain.repository.PermissionRepository
@@ -37,10 +39,22 @@ class SettingsViewModel @Inject constructor(
     private val journeyRepository: com.hsr.railfocus.data.repository.JourneyRepository,
     private val destinationCalculator: DestinationCalculator,
     private val appUpdateRepository: AppUpdateRepository,
+    private val authRepository: AuthRepository,
     private val exportUserDataUseCase: ExportUserDataUseCase,
     private val importUserDataUseCase: ImportUserDataUseCase,
     private val permissionRepository: PermissionRepository,
 ) : ViewModel() {
+
+    val authState: StateFlow<AuthState> = authRepository.authState
+
+    fun refreshAccountIfLoggedIn() {
+        viewModelScope.launch {
+            authRepository.ensureLoaded()
+            if (authRepository.authState.value is AuthState.LoggedIn) {
+                authRepository.refreshProfile()
+            }
+        }
+    }
 
     private val _permissionStates = MutableStateFlow<List<PermissionState>>(emptyList())
 

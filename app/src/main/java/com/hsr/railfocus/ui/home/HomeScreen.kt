@@ -79,6 +79,7 @@ fun HomeScreen(
     onAllJourneysClick: () -> Unit,
     onFocusTypeSettingsClick: () -> Unit = {},
     onAnnualSummaryClick: () -> Unit = {},
+    onAccountClick: (isLoggedIn: Boolean) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope,
     viewModel: HomeViewModel = hiltViewModel(),
     focusSessionViewModel: FocusSessionViewModel = hiltViewModel(),
@@ -418,7 +419,11 @@ fun HomeScreen(
                     onFocusTypeSettingsClick = {
                         phase = HomePhase.None
                         onFocusTypeSettingsClick()
-                    }
+                    },
+                    onAccountClick = { isLoggedIn ->
+                        phase = HomePhase.None
+                        onAccountClick(isLoggedIn)
+                    },
                 )
             }
             if (phase == HomePhase.Data) {

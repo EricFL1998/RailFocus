@@ -79,6 +79,9 @@ fun RailFocusNavGraph(
                     onAllJourneysClick = { navController.navigate(Screen.AllJourneys) },
                     onFocusTypeSettingsClick = { navController.navigate(Screen.FocusTypeSettings) },
                     onAnnualSummaryClick = { navController.navigate(Screen.AnnualSummary) },
+                    onAccountClick = { isLoggedIn ->
+                        navController.navigate(if (isLoggedIn) Screen.AccountSettings else Screen.Auth)
+                    },
                     sharedTransitionScope = sharedTransitionScope,
                 )
             }
@@ -126,6 +129,8 @@ fun RailFocusNavGraph(
                 com.hsr.railfocus.ui.settings.SettingsScreen(
                     onBack = { navController.popBackStack() },
                     onNavigateToFocusTypeSettings = { navController.navigate(Screen.FocusTypeSettings) },
+                    onNavigateToAuth = { navController.navigate(Screen.Auth) },
+                    onNavigateToAccountSettings = { navController.navigate(Screen.AccountSettings) },
                 )
             }
 
@@ -163,6 +168,32 @@ fun RailFocusNavGraph(
             ) {
                 com.hsr.railfocus.ui.annual.AnnualSummaryScreen(
                     onBack = { navController.popBackStack() },
+                )
+            }
+
+            // 登录 / 注册 / 找回密码页
+            composable<Screen.Auth>(
+                enterTransition = { pagePushEnter() },
+                exitTransition = { pagePushExit() },
+                popEnterTransition = { pagePopEnter() },
+                popExitTransition = { pagePopExit() },
+            ) {
+                com.hsr.railfocus.ui.account.AuthScreen(
+                    onBack = { navController.popBackStack() },
+                    onAuthSuccess = { navController.popBackStack() },
+                )
+            }
+
+            // 账户设置页
+            composable<Screen.AccountSettings>(
+                enterTransition = { pagePushEnter() },
+                exitTransition = { pagePushExit() },
+                popEnterTransition = { pagePopEnter() },
+                popExitTransition = { pagePopExit() },
+            ) {
+                com.hsr.railfocus.ui.account.AccountSettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onSignedOut = { navController.popBackStack() },
                 )
             }
         }
@@ -216,4 +247,6 @@ private fun NavDestination.isSlidePage(): Boolean =
         hasRoute<Screen.AllJourneys>() ||
         hasRoute<Screen.FocusTypeSettings>() ||
         hasRoute<Screen.TimeSelection>() ||
-        hasRoute<Screen.AnnualSummary>()
+        hasRoute<Screen.AnnualSummary>() ||
+        hasRoute<Screen.Auth>() ||
+        hasRoute<Screen.AccountSettings>()

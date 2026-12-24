@@ -114,8 +114,10 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.R
+import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.JourneyStatus
+import com.hsr.railfocus.ui.account.UserAvatarButton
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.components.PocketFront
@@ -145,9 +147,11 @@ import kotlin.random.Random
 @Composable
 fun MyJourneysContent(
     uiState: HistoryUiState,
+    authState: AuthState = AuthState.LoggedOut,
     frequentFlyer: FrequentFlyerState = FrequentFlyerState(),
     unlockedFacts: Set<String> = emptySet(),
     onSettingsClick: () -> Unit,
+    onAccountClick: () -> Unit = {},
     onFocusTypeSettingsClick: () -> Unit,
     onStatusFilter: (JourneyStatus?) -> Unit,
     onFocusTypeFilter: (String?) -> Unit,
@@ -272,7 +276,7 @@ fun MyJourneysContent(
         modifier = modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 头部：「我的」醒目标题 + 右上角设置按钮
+        // 头部：「我的」醒目标题 + 右上角设置与个人头像
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -287,22 +291,33 @@ fun MyJourneysContent(
                 fontWeight = FontWeight.Black,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            val settingsSource = remember { MutableInteractionSource() }
-            FilledTonalIconButton(
-                onClick = onSettingsClick,
-                interactionSource = settingsSource,
-                shape = CircleShape,
-                modifier = Modifier
-                    .size(44.dp)
-                    .pressScale(settingsSource),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = stringResource(R.string.home_settings),
+                val settingsSource = remember { MutableInteractionSource() }
+                FilledTonalIconButton(
+                    onClick = onSettingsClick,
+                    interactionSource = settingsSource,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .pressScale(settingsSource),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = stringResource(R.string.home_settings),
+                    )
+                }
+                UserAvatarButton(
+                    authState = authState,
+                    contentDescriptionText = stringResource(R.string.account_avatar_cd),
+                    onClick = onAccountClick,
+                    size = 44.dp,
                 )
             }
         }
@@ -1107,12 +1122,14 @@ fun MyJourneysBottomSheet(
     onDismiss: () -> Unit,
     onSettingsClick: () -> Unit,
     onFocusTypeSettingsClick: () -> Unit,
+    onAccountClick: (isLoggedIn: Boolean) -> Unit = {},
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = false,
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val authState by viewModel.authState.collectAsStateWithLifecycle()
     val frequentFlyer by viewModel.frequentFlyerState.collectAsStateWithLifecycle()
     val unlockedFacts by viewModel.unlockedCityFacts.collectAsStateWithLifecycle()
     val isSheetFullyExpanded = sheetState.targetValue == SheetValue.Expanded
@@ -1131,9 +1148,11 @@ fun MyJourneysBottomSheet(
         WeatherPanel {
             MyJourneysContent(
                 uiState = uiState,
+                authState = authState,
                 frequentFlyer = frequentFlyer,
                 unlockedFacts = unlockedFacts,
                 onSettingsClick = onSettingsClick,
+                onAccountClick = { onAccountClick(authState is AuthState.LoggedIn) },
                 onFocusTypeSettingsClick = onFocusTypeSettingsClick,
                 isFullyExpanded = isSheetFullyExpanded,
                 onStatusFilter = viewModel::setStatusFilter,

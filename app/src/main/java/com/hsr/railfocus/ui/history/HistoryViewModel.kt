@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.hsr.railfocus.R
 import com.hsr.railfocus.data.preferences.DailyGoalState
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
+import com.hsr.railfocus.data.repository.AuthRepository
+import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.JourneyRecord
 import com.hsr.railfocus.domain.usecase.GetJourneyHistoryUseCase
@@ -43,7 +45,10 @@ class HistoryViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val getJourneyHistoryUseCase: GetJourneyHistoryUseCase,
     private val preferencesRepository: UserPreferencesRepository,
+    private val authRepository: AuthRepository,
 ) : ViewModel() {
+
+    val authState: StateFlow<AuthState> = authRepository.authState
 
     private val _uiState = MutableStateFlow(HistoryUiState())
     val uiState: StateFlow<HistoryUiState> = _uiState.asStateFlow()
