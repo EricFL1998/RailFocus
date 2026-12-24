@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -226,7 +229,14 @@ internal fun AuthScreenContent(
                                 value = uiState.otpCode,
                                 onValueChange = onOtpCodeChange,
                                 label = { Text(stringResource(R.string.account_otp_label)) },
-                                placeholder = { Text(stringResource(R.string.account_otp_placeholder)) },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(R.string.account_otp_placeholder),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                                 leadingIcon = { Icon(Icons.Default.Pin, contentDescription = null) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(
@@ -240,7 +250,11 @@ internal fun AuthScreenContent(
                                 onClick = onSendOtp,
                                 enabled = !uiState.isSendingOtp && uiState.otpCooldownSec == 0,
                                 shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.height(54.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .width(114.dp)
+                                    .height(56.dp),
                             ) {
                                 if (uiState.isSendingOtp) {
                                     CircularProgressIndicator(
@@ -254,7 +268,12 @@ internal fun AuthScreenContent(
                                         } else {
                                             stringResource(R.string.account_send_otp)
                                         },
-                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
                             }
