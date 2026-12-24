@@ -16,11 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,11 +25,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
@@ -65,10 +61,7 @@ fun DestinationList(
     modifier: Modifier = Modifier,
     onDestinationSelected: ((Int) -> Unit)? = null,
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         if (isLoading && destinations.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -103,6 +96,7 @@ fun DestinationList(
             DestinationSnapPicker(
                 destinations = destinations,
                 selectedIndex = selectedIndex,
+                viewportWidth = maxWidth,
             ) { index ->
                 onDestinationSelected?.invoke(index)
             }
@@ -115,19 +109,13 @@ fun DestinationList(
 private fun DestinationSnapPicker(
     destinations: List<DestinationOption>,
     selectedIndex: Int,
+    viewportWidth: Dp,
     onIndexSelected: (Int) -> Unit,
 ) {
-    val density = LocalDensity.current
     val boxWidth = 92.dp
     val spacing = 8.dp
-    val boxWidthPx = with(density) { boxWidth.toPx() }
-    val spacingPx = with(density) { spacing.toPx() }
-
-    var viewportWidthPx by remember { mutableIntStateOf(0) }
-    val centerPadding = with(density) {
-        val pageWidth = boxWidthPx + spacingPx
-        ((viewportWidthPx / 2f) - (pageWidth / 2f)).coerceAtLeast(0f).toDp()
-    }
+    val pageWidth = boxWidth + spacing
+    val centerPadding = ((viewportWidth - pageWidth) / 2).coerceAtLeast(0.dp)
 
     val pagerState = rememberPagerState(
         initialPage = selectedIndex.coerceIn(0, destinations.size - 1),
@@ -167,16 +155,14 @@ private fun DestinationSnapPicker(
 
     HorizontalPager(
         state = pagerState,
-        pageSize = PageSize.Fixed(boxWidth + spacing),
+        pageSize = PageSize.Fixed(pageWidth),
         contentPadding = PaddingValues(horizontal = centerPadding),
-        beyondViewportPageCount = 5,
+        beyondViewportPageCount = 1,
         flingBehavior = PagerDefaults.flingBehavior(
             state = pagerState,
             snapPositionalThreshold = 0.5f,
         ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .onSizeChanged { size -> viewportWidthPx = size.width },
+        modifier = Modifier.fillMaxWidth(),
     ) { page ->
         val destination = destinations[page]
         // 视觉选中态实时跟随 pagerState.currentPage，确保滑过中心即刻丝滑过渡（路由重算仍保留 80ms 防抖）

@@ -114,8 +114,6 @@ fun AllJourneysScreen(
             initialZoom = OVERVIEW_ZOOM,
             minZoom = OVERVIEW_ZOOM,
             maxZoom = 12.0,
-            // 固定为 1：地图始终按“路线视角”渲染，线路全量可见
-            transitionProgress = 1f,
             stations = emptyList(),
             showStationMarkers = false,
             overviewCamera = overviewCamera,

@@ -167,7 +167,6 @@ fun FocusSessionScreen(
                 modifier = Modifier.fillMaxSize(),
                 initialPosition = startLatLng,
                 initialZoom = 4.0,
-                transitionProgress = 1f,
                 stations = emptyList(),
                 showStationMarkers = false,
                 cameraTargetBounds = cameraTargetBounds,

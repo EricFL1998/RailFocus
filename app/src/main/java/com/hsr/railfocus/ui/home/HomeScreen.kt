@@ -53,6 +53,7 @@ import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.service.FocusTimerService
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.MapLibreView
+import com.hsr.railfocus.ui.components.MapViewport
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
@@ -117,10 +118,8 @@ fun HomeScreen(
     }
 
     val homeTarget = uiState.currentLocation
-    val initialZoom = 4.0
-
-    val isRoutePerspective = phase == HomePhase.JourneySelection || phase == HomePhase.FocusSession || phase == HomePhase.CheckIn
-    val transitionProgress by animateFloatAsState(
+    val isRoutePerspective = phase.showsRoute
+    val routeOpacity = animateFloatAsState(
         // 只有路线相关阶段才驱动转场进度；打开"我的/数据"面板时进度保持 0，
         // 避免相机把上次遗留的路线数据当作"进入路线"来框选。
         targetValue = if (isRoutePerspective) 1f else 0f,
@@ -132,6 +131,16 @@ fun HomeScreen(
         },
         label = "phase_transition"
     )
+    // 首页和相机只关心转场方向及端点，逐帧的透明度由地图图层单独消费。
+    val viewport by remember {
+        derivedStateOf {
+            when {
+                phase.showsRoute -> if (routeOpacity.value >= 1f) MapViewport.Route else MapViewport.EnteringRoute
+                routeOpacity.value > 0f -> MapViewport.LeavingRoute
+                else -> MapViewport.Home
+            }
+        }
+    }
 
     var lastFocusPath by remember { mutableStateOf<List<Station>?>(null) }
     var lastFocusSegments by remember { mutableStateOf<List<List<com.hsr.railfocus.util.GeoPoint>>>(emptyList()) }
@@ -157,7 +166,7 @@ fun HomeScreen(
 
     // 稳定回到首页（退出转场结束）后才丢弃快照并重置时长，使用 snapshotFlow 避免每帧重启协程
     LaunchedEffect(Unit) {
-        snapshotFlow { phase == HomePhase.None && transitionProgress == 0f }
+        snapshotFlow { phase == HomePhase.None && viewport == MapViewport.Home }
             .distinctUntilChanged()
             .filter { it }
             .collect {
@@ -181,10 +190,8 @@ fun HomeScreen(
         } catch (_: Exception) {}
     }
 
-    // 预设为路线选择底部面板的真实估算高度（时间胶囊 + 刻度尺 + 目的卡片 + 开始按钮），
-    // 避免首次点击“开始旅程”时因默认值 180dp 与实测高度差距过大而触发二次相机补位动画
-    var bottomPanelHeightWithMargin by remember { androidx.compose.runtime.mutableIntStateOf(310) }
-    var bottomPanelMeasured by remember { mutableStateOf(false) }
+    // 首次进入用实测高度一次框选，后续进入复用上次的测量值。
+    var bottomPanelHeightWithMargin by remember { mutableIntStateOf(0) }
 
     Box(
         modifier = Modifier
@@ -192,9 +199,8 @@ fun HomeScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
             val cameraState = computeCameraState(
-                progress = transitionProgress,
+                isExiting = viewport == MapViewport.LeavingRoute,
                 homeTarget = homeTarget,
-                startStation = if (phase == HomePhase.JourneySelection || phase == HomePhase.CheckIn) timeSelectionUiState.startStation else uiState.currentStation,
                 selectedDestination = timeSelectionUiState.selectedDestination,
                 selectedRouteSegments = timeSelectionUiState.selectedRouteSegments,
                 phase = phase,
@@ -213,10 +219,13 @@ fun HomeScreen(
                     timeSelectionUiState.startStation.let { LatLng(it.lat, it.lng) }
                 } else null,
                 initialZoom = 4.0,
-                transitionProgress = transitionProgress,
+                viewport = viewport,
+                routeOpacity = routeOpacity,
                 stations = emptyList(),
                 showStationMarkers = true,
-                cameraTargetBounds = cameraState.targetBounds,
+                cameraTargetBounds = if (phase == HomePhase.JourneySelection && bottomPanelHeightWithMargin == 0) {
+                    emptyList()
+                } else cameraState.targetBounds,
                 routeStations = cameraState.routeStations,
                 routeSegments = cameraState.routeSegments,
                 trainProgress = focusUiState.overallProgress,
@@ -325,12 +334,14 @@ fun HomeScreen(
                             searchResults = searchResults,
                             onDismiss = { phase = HomePhase.None },
                             onStartJourney = { destination: DestinationOption ->
-                                pendingDestination = destination
-                                showFocusTypePopup = true
+                                // 退出时共享按钮仍在淡出，不能从首页误开选座。
+                                if (phase == HomePhase.JourneySelection) {
+                                    pendingDestination = destination
+                                    showFocusTypePopup = true
+                                }
                             },
                             onBottomPanelHeightChanged = { height: Int ->
                                 bottomPanelHeightWithMargin = height
-                                bottomPanelMeasured = true
                             },
                         )
                     }
@@ -499,7 +510,9 @@ fun HomeScreen(
 private const val HOME_LAYER_FADE_MS = 300
 
 private enum class HomePhase {
-    None, MyJourneys, Data, JourneySelection, CheckIn, FocusSession
+    None, MyJourneys, Data, JourneySelection, CheckIn, FocusSession;
+
+    val showsRoute get() = this == JourneySelection || this == CheckIn || this == FocusSession
 }
 
 private data class CameraState(
@@ -512,9 +525,8 @@ private data class CameraState(
 
 @Composable
 private fun computeCameraState(
-    progress: Float,
+    isExiting: Boolean,
     homeTarget: LatLng,
-    startStation: Station,
     selectedDestination: DestinationOption?,
     selectedRouteSegments: List<List<com.hsr.railfocus.util.GeoPoint>>,
     phase: HomePhase,
@@ -523,9 +535,6 @@ private fun computeCameraState(
     exitRouteStations: List<Station>?,
     exitRouteSegments: List<List<com.hsr.railfocus.util.GeoPoint>>,
 ): CameraState {
-    val isRoutePerspective = phase == HomePhase.JourneySelection || phase == HomePhase.FocusSession || phase == HomePhase.CheckIn
-    val isExiting = !isRoutePerspective && progress > 0f
-
     // 关键修正：即便 phase 已经切换回 None，但在退出动画 (isExiting) 期间，
     // 我们必须继续提供之前的路线数据，否则地图层会瞬间变空导致“消失”感。
     val currentRoute = if (phase == HomePhase.FocusSession) {

@@ -31,7 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -84,11 +83,6 @@ fun TimeDurationPicker(
 
     val initialPage = remember { durationToIndex(selectedDuration ?: minDuration) }
     val pagerState = rememberPagerState(initialPage = initialPage) { totalSnapCount }
-
-    var viewportWidthPx by remember { mutableIntStateOf(0) }
-    val centerPadding = with(density) {
-        ((viewportWidthPx / 2f) - (tickSpacingPx / 2f)).coerceAtLeast(0f).toDp()
-    }
 
     // 仅在滑动结束且刻度与当前选中值确实不同时才回调，避免首次组合重复触发路线计算
     val currentSelectedDuration by rememberUpdatedState(selectedDuration)
@@ -191,32 +185,33 @@ fun TimeDurationPicker(
         val snapFlingBehavior = rememberNearestTickFlingBehavior(pagerState)
 
         // 刻度滚轮：无底框直融地图，两侧柔和渐变淡出，视觉通透不叠框
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
-                .onSizeChanged { size -> viewportWidthPx = size.width },
+                .height(52.dp),
         ) {
+            // 第一帧就按实际宽度居中，避免先铺满一屏刻度再重新测量。
+            val centerPadding = ((maxWidth - tickSpacing) / 2).coerceAtLeast(0.dp)
             HorizontalPager(
                 state = pagerState,
                 pageSize = PageSize.Fixed(tickSpacing),
                 contentPadding = PaddingValues(horizontal = centerPadding),
-                beyondViewportPageCount = 10,
+                beyondViewportPageCount = 2,
                 flingBehavior = snapFlingBehavior,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                0.0f to Color.Transparent,
-                                0.12f to Color.Black,
-                                0.88f to Color.Black,
-                                1.0f to Color.Transparent,
-                            ),
-                            blendMode = BlendMode.DstIn,
+                    .drawWithCache {
+                        val mask = Brush.horizontalGradient(
+                            0.0f to Color.Transparent,
+                            0.12f to Color.Black,
+                            0.88f to Color.Black,
+                            1.0f to Color.Transparent,
                         )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(brush = mask, blendMode = BlendMode.DstIn)
+                        }
                     },
             ) { page ->
                 val duration = indexToDuration(page)
