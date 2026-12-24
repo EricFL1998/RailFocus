@@ -31,11 +31,13 @@ FONT_STACK_NAME = "NotoSansSC"
 OUT_DIR = ROOT / "app" / "src" / "main" / "assets" / "glyphs" / FONT_STACK_NAME
 
 # MapLibre / fontnik 标准 SDF 常量
-FONT_SIZE = 24
+# 使用 48px（标准 24px 的 2× 物理分辨率）生成 4× 密度 SDF，彻底消除复杂汉字（如“哈尔滨”“乌鲁木齐”）
+# 在 24px 网格下笔画融合、转角圆钝发虚的问题；样式层按 0.5× text-size 渲染还原真实字号。
+FONT_SIZE = 48
 BUFFER = 3
 RADIUS = 8.0
 CUTOFF = 0.25
-SUPERSAMPLE = 4  # 4× 超采样（96px）计算高精度欧氏距离场
+SUPERSAMPLE = 3  # 3× 超采样（144px）计算精确 2D 欧氏距离场，兼顾亚像素精度与生成速度
 
 # 主字体优先使用 Noto Sans SC Medium（笔画粗细均衡，SDF 表现极佳），缺失生僻字时按顺序回退
 FONT_CANDIDATES = [
@@ -186,15 +188,14 @@ def compute_supersampled_sdf(alpha_hi: np.ndarray, out_w: int, out_h: int) -> by
     dist_outer = np.sqrt(np.maximum(0.0, edt_2d(grid_outer)))
     dist_inner = np.sqrt(np.maximum(0.0, edt_2d(grid_inner)))
 
-    # 折算回 1×（24px）像素单位的有符号距离（外正内负）
+    # 折算回 1×（48px）像素单位的有符号距离（外正内负）
     signed_dist_hi = (dist_outer - dist_inner) / float(SUPERSAMPLE)
 
-    # 在每个 1× 像素的中心对 4× 距离场取 2×2 中心均值，平滑消除高频抖动
+    # 在每个输出像素精确中心直接点采样（避免 2×2 盒式均值压平细笔画的距离场脊峰导致字形发虚）
     hi_h, hi_w = signed_dist_hi.shape
     assert hi_h == out_h * SUPERSAMPLE and hi_w == out_w * SUPERSAMPLE
-    blocks = signed_dist_hi.reshape(out_h, SUPERSAMPLE, out_w, SUPERSAMPLE)
-    mid = SUPERSAMPLE // 2
-    dist_1x = blocks[:, mid - 1 : mid + 1, :, mid - 1 : mid + 1].mean(axis=(1, 3))
+    center = SUPERSAMPLE // 2  # SUPERSAMPLE=3 时索引 1 即为像素几何正中心
+    dist_1x = signed_dist_hi[center::SUPERSAMPLE, center::SUPERSAMPLE]
 
     base = 255.0 * (1.0 - CUTOFF)  # 191.25（MapLibre SDF 边缘阈值 0.75）
     scale = 255.0 / RADIUS         # 31.875 / px

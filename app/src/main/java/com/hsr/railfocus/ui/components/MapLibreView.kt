@@ -2156,10 +2156,12 @@ private fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0
     val boundaryCountryColor = if (isDarkMode) "#6A7A6E" else "#7A7268"
     val boundaryProvinceColor = if (isDarkMode) "#3A4A3E" else "#A8A098"
     val boundaryCityColor = if (isDarkMode) "#2A3A2E" else "#C0B8AE"
-    val labelColor = if (isDarkMode) "#C9D1C4" else "#4A4A4A"
+    val cityLabelColor = if (isDarkMode) "#E6EEE2" else "#262421"
+    val townLabelColor = if (isDarkMode) "#B8C5B4" else "#4A4640"
+    val labelHaloColor = if (isDarkMode) "#0B0F0C" else "#FAF7F1"
     return JSONObject().apply {
         put("version", 8)
-        // 离线高精度 SDF 字形（由 scripts/generate_map_glyphs.py 基于 Noto Sans SC Medium 4× 超采样生成）
+        // 离线 2×（48px）高精度 SDF 字形（由 scripts/generate_map_glyphs.py 基于 Noto Sans SC Medium 3× 超采样点采样生成）
         put("glyphs", "asset://glyphs/{fontstack}/{range}.pbf")
         put("sources", JSONObject().apply {
             put("base", JSONObject().apply {
@@ -2286,7 +2288,9 @@ private fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0
                     put("line-dasharray", JSONArray().apply { put(2); put(2) })
                 })
             })
-            // 地名标注：使用离线 NotoSansSC 高精度 SDF 字形 + 平滑描边柔化，消除高分屏锯齿感
+            // 地名标注：离线 2×（48px）高精度 SDF 字形 + 零模糊清晰描边 + 高对比墨色；
+            // 字形尺寸为标准 24px 的 2 倍，故样式 text-size 折半以还原 12~15.5dp 视觉字号，
+            // 同时获得 4 倍 SDF 采样密度，消除 24px 网格下复杂汉字转角圆钝发虚的问题。
             put(JSONObject().apply {
                 put("id", "place-city"); put("type", "symbol"); put("source", "base"); put("source-layer", "place")
                 put("filter", JSONArray().apply { put("=="); put("class"); put("city") })
@@ -2296,20 +2300,28 @@ private fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0
                     put("text-size", JSONObject().apply {
                         put("base", 1.0)
                         put("stops", JSONArray().apply {
-                            put(JSONArray().apply { put(4); put(11.5) })
-                            put(JSONArray().apply { put(8); put(13.5) })
-                            put(JSONArray().apply { put(11); put(15.0) })
+                            put(JSONArray().apply { put(4); put(6.0) })
+                            put(JSONArray().apply { put(8); put(7.0) })
+                            put(JSONArray().apply { put(11); put(7.75) })
                         })
                     })
-                    put("text-letter-spacing", 0.04)
+                    put("text-max-width", 20)
+                    put("text-letter-spacing", 0.08)
                     put("text-allow-overlap", false)
                 })
                 put("paint", JSONObject().apply {
-                    put("text-color", labelColor)
+                    put("text-color", cityLabelColor)
                     put("text-opacity", labelOpacity.toDouble())
-                    put("text-halo-color", bgColor)
-                    put("text-halo-width", 1.6)
-                    put("text-halo-blur", 0.6)
+                    put("text-halo-color", labelHaloColor)
+                    put("text-halo-width", JSONObject().apply {
+                        put("base", 1.0)
+                        put("stops", JSONArray().apply {
+                            put(JSONArray().apply { put(4); put(0.70) })
+                            put(JSONArray().apply { put(8); put(0.82) })
+                            put(JSONArray().apply { put(11); put(0.90) })
+                        })
+                    })
+                    put("text-halo-blur", 0.0)
                 })
             })
             put(JSONObject().apply {
@@ -2322,19 +2334,26 @@ private fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0
                     put("text-size", JSONObject().apply {
                         put("base", 1.0)
                         put("stops", JSONArray().apply {
-                            put(JSONArray().apply { put(7); put(10.5) })
-                            put(JSONArray().apply { put(10); put(12.0) })
+                            put(JSONArray().apply { put(7); put(5.5) })
+                            put(JSONArray().apply { put(10); put(6.25) })
                         })
                     })
-                    put("text-letter-spacing", 0.03)
+                    put("text-max-width", 20)
+                    put("text-letter-spacing", 0.06)
                     put("text-allow-overlap", false)
                 })
                 put("paint", JSONObject().apply {
-                    put("text-color", labelColor)
+                    put("text-color", townLabelColor)
                     put("text-opacity", labelOpacity.toDouble())
-                    put("text-halo-color", bgColor)
-                    put("text-halo-width", 1.35)
-                    put("text-halo-blur", 0.55)
+                    put("text-halo-color", labelHaloColor)
+                    put("text-halo-width", JSONObject().apply {
+                        put("base", 1.0)
+                        put("stops", JSONArray().apply {
+                            put(JSONArray().apply { put(7); put(0.62) })
+                            put(JSONArray().apply { put(10); put(0.72) })
+                        })
+                    })
+                    put("text-halo-blur", 0.0)
                 })
             })
         })
