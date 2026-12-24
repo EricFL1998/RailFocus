@@ -480,7 +480,7 @@ class JourneyPocketTest {
     }
 
     @Test
-    fun reopeningTheSameFiveCitiesChangesTheRowGroups() {
+    fun reopeningTheSameFiveCitiesKeepsTheSameRowGroups() {
         val stops = listOf(
             "宁波" to "浙江省", "苏州" to "江苏省", "香港" to "香港特别行政区",
             "大理" to "云南省", "武汉" to "湖北省",
@@ -505,8 +505,8 @@ class JourneyPocketTest {
             return groups.joinToString("")
         }
 
-        val rows = List(5) { openAndReadRows() }
-        assertEquals(setOf("122", "221", "131", "2111", "1112"), rows.toSet())
+        val rows = List(3) { openAndReadRows() }
+        assertEquals(1, rows.toSet().size)
     }
 
     @Test
