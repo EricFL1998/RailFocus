@@ -45,6 +45,8 @@ fun RailFocusNavGraph(
     startDestinationViewModel: StartDestinationViewModel = hiltViewModel(),
 ) {
     val startDestination by startDestinationViewModel.startDestination.collectAsStateWithLifecycle()
+    val initialSavedLocation by startDestinationViewModel.initialSavedLocation.collectAsStateWithLifecycle()
+    val isSplashReady by startDestinationViewModel.isSplashReady.collectAsStateWithLifecycle()
 
     startDestination?.let { initialRoute ->
         NavHost(
@@ -79,6 +81,8 @@ fun RailFocusNavGraph(
                     onAllJourneysClick = { navController.navigate(Screen.AllJourneys) },
                     onFocusTypeSettingsClick = { navController.navigate(Screen.FocusTypeSettings) },
                     onAnnualSummaryClick = { navController.navigate(Screen.AnnualSummary) },
+                    initialSavedLocation = initialSavedLocation,
+                    isSplashReady = isSplashReady,
                     onMapRendered = startDestinationViewModel::onHomeMapRendered,
                     onWeatherSettled = startDestinationViewModel::onHomeWeatherSettled,
                     sharedTransitionScope = sharedTransitionScope,

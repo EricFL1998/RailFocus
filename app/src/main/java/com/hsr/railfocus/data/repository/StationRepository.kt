@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,6 +22,9 @@ class StationRepository @Inject constructor(
 
     @Volatile
     private var cachedStationMap: Map<String, Station>? = null
+
+    /** 单站按需查询缓存：冷启动仅查当前所在站，避免触发全表数千车站扫描与排序 */
+    private val singleStationCache = ConcurrentHashMap<String, Station>()
 
     private suspend fun ensureLoaded(): Pair<List<Station>, Map<String, Station>> {
         val list = cachedStations
@@ -49,7 +53,12 @@ class StationRepository @Inject constructor(
 
     suspend fun getStationById(id: String): Station? {
         cachedStationMap?.let { return it[id] }
-        return ensureLoaded().second[id]
+        singleStationCache[id]?.let { return it }
+        return withContext(Dispatchers.IO) {
+            stationDataAccess.getById(id)?.toDomain()?.also { station ->
+                singleStationCache[id] = station
+            }
+        }
     }
 
     suspend fun searchStations(query: String): List<Station> {

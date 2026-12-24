@@ -1,11 +1,18 @@
 package com.hsr.railfocus.ui.navigation
 
+import com.hsr.railfocus.data.preferences.SavedLocation
+import com.hsr.railfocus.data.preferences.StartupPreferencesSnapshot
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
+import com.hsr.railfocus.data.repository.StationRepository
+import com.hsr.railfocus.data.repository.WeatherRepository
 import com.hsr.railfocus.domain.model.PermissionsOverview
 import com.hsr.railfocus.domain.usecase.CheckPermissionsUseCase
+import dagger.Lazy
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -40,6 +47,14 @@ class StartDestinationViewModelTest {
         allImportantGranted = false,
     )
 
+    private val sampleLocation = SavedLocation(
+        latitude = 39.8651,
+        longitude = 116.3785,
+        stationId = "北京南",
+        stationName = "北京南站",
+        city = "北京",
+    )
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -50,21 +65,46 @@ class StartDestinationViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private fun createViewModel(
+        checkPermissions: CheckPermissionsUseCase,
+        prefs: UserPreferencesRepository,
+        weatherRepo: WeatherRepository = mockk(relaxed = true),
+        stationRepo: StationRepository = mockk(relaxed = true),
+    ): StartDestinationViewModel = StartDestinationViewModel(
+        checkPermissionsUseCase = checkPermissions,
+        userPreferencesRepository = prefs,
+        weatherRepository = Lazy { weatherRepo },
+        stationRepository = Lazy { stationRepo },
+        ioDispatcher = testDispatcher,
+    )
+
     @Test
-    fun homeDestination_holdsSplashUntilBothMapAndWeatherAreReady() = runTest(testDispatcher) {
+    fun homeDestination_holdsSplashUntilBothMapAndWeatherAreReady_andPrefetchesSavedStationAndWeather() = runTest(testDispatcher) {
         val checkPermissions = mockk<CheckPermissionsUseCase>()
         val prefs = mockk<UserPreferencesRepository>()
+        val weatherRepo = mockk<WeatherRepository>(relaxed = true)
+        val stationRepo = mockk<StationRepository>(relaxed = true)
+
         coEvery { checkPermissions() } returns allGrantedOverview
-        every { prefs.onboardingCompleted } returns flowOf(true)
+        coEvery { prefs.readStartupSnapshot() } returns StartupPreferencesSnapshot(
+            themeMode = "dark",
+            onboardingCompleted = true,
+            lastLocation = sampleLocation,
+        )
         every { prefs.themeMode } returns flowOf("dark")
 
-        val vm = StartDestinationViewModel(checkPermissions, prefs)
+        val vm = createViewModel(checkPermissions, prefs, weatherRepo, stationRepo)
         runCurrent()
 
         assertTrue(vm.isBootstrapReady.value)
         assertEquals("dark", vm.themeMode.value)
+        assertEquals(sampleLocation, vm.initialSavedLocation.value)
         assertEquals(Screen.Home, vm.startDestination.value)
         assertFalse(vm.isSplashReady.value)
+
+        // 引导期拿到上次位置后立即并行预取天气与单站索引
+        coVerify(exactly = 1) { weatherRepo.getWeather(sampleLocation.latitude, sampleLocation.longitude) }
+        coVerify(exactly = 1) { stationRepo.getStationById(sampleLocation.stationId) }
 
         // 仅地图完成，天气尚未落定 -> 保持开屏
         vm.onHomeMapRendered()
@@ -80,10 +120,14 @@ class StartDestinationViewModelTest {
         val checkPermissions = mockk<CheckPermissionsUseCase>()
         val prefs = mockk<UserPreferencesRepository>()
         coEvery { checkPermissions() } returns allGrantedOverview
-        every { prefs.onboardingCompleted } returns flowOf(true)
+        coEvery { prefs.readStartupSnapshot() } returns StartupPreferencesSnapshot(
+            themeMode = "light",
+            onboardingCompleted = true,
+            lastLocation = null,
+        )
         every { prefs.themeMode } returns flowOf("light")
 
-        val vm = StartDestinationViewModel(checkPermissions, prefs)
+        val vm = createViewModel(checkPermissions, prefs)
         runCurrent()
 
         vm.onHomeWeatherSettled()
@@ -98,10 +142,14 @@ class StartDestinationViewModelTest {
         val checkPermissions = mockk<CheckPermissionsUseCase>()
         val prefs = mockk<UserPreferencesRepository>()
         coEvery { checkPermissions() } returns missingRequiredOverview
-        every { prefs.onboardingCompleted } returns flowOf(false)
+        coEvery { prefs.readStartupSnapshot() } returns StartupPreferencesSnapshot(
+            themeMode = "auto",
+            onboardingCompleted = false,
+            lastLocation = null,
+        )
         every { prefs.themeMode } returns flowOf("auto")
 
-        val vm = StartDestinationViewModel(checkPermissions, prefs)
+        val vm = createViewModel(checkPermissions, prefs)
         runCurrent()
 
         assertTrue(vm.isBootstrapReady.value)
@@ -114,10 +162,14 @@ class StartDestinationViewModelTest {
         val checkPermissions = mockk<CheckPermissionsUseCase>()
         val prefs = mockk<UserPreferencesRepository>()
         coEvery { checkPermissions() } returns allGrantedOverview
-        every { prefs.onboardingCompleted } returns flowOf(true)
+        coEvery { prefs.readStartupSnapshot() } returns StartupPreferencesSnapshot(
+            themeMode = "auto",
+            onboardingCompleted = true,
+            lastLocation = null,
+        )
         every { prefs.themeMode } returns flowOf("auto")
 
-        val vm = StartDestinationViewModel(checkPermissions, prefs)
+        val vm = createViewModel(checkPermissions, prefs)
         runCurrent()
 
         vm.onHomeMapRendered()
@@ -133,15 +185,16 @@ class StartDestinationViewModelTest {
     }
 
     @Test
-    fun bootstrapTimeout_fallsBackToAutoThemeWhenPreferencesStall() = runTest(testDispatcher) {
+    fun bootstrapTimeout_fallsBackToAutoThemeWhenSnapshotStalls() = runTest(testDispatcher) {
         val checkPermissions = mockk<CheckPermissionsUseCase>()
         val prefs = mockk<UserPreferencesRepository>()
-        val stalledThemeFlow = MutableSharedFlow<String>()
+        val neverComplete = CompletableDeferred<StartupPreferencesSnapshot>()
+        val themeFlow = MutableSharedFlow<String>()
         coEvery { checkPermissions() } returns allGrantedOverview
-        every { prefs.onboardingCompleted } returns flowOf(true)
-        every { prefs.themeMode } returns stalledThemeFlow
+        coEvery { prefs.readStartupSnapshot() } coAnswers { neverComplete.await() }
+        every { prefs.themeMode } returns themeFlow
 
-        val vm = StartDestinationViewModel(checkPermissions, prefs)
+        val vm = createViewModel(checkPermissions, prefs)
         runCurrent()
 
         assertFalse(vm.isBootstrapReady.value)

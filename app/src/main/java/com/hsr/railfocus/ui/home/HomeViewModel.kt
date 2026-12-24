@@ -16,6 +16,7 @@ import com.hsr.railfocus.domain.model.WeatherInfo
 import com.hsr.railfocus.domain.service.WeatherManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.android.geometry.LatLng
 import java.util.Calendar
 import javax.inject.Inject
@@ -313,14 +315,51 @@ class HomeViewModel @Inject constructor(
         weatherManager.updateCoordinates(station.lat, station.lng)
         weatherJob?.cancel()
         weatherJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val weather = runCatching {
-                weatherRepository.getWeather(station.lat, station.lng)
+            // 1. 先检查本地缓存（内存/Room）：新鲜缓存 <1ms 直接命中，零网络等待
+            val cached = runCatching {
+                weatherRepository.getCachedWeather(station.lat, station.lng)
             }.getOrNull()
+            val now = System.currentTimeMillis()
+            if (cached != null && now - cached.fetchedAt < WeatherRepository.WEATHER_TTL_MS) {
+                ensureActive()
+                weatherManager.setHomeWeather(cached)
+                _uiState.update { it.copy(weatherInfo = cached, isWeatherSettled = true) }
+                return@launch
+            }
+
+            // 2. 缓存过期或不存在：发起/复用启动期已开始的同网格网络请求（共享 per-grid Mutex，不会重复请求）
+            val networkDeferred = async {
+                runCatching { weatherRepository.getWeather(station.lat, station.lng) }.getOrNull()
+            }
+
+            // 冷启动且已有旧缓存时采用 stale-while-revalidate：
+            // 给在线刷新 700ms 宽限期（正常 Wi-Fi/5G 下可直接拿到最新天气）；若弱网较慢，
+            // 先用旧缓存立刻呈现天气并放行开屏，后台继续等待最新天气静默更新。
+            if (cached != null && !_uiState.value.isWeatherSettled) {
+                val fastFresh = withTimeoutOrNull(STARTUP_WEATHER_REFRESH_GRACE_MS) {
+                    networkDeferred.await()
+                }
+                ensureActive()
+                if (fastFresh != null) {
+                    weatherManager.setHomeWeather(fastFresh)
+                    _uiState.update { it.copy(weatherInfo = fastFresh, isWeatherSettled = true) }
+                    return@launch
+                }
+                weatherManager.setHomeWeather(cached)
+                _uiState.update { it.copy(weatherInfo = cached, isWeatherSettled = true) }
+            }
+
+            val fresh = networkDeferred.await()
             ensureActive()
             // 先同步写入 WeatherManager，再更新 UI 状态，确保 MapWeatherLayer 首帧组合时天气状态已就绪
-            weatherManager.setHomeWeather(weather)
-            _uiState.update { it.copy(weatherInfo = weather, isWeatherSettled = true) }
+            weatherManager.setHomeWeather(fresh)
+            _uiState.update { it.copy(weatherInfo = fresh, isWeatherSettled = true) }
         }
+    }
+
+    companion object {
+        /** 冷启动存在过期天气缓存时，等待网络最新天气的宽限时长（超时则先展示缓存并后台刷新） */
+        private const val STARTUP_WEATHER_REFRESH_GRACE_MS = 700L
     }
 }
 

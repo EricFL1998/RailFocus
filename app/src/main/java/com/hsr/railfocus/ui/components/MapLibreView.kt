@@ -130,6 +130,17 @@ fun MapLibreView(
             org.maplibre.android.maps.MapLibreMapOptions.createFromAttributes(context)
                 .textureMode(true)
                 .localIdeographFontFamily("sans-serif")
+                .apply {
+                    // 首页已知初始坐标时直接在建图阶段设定初始相机，跳过默认 (0,0) z0 空海面瓦片解码
+                    if (viewport == MapViewport.Home && isInitialPositionReady) {
+                        camera(
+                            CameraPosition.Builder()
+                                .target(initialPosition)
+                                .zoom(8.0)
+                                .build()
+                        )
+                    }
+                }
         ).apply { onCreate(Bundle()) }
     }
 

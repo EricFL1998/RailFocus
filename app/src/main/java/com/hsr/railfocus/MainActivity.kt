@@ -29,8 +29,10 @@ import com.hsr.railfocus.ui.navigation.RailFocusNavGraph
 import com.hsr.railfocus.ui.navigation.StartDestinationViewModel
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.maplibre.android.LibraryLoader
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -46,6 +48,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // 后台线程提前加载 MapLibre 原生 .so，与 DataStore/Compose 初始化并行，消除主线程 dlopen 卡顿；
+        // 仅在 Activity 启动时触发，不影响桌面小组件或后台计时服务的轻量冷启动。
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { LibraryLoader.load() }
+        }
 
         if (savedInstanceState == null) {
             setupExtendedSplashScreen()
@@ -192,6 +200,6 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val SPLASH_EXIT_DURATION_MS = 260L
+        private const val SPLASH_EXIT_DURATION_MS = 200L
     }
 }

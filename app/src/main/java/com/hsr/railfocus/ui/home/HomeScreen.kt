@@ -80,6 +80,8 @@ fun HomeScreen(
     onAllJourneysClick: () -> Unit,
     onFocusTypeSettingsClick: () -> Unit = {},
     onAnnualSummaryClick: () -> Unit = {},
+    initialSavedLocation: com.hsr.railfocus.data.preferences.SavedLocation? = null,
+    isSplashReady: Boolean = true,
     onMapRendered: () -> Unit = {},
     onWeatherSettled: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope,
@@ -125,7 +127,22 @@ fun HomeScreen(
         }
     }
 
-    val homeTarget = uiState.currentLocation
+    // 冷启动首帧直接复用引导期快照中的上次位置，避免 MapView 先用默认南京坐标初始化再等待 HomeViewModel
+    val homeTarget = if (!uiState.isLoading) {
+        uiState.currentLocation
+    } else {
+        initialSavedLocation?.let { LatLng(it.latitude, it.longitude) } ?: uiState.currentLocation
+    }
+    val isLocationKnown = !uiState.isLoading || initialSavedLocation != null
+    val effectiveUiState = if (!uiState.isLoading || initialSavedLocation == null) {
+        uiState
+    } else {
+        uiState.copy(
+            currentLocation = homeTarget,
+            currentStationName = initialSavedLocation.city.ifBlank { uiState.currentStationName },
+            currentStationDisplayName = initialSavedLocation.stationName.ifBlank { uiState.currentStationDisplayName },
+        )
+    }
     val isRoutePerspective = phase.showsRoute
     val routeOpacity = animateFloatAsState(
         // 只有路线相关阶段才驱动转场进度；打开"我的/数据"面板时进度保持 0，
@@ -247,9 +264,9 @@ fun HomeScreen(
                     HomePhase.FocusSession -> 290
                     HomePhase.JourneySelection, HomePhase.CheckIn -> bottomPanelHeightWithMargin
                 },
-                showLocationMarker = phase != HomePhase.FocusSession && !uiState.isLoading,
+                showLocationMarker = phase != HomePhase.FocusSession && isLocationKnown,
                 basemapLabelOpacity = if (phase == HomePhase.FocusSession) 0.45f else 1.0f,
-                isInitialPositionReady = !uiState.isLoading,
+                isInitialPositionReady = isLocationKnown,
                 onMapFullyRendered = onMapRendered,
             )
 
@@ -257,8 +274,8 @@ fun HomeScreen(
             if (phase == HomePhase.None) {
                 com.hsr.railfocus.ui.components.map.LivingMapEffects(
                     currentStationScreenPos = null, // TODO: 从 MapLibre 投影当前站屏幕坐标
-                    lat = uiState.currentLocation.latitude,
-                    lng = uiState.currentLocation.longitude,
+                    lat = homeTarget.latitude,
+                    lng = homeTarget.longitude,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -307,7 +324,7 @@ fun HomeScreen(
                     // 元素层绘制；沿用外层的导航 scope 会留下一份内联副本，与形变中的
                     // 按钮叠在一起，看起来是重影。
                     animatedVisibilityScope = this,
-                    uiState = uiState,
+                    uiState = effectiveUiState,
                     annualAvailability = annualAvailability,
                     showAnnualBanner = phase == HomePhase.None && annualAvailability.isUnlocked,
                     onAnnualSummaryClick = onAnnualSummaryClick,
@@ -428,11 +445,10 @@ fun HomeScreen(
                 }
             }
 
-            // 启动后预计算当前车站默认时长的目的地（后台进行，不显示加载），
-            // 首次进入路线选择时结果已就绪，避免冷启动后的首次加载等待。
-            // updateStartStation 对同站且有结果的情况会直接返回，重复触发无副作用。
-            LaunchedEffect(uiState.currentStation, uiState.isLoading) {
-                if (phase == HomePhase.None && !uiState.isLoading) {
+            // 等开屏淡出后再在后台预计算当前车站默认时长的目的地，避免冷启动阶段
+            // RailGraph 全量路网加载与 Dijkstra 抢占 MapLibre 首帧瓦片解码和动画帧预算。
+            LaunchedEffect(uiState.currentStation, uiState.isLoading, isSplashReady) {
+                if (phase == HomePhase.None && !uiState.isLoading && isSplashReady) {
                     kotlinx.coroutines.delay(350)
                     timeSelectionViewModel.updateStartStation(uiState.currentStation)
                 }
