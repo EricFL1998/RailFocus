@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -71,6 +72,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -90,6 +92,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.MembershipTier
 import com.hsr.railfocus.domain.model.Station
@@ -525,6 +528,7 @@ private fun BoardingHeader(
 }
 
 private val CabinLight = Color(0xFFFFDB99)
+private val AisleLight = Color(0xFFFFF1D3)
 private val WindowWidth = 16.dp
 
 @Composable
@@ -542,7 +546,17 @@ private fun HsrCabinMap(
     val night = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val surface = MaterialTheme.colorScheme.surfaceContainer
     val hullColor = if (night) CabinLight.copy(alpha = 0.035f).compositeOver(surface) else surface
-    val aisleRibbonColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.82f)
+    val aisleBackground = if (night) {
+        // 柔光跟随排号列，绘制在两侧座位下方，避免改变座位填色。
+        Modifier
+            .zIndex(-1f)
+            .dropShadow(CircleShape, Shadow(radius = 14.dp, color = AisleLight.copy(alpha = 0.13f)))
+    } else {
+        Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.82f), CircleShape)
+    }
+    val rowLabel = MaterialTheme.colorScheme.onSurfaceVariant
+    val rowLabelColor = if (night) lerp(rowLabel, AisleLight, 0.4f) else rowLabel
+
     // 夜间车窗位置显示整排的常亮阅读灯，选座时保留暖色。
     val windowSelection = if (night) null else selectedSeat
     val windowIdleColor = if (night) {
@@ -595,7 +609,7 @@ private fun HsrCabinMap(
                             modifier = Modifier
                                 .widthIn(min = 36.dp)
                                 .padding(horizontal = 3.dp)
-                                .background(aisleRibbonColor, CircleShape),
+                                .then(aisleBackground),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             for (row in 1..activeCoach.rows) {
@@ -613,7 +627,7 @@ private fun HsrCabinMap(
                                         text = remember(row) { "%02d".format(row) },
                                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = if (active) FontWeight.Black else FontWeight.Medium,
-                                        color = if (active) onAccentContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (active) onAccentContainer else rowLabelColor,
                                         modifier = Modifier
                                             .background(pillColor, CircleShape)
                                             .padding(horizontal = 6.dp, vertical = 3.dp),
