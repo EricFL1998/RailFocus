@@ -1,0 +1,90 @@
+package com.hsr.railfocus.ui.focus
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hsr.railfocus.domain.model.MembershipTier
+import com.hsr.railfocus.domain.model.Station
+import com.hsr.railfocus.domain.service.DestinationOption
+import com.hsr.railfocus.ui.theme.RailFocusTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class FocusTypeSelectionPopupTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun showPicker(
+        tier: MembershipTier,
+        dark: Boolean = false,
+        onSelected: (FocusType, String, String) -> Unit = { _, _, _ -> },
+    ) {
+        val start = Station(id = "泉州南", name = "泉州南")
+        val end = Station(id = "厦门北", name = "厦门北")
+        val route = DestinationOption(end, 13, 45.0, 1.0, pathStations = listOf(start, end))
+        compose.setContent {
+            RailFocusTheme(darkTheme = dark) {
+                FocusTypeSelectionPopup(
+                    focusTypes = FocusType.DEFAULT_LIST,
+                    destination = route,
+                    membershipTier = tier,
+                    onFocusTypeSelected = onSelected,
+                    onDismiss = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    fun selectedWindowSeatAndCarriageMatchTheTicket() {
+        var selection: Triple<FocusType, String, String>? = null
+        showPicker(MembershipTier.CLASSIC, dark = true) { type, seat, carriage ->
+            selection = Triple(type, seat, carriage)
+        }
+        compose.onNodeWithText("泉州南 → 厦门北").assertIsDisplayed()
+        compose.onNodeWithContentDescription("座位 06F 靠窗").assertDoesNotExist()
+        val left = compose.onNodeWithContentDescription("座位 05B 中间")
+        val window = compose.onNodeWithContentDescription("座位 05F 靠窗")
+        window.performScrollTo()
+        val leftBounds = left.fetchSemanticsNode().boundsInRoot
+        val rightBounds = window.fetchSemanticsNode().boundsInRoot
+        assertEquals(leftBounds.width, rightBounds.width, 1f)
+        assertEquals(leftBounds.center.y, rightBounds.center.y, 1f)
+
+        window.performClick().assertIsSelected()
+        compose.onNodeWithText("二等座").assertIsDisplayed()
+        compose.onNodeWithText("阅读").performClick()
+        compose.waitForIdle()
+        val (type, seat, carriage) = requireNotNull(selection)
+        assertEquals("阅读", type.displayName)
+        assertEquals("05F", seat)
+        compose.onNodeWithText("${carriage.padStart(2, '0')}车 · 二等座").assertExists()
+    }
+
+    @Test
+    fun firstClassHasTwoAisleSeatsAndNoMiddleSeat() {
+        showPicker(MembershipTier.GOLD)
+        compose.onNodeWithContentDescription("座位 01B 中间").assertDoesNotExist()
+        compose.onNodeWithContentDescription("座位 01C 过道").assertExists()
+        compose.onNodeWithContentDescription("座位 06D 过道").assertDoesNotExist()
+        compose.onNodeWithContentDescription("座位 05D 过道").performScrollTo().performClick()
+        compose.onNodeWithText("一等座").assertIsDisplayed()
+    }
+
+    @Test
+    fun businessClassHasOneSeatOnTheLeftAndFourRows() {
+        showPicker(MembershipTier.PLATINUM, dark = true)
+        compose.onNodeWithContentDescription("座位 01D 过道").assertDoesNotExist()
+        compose.onNodeWithContentDescription("座位 05A 靠窗").assertDoesNotExist()
+        compose.onNodeWithContentDescription("座位 04A 靠窗").performScrollTo().performClick()
+        compose.onNodeWithText("商务座").assertIsDisplayed()
+    }
+}

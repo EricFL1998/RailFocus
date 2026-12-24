@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -48,7 +50,10 @@ import com.hsr.railfocus.ui.components.CompletionOverlay
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.components.MapLibreView
 import com.hsr.railfocus.ui.components.RouteProgressionStrip
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.maplibre.android.geometry.LatLng
 import kotlin.math.roundToInt
 
@@ -83,6 +88,29 @@ fun FocusSessionScreen(
     var pureModeOverride by remember { mutableStateOf<Boolean?>(null) }
     var routeStripOverride by remember { mutableStateOf<Boolean?>(null) }
     var chromeAlpha by remember { mutableFloatStateOf(1f) }
+
+    val reduceMotion = LocalReduceMotion.current
+    // 车票进闸后专注页错峰入场编排：顶栏自上而下弹落，主卡片与工具栏依次自下而上弹性升起
+    val topEnter = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val hudEnter = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val toolbarEnter = remember { Animatable(if (reduceMotion) 1f else 0f) }
+
+    LaunchedEffect(Unit) {
+        if (!reduceMotion) {
+            launch {
+                delay(20L)
+                topEnter.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 420f))
+            }
+            launch {
+                delay(75L)
+                hudEnter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 380f))
+            }
+            launch {
+                delay(135L)
+                toolbarEnter.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 400f))
+            }
+        }
+    }
 
     val isPureMode = pureModeOverride ?: (focusDensity == "pure")
     val isFullDensity = focusDensity == "full"
@@ -178,7 +206,15 @@ fun FocusSessionScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(top = 12.dp, start = 16.dp, end = 16.dp),
+                .padding(top = 12.dp, start = 16.dp, end = 16.dp)
+                .graphicsLayer {
+                    val t = topEnter.value
+                    translationY = (1f - t) * -36.dp.toPx()
+                    val s = 0.92f + 0.08f * t
+                    scaleX = s
+                    scaleY = s
+                    alpha = t.coerceIn(0f, 1f)
+                },
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -218,7 +254,15 @@ fun FocusSessionScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 20.dp)
+                .graphicsLayer {
+                    val t = hudEnter.value
+                    translationY = (1f - t) * 48.dp.toPx()
+                    val s = 0.94f + 0.06f * t
+                    scaleX = s
+                    scaleY = s
+                    alpha = t.coerceIn(0f, 1f)
+                },
         ) {
             PureFocusHud(
                 remainingSeconds = uiState.remainingSeconds,
@@ -246,6 +290,14 @@ fun FocusSessionScreen(
                 FocusHud(
                     state = uiState,
                     showFullMetrics = isFullDensity,
+                    modifier = Modifier.graphicsLayer {
+                        val t = hudEnter.value
+                        translationY = (1f - t) * 60.dp.toPx()
+                        val s = 0.94f + 0.06f * t
+                        scaleX = s
+                        scaleY = s
+                        alpha = t.coerceIn(0f, 1f)
+                    },
                 )
 
                 FocusExpressiveToolbar(
@@ -255,7 +307,14 @@ fun FocusSessionScreen(
                     onToggleAmbient = viewModel::toggleAmbientSound,
                     onEnterPureMode = { pureModeOverride = true },
                     onStop = { showStopConfirm = true },
-                    modifier = Modifier.graphicsLayer { alpha = chromeAlpha },
+                    modifier = Modifier.graphicsLayer {
+                        val t = toolbarEnter.value
+                        translationY = (1f - t) * 44.dp.toPx()
+                        val s = 0.94f + 0.06f * t
+                        scaleX = s
+                        scaleY = s
+                        alpha = chromeAlpha * t.coerceIn(0f, 1f)
+                    },
                 )
             }
         }

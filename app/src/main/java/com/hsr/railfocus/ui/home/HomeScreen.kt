@@ -93,6 +93,7 @@ fun HomeScreen(
     var showFocusTypePopup by remember { mutableStateOf(false) }
     var pendingFocusType by remember { mutableStateOf<com.hsr.railfocus.ui.focus.FocusType?>(null) }
     var pendingSeatNumber by remember { mutableStateOf<String?>(null) }
+    var pendingCarriageNumber by remember { mutableStateOf<String?>(null) }
 
     val timeSelectionViewModel: TimeSelectionViewModel = hiltViewModel()
     val timeSelectionUiState by timeSelectionViewModel.uiState.collectAsStateWithLifecycle()
@@ -300,8 +301,18 @@ fun HomeScreen(
             }
 
             phaseTransition.AnimatedContent(
-                transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(
-                    tween(300)) },
+                transitionSpec = {
+                    when {
+                        initialState == HomePhase.JourneySelection && targetState == HomePhase.CheckIn ->
+                            fadeIn(tween(180)) togetherWith fadeOut(tween(190))
+                        initialState == HomePhase.CheckIn && targetState == HomePhase.FocusSession ->
+                            EnterTransition.None togetherWith fadeOut(tween(220))
+                        initialState == HomePhase.CheckIn && targetState == HomePhase.JourneySelection ->
+                            fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                        else ->
+                            fadeIn(tween(300)) togetherWith fadeOut(tween(300))
+                    }
+                },
             ) { targetPhase ->
                 when (targetPhase) {
                     HomePhase.JourneySelection -> {
@@ -329,6 +340,8 @@ fun HomeScreen(
                                 destination = destination,
                                 focusType = pendingFocusType,
                                 seatNumber = pendingSeatNumber,
+                                initialCarriageNumber = pendingCarriageNumber,
+                                handoffFromSeatPicker = true,
                                 onDepartStart = { carriageNumber ->
                                     // 车票收入动画期间并行完成重活（前台服务 + 旅程初始化），
                                     // 动画结束切页时专注界面即为轻量组合，消除转场卡顿。
@@ -365,6 +378,7 @@ fun HomeScreen(
                                 pendingDestination = null
                                 pendingFocusType = null
                                 pendingSeatNumber = null
+                                pendingCarriageNumber = null
                                 if (focusUiState.isCompleted) {
                                     focusSessionViewModel.resetSession()
                                 } else {
@@ -433,6 +447,7 @@ fun HomeScreen(
             }
 
             val focusTypes by viewModel.focusTypes.collectAsStateWithLifecycle()
+            val membershipTier by viewModel.membershipTier.collectAsStateWithLifecycle()
 
             LaunchedEffect(showFocusTypePopup) {
                 if (showFocusTypePopup) {
@@ -443,17 +458,23 @@ fun HomeScreen(
             if (showFocusTypePopup && pendingDestination != null) {
                 FocusTypeSelectionPopup(
                     focusTypes = focusTypes,
-                    onFocusTypeSelected = { focusType, seatNumber ->
-                        pendingDestination?.let { destination ->
+                    destination = pendingDestination,
+                    membershipTier = membershipTier,
+                    onFocusTypeSelected = { focusType, seatNumber, carriageNumber ->
+                        pendingDestination?.let {
                             pendingFocusType = focusType
                             pendingSeatNumber = seatNumber
+                            pendingCarriageNumber = carriageNumber
                             phase = HomePhase.CheckIn
                         }
+                    },
+                    onExitFinished = {
                         showFocusTypePopup = false
                     },
                     onDismiss = {
                         showFocusTypePopup = false
                         pendingDestination = null
+                        pendingCarriageNumber = null
                     }
                 )
             }
