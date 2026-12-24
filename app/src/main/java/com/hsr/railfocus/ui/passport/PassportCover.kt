@@ -25,13 +25,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.drawLeather
+import com.hsr.railfocus.ui.components.rememberLeatherNormalBitmap
 import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
 
 internal val BookShape = RoundedCornerShape(2, 6, 6, 2)
@@ -166,8 +168,15 @@ private fun Modifier.coverLeather(normal: ImageBitmap, press: State<Float>): Mod
 
 @Composable
 internal fun RailfanPassportCover(press: State<Float>, modifier: Modifier = Modifier) {
-    val normal = ImageBitmap.imageResource(R.drawable.leather_normal)
-    BoxWithConstraints(modifier.clip(BookShape).coverLeather(normal, press)) {
+    val normal = rememberLeatherNormalBitmap()
+    // 将静态皮革法线贴图、多段渐变与烫金浮雕缓存在独立 GPU 纹理中，
+    // 抽出/放回/翻盖变换期间只做单张纹理变换，不再逐帧重绘复杂着色器与文字。
+    BoxWithConstraints(
+        modifier
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .clip(BookShape)
+            .coverLeather(normal, press),
+    ) {
         // Treat the foil lettering as artwork so it scales with the book throughout the transition.
         val unit = minOf(maxWidth, maxHeight / 1.48f)
         val em = with(LocalDensity.current) { unit.toSp() }

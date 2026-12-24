@@ -1,5 +1,6 @@
 package com.hsr.railfocus.ui.history
 
+import androidx.compose.runtime.Immutable
 import com.hsr.railfocus.domain.model.JourneyRecord
 
 /**
@@ -31,6 +32,7 @@ enum class TrainSeries {
  *
  * 将一次完成的专注旅程映射成类似真实火车票的展示字段。
  */
+@Immutable
 data class TrainTicketModel(
     val record: JourneyRecord,
     val ticketDate: String,        // e.g. "2026年07月07日"

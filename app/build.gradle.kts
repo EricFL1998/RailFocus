@@ -14,8 +14,8 @@ android {
         applicationId = "com.hsr.railfocus"
         minSdk = 31
         targetSdk = 37
-        versionCode = 17
-        versionName = "3.2"
+        versionCode = 18
+        versionName = "3.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

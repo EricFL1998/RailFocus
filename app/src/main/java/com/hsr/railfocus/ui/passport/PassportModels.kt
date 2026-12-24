@@ -95,35 +95,30 @@ object PassportPalette {
 
 /**
  * 将已到访城市印章划分为若干护照内页：
- * - 每页印章个数随机（3 ~ 5 枚），既不过少也不超过 5 枚；
- * - 使用确定性种子，确保翻页/重组时版面稳定不跳动；
+ * - 每页印章个数在 3 ~ 5 枚之间有机变化，既不过少也不超过 5 枚；
+ * - 每页容量与版式仅由该页自身的首枚印章与页序确定性派生，
+ *   确保退出重进 App、重新翻开记录本，乃至后续继续新增城市时，已落定页面的章序与排版永久不变；
  * - 智能前瞻避免最后一页落单（例如 6 枚拆为 3+3，7 枚拆为 3+4 或 4+3）。
  */
 fun partitionStampsIntoPages(
     stamps: List<VisitedCityStamp>,
-    opening: Int = 0,
 ): List<PassportStampPage> {
     if (stamps.isEmpty()) return emptyList()
 
     val pages = mutableListOf<PassportStampPage>()
     val usedArrangements = mutableMapOf<Int, MutableSet<StampArrangement>>()
-    val globalSeed = stamps.fold(0x517cc1b727220a95L) { acc, item ->
-        acc * 31L + item.city.hashCode().toLong() + item.firstArrivalTimeMillis
-    }
-    val rng = Random(globalSeed)
 
     var cursor = 0
     var pageIdx = 0
     while (cursor < stamps.size) {
         val remaining = stamps.size - cursor
+        val pageRng = Random(computePageCapacitySeed(pageIdx, stamps[cursor]))
+        val desired = pageRng.nextInt(from = 3, until = 6) // 3, 4, or 5
         val take = when {
             remaining <= 5 -> remaining
             remaining == 6 -> 3
-            remaining == 7 -> if (rng.nextBoolean()) 3 else 4
-            else -> {
-                val maxAllowed = minOf(5, remaining - 3)
-                rng.nextInt(from = 3, until = maxAllowed + 1)
-            }
+            remaining == 7 -> if (desired == 3) 3 else 4
+            else -> minOf(desired, remaining - 3)
         }
         val slice = stamps.subList(cursor, cursor + take)
         val seed = computePageSeed(pageIdx, slice)
@@ -133,13 +128,20 @@ fun partitionStampsIntoPages(
                 pageIndex = pageIdx,
                 stamps = slice,
                 layoutSeed = seed,
-                arrangement = chooseStampArrangement(take, seed, used, opening),
+                arrangement = chooseStampArrangement(take, seed, used),
             ),
         )
         cursor += take
         pageIdx++
     }
     return pages
+}
+
+private fun computePageCapacitySeed(pageIndex: Int, firstStamp: VisitedCityStamp): Long {
+    var h = 0x517cc1b727220a95L + pageIndex * 1000003L
+    h = h * 31L + firstStamp.city.hashCode().toLong()
+    h = h * 31L + firstStamp.firstArrivalTimeMillis
+    return h
 }
 
 private fun computePageSeed(pageIndex: Int, stamps: List<VisitedCityStamp>): Long {

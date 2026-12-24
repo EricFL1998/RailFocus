@@ -64,6 +64,14 @@ class PassportModelsTest {
     }
 
     @Test
+    fun `partitionStampsIntoPages keeps completed earlier pages immutable when new cities are added`() {
+        val initial = partitionStampsIntoPages(fakeStamps(12))
+        val expanded = partitionStampsIntoPages(fakeStamps(15))
+        // 前面已落定（非末尾 1~2 页）的分页和版式在新增城市后保持完全一致
+        assertEquals(initial.first(), expanded.first())
+    }
+
+    @Test
     fun `CityStampCatalog resolves iconic cities and province fallbacks`() {
         assertEquals(StampEmblemType.TEMPLE_OF_HEAVEN, CityStampCatalog.resolve("北京", "北京市").emblem)
         assertEquals(StampEmblemType.TEMPLE_OF_HEAVEN, CityStampCatalog.resolve("北京市", "北京市").emblem)

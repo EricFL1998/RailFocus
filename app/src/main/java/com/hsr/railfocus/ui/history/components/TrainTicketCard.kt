@@ -2,6 +2,7 @@ package com.hsr.railfocus.ui.history.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
@@ -15,11 +16,15 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Train
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -40,9 +45,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.JourneyRecord
 import com.hsr.railfocus.domain.model.PathResult
@@ -52,6 +58,10 @@ import com.hsr.railfocus.ui.history.TrainSeries
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.theme.RailColors
 import com.hsr.railfocus.ui.theme.RailFocusTheme
+
+private val TicketDashEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+private val TicketBadgeShape = RoundedCornerShape(12.dp)
+private val TicketStampShape = RoundedCornerShape(10.dp)
 
 /**
  * 极简飞行日志/卡包风格火车票
@@ -68,25 +78,40 @@ fun TrainTicketCard(
     onClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val captureLayer = rememberGraphicsLayer()
-    val interactions = Modifier
-        .drawWithContent {
-            captureLayer.record { this@drawWithContent.drawContent() }
-            drawLayer(captureLayer)
+    // 平时滚动/展开不分配 GraphicsLayer；仅长按触发分享时临时创建并录制单帧后立即释放
+    var shareRequested by remember { mutableStateOf(false) }
+    val captureModifier = if (shareRequested) {
+        val captureLayer = rememberGraphicsLayer()
+        val ready = remember { CompletableDeferred<Unit>() }
+        LaunchedEffect(ready) {
+            withTimeoutOrNull(1_000L) { ready.await() }
+            shareTicket(context, captureLayer, ticket)
+            shareRequested = false
         }
-        .combinedClickable(
-            interactionSource = interactionSource,
-            indication = null,
-            onClick = { onClick?.invoke() },
-            onLongClick = {
-                if (ticket.isCompleted) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    scope.launch { shareTicket(context, captureLayer, ticket) }
-                }
+        Modifier.drawWithContent {
+            if (!ready.isCompleted) {
+                captureLayer.record { this@drawWithContent.drawContent() }
+                drawLayer(captureLayer)
+                ready.complete(Unit)
+            } else {
+                drawContent()
             }
-        )
+        }
+    } else {
+        Modifier
+    }
+    val interactions = captureModifier.combinedClickable(
+        interactionSource = interactionSource,
+        indication = null,
+        onClick = { onClick?.invoke() },
+        onLongClick = {
+            if (ticket.isCompleted && !shareRequested) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                shareRequested = true
+            }
+        }
+    )
     TrainTicketFace(
         ticket = ticket,
         modifier = modifier,
@@ -226,130 +251,138 @@ private fun TrainTicketFace(
             border = cardBorder,
             elevation = CardDefaults.cardElevation(defaultElevation = cardElevation),
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Canvas(modifier = Modifier.matchParentSize()) {
-                    // 轻纸纹：固定随机种子，避免重组闪烁；只在浅色票面可见
-                    if (!isDark && !isSleeper) {
-                        val paperRandom = java.util.Random(ticket.record.id.hashCode().toLong())
-                        val grain = if (ticket.trainSeries == TrainSeries.G_SERIES) 0xFF8D6E63 else 0xFF64748B
-                        repeat(52) {
-                            drawCircle(
-                                color = Color(grain).copy(alpha = 0.022f),
-                                radius = 0.55.dp.toPx(),
-                                center = Offset(paperRandom.nextFloat() * size.width, paperRandom.nextFloat() * size.height),
-                            )
-                        }
-                    }
-                    if (isSleeper) {
-                        // 动卧专属星空粒子背景与微弱极光流动
-                        val starCount = 38
-                        val seed = ticket.record.id.hashCode()
-                        val random = java.util.Random(seed.toLong())
-                        for (i in 0 until starCount) {
-                            val x = random.nextFloat() * size.width
-                            val y = random.nextFloat() * size.height
-                            val r = 0.8f + random.nextFloat() * 1.5f
-                            val alpha = 0.25f + random.nextFloat() * 0.65f
-                            val starColor = if (i % 5 == 0) Color(0xFFFFE082).copy(alpha = alpha) else Color(0xFFE8EAF6).copy(alpha = alpha)
-                            drawCircle(
-                                color = starColor,
-                                radius = r,
-                                center = Offset(x, y)
-                            )
-                        }
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFF3F51B5).copy(alpha = 0.18f), Color.Transparent),
-                                center = Offset(size.width * 0.85f, size.height * 0.15f),
-                                radius = size.width * 0.6f
-                            ),
-                            radius = size.width * 0.6f,
-                            center = Offset(size.width * 0.85f, size.height * 0.15f)
-                        )
-                    }
+            // 将票面内部（纸纹/星空/渐变/虚线/印章/文字）缓存为独立 GPU 纹理；
+            // Card 投影与边框留在外层避免裁切，展开后滑动仅做纹理平移。
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+            ) {
+                Spacer(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawWithCache {
+                            val grainPoints = if (!isDark && !isSleeper) {
+                                val paperRandom = java.util.Random(ticket.record.id.hashCode().toLong())
+                                List(52) {
+                                    Offset(
+                                        paperRandom.nextFloat() * size.width,
+                                        paperRandom.nextFloat() * size.height,
+                                    )
+                                }
+                            } else emptyList()
+                            val grainColor = Color(
+                                if (ticket.trainSeries == TrainSeries.G_SERIES) 0xFF8D6E63 else 0xFF64748B,
+                            ).copy(alpha = 0.022f)
+                            val grainRadius = 0.55.dp.toPx()
 
-                    // 仅当此张车票是在高等级会员身份下达成时，才永久印刻对应的尊荣视觉样式
-                    when (ticket.memberTierName) {
-                        "SILVER" -> {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFFCBD5E0).copy(alpha = if (isDark) 0.22f else 0.35f), Color.Transparent),
-                                    center = Offset(size.width * 0.9f, 0f),
-                                    radius = size.width * 0.55f
-                                ),
-                                radius = size.width * 0.55f,
-                                center = Offset(size.width * 0.9f, 0f)
-                            )
-                        }
-                        "GOLD" -> {
-                            drawRect(
-                                brush = Brush.linearGradient(
+                            val stars = if (isSleeper) {
+                                val random = java.util.Random(ticket.record.id.hashCode().toLong())
+                                List(38) { i ->
+                                    val x = random.nextFloat() * size.width
+                                    val y = random.nextFloat() * size.height
+                                    val r = 0.8f + random.nextFloat() * 1.5f
+                                    val alpha = 0.25f + random.nextFloat() * 0.65f
+                                    val color = if (i % 5 == 0) Color(0xFFFFE082).copy(alpha = alpha) else Color(0xFFE8EAF6).copy(alpha = alpha)
+                                    Triple(Offset(x, y), r, color)
+                                }
+                            } else emptyList()
+                            val sleeperAuroraCenter = Offset(size.width * 0.85f, size.height * 0.15f)
+                            val sleeperAuroraRadius = (size.width * 0.6f).coerceAtLeast(1f)
+                            val sleeperAuroraBrush = if (isSleeper) {
+                                Brush.radialGradient(
+                                    colors = listOf(Color(0xFF3F51B5).copy(alpha = 0.18f), Color.Transparent),
+                                    center = sleeperAuroraCenter,
+                                    radius = sleeperAuroraRadius,
+                                )
+                            } else null
+
+                            val tierLinearBrush = when (ticket.memberTierName) {
+                                "GOLD" -> Brush.linearGradient(
                                     colors = listOf(
                                         Color(0xFFF59E0B).copy(alpha = if (isDark) 0.18f else 0.14f),
                                         Color.Transparent,
-                                        Color(0xFFD97706).copy(alpha = if (isDark) 0.12f else 0.08f)
+                                        Color(0xFFD97706).copy(alpha = if (isDark) 0.12f else 0.08f),
                                     ),
                                     start = Offset.Zero,
-                                    end = Offset(size.width, size.height)
+                                    end = Offset(size.width, size.height),
                                 )
-                            )
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFFFBBF24).copy(alpha = if (isDark) 0.28f else 0.2f), Color.Transparent),
-                                    center = Offset(size.width * 0.85f, 20f),
-                                    radius = size.width * 0.5f
-                                ),
-                                radius = size.width * 0.5f,
-                                center = Offset(size.width * 0.85f, 20f)
-                            )
-                        }
-                        "PLATINUM" -> {
-                            drawRect(
-                                brush = Brush.linearGradient(
+                                "PLATINUM" -> Brush.linearGradient(
                                     colors = listOf(
                                         Color(0xFF0284C7).copy(alpha = if (isDark) 0.22f else 0.16f),
                                         Color(0xFF38BDF8).copy(alpha = if (isDark) 0.14f else 0.09f),
                                         Color.Transparent,
-                                        Color(0xFF0EA5E9).copy(alpha = if (isDark) 0.16f else 0.12f)
+                                        Color(0xFF0EA5E9).copy(alpha = if (isDark) 0.16f else 0.12f),
                                     ),
                                     start = Offset(0f, size.height),
-                                    end = Offset(size.width, 0f)
+                                    end = Offset(size.width, 0f),
                                 )
-                            )
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFF38BDF8).copy(alpha = if (isDark) 0.3f else 0.22f), Color.Transparent),
-                                    center = Offset(size.width * 0.88f, 20f),
-                                    radius = size.width * 0.55f
-                                ),
-                                radius = size.width * 0.55f,
-                                center = Offset(size.width * 0.88f, 20f)
-                            )
-                        }
-                        "DIAMOND" -> {
-                            drawRect(
-                                brush = Brush.linearGradient(
+                                "DIAMOND" -> Brush.linearGradient(
                                     colors = listOf(
                                         Color(0xFF7C3AED).copy(alpha = if (isDark) 0.26f else 0.18f),
                                         Color(0xFF2563EB).copy(alpha = if (isDark) 0.18f else 0.12f),
-                                        Color.Transparent
+                                        Color.Transparent,
                                     ),
                                     start = Offset.Zero,
-                                    end = Offset(size.width, size.height)
+                                    end = Offset(size.width, size.height),
                                 )
-                            )
-                            drawCircle(
-                                brush = Brush.radialGradient(
+                                else -> null
+                            }
+
+                            val tierGlowCenter = when (ticket.memberTierName) {
+                                "SILVER" -> Offset(size.width * 0.9f, 0f)
+                                "GOLD" -> Offset(size.width * 0.85f, 20f)
+                                "PLATINUM" -> Offset(size.width * 0.88f, 20f)
+                                "DIAMOND" -> Offset(size.width * 0.85f, 20f)
+                                else -> Offset.Zero
+                            }
+                            val tierGlowRadius = when (ticket.memberTierName) {
+                                "SILVER", "PLATINUM" -> (size.width * 0.55f).coerceAtLeast(1f)
+                                "GOLD" -> (size.width * 0.5f).coerceAtLeast(1f)
+                                "DIAMOND" -> (size.width * 0.6f).coerceAtLeast(1f)
+                                else -> 1f
+                            }
+                            val tierGlowBrush = when (ticket.memberTierName) {
+                                "SILVER" -> Brush.radialGradient(
+                                    colors = listOf(Color(0xFFCBD5E0).copy(alpha = if (isDark) 0.22f else 0.35f), Color.Transparent),
+                                    center = tierGlowCenter,
+                                    radius = tierGlowRadius,
+                                )
+                                "GOLD" -> Brush.radialGradient(
+                                    colors = listOf(Color(0xFFFBBF24).copy(alpha = if (isDark) 0.28f else 0.2f), Color.Transparent),
+                                    center = tierGlowCenter,
+                                    radius = tierGlowRadius,
+                                )
+                                "PLATINUM" -> Brush.radialGradient(
+                                    colors = listOf(Color(0xFF38BDF8).copy(alpha = if (isDark) 0.3f else 0.22f), Color.Transparent),
+                                    center = tierGlowCenter,
+                                    radius = tierGlowRadius,
+                                )
+                                "DIAMOND" -> Brush.radialGradient(
                                     colors = listOf(Color(0xFFA78BFA).copy(alpha = if (isDark) 0.35f else 0.25f), Color.Transparent),
-                                    center = Offset(size.width * 0.85f, 20f),
-                                    radius = size.width * 0.6f
-                                ),
-                                radius = size.width * 0.6f,
-                                center = Offset(size.width * 0.85f, 20f)
-                            )
-                        }
-                    }
-                }
+                                    center = tierGlowCenter,
+                                    radius = tierGlowRadius,
+                                )
+                                else -> null
+                            }
+
+                            onDrawBehind {
+                                for (pt in grainPoints) {
+                                    drawCircle(color = grainColor, radius = grainRadius, center = pt)
+                                }
+                                for ((pt, r, color) in stars) {
+                                    drawCircle(color = color, radius = r, center = pt)
+                                }
+                                sleeperAuroraBrush?.let {
+                                    drawCircle(brush = it, radius = sleeperAuroraRadius, center = sleeperAuroraCenter)
+                                }
+                                tierLinearBrush?.let { drawRect(brush = it) }
+                                tierGlowBrush?.let {
+                                    drawCircle(brush = it, radius = tierGlowRadius, center = tierGlowCenter)
+                                }
+                            }
+                        },
+                )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -397,7 +430,7 @@ private fun TrainTicketFace(
                             fontWeight = FontWeight.Black,
                         ),
                         maxLines = 1,
-                        autoSize = TextAutoSize.StepBased(12.sp, 32.sp, 1.sp),
+                        autoSize = TextAutoSize.StepBased(12.sp, 32.sp, 2.sp),
                     )
                     Text(
                         text = ticket.record.startStation.city,
@@ -429,7 +462,7 @@ private fun TrainTicketFace(
                                 color = trackLineColor,
                                 start = Offset.Zero,
                                 end = Offset(size.width, 0f),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                                pathEffect = TicketDashEffect
                             )
                         }
                         BulletTrainIcon(
@@ -442,7 +475,7 @@ private fun TrainTicketFace(
                                 color = trackLineColor,
                                 start = Offset.Zero,
                                 end = Offset(size.width, 0f),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                                pathEffect = TicketDashEffect
                             )
                         }
                         Box(
@@ -475,7 +508,7 @@ private fun TrainTicketFace(
                             fontWeight = FontWeight.Black,
                         ),
                         maxLines = 1,
-                        autoSize = TextAutoSize.StepBased(12.sp, 32.sp, 1.sp),
+                        autoSize = TextAutoSize.StepBased(12.sp, 32.sp, 2.sp),
                     )
                     Text(
                         text = ticket.record.endStation.city,
@@ -485,76 +518,59 @@ private fun TrainTicketFace(
                 }
             }
 
-            // 车型标签 / 专注类型 / 座位信息
+            // 车型标签 / 专注类型 / 座位信息（用轻量 Text+background 取代多层 Surface，大幅降低列表滚动组合耗时）
             FlowRow(
                 modifier = detailsModifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = seriesBadgeBg,
-                ) {
+                Text(
+                    text = seriesLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = seriesBadgeColor,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .background(seriesBadgeBg, TicketBadgeShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+                Text(
+                    text = ticket.seatClass,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = seatClassTextColor,
+                    modifier = Modifier
+                        .background(seatClassContainer, TicketBadgeShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+                Text(
+                    text = ticket.seatInfo,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = seatInfoTextColor,
+                    modifier = Modifier
+                        .background(seatInfoContainer, TicketBadgeShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+                if (ticket.delayMinutes > 0) {
                     Text(
-                        text = seriesLabel,
+                        text = stringResource(R.string.history_status_delayed, ticket.delayMinutes),
                         style = MaterialTheme.typography.labelSmall,
-                        color = seriesBadgeColor,
+                        color = if (isDark) Color(0xFFEF5350) else Color(0xFFD32F2F),
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier
+                            .background((if (isDark) Color(0xFFEF5350) else Color(0xFFF44336)).copy(alpha = 0.15f), TicketBadgeShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                } else if (ticket.isCompleted && ticket.completionStatus != statusCheckedIn && ticket.completionStatus != statusPending) {
+                    Text(
+                        text = stringResource(R.string.history_status_on_time),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isDark) Color(0xFF81C784) else Color(0xFF388E3C),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .background((if (isDark) Color(0xFF81C784) else Color(0xFF4CAF50)).copy(alpha = 0.15f), TicketBadgeShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
-                ticket.seatClass.let { seatClass ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = seatClassContainer,
-                    ) {
-                        Text(
-                            text = seatClass,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = seatClassTextColor,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-               Surface(
-                   shape = RoundedCornerShape(12.dp),
-                   color = seatInfoContainer
-               ) {
-                   Text(
-                       text = ticket.seatInfo,
-                       style = MaterialTheme.typography.labelSmall,
-                       color = seatInfoTextColor,
-                       modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                   )
-               }
-                if (ticket.delayMinutes > 0) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = (if (isDark) Color(0xFFEF5350) else Color(0xFFF44336)).copy(alpha = 0.15f),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.history_status_delayed, ticket.delayMinutes),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isDark) Color(0xFFEF5350) else Color(0xFFD32F2F),
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                } else if (ticket.isCompleted && ticket.completionStatus != statusCheckedIn && ticket.completionStatus != statusPending) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = (if (isDark) Color(0xFF81C784) else Color(0xFF4CAF50)).copy(alpha = 0.15f),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.history_status_on_time),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isDark) Color(0xFF81C784) else Color(0xFF388E3C),
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-           }
+            }
 
             val showStamp = ticket.completionStatus != statusPending && ticket.completionStatus != statusCheckedIn
             // Keep the stamp in its own row so it cannot cover the arrival time.
@@ -635,38 +651,33 @@ private fun JourneyStatusStamp(
     val mainText = if (isCompleted) stringResource(R.string.history_status_completed) else "已终止"
     val subText = if (isCompleted) ticket.focusState else "未达成"
 
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.5.dp, stampColor),
+    Column(
         modifier = modifier
+            .border(1.5.dp, stampColor, TicketStampShape)
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp)
-        ) {
-            Text(
-                text = titleText,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 10.sp),
-                color = stampColor,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-            Text(
-                text = mainText,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 14.sp),
-                color = stampColor,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 2.sp
-            )
-            Text(
-                text = subText,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp, lineHeight = 9.sp),
-                color = stampColor,
-                fontWeight = FontWeight.Medium
-            )
-        }
+        Text(
+            text = titleText,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 10.sp),
+            color = stampColor,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp
+        )
+        Text(
+            text = mainText,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 14.sp),
+            color = stampColor,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 2.sp
+        )
+        Text(
+            text = subText,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp, lineHeight = 9.sp),
+            color = stampColor,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
@@ -714,7 +725,7 @@ private fun DashedDivider(
             color = color,
             start = Offset.Zero,
             end = Offset(size.width, 0f),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f),
+            pathEffect = TicketDashEffect,
             strokeWidth = 2f
         )
     }

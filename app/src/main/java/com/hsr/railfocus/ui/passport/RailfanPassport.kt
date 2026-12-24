@@ -54,6 +54,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -166,7 +167,7 @@ fun RailfanPassportPocketCard(
     litProvinceCount: Int,
     totalProvinceCount: Int = 34,
     cityStampCount: Int,
-    isPulledOut: Boolean = false,
+    isPulledOut: () -> Boolean = { false },
     onAnchorChanged: (PassportPocketAnchor) -> Unit = {},
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -239,7 +240,7 @@ fun RailfanPassportPocketCard(
                     .wrapContentSize(Alignment.TopStart, unbounded = true)
                     .requiredSize(bookWidth, bookHeight)
                     .graphicsLayer {
-                        alpha = if (isPulledOut) 0f else 1f
+                        alpha = if (isPulledOut()) 0f else 1f
                         transformOrigin = TransformOrigin(0.5f, 0f)
                         rotationZ = PocketBookRotation
                         rotationY = PocketBookTilt
@@ -267,17 +268,22 @@ fun RailfanPassportOverlay(
     cityStamps: List<VisitedCityStamp>,
     unlockedFacts: Set<String>,
     pocketAnchor: PassportPocketAnchor?,
-    openingIndex: Int = 0,
     onPulledOutChange: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val stampPages = remember(cityStamps, openingIndex) {
-        partitionStampsIntoPages(cityStamps, openingIndex)
+    // 抽出期间在 IO 线程预加载中国地图数据，待悬浮就位后内页可瞬时呈现且不阻塞首帧动画
+    LaunchedEffect(Unit) {
+        runCatching { ChinaProvinceMapLoader.load(context) }
+    }
+
+    val stampPages = remember(cityStamps) {
+        partitionStampsIntoPages(cityStamps)
     }
     // 第 1 页永远为中国地图省份打卡页；后面至少 1 页印章页（空态时展示待盖章页）
     val totalPages = 1 + maxOf(1, stampPages.size)
@@ -482,13 +488,16 @@ fun RailfanPassportOverlay(
                     if (overlayOriginOnScreen != origin) {
                         overlayOriginOnScreen = origin
                     }
-                }
-                .drawWithContent {
-                    drawRect(Color.Black, alpha = 0.68f * travel.value)
-                    drawContent()
                 },
             contentAlignment = Alignment.Center,
         ) {
+            // 独立背景遮罩层：仅修改 GPU 图层 alpha，避免逐帧触发外层容器 drawWithContent 重绘
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = 0.68f * travel.value }
+                    .background(Color.Black),
+            )
             val screenW = maxWidth
             val screenH = maxHeight
             val screenWidthPx = with(density) { screenW.toPx() }
@@ -594,6 +603,8 @@ fun RailfanPassportOverlay(
 
             val coverInteraction = remember { MutableInteractionSource() }
             val coverPress = rememberPocketPress(coverInteraction)
+            // 仅在越过袋口临界点时翻转一次，避免抽出/放回期间每帧都使裁剪容器的绘制记录失效
+            val isBelowPocketLip by remember { derivedStateOf { travel.value < PocketRelease } }
 
             // 全屏封套口裁剪容器：抽出/插回期间严格沿斜切真皮袋口 S 曲线精准裁剪护照下半截
             Box(
@@ -613,7 +624,7 @@ fun RailfanPassportOverlay(
                             close()
                         }
                         onDrawWithContent {
-                            if (hasExactAnchor && travel.value < PocketRelease) {
+                            if (hasExactAnchor && isBelowPocketLip) {
                                 clipPath(lipPath) { this@onDrawWithContent.drawContent() }
                             } else {
                                 drawContent()
@@ -659,69 +670,75 @@ fun RailfanPassportOverlay(
                     )
 
                 // 翻动时，纸背会从左侧封面内衬上方经过书脊。
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .zIndex(if (pageTurn != null && flip == 1f) 1f else 0f)
-                        .graphicsLayer {
-                            shape = BookShape
-                            shadowElevation = (14f + 4f * zoom).dp.toPx() * rise(travel.value)
-                        }
-                        .background(PassportPalette.PaperBase, BookShape)
-                        .drawWithCache {
-                            val outline = BookShape.createOutline(size, layoutDirection, this)
-                            onDrawWithContent {
-                                drawContent()
-                                if (flip > 0f && flip < 0.7f) {
-                                    val shade = 1f - flip / 0.7f
-                                    drawOutline(
-                                        outline,
-                                        Brush.horizontalGradient(
-                                            listOf(Color(0x80492C1B), Color.Transparent),
-                                            endX = size.width * (0.12f + shade),
-                                        ),
-                                        alpha = shade,
-                                    )
+                // 抽出与放回期间封面完全闭合（flip == 0f），跳过底层地图/印章内页的组合与绘制，
+                // 等悬浮就位后再挂载内页，消除首帧卡顿与动画期冗余 GPU 渲染。
+                val mountInnerPages = stage != PassportStage.PULLING_OUT && !(isClosing && flip == 0f)
+                if (mountInnerPages) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .zIndex(if (pageTurn != null && flip == 1f) 1f else 0f)
+                            .graphicsLayer {
+                                shape = BookShape
+                                // 闭合状态由 PassportPageBlock 承担静态投影；仅翻开时启用内页投影，避免逐帧重建 3D 阴影网格
+                                shadowElevation = if (flip > 0f) (14f + 4f * zoom).dp.toPx() else 0f
+                            }
+                            .background(PassportPalette.PaperBase, BookShape)
+                            .drawWithCache {
+                                val outline = BookShape.createOutline(size, layoutDirection, this)
+                                onDrawWithContent {
+                                    drawContent()
+                                    if (flip > 0f && flip < 0.7f) {
+                                        val shade = 1f - flip / 0.7f
+                                        drawOutline(
+                                            outline,
+                                            Brush.horizontalGradient(
+                                                listOf(Color(0x80492C1B), Color.Transparent),
+                                                endX = size.width * (0.12f + shade),
+                                            ),
+                                            alpha = shade,
+                                        )
+                                    }
+                                }
+                            },
+                    ) {
+                        // 页面身份与翻动方向无关，落页时继续复用原来的地图或印章。
+                        val turn = pageTurn
+                        for (page in (turn?.base ?: currentPage) downTo (turn?.leaf ?: currentPage)) {
+                            key(page) {
+                                val leaf = turn?.takeIf { it.leaf == page }
+                                Box(modifier = Modifier.fillMaxSize().passportSheet(leaf, firstPage = page == 0)) {
+                                    RenderPassportPage(page)
                                 }
                             }
-                        },
-                ) {
-                    // 页面身份与翻动方向无关，落页时继续复用原来的地图或印章。
-                    val turn = pageTurn
-                    for (page in (turn?.base ?: currentPage) downTo (turn?.leaf ?: currentPage)) {
-                        key(page) {
-                            val leaf = turn?.takeIf { it.leaf == page }
-                            Box(modifier = Modifier.fillMaxSize().passportSheet(leaf, firstPage = page == 0)) {
-                                RenderPassportPage(page)
-                            }
                         }
-                    }
 
-                    // 印章页只在装订留白上翻页，避免盖住两侧印章的点击区。
-                    if (stage == PassportStage.OPEN && !isClosing) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .fillMaxHeight()
-                                .width(if (currentPage == 0) 48.dp else 28.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { turnByTap(-1) },
-                                ),
-                        )
-                        if (currentPage < totalPages - 1) {
+                        // 印章页只在装订留白上翻页，避免盖住两侧印章的点击区。
+                        if (stage == PassportStage.OPEN && !isClosing) {
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.CenterEnd)
+                                    .align(Alignment.CenterStart)
                                     .fillMaxHeight()
-                                    .width(if (currentPage == 0) 52.dp else 26.dp)
+                                    .width(if (currentPage == 0) 48.dp else 28.dp)
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
-                                        onClick = { turnByTap(1) },
+                                        onClick = { turnByTap(-1) },
                                     ),
                             )
+                            if (currentPage < totalPages - 1) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .fillMaxHeight()
+                                        .width(if (currentPage == 0) 52.dp else 26.dp)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = { turnByTap(1) },
+                                        ),
+                                )
+                            }
                         }
                     }
                 }
@@ -770,8 +787,8 @@ fun RailfanPassportOverlay(
                 }
                 }
 
-                // 移动的书在独立窗口内。沿同一袋口补上投影，保留透明度，避免压暗下层的邮戳卡。
-                if (hasExactAnchor) {
+                // 移动的书在独立窗口内。仅在袋口裁剪阶段挂载袋口投影，离开袋口后立即卸载以消除多余离屏合成。
+                if (hasExactAnchor && isBelowPocketLip) {
                     val headroom = 24.dp
                     PocketLipShadow(
                         style = PocketStyle.Journal,

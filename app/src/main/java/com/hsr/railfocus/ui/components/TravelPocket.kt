@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -94,6 +95,28 @@ private val leatherLight = ColorFilter.colorMatrix(
         ),
     ),
 )
+
+private object LeatherNormalCache {
+    @Volatile
+    private var cached: ImageBitmap? = null
+
+    fun get(context: android.content.Context): ImageBitmap {
+        cached?.let { return it }
+        synchronized(this) {
+            cached?.let { return it }
+            return ImageBitmap.imageResource(context.resources, R.drawable.leather_normal).also {
+                cached = it
+            }
+        }
+    }
+}
+
+/** 进程级复用 1024×1024 皮革法线贴图，避免每次打开记录本弹窗时在主线程重复解码 1MB JPEG。 */
+@Composable
+internal fun rememberLeatherNormalBitmap(): ImageBitmap {
+    val context = LocalContext.current.applicationContext
+    return remember(context) { LeatherNormalCache.get(context) }
+}
 
 internal fun DrawScope.drawLeather(normal: ImageBitmap, strength: Float, offset: Float = 0f) {
     val span = maxOf(size.width, size.height, 380.dp.toPx()).roundToInt()
@@ -143,10 +166,12 @@ internal fun Path.pocketLip(
 @Composable
 internal fun PocketLining(style: PocketStyle, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(28.dp)
-    val normal = ImageBitmap.imageResource(R.drawable.leather_normal)
+    val normal = rememberLeatherNormalBitmap()
+    // 投影留在外层，皮纹主体缓存在 GPU 离屏纹理中，展开/收回平移时零重复光栅化
     Box(
         modifier
             .dropShadow(shape, DropShadow(9.dp, Color(0x44000000), offset = DpOffset(0.dp, 4.dp)))
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .clip(shape)
             .background(Brush.verticalGradient(listOf(style.mid, style.lining, style.dark)))
             .drawWithCache {
@@ -281,18 +306,14 @@ internal fun PocketFront(
     secondarySummary: String? = null,
 ) {
     val shape = remember(style) { PocketShape(style) }
-    val normal = ImageBitmap.imageResource(R.drawable.leather_normal)
+    val normal = rememberLeatherNormalBitmap()
     val imprint = Shadow(Color(0x9C210F05), Offset(0f, -1.5f), 1.6f)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .pocketFrontShadow(shape)
-            // 袋口移动时复用整块皮纹与缝线，投影留在图层外，避免裁掉上沿。
-            .then(
-                if (style == PocketStyle.Ticket) {
-                    Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                } else Modifier,
-            )
+            // 袋口移动或随架缩放淡出时复用整块皮纹与缝线 GPU 纹理，投影留在图层外避免裁掉上沿。
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .leatherFront(shape, normal)
             .padding(start = 22.dp, top = style.lipDepth + 9.dp, bottom = 17.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

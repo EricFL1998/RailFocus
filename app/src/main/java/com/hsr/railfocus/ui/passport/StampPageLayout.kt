@@ -37,12 +37,11 @@ internal fun chooseStampArrangement(
     count: Int,
     seed: Long,
     used: MutableSet<StampArrangement>? = null,
-    opening: Int = 0,
 ): StampArrangement {
     val options = StampArrangement.entries.filter { it.count == count }
     if (options.size == 1) return options.single()
 
-    // 按枚数分别抽取版式，用完一轮再重新抽，跨轮也避免连续重复。
+    // 按枚数分别抽取版式，用完一轮再重新抽，跨轮也避免连续重复；结果仅由页面确定性种子决定，首次生成后永久固定。
     val available = if (used == null) options else options.filterNot { it in used }.ifEmpty {
         val last = used.last()
         used.clear()
@@ -50,8 +49,7 @@ internal fun chooseStampArrangement(
     }
     val pick = available.random(Random(seed))
     used?.add(pick)
-    // 对同一枚数的所有页使用相同的轮换量，重新抽出时换版，不影响页内的城市和顺序。
-    return options[(options.indexOf(pick) + opening.mod(options.size)) % options.size]
+    return pick
 }
 
 private data class StampCell(

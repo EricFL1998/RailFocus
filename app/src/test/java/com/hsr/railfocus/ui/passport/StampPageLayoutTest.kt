@@ -108,18 +108,20 @@ class StampPageLayoutTest {
     }
 
     @Test
-    fun reopeningRearrangesEveryPageWithoutRepaginating() {
+    fun reopeningKeepsExactSameArrangementAndPlacements() {
         for (count in listOf(3, 4, 5, 60)) {
-            val stamps = List(count) { VisitedCityStamp("站$it", "浙江省", 1234L, 1, "站$it") }
-            val book = partitionStampsIntoPages(stamps)
-            for ((index, page) in book.withIndex()) {
-                val options = StampArrangement.entries.filter { it.count == page.stamps.size }
-                val cycle = List(options.size) { turn ->
-                    val reopened = partitionStampsIntoPages(stamps, opening = turn - 2)[index]
-                    assertEquals(page.stamps, reopened.stamps)
-                    reopened.arrangement
+            val stamps = List(count) { VisitedCityStamp("站$it", "浙江省", 1234L + it, 1, "站$it") }
+            val first = partitionStampsIntoPages(stamps)
+            repeat(5) {
+                val reopened = partitionStampsIntoPages(stamps)
+                assertEquals(first, reopened)
+                for ((a, b) in first.zip(reopened)) {
+                    val tilts = a.stamps.map { CityStampCatalog.resolve(it.city, it.province).tiltDegrees }
+                    assertEquals(
+                        stampPlacements(840, 1350, tilts, a.layoutSeed, arrangement = a.arrangement),
+                        stampPlacements(840, 1350, tilts, b.layoutSeed, arrangement = b.arrangement),
+                    )
                 }
-                assertEquals(options.toSet(), cycle.toSet())
             }
         }
     }
