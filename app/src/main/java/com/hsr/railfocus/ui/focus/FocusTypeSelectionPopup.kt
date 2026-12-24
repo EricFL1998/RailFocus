@@ -1,215 +1,451 @@
 package com.hsr.railfocus.ui.focus
 
-import com.hsr.railfocus.R
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.BorderStroke
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
-import com.hsr.railfocus.ui.theme.Motion
-import com.hsr.railfocus.ui.theme.pressScale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.hsr.railfocus.R
+import com.hsr.railfocus.domain.model.MembershipTier
+import com.hsr.railfocus.domain.model.Station
+import com.hsr.railfocus.domain.service.DestinationOption
+import com.hsr.railfocus.ui.components.BulletTrainIcon
+import com.hsr.railfocus.ui.history.TrainTicketHelper
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.pressScale
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * 高铁车厢席别配置：按常客会员等级自动匹配中国高铁真实排布与对应编组车厢池。
+ */
+internal enum class HsrCoachClass(
+    @StringRes val labelRes: Int,
+    val carriagePool: List<Int>,
+    val rows: Int,
+    val leftColumns: List<String>,
+    val rightColumns: List<String>,
+    val seatHeightDp: Dp,
+) {
+    SECOND(
+        labelRes = R.string.seat_coach_second,
+        carriagePool = listOf(3, 4, 5, 6, 9, 10, 11, 12, 13, 14),
+        rows = 5,
+        leftColumns = listOf("A", "B", "C"),
+        rightColumns = listOf("D", "F"),
+        seatHeightDp = 46.dp,
+    ),
+    FIRST(
+        labelRes = R.string.seat_coach_first,
+        carriagePool = listOf(2, 7, 15),
+        rows = 5,
+        leftColumns = listOf("A", "C"),
+        rightColumns = listOf("D", "F"),
+        seatHeightDp = 48.dp,
+    ),
+    BUSINESS(
+        labelRes = R.string.seat_coach_business,
+        carriagePool = listOf(1, 8, 16),
+        rows = 4,
+        leftColumns = listOf("A"),
+        rightColumns = listOf("C", "F"),
+        seatHeightDp = 54.dp,
+    ),
+}
+
+internal fun coachClassForTier(tier: MembershipTier): HsrCoachClass = when (tier) {
+    MembershipTier.CLASSIC, MembershipTier.SILVER -> HsrCoachClass.SECOND
+    MembershipTier.GOLD -> HsrCoachClass.FIRST
+    MembershipTier.PLATINUM, MembershipTier.DIAMOND -> HsrCoachClass.BUSINESS
+}
+
+internal fun randomCarriageForCoach(
+    coachClass: HsrCoachClass,
+    random: kotlin.random.Random = kotlin.random.Random.Default,
+): Int = coachClass.carriagePool[random.nextInt(coachClass.carriagePool.size)]
+
+private val ColorEffectSpec = spring<Color>(dampingRatio = 1f, stiffness = 800f)
+private val SizeSettleSpec = spring<IntSize>(dampingRatio = 0.78f, stiffness = 420f)
+
+private data class SelectedSeat(
+    val row: Int,
+    val column: String,
+) {
+    val rowText: String get() = "%02d".format(row)
+    val code: String get() = "$rowText$column"
+}
+
+private data class SeatAnchor(
+    val positionInRoot: Offset = Offset.Zero,
+    val size: IntSize = IntSize.Zero,
+)
+
+private fun seatPositionRes(column: String): Int = when (column.uppercase()) {
+    "A", "F" -> R.string.seat_pos_window
+    "C", "D" -> R.string.seat_pos_aisle
+    else -> R.string.seat_pos_middle
+}
+
 @Composable
 fun FocusTypeSelectionPopup(
     focusTypes: List<FocusType>,
-    onFocusTypeSelected: (FocusType, String) -> Unit,
+    destination: DestinationOption? = null,
+    membershipTier: MembershipTier = MembershipTier.CLASSIC,
+    onFocusTypeSelected: (FocusType, String, String) -> Unit,
+    onExitFinished: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
-    var selectedSeat by remember { mutableStateOf<String?>(null) }
-    var selectedSeatOffset by remember { mutableStateOf(Offset.Zero) }
-    
+    val reduceMotion = LocalReduceMotion.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val offsetY = remember { Animatable(1000f) }
+    val density = LocalDensity.current
 
-    LaunchedEffect(Unit) {
-        offsetY.animateTo(0f, tween(400, easing = FastOutSlowInEasing))
+    val coachClass = remember(membershipTier) { coachClassForTier(membershipTier) }
+    val assignedCarriageNum = remember(coachClass) { randomCarriageForCoach(coachClass) }
+    val displayCarriage = remember(assignedCarriageNum) { "%02d".format(assignedCarriageNum) }
+    val shortCarriage = remember(assignedCarriageNum) { assignedCarriageNum.toString() }
+    var selectedSeat by remember { mutableStateOf<SelectedSeat?>(null) }
+    var selectedSeatAnchor by remember { mutableStateOf(SeatAnchor()) }
+    var containerOffset by remember { mutableStateOf(Offset.Zero) }
+    var popupSize by remember { mutableStateOf(IntSize.Zero) }
+    var isProceedingToSession by remember { mutableStateOf(false) }
+
+    val routeSummary = remember(destination) {
+        destination?.let { dest ->
+            val start = dest.pathStations.firstOrNull() ?: Station.DEFAULT
+            val end = dest.station
+            val (_, prefix, _) = TrainTicketHelper.determineTrainSeries(dest.travelTimeMinutes)
+            val trainNumber = TrainTicketHelper.synthesizeTrainNumber(
+                prefix = prefix,
+                startStation = start,
+                endStation = end,
+                plannedDurationMin = dest.travelTimeMinutes,
+            )
+            Triple(trainNumber, "${start.name} → ${end.name}", dest.travelTimeMinutes)
+        }
     }
 
-    BackHandler(enabled = true) {
-        if (selectedSeat != null) {
-            selectedSeat = null
-        } else {
-            scope.launch {
-                offsetY.animateTo(2000f, tween(350, easing = FastOutSlowInEasing))
-                onDismiss()
+    val offsetY = remember { Animatable(if (reduceMotion) 0f else 900f) }
+    val scrimAlpha = remember { Animatable(if (reduceMotion) 0.38f else 0f) }
+    val sheetScale = remember { Animatable(1f) }
+
+    LaunchedEffect(Unit) {
+        if (!reduceMotion) {
+            launch { scrimAlpha.animateTo(0.38f, tween(220, easing = FastOutSlowInEasing)) }
+            launch {
+                offsetY.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
+                )
             }
         }
     }
 
-    val draggableState = rememberDraggableState { delta ->
-        val newValue = offsetY.value + delta
-        if (newValue >= 0f) {
-            scope.launch { offsetY.snapTo(newValue) }
+    fun dismissSmoothly() {
+        if (isProceedingToSession) return
+        scope.launch {
+            if (!reduceMotion) {
+                launch { scrimAlpha.animateTo(0f, tween(220, easing = FastOutSlowInEasing)) }
+                offsetY.animateTo(1800f, tween(260, easing = FastOutSlowInEasing))
+            }
+            onDismiss()
         }
     }
 
-    var containerOffset by remember { mutableStateOf(Offset.Zero) }
+    BackHandler(enabled = !isProceedingToSession) {
+        if (selectedSeat != null) {
+            selectedSeat = null
+        } else {
+            dismissSmoothly()
+        }
+    }
+
+    val draggableState = rememberDraggableState { delta ->
+        if (selectedSeat != null) return@rememberDraggableState
+        val next = offsetY.value + delta
+        if (next >= 0f) {
+            scope.launch { offsetY.snapTo(next) }
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.32f))
+            .background(Color.Black.copy(alpha = scrimAlpha.value))
             .onGloballyPositioned { containerOffset = it.positionInRoot() }
             .clickable(
+                enabled = !isProceedingToSession,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onDismiss,
+                onClick = { dismissSmoothly() },
             ),
     ) {
-        // 自适应高度：由内容决定，但最大不超过屏幕的 90%
+        val statusBarTopPx = WindowInsets.statusBars.getTop(density)
+        val screenWidthPx = constraints.maxWidth
+        val screenHeightPx = constraints.maxHeight
+        val stackTrainDetails = maxWidth < 312.dp * density.fontScale
+
+        // 底部高铁选座抽屉
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .wrapContentHeight()
-                .heightIn(max = maxHeight * 0.9f)
+                .heightIn(max = maxHeight * 0.90f)
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
+                .graphicsLayer {
+                    scaleX = sheetScale.value
+                    scaleY = sheetScale.value
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
                 .draggable(
                     state = draggableState,
                     orientation = Orientation.Vertical,
+                    enabled = selectedSeat == null,
                     onDragStopped = { velocity ->
-                        if ((offsetY.value > 250f || velocity > 800f)) {
-                            scope.launch {
-                                offsetY.animateTo(2000f, tween(350, easing = FastOutSlowInEasing))
-                                onDismiss()
-                            }
+                        if (offsetY.value > 220f || velocity > 800f) {
+                            dismissSmoothly()
                         } else {
                             scope.launch {
-                                offsetY.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
+                                offsetY.animateTo(0f, Motion.settle)
                             }
                         }
                     },
                 )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {},
+                    indication = null,
+                    onClick = {},
+                ),
             shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 4.dp,
-            shadowElevation = 12.dp
+            shadowElevation = 14.dp,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 32.dp)
-                    .navigationBarsPadding() // 内部避让导航栏，外部背景延伸
-                    .padding(bottom = 24.dp) // 基础呼吸空间
+                    .animateContentSize(
+                        animationSpec = if (reduceMotion) tween(Motion.Instant) else SizeSettleSpec,
+                    )
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 22.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(modifier = Modifier.height(16.dp))
-                
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // M3E 底部抽屉手柄
                 Box(
                     modifier = Modifier
-                        .size(36.dp, 4.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), CircleShape)
-                        .align(Alignment.CenterHorizontally)
+                        .size(38.dp, 4.dp)
+                        .background(
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                            CircleShape,
+                        ),
                 )
 
-                Spacer(modifier = Modifier.height(24.dp)) // 稍微压缩顶部间距
+                Spacer(modifier = Modifier.height(18.dp))
 
-                SeatSelectionExpressive(
+                BoardingHeader(
+                    routeSummary = routeSummary,
+                    displayCarriage = displayCarriage,
+                    stackDetails = stackTrainDetails,
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 核心视觉：高铁车厢平面选座图（按常客等级自动升舱并随机分配编组车厢）
+                HsrCabinMap(
+                    coachClass = coachClass,
                     selectedSeat = selectedSeat,
-                ) { seat, offset -> 
-                    selectedSeat = seat
-                    selectedSeatOffset = offset
-                }
+                    onSeatSelected = { seat, anchor ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        selectedSeat = seat
+                        selectedSeatAnchor = anchor
+                    },
+                )
             }
         }
 
-        // --- FOCUS TYPE POPUP (Outside the Surface to prevent truncation) ---
-        var isProceedingToSession by remember { mutableStateOf(value = false) }
+        // --- 锚定在选中座位正上方的专注场景浮层（置于 Surface 外部防止裁剪） ---
+        val seatRelX = selectedSeatAnchor.positionInRoot.x - containerOffset.x
+        val seatCenterX = seatRelX + selectedSeatAnchor.size.width / 2f
+        val pivotFractionX = if (screenWidthPx > 0) {
+            (seatCenterX / screenWidthPx.toFloat()).coerceIn(0.18f, 0.82f)
+        } else {
+            0.5f
+        }
 
         AnimatedVisibility(
             visible = selectedSeat != null && !isProceedingToSession,
-            enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.8f, transformOrigin = TransformOrigin(0.5f, 1f)),
-            exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.9f),
-            modifier = Modifier.fillMaxSize()
+            enter = if (reduceMotion) {
+                fadeIn(tween(Motion.Instant))
+            } else {
+                fadeIn(tween(150)) + scaleIn(
+                    initialScale = 0.82f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 540f),
+                    transformOrigin = TransformOrigin(pivotFractionX, 1f),
+                )
+            },
+            exit = if (reduceMotion) {
+                fadeOut(tween(Motion.Instant))
+            } else {
+                fadeOut(tween(110)) + scaleOut(
+                    targetScale = 0.90f,
+                    transformOrigin = TransformOrigin(pivotFractionX, 1f),
+                )
+            },
+            modifier = Modifier.fillMaxSize(),
         ) {
             selectedSeat?.let { seat ->
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.14f))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = { selectedSeat = null }
-                        )
+                            onClick = { selectedSeat = null },
+                        ),
                 ) {
-                    val density = LocalDensity.current
+                    val horizontalPadPx = with(density) { 20.dp.roundToPx() }
+                    val gapAboveSeatPx = with(density) { 12.dp.roundToPx() }
+                    val minTopPx = statusBarTopPx + with(density) { 16.dp.roundToPx() }
+                    val fallbackPopupH = with(density) { 268.dp.roundToPx() }
+
                     Box(
                         modifier = Modifier
                             .offset {
-                                val relX = selectedSeatOffset.x - containerOffset.x
-                                val relY = selectedSeatOffset.y - containerOffset.y
-                                
-                                // Anchor popup bottom higher above the seat top
-                                val popupHeightPx = with(density) { 280.dp.roundToPx() }
-                                val targetY = (relY - popupHeightPx - with(density) { 10.dp.roundToPx() }).toInt()
-                                val clampedY = targetY.coerceAtLeast(with(density) { 48.dp.roundToPx() })
-                                
-                                val screenWidthPx = this@BoxWithConstraints.constraints.maxWidth
-                                val seatCenterX = relX + with(density) { 22.dp.roundToPx() }
-                                val isRightSide = seatCenterX > screenWidthPx / 2f
-                                
-                                val paddingPx = with(density) { 24.dp.roundToPx() * 2 }
-                                val popupWidthPx = screenWidthPx - paddingPx
-                                
-                                val xOffset = if (!isRightSide) {
-                                    (seatCenterX - screenWidthPx / 2f + popupWidthPx / 4f).toInt()
-                                } else {
-                                    (seatCenterX - screenWidthPx / 2f - popupWidthPx / 4f).toInt()
-                                }
-                                
-                                val maxShift = with(density) { 12.dp.roundToPx() }
-                                val clampedX = xOffset.coerceIn(-maxShift, maxShift)
-                                
-                                IntOffset(clampedX, clampedY)
+                                val actualH = if (popupSize.height > 0) popupSize.height else fallbackPopupH
+                                val seatTopRelY = selectedSeatAnchor.positionInRoot.y - containerOffset.y
+                                val desiredY = (seatTopRelY - actualH - gapAboveSeatPx).roundToInt()
+                                val maxBottomY = (screenHeightPx - actualH - with(density) { 24.dp.roundToPx() })
+                                    .coerceAtLeast(minTopPx)
+                                val clampedY = desiredY.coerceIn(minTopPx, maxBottomY)
+                                IntOffset(0, clampedY)
                             }
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(horizontal = 20.dp)
+                            .onSizeChanged { popupSize = it },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        FocusTypeSubPopupExpressive(
+                        val pointerOffsetX = (seatCenterX - horizontalPadPx).coerceAtLeast(0f)
+                        FocusSceneAnchoredPopup(
+                            coachClass = coachClass,
+                            displayCarriage = displayCarriage,
                             seat = seat,
                             focusTypes = focusTypes,
-                            onTypeSelected = { type -> 
+                            pointerXInCardPx = pointerOffsetX,
+                            onTypeSelected = { type ->
+                                if (isProceedingToSession) return@FocusSceneAnchoredPopup
                                 isProceedingToSession = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                // 立刻通知外层切换至 CheckIn，使车票在选座抽屉退场半程时顺势弹起，
+                                // 遮罩同步淡出与车票遮罩互补，彻底消除闪烁和空场。
+                                onFocusTypeSelected(type, seat.code, shortCarriage)
                                 scope.launch {
-                                    offsetY.animateTo(2000f, tween(300, easing = FastOutSlowInEasing))
-                                    onFocusTypeSelected(type, seat)
+                                    if (!reduceMotion) {
+                                        launch { scrimAlpha.animateTo(0f, tween(190, easing = FastOutSlowInEasing)) }
+                                        launch { sheetScale.animateTo(0.95f, tween(200, easing = FastOutSlowInEasing)) }
+                                        offsetY.animateTo(
+                                            1500f,
+                                            tween(230, easing = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0f, 0.2f, 1f)),
+                                        )
+                                    }
+                                    onExitFinished()
                                 }
-                            }
+                            },
                         )
                     }
                 }
@@ -219,206 +455,504 @@ fun FocusTypeSelectionPopup(
 }
 
 @Composable
-private fun SeatSelectionExpressive(
-    selectedSeat: String?,
-    onSeatSelected: (String, Offset) -> Unit
+private fun BoardingHeader(
+    routeSummary: Triple<String, String, Int>?,
+    displayCarriage: String,
+    stackDetails: Boolean,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.seat_pick_title),
-            style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-1.5).sp
-            ),
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = stringResource(R.string.seat_pick_subtitle),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    val carriage = stringResource(R.string.seat_cabin_number, displayCarriage)
+    val detailStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+    val detailColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.seat_pick_title),
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.8).sp,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = routeSummary?.second ?: stringResource(R.string.seat_pick_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
-        Spacer(modifier = Modifier.height(32.dp))
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            repeat(6) { rowIdx ->
-                val rowNum = "%02d".format(rowIdx + 1)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+        Spacer(modifier = Modifier.width(12.dp))
+        if (routeSummary != null) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ExpressiveSeatDot("A", selectedSeat == "$rowNum A") { onSeatSelected("$rowNum A", it) }
-                        ExpressiveSeatDot("B", selectedSeat == "$rowNum B") { onSeatSelected("$rowNum B", it) }
-                        ExpressiveSeatDot("C", selectedSeat == "$rowNum C") { onSeatSelected("$rowNum C", it) }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        BulletTrainIcon(
+                            size = 14.dp,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = routeSummary.first,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Black,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    val duration = stringResource(R.string.seat_route_duration, routeSummary.third)
+                    Text(
+                        text = if (stackDetails) "$carriage\n$duration" else "$carriage · $duration",
+                        style = detailStyle,
+                        color = detailColor,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        } else {
+            Text(carriage, style = detailStyle, color = detailColor)
+        }
+    }
+}
+
+private val CabinLight = Color(0xFFFFDB99)
+private val AisleLight = Color(0xFFFFF1D3)
+private val WindowWidth = 16.dp
+
+@Composable
+private fun HsrCabinMap(
+    coachClass: HsrCoachClass,
+    selectedSeat: SelectedSeat?,
+    onSeatSelected: (SelectedSeat, SeatAnchor) -> Unit,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val isBusiness = coachClass == HsrCoachClass.BUSINESS
+    val accentColor = if (isBusiness) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+    val accentContainer = if (isBusiness) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer
+    val onAccentContainer = if (isBusiness) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
+
+    val night = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val surface = MaterialTheme.colorScheme.surfaceContainer
+    val hullColor = if (night) CabinLight.copy(alpha = 0.035f).compositeOver(surface) else surface
+    val aisleBackground = if (night) {
+        // 柔光跟随排号列，绘制在两侧座位下方，避免改变座位填色。
+        Modifier
+            .zIndex(-1f)
+            .dropShadow(CircleShape, Shadow(radius = 14.dp, color = AisleLight.copy(alpha = 0.13f)))
+    } else {
+        Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.82f), CircleShape)
+    }
+    val rowLabel = MaterialTheme.colorScheme.onSurfaceVariant
+    val rowLabelColor = if (night) lerp(rowLabel, AisleLight, 0.4f) else rowLabel
+
+    // 夜间车窗位置显示整排的常亮阅读灯，选座时保留暖色。
+    val windowSelection = if (night) null else selectedSeat
+    val windowIdleColor = if (night) {
+        CabinLight.copy(alpha = 0.68f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    }
+    val upholstery = lerp(MaterialTheme.colorScheme.surfaceContainerHighest, accentColor, 0.09f)
+    val idleSeatColor = if (night) CabinLight.copy(alpha = 0.055f).compositeOver(upholstery) else upholstery
+
+    // 5 列各 48dp，另留 36dp 过道、两侧车窗和内边距，宽屏上也保持纵向车厢比例。
+    val cabinMaxWidth = 328.dp
+    val cabinShape = RoundedCornerShape(28.dp)
+
+    Column(
+        modifier = Modifier
+            .widthIn(max = cabinMaxWidth)
+            .fillMaxWidth()
+            .clip(cabinShape)
+            .background(hullColor, cabinShape)
+            .padding(horizontal = 10.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // 切换席别时车厢排布柔和过渡（3+2 <-> 2+2 <-> 1+2）
+        AnimatedContent(
+            targetState = coachClass,
+            transitionSpec = {
+                if (reduceMotion) {
+                    fadeIn(tween(Motion.Instant)) togetherWith fadeOut(tween(Motion.Instant))
+                } else {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                }
+            },
+            label = "coach_layout_switch",
+        ) { activeCoach ->
+            val columns = activeCoach.leftColumns + activeCoach.rightColumns
+            val rowHeight = activeCoach.seatHeightDp + 12.dp
+
+            // 车窗、过道按实际宽度排版，左右所有座位列均分剩余宽度。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (night) Modifier.readingLights(activeCoach.rows) else Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WindowColumn(activeCoach, columns.first(), windowSelection, accentColor, windowIdleColor, rowHeight)
+                columns.forEachIndexed { index, column ->
+                    if (index == activeCoach.leftColumns.size) {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(min = 36.dp)
+                                .padding(horizontal = 3.dp)
+                                .then(aisleBackground),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            for (row in 1..activeCoach.rows) {
+                                val active = selectedSeat?.row == row
+                                val pillColor by animateColorAsState(
+                                    targetValue = if (active) accentContainer else Color.Transparent,
+                                    animationSpec = if (reduceMotion) tween(Motion.Instant) else ColorEffectSpec,
+                                    label = "row_pill_bg",
+                                )
+                                Box(
+                                    modifier = Modifier.height(rowHeight),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = remember(row) { "%02d".format(row) },
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = if (active) FontWeight.Black else FontWeight.Medium,
+                                        color = if (active) onAccentContainer else rowLabelColor,
+                                        modifier = Modifier
+                                            .background(pillColor, CircleShape)
+                                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
 
-                    Text(
-                        text = rowNum,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ExpressiveSeatDot("D", selectedSeat == "$rowNum D") { onSeatSelected("$rowNum D", it) }
-                        ExpressiveSeatDot("F", selectedSeat == "$rowNum F") { onSeatSelected("$rowNum F", it) }
+                    Column(modifier = Modifier.weight(1f)) {
+                        for (row in 1..activeCoach.rows) {
+                            val seat = remember(row, column) { SelectedSeat(row, column) }
+                            HsrSeatTile(
+                                label = column,
+                                seatCode = seat.code,
+                                coachClass = activeCoach,
+                                idleColor = idleSeatColor,
+                                isSelected = selectedSeat == seat,
+                                onClick = { anchor -> onSeatSelected(seat, anchor) },
+                                modifier = Modifier.fillMaxWidth().height(rowHeight),
+                            )
+                        }
                     }
                 }
+                WindowColumn(activeCoach, columns.last(), windowSelection, accentColor, windowIdleColor, rowHeight)
             }
         }
     }
 }
 
-@Composable
-private fun ExpressiveSeatDot(
-    label: String,
-    isSelected: Boolean,
-    onClick: (Offset) -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val haptic = LocalHapticFeedback.current
-    var currentOffset by remember { mutableStateOf(Offset.Zero) }
+/** 复用同一束暖光，画在每排两侧的座位下层，保持字母和选中色清晰。 */
+private fun Modifier.readingLights(rows: Int) = drawWithCache {
+    val rowHeight = size.height / rows
+    val inset = WindowWidth.toPx() / 2
+    val radius = rowHeight * 0.58f
+    val glow = Brush.radialGradient(
+        0f to CabinLight.copy(alpha = 0.24f),
+        0.45f to CabinLight.copy(alpha = 0.085f),
+        1f to CabinLight.copy(alpha = 0f),
+        center = Offset.Zero,
+        radius = radius,
+    )
+    onDrawBehind {
+        repeat(rows) { row ->
+            val y = (row + 0.5f) * rowHeight
+            translate(inset, y) { drawCircle(glow, radius, Offset.Zero) }
+            translate(size.width - inset, y) { drawCircle(glow, radius, Offset.Zero) }
+        }
+    }
+}
 
-    val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 800f),
-        label = "seat_bg_color"
+@Composable
+private fun WindowColumn(
+    coach: HsrCoachClass,
+    column: String,
+    selectedSeat: SelectedSeat?,
+    accentColor: Color,
+    idleColor: Color,
+    rowHeight: Dp,
+) {
+    Column {
+        for (row in 1..coach.rows) {
+            val active = selectedSeat?.row == row
+            CabinWindowTick(
+                isWindowSeatSelected = active && selectedSeat.column == column,
+                isRowSelected = active,
+                accentColor = accentColor,
+                idleColor = idleColor,
+                modifier = Modifier.size(WindowWidth, rowHeight),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CabinWindowTick(
+    isWindowSeatSelected: Boolean,
+    isRowSelected: Boolean,
+    accentColor: Color,
+    idleColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val tickColor by animateColorAsState(
+        targetValue = when {
+            isWindowSeatSelected -> accentColor
+            isRowSelected -> accentColor.copy(alpha = 0.32f)
+            else -> idleColor
+        },
+        animationSpec = if (reduceMotion) tween(Motion.Instant) else ColorEffectSpec,
+        label = "window_tick_color",
     )
-    val contentColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 800f),
-        label = "seat_content_color"
+    val tickHeight by animateDpAsState(
+        targetValue = if (isWindowSeatSelected) 30.dp else 22.dp,
+        animationSpec = if (reduceMotion) tween(Motion.Instant) else spring(dampingRatio = 0.68f, stiffness = 500f),
+        label = "window_tick_height",
     )
-    // Material 3 Expressive 形状形变：未选中方圆 14dp -> 选中弹变为正圆 22dp
-    val cornerRadius by animateDpAsState(
-        targetValue = if (isSelected) 22.dp else 14.dp,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
-        label = "seat_corner_radius"
+    val tickWidth by animateDpAsState(
+        targetValue = if (isWindowSeatSelected) 5.dp else 3.5.dp,
+        animationSpec = if (reduceMotion) tween(Motion.Instant) else spring(dampingRatio = 0.68f, stiffness = 500f),
+        label = "window_tick_width",
     )
-    val selectedScale by animateFloatAsState(
-        targetValue = if (isSelected) 1.08f else 1f,
-        animationSpec = Motion.expressiveSpatial,
-        label = "seat_selected_scale"
-    )
-    val seatShape = RoundedCornerShape(cornerRadius)
 
     Box(
-        modifier = Modifier
-            .size(44.dp)
-            .graphicsLayer {
-                scaleX = selectedScale
-                scaleY = selectedScale
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = tickWidth, height = tickHeight)
+                .background(tickColor, CircleShape),
+        )
+    }
+}
+
+/** 整格可点，按压只缩放座位色块。 */
+@Composable
+private fun HsrSeatTile(
+    label: String,
+    seatCode: String,
+    coachClass: HsrCoachClass,
+    idleColor: Color,
+    isSelected: Boolean,
+    onClick: (SeatAnchor) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val reduceMotion = LocalReduceMotion.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val business = coachClass == HsrCoachClass.BUSINESS
+    var currentAnchor by remember { mutableStateOf(SeatAnchor()) }
+
+    val accent = if (business) colors.tertiary else colors.primary
+    val seatColor by animateColorAsState(
+        targetValue = if (isSelected) accent else idleColor,
+        animationSpec = if (reduceMotion) tween(Motion.Instant) else ColorEffectSpec,
+        label = "seat_fill",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = when {
+            !isSelected -> colors.onSurface
+            business -> colors.onTertiary
+            else -> colors.onPrimary
+        },
+        animationSpec = if (reduceMotion) tween(Motion.Instant) else ColorEffectSpec,
+        label = "seat_letter",
+    )
+    val seatDesc = stringResource(R.string.seat_label, seatCode)
+    val posDesc = stringResource(seatPositionRes(label))
+
+    Box(
+        modifier = modifier
+            .onGloballyPositioned { coords ->
+                currentAnchor = SeatAnchor(coords.positionInRoot(), coords.size)
             }
-            .pressScale(interactionSource, pressedScale = 0.92f)
-            .onGloballyPositioned { layoutCoordinates ->
-                currentOffset = layoutCoordinates.positionInRoot()
+            .semantics {
+                selected = isSelected
+                contentDescription = "$seatDesc $posDesc"
             }
-            .clip(seatShape)
-            .background(color = backgroundColor, shape = seatShape)
-            .border(
-                width = if (isSelected) 1.5.dp else 1.dp,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                shape = seatShape
-            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onClick(currentOffset)
-                }
-            ),
-        contentAlignment = Alignment.Center
+                role = Role.Button,
+                onClick = { onClick(currentAnchor) },
+            )
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
-            color = contentColor
-        )
+        Box(
+            modifier = Modifier
+                .widthIn(max = coachClass.seatHeightDp + if (business) 12.dp else 4.dp)
+                .fillMaxSize()
+                .pressScale(interactionSource, pressedScale = 0.93f)
+                .background(seatColor, MaterialTheme.shapes.small),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (isSelected) FontWeight.Black else FontWeight.Bold,
+                color = labelColor,
+            )
+        }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * 锚定在选中座位正上方的 M3E 专注场景浮层，底部带柔和小尖角指向所选座位。
+ */
 @Composable
-private fun FocusTypeSubPopupExpressive(
-    seat: String,
+private fun FocusSceneAnchoredPopup(
+    coachClass: HsrCoachClass,
+    displayCarriage: String,
+    seat: SelectedSeat,
     focusTypes: List<FocusType>,
-    onTypeSelected: (FocusType) -> Unit
+    pointerXInCardPx: Float,
+    onTypeSelected: (FocusType) -> Unit,
 ) {
-    Surface(
-        modifier = Modifier
-            .padding(horizontal = 24.dp)
-            .fillMaxWidth()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { },
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        tonalElevation = 8.dp,
-        shadowElevation = 16.dp
+    val isBusiness = coachClass == HsrCoachClass.BUSINESS
+    val badgeBg = if (isBusiness) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer
+    val badgeFg = if (isBusiness) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(
-            modifier = Modifier.padding(22.dp),
-            horizontalAlignment = Alignment.Start
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
+            shape = RoundedCornerShape(30.dp),
+            color = cardColor,
+            tonalElevation = 0.dp,
+            shadowElevation = 18.dp,
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.Start,
             ) {
-                Text(
-                    text = stringResource(R.string.seat_label, seat),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.8.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.scene_pick_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            val chunkedTypes = focusTypes.chunked(2)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                chunkedTypes.forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = badgeBg,
+                        contentColor = badgeFg,
                     ) {
-                        pair.forEach { type ->
-                            Box(modifier = Modifier.weight(1f)) {
-                                ExpressiveTypeChip(type = type, onClick = { onTypeSelected(type) })
-                            }
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            BulletTrainIcon(size = 13.dp, tint = badgeFg)
+                            Text(
+                                text = stringResource(
+                                    R.string.ticket_seat_format,
+                                    displayCarriage,
+                                    seat.code,
+                                ),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Black,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                            )
                         }
-                        if (pair.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
+                    }
+
+                    Text(
+                        text = stringResource(coachClass.labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = stringResource(R.string.scene_pick_title),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-0.5).sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                val chunkedTypes = focusTypes.chunked(2)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    chunkedTypes.forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            pair.forEach { type ->
+                                Box(modifier = Modifier.weight(1f)) {
+                                    ExpressiveTypeChip(
+                                        type = type,
+                                        onClick = { onTypeSelected(type) },
+                                    )
+                                }
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
             }
         }
+
+        // 柔和圆角小指示角：对准所点座位的水平中心
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .drawBehind {
+                    val safeMargin = 38.dp.toPx()
+                    val cx = pointerXInCardPx.coerceIn(safeMargin, (size.width - safeMargin).coerceAtLeast(safeMargin))
+                    val halfW = 10.dp.toPx()
+                    val tipY = size.height
+                    val pointerPath = Path().apply {
+                        moveTo(cx - halfW, 0f)
+                        quadraticTo(cx - halfW * 0.35f, 0f, cx - 2.dp.toPx(), tipY - 2.dp.toPx())
+                        quadraticTo(cx, tipY, cx + 2.dp.toPx(), tipY - 2.dp.toPx())
+                        quadraticTo(cx + halfW * 0.35f, 0f, cx + halfW, 0f)
+                        close()
+                    }
+                    drawPath(path = pointerPath, color = cardColor)
+                },
+        )
     }
 }
 
 @Composable
 private fun ExpressiveTypeChip(
     type: FocusType,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
@@ -429,22 +963,20 @@ private fun ExpressiveTypeChip(
             .height(50.dp)
             .pressScale(interactionSource, pressedScale = 0.95f),
         shape = RoundedCornerShape(20.dp),
-        // 专注场景保留各自的原始配色，深色模式下也不叠加暗色遮罩
+        // 专注场景保留各自原始配色，纯色调表面无多余边框
         color = type.containerColor,
         contentColor = type.color,
-        border = BorderStroke(1.dp, type.color.copy(alpha = 0.22f)),
-        tonalElevation = 1.dp
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
                 imageVector = type.icon,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
-                tint = type.color
+                tint = type.color,
             )
             Text(
                 text = type.displayName,
@@ -452,7 +984,7 @@ private fun ExpressiveTypeChip(
                 color = type.color,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

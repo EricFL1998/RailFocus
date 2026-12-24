@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.hsr.railfocus.domain.model.FrequentFlyerState
@@ -387,6 +388,32 @@ class UserPreferencesRepository @Inject constructor(
     }
 
     /**
+     * 一次性读取冷启动所需的全部偏好快照，避免启动期多次串行订阅 DataStore。
+     */
+    suspend fun readStartupSnapshot(): StartupPreferencesSnapshot {
+        val preferences = context.dataStore.data.first()
+        val lat = preferences[Keys.LAST_LATITUDE]
+        val lng = preferences[Keys.LAST_LONGITUDE]
+        val stationId = preferences[Keys.LAST_STATION_ID]
+        val lastLocation = if (lat != null && lng != null && stationId != null) {
+            SavedLocation(
+                latitude = lat,
+                longitude = lng,
+                stationId = stationId,
+                stationName = preferences[Keys.LAST_STATION_NAME] ?: "",
+                city = preferences[Keys.LAST_CITY] ?: "",
+            )
+        } else {
+            null
+        }
+        return StartupPreferencesSnapshot(
+            themeMode = preferences[Keys.THEME_MODE] ?: "auto",
+            onboardingCompleted = preferences[Keys.ONBOARDING_COMPLETED] ?: false,
+            lastLocation = lastLocation,
+        )
+    }
+
+    /**
      * 当前主题模式
      */
     val themeMode: Flow<String> = context.dataStore.data.map { preferences ->
@@ -450,4 +477,13 @@ data class SavedLocation(
     val stationId: String,
     val stationName: String,
     val city: String,
+)
+
+/**
+ * 冷启动一次读取的偏好快照
+ */
+data class StartupPreferencesSnapshot(
+    val themeMode: String,
+    val onboardingCompleted: Boolean,
+    val lastLocation: SavedLocation?,
 )

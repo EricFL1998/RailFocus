@@ -42,9 +42,11 @@ import com.hsr.railfocus.ui.timeselection.TimeSelectionScreen
 fun RailFocusNavGraph(
     navController: NavHostController,
     sharedTransitionScope: SharedTransitionScope,
+    startDestinationViewModel: StartDestinationViewModel = hiltViewModel(),
 ) {
-    val viewModel: StartDestinationViewModel = hiltViewModel()
-    val startDestination by viewModel.startDestination.collectAsStateWithLifecycle()
+    val startDestination by startDestinationViewModel.startDestination.collectAsStateWithLifecycle()
+    val initialSavedLocation by startDestinationViewModel.initialSavedLocation.collectAsStateWithLifecycle()
+    val isSplashReady by startDestinationViewModel.isSplashReady.collectAsStateWithLifecycle()
 
     startDestination?.let { initialRoute ->
         NavHost(
@@ -82,6 +84,10 @@ fun RailFocusNavGraph(
                     onAccountClick = { isLoggedIn ->
                         navController.navigate(if (isLoggedIn) Screen.AccountSettings else Screen.Auth)
                     },
+                    initialSavedLocation = initialSavedLocation,
+                    isSplashReady = isSplashReady,
+                    onMapRendered = startDestinationViewModel::onHomeMapRendered,
+                    onWeatherSettled = startDestinationViewModel::onHomeWeatherSettled,
                     sharedTransitionScope = sharedTransitionScope,
                 )
             }

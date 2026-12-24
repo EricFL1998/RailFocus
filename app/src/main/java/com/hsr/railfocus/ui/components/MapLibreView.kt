@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -45,9 +46,9 @@ import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 
-/**
- * MapLibre GL 地图组件
- */
+enum class MapViewport { Home, EnteringRoute, Route, LeavingRoute }
+
+/** MapLibre GL 地图组件 */
 @Composable
 fun MapLibreView(
     modifier: Modifier = Modifier,
@@ -56,7 +57,8 @@ fun MapLibreView(
     // 相机目标等逻辑仍以 initialPosition 为准；返回后调用方传回 null 即恢复。
     locationMarkerPosition: LatLng? = null,
     initialZoom: Double = 4.0,
-    transitionProgress: Float = 0f,
+    viewport: MapViewport = MapViewport.Route,
+    routeOpacity: State<Float>? = null,
     minZoom: Double = 3.5,
     // 矢量底图只生成到 z10，靠 overzoom 保持高缩放下的清晰度，因此允许放得更深
     maxZoom: Double = 12.0,
@@ -86,8 +88,13 @@ fun MapLibreView(
     maxStationLabels: Int = Int.MAX_VALUE,
     // 专注页：底图地名透明度（0~1），默认 1，专注页传 0.45 让地名退到背景
     basemapLabelOpacity: Float = 1.0f,
+    // 首页初始定位是否已解析完成；false 时仍并行初始化 MapView 与样式，但暂不落位默认坐标，
+    // 待真实站点就绪后一次性直达目标位置，避免冷启动时先加载南京默认瓦片再跳变。
+    isInitialPositionReady: Boolean = true,
     onMapReady: (MapLibreMap) -> Unit = {},
     onMapLoaded: () -> Unit = {},
+    // 样式加载完毕、相机落位真实坐标且矢量瓦片完成首帧完整渲染后触发（仅首次）
+    onMapFullyRendered: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -122,7 +129,20 @@ fun MapLibreView(
             context,
             org.maplibre.android.maps.MapLibreMapOptions.createFromAttributes(context)
                 .textureMode(true)
-                .localIdeographFontFamily("sans-serif")
+                // 关闭本地 24px 非 SDF 汉字回退，直接使用 assets/glyphs/NotoSansSC 的 4× 超采样高精度 SDF PBF，
+                // 彻底消除高分屏底图地名锯齿与硬边描边
+                .localIdeographFontFamilyEnabled(false)
+                .apply {
+                    // 首页已知初始坐标时直接在建图阶段设定初始相机，跳过默认 (0,0) z0 空海面瓦片解码
+                    if (viewport == MapViewport.Home && isInitialPositionReady) {
+                        camera(
+                            CameraPosition.Builder()
+                                .target(initialPosition)
+                                .zoom(8.0)
+                                .build()
+                        )
+                    }
+                }
         ).apply { onCreate(Bundle()) }
     }
 
@@ -156,15 +176,14 @@ fun MapLibreView(
     var lastAnimatedPosition by remember { mutableStateOf<LatLng?>(null) }
     var lastCenteredHomeTarget by remember { mutableStateOf<LatLng?>(null) }
     var hasExitedFromRoute by remember { mutableStateOf(false) }
-    var lastAnimatedZoom by remember { mutableStateOf<Double?>(null) }
     var lastAppliedGestures by remember { mutableStateOf<Boolean?>(null) }
     var minMaxZoomApplied by remember { mutableStateOf<Pair<Double, Double>?>(null) }
 
     var latchedBounds by remember { mutableStateOf<List<LatLng>>(emptyList()) }
     var latchedStations by remember { mutableStateOf<List<Station>>(emptyList()) }
     var latchedSegments by remember { mutableStateOf<List<List<GeoPoint>>>(emptyList()) }
-    val latchedSegmentTracks = remember(latchedSegments) {
-        latchedSegments.map { TrackPolyline(it) }
+    val latchedSegmentTracks = remember(latchedSegments, enableGestures, showTrainMarker) {
+        if (enableGestures && !showTrainMarker) emptyList() else latchedSegments.map { TrackPolyline(it) }
     }
     var contentReadyForCamera by remember { mutableStateOf(true) }
     var targetCameraState by remember { mutableStateOf<Pair<LatLng, Double>?>(null) }
@@ -188,7 +207,6 @@ fun MapLibreView(
             pos?.let {
                 map.moveCamera(CameraUpdateFactory.newCameraPosition(it))
                 lastAnimatedPosition = it.target
-                lastAnimatedZoom = it.zoom
             }
         }
     }
@@ -198,6 +216,7 @@ fun MapLibreView(
         routeStations,
         routeSegments,
         mapInstance,
+        enableGestures,
         cameraInsetLeftDp,
         cameraInsetTopDp,
         cameraInsetRightDp,
@@ -210,8 +229,9 @@ fun MapLibreView(
             latchedStations = routeStations
             latchedSegments = routeSegments
 
-            mapInstance?.let { map ->
-                val state = calculateTargetCameraState(
+            // 仅列车跟随模式需要预判全程缩放级别，选线时由 frameCamera 一次计算并应用。
+            targetCameraState = if (enableGestures) null else mapInstance?.let { map ->
+                calculateTargetCameraState(
                     map = map,
                     context = context,
                     cameraTargetBounds = cameraTargetBounds,
@@ -220,12 +240,11 @@ fun MapLibreView(
                     cameraInsetRightDp = cameraInsetRightDp,
                     cameraInsetBottomDp = cameraInsetBottomDp
                 )
-                if (state != null) targetCameraState = state
             }
 
-            if (!isInitialEntry && boundsChanged && transitionProgress >= 0.9f) {
+            if (!isInitialEntry && boundsChanged && viewport == MapViewport.Route) {
                 contentReadyForCamera = false
-                delay(kotlin.time.Duration.parse("150ms"))
+                delay(150)
                 contentReadyForCamera = true
             } else {
                 contentReadyForCamera = true
@@ -233,15 +252,13 @@ fun MapLibreView(
         }
     }
 
-    var lastFramingTime by remember { mutableLongStateOf(0L) }
     var isMovingToRoute by remember { mutableStateOf(false) }
     var isMovingToHome by remember { mutableStateOf(false) }
-    var previousTransitionProgress by remember { mutableFloatStateOf(0f) }
     var wasRouteActive by remember { mutableStateOf(false) }
     var appliedHomeMinZoom by remember { mutableStateOf<Double?>(null) }
 
     // 相机监听器里按值捕获 Compose 参数会拿到注册时的旧值，全部经 rememberUpdatedState 读取
-    val transitionProgressRef = rememberUpdatedState(transitionProgress)
+    val viewportRef = rememberUpdatedState(viewport)
     val locationMarkerRef = rememberUpdatedState(locationMarkerPosition)
     val initialPositionRef = rememberUpdatedState(initialPosition)
     val insetsRef = rememberUpdatedState(
@@ -274,7 +291,7 @@ fun MapLibreView(
     val cameraEventGuard = remember { BooleanRef() }
 
     fun homeClampActive(): Boolean =
-        transitionProgressRef.value < 0.05f && !isMovingToHome && !isMovingToRoute &&
+        viewportRef.value == MapViewport.Home && !isMovingToHome && !isMovingToRoute &&
             mapView.width > 0 && mapView.height > 0
 
     // 立即解除 native 中心约束（先更新标记再调 native：native 会同步触发相机事件重入）。
@@ -430,26 +447,38 @@ fun MapLibreView(
     // 回到首页时立即按当前缩放布防，不等下一次手势。
     // 键里包含转场标志位：从路线返回时 isMovingToHome 复位会重新触发本 effect 立即布防，
     // 不留"动画结束到首次手势之间"的无约束窗口。
-    LaunchedEffect(mapInstance, transitionProgress, isMovingToHome, isMovingToRoute) {
+    LaunchedEffect(mapInstance, viewport, isMovingToHome, isMovingToRoute) {
         val map = mapInstance ?: return@LaunchedEffect
         syncNativeCenterBounds(map, map.zoom)
     }
 
-    // 首页框选需要视图尺寸；布局完成前为 0，等到有尺寸后再放行
-    var mapSizeReady by remember { mutableStateOf(false) }
-    LaunchedEffect(mapInstance) {
-        if (mapInstance == null || mapSizeReady) return@LaunchedEffect
-        while (mapView.width == 0 || mapView.height == 0) {
-            delay(50)
+    // 首页框选需要视图尺寸；通过 OnLayoutChangeListener 零延迟感知，避免轮询 delay(50) 拖慢首帧
+    var mapSizeReady by remember { mutableStateOf(mapView.width > 0 && mapView.height > 0) }
+    DisposableEffect(mapView) {
+        if (mapView.width > 0 && mapView.height > 0) {
+            mapSizeReady = true
+            onDispose { }
+        } else {
+            val layoutListener = android.view.View.OnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                if (v.width > 0 && v.height > 0) {
+                    mapSizeReady = true
+                }
+            }
+            mapView.addOnLayoutChangeListener(layoutListener)
+            onDispose {
+                mapView.removeOnLayoutChangeListener(layoutListener)
+            }
         }
-        mapSizeReady = true
     }
+
+    var hasPositionedInitialHomeCamera by remember { mutableStateOf(false) }
 
     // 2. 核心相机指挥部：进入/退出路线或专注时各自只触发一次平滑动画
     LaunchedEffect(
         mapInstance,
         mapSizeReady,
-        transitionProgress,
+        isInitialPositionReady,
+        viewport,
         cameraTargetBounds,
         latchedBounds,
         targetCameraState,
@@ -463,9 +492,7 @@ fun MapLibreView(
     ) {
         val map = mapInstance ?: return@LaunchedEffect
         if (!mapSizeReady) return@LaunchedEffect
-        val currentTime = System.currentTimeMillis()
-        // 夹取后，返回动画会平滑地上下左右平移到最终停靠位置。
-        val currentMapPos = map.cameraPosition
+        if (viewport == MapViewport.Home && !isInitialPositionReady) return@LaunchedEffect
 
         // 首页相机：尽量居中"我的位置"标点；可视范围不许越过 HOME_BOUNDS + MARGIN，
         // 当前缩放放不下时定位点被夹到允许范围边缘（卡边界前提下尽量居中）。
@@ -507,7 +534,7 @@ fun MapLibreView(
         // 首页时把最小缩放锁在"边界填满屏幕"的级别；进入路线/专注时恢复参数值，
         // 长路线可能需要比首页框选更小的缩放才能完整显示。
         // 同时不低于底图瓦片的最小级别（矢量瓦片 z4 起），否则缩到最小会看到空白。
-        val desiredMinZoom = if (transitionProgress <= 0f) maxOf(frameZoom, BASEMAP_MIN_ZOOM) else minZoom
+        val desiredMinZoom = if (viewport == MapViewport.Home) maxOf(frameZoom, BASEMAP_MIN_ZOOM) else minZoom
         if (appliedHomeMinZoom != desiredMinZoom) {
             appliedHomeMinZoom = desiredMinZoom
             map.setMinZoomPreference(desiredMinZoom)
@@ -515,7 +542,7 @@ fun MapLibreView(
 
         // 1. 初次进入主页（包括本地存储位置异步就绪）：直接居中"我的位置"，绝不播放任何移动动画
         var justCenteredDirectly = false
-        if (transitionProgress <= 0f && cameraTargetBounds.isEmpty()) {
+        if (viewport == MapViewport.Home && cameraTargetBounds.isEmpty()) {
             if (lastCenteredHomeTarget != homeTarget) {
                 lastCenteredHomeTarget = homeTarget
                 // 关键修复：落位前必须先清除 native 边界约束，否则 native C++ 引擎会用之前低 zoom 的旧边界将相机强行夹死在 (39.25, 125.12) 海面上
@@ -528,10 +555,11 @@ fun MapLibreView(
                     map.easeCamera(CameraUpdateFactory.newCameraPosition(homeCameraPosition), 500, true)
                 }
             }
+            hasPositionedInitialHomeCamera = true
         }
 
         // 2. 核心相机指挥部：从路线返回主页时保持原来的效果，平滑归位到"我的位置"居中
-        if (transitionProgress <= 0f) {
+        if (viewport == MapViewport.Home) {
             val curPos = map.cameraPosition
             val curTarget = curPos.target
             val curZoom = curPos.zoom
@@ -567,7 +595,6 @@ fun MapLibreView(
                 syncNativeCenterBounds(map, homeZoom)
             }
             lastAnimatedPosition = homeTarget
-            lastAnimatedZoom = homeZoom
             isMovingToRoute = false
             wasRouteActive = false
             lastFramedBounds = emptyList()
@@ -578,17 +605,14 @@ fun MapLibreView(
                 latchedSegments = emptyList()
                 targetCameraState = null
             }
-            previousTransitionProgress = transitionProgress
             return@LaunchedEffect
         }
 
-        // 检测方向变化：进入或退出
-        val isEntering = transitionProgress > previousTransitionProgress
-        val isExiting = transitionProgress < previousTransitionProgress
-        val targetBounds = if (cameraTargetBounds.isNotEmpty()) cameraTargetBounds else latchedBounds
         val currentInsets = listOf(cameraInsetLeftDp, cameraInsetTopDp, cameraInsetRightDp, cameraInsetBottomDp)
 
-        if (isEntering && !isMovingToRoute && targetBounds.isNotEmpty()) {
+        if (viewport == MapViewport.EnteringRoute && !isMovingToRoute &&
+            latchedBounds.isNotEmpty() && latchedBounds == cameraTargetBounds
+        ) {
             isMovingToRoute = true
             isMovingToHome = false
             wasRouteActive = true
@@ -601,7 +625,7 @@ fun MapLibreView(
             frameCamera(
                 map = map,
                 context = context,
-                cameraTargetBounds = targetBounds,
+                cameraTargetBounds = cameraTargetBounds,
                 cameraInsetLeftDp = cameraInsetLeftDp,
                 cameraInsetTopDp = cameraInsetTopDp,
                 cameraInsetRightDp = cameraInsetRightDp,
@@ -609,14 +633,12 @@ fun MapLibreView(
                 animate = true,
                 duration = 460
             )
-            lastFramingTime = currentTime
-            lastFramedBounds = targetBounds
+            lastFramedBounds = cameraTargetBounds
             lastFramedInsets = currentInsets
-            previousTransitionProgress = transitionProgress
             return@LaunchedEffect
         }
 
-        if (isExiting && !isMovingToHome) {
+        if (viewport == MapViewport.LeavingRoute && !isMovingToHome) {
             isMovingToHome = true
             isMovingToRoute = false
             wasRouteActive = true
@@ -629,11 +651,10 @@ fun MapLibreView(
             map.uiSettings.setFocalPoint(null)
 
             map.easeCamera(CameraUpdateFactory.newCameraPosition(homeCameraPosition), 520, true)
-            previousTransitionProgress = transitionProgress
             return@LaunchedEffect
         }
 
-        if (transitionProgress >= 1f) {
+        if (viewport == MapViewport.Route) {
             if (latchedBounds.size >= 2 && contentReadyForCamera) {
                 val isFocusSession = !enableGestures
                 val routeZoom = targetCameraState?.second ?: 7.0
@@ -658,22 +679,17 @@ fun MapLibreView(
                             animate = true,
                             duration = 460
                         )
-                        lastFramingTime = currentTime
                         lastFramedBounds = latchedBounds
                         lastFramedInsets = currentInsets
                     }
                 }
-                lastAnimatedZoom = map.cameraPosition.zoom
                 lastAnimatedPosition = map.cameraPosition.target
             }
         }
-
-        previousTransitionProgress = transitionProgress
     }
 
-    // 3. 专注模式跟随逻辑 - 独立 LaunchedEffect，仅依赖 trainProgress
     // 2.5 概览相机：一次性落位，不参与后续框选/跟随逻辑。
-    // 前提：transitionProgress = 1 且没有框选目标时，上面的相机指挥部不会改写相机，
+    // 前提：处于路线视角且没有框选目标时，上面的相机指挥部不会改写相机，
     // 所以这次落位之后用户可以自由缩放拖动。
     var appliedOverviewCamera by remember { mutableStateOf<Pair<LatLng, Double>?>(null) }
     LaunchedEffect(mapInstance, overviewCamera) {
@@ -687,17 +703,18 @@ fun MapLibreView(
         map.moveCamera(CameraUpdateFactory.newLatLngZoom(target.first, target.second))
     }
 
+    // 3. 专注阶段跟随列车，路线页淡入淡出不触发跟随。
     LaunchedEffect(
         mapInstance,
         trainProgress,
-        transitionProgress,
+        viewport,
         enableGestures,
         latchedStations,
         latchedSegmentTracks,
         targetCameraState
     ) {
         val map = mapInstance ?: return@LaunchedEffect
-        if (transitionProgress >= 1f && !enableGestures && latchedStations.size >= 2) {
+        if (viewport == MapViewport.Route && !enableGestures && latchedStations.size >= 2) {
             val routeZoom = targetCameraState?.second ?: 7.0
             val isLongEnoughForFollow = routeZoom < 7.5
 
@@ -733,12 +750,71 @@ fun MapLibreView(
     var lastAppliedDarkMode by remember { mutableStateOf<Boolean?>(pooledStyleIsDark) }
     var lastNotifiedMapReady by remember { mutableStateOf<MapLibreMap?>(null) }
 
+    // 进度不参与 AndroidView 的依赖跟踪，图层创建时只采样一次当前透明度。
+    fun currentOpacity() = Snapshot.withoutReadObservation { routeOpacity?.value ?: 1f }
+
+    LaunchedEffect(mapInstance, styleLoaded, routeOpacity) {
+        val map = mapInstance ?: return@LaunchedEffect
+        if (routeOpacity == null) return@LaunchedEffect
+        snapshotFlow { routeOpacity.value }.collect { opacity ->
+            val style = map.style ?: return@collect
+            val holder = styleStateHolders[style] ?: return@collect
+            holder.updateRouteOpacity(style, opacity)
+        }
+    }
+
+    val onMapFullyRenderedRef = rememberUpdatedState(onMapFullyRendered)
+    var hasNotifiedFullyRendered by remember { mutableStateOf(false) }
+    val readyToObserveFirstFrame = !hasNotifiedFullyRendered &&
+        mapInstance != null &&
+        styleLoaded == isDarkMode &&
+        isInitialPositionReady &&
+        (viewport != MapViewport.Home || hasPositionedInitialHomeCamera)
+
+    // 等样式、真实坐标和首帧相机全部到位后，再监听首帧完整渲染回调；
+    // 主动 triggerRepaint() 确保即便瓦片此前已解码完毕，也必然收到一次 fully == true 回调。
+    DisposableEffect(mapView, mapInstance, readyToObserveFirstFrame) {
+        val map = mapInstance
+        if (!readyToObserveFirstFrame || map == null) {
+            onDispose { }
+        } else {
+            var notified = false
+            lateinit var frameListener: MapView.OnDidFinishRenderingFrameListener
+            lateinit var mapRenderListener: MapView.OnDidFinishRenderingMapListener
+
+            fun notifyOnce() {
+                if (notified || hasNotifiedFullyRendered) return
+                notified = true
+                hasNotifiedFullyRendered = true
+                mapView.removeOnDidFinishRenderingFrameListener(frameListener)
+                mapView.removeOnDidFinishRenderingMapListener(mapRenderListener)
+                onMapFullyRenderedRef.value()
+            }
+
+            frameListener = MapView.OnDidFinishRenderingFrameListener { fully, _, _ ->
+                if (fully) notifyOnce()
+            }
+            mapRenderListener = MapView.OnDidFinishRenderingMapListener { fully ->
+                if (fully) notifyOnce()
+            }
+
+            mapView.addOnDidFinishRenderingFrameListener(frameListener)
+            mapView.addOnDidFinishRenderingMapListener(mapRenderListener)
+            map.triggerRepaint()
+
+            onDispose {
+                mapView.removeOnDidFinishRenderingFrameListener(frameListener)
+                mapView.removeOnDidFinishRenderingMapListener(mapRenderListener)
+            }
+        }
+    }
+
     Box(modifier = modifier) {
     AndroidView(
         modifier = Modifier.matchParentSize(),
         factory = { mapView },
         update = { view ->
-            view.setBackgroundColor(if (isDarkMode) "#1a1a1a".toColorInt() else "#f5f0e8".toColorInt())
+            view.setBackgroundColor(if (isDarkMode) "#0B0F0C".toColorInt() else "#F3EEE4".toColorInt())
             view.getMapAsync { map ->
                 mapInstance = map
                 if (enableGestures != lastAppliedGestures) {
@@ -792,7 +868,7 @@ fun MapLibreView(
                             isDarkMode = isDarkMode,
                             maxStationLabels = maxStationLabels,
                             basemapLabelOpacity = basemapLabelOpacity,
-                            transitionProgress = transitionProgress,
+                            contentOpacity = currentOpacity(),
                         )
                         onMapLoaded()
                         lastNotifiedMapReady = map
@@ -821,7 +897,7 @@ fun MapLibreView(
                         isDarkMode = isDarkMode,
                         maxStationLabels = maxStationLabels,
                         basemapLabelOpacity = basemapLabelOpacity,
-                        transitionProgress = transitionProgress,
+                        contentOpacity = currentOpacity(),
                     )
                     if (lastNotifiedMapReady !== map) {
                         lastNotifiedMapReady = map
@@ -952,6 +1028,31 @@ private class StyleLayerStateHolder {
 
 private val styleStateHolders = java.util.WeakHashMap<Style, StyleLayerStateHolder>()
 
+/** 转场时只改已存在的路线图层，不重复整理站点、构造路线键或检查底图样式。 */
+private fun StyleLayerStateHolder.updateRouteOpacity(style: Style, opacity: Float) {
+    if (routeKey != null && routeOpacity != opacity) {
+        routeOpacity = opacity
+        style.getLayer("route-layer")?.setProperties(PropertyFactory.lineOpacity(opacity))
+        style.getLayer("route-casing")?.setProperties(PropertyFactory.lineOpacity(opacity * 0.92f))
+        style.getLayer("route-glow-outer")?.setProperties(PropertyFactory.lineOpacity(opacity * 0.16f))
+    }
+    if (markersKey != null && markersOpacity != opacity) {
+        markersOpacity = opacity
+        style.getLayer("stations-layer")?.setProperties(
+            PropertyFactory.circleOpacity(opacity),
+            PropertyFactory.circleStrokeOpacity(opacity),
+        )
+    }
+    if (destinationId != null && destinationOpacity != opacity) {
+        destinationOpacity = opacity
+        style.getLayer("destination-layer")?.setProperties(PropertyFactory.iconOpacity(opacity))
+    }
+    if (pillsKey != null && pillsOpacity != opacity) {
+        pillsOpacity = opacity
+        style.getLayer("highlighted-pill-layer")?.setProperties(PropertyFactory.iconOpacity(opacity))
+    }
+}
+
 private fun updateMapLayers(
     style: Style,
     context: android.content.Context,
@@ -974,11 +1075,8 @@ private fun updateMapLayers(
     maxStationLabels: Int = Int.MAX_VALUE,
     basemapLabelOpacity: Float = 1.0f,
     overlayRoutes: List<WeightedRouteSegment> = emptyList(),
-    transitionProgress: Float = 1.0f,
+    contentOpacity: Float = 1.0f,
 ) {
-    // 透明度始终跟随转场进度：进入时淡入，返回时随缩放一起渐出，
-    // 这样路线和站点元素会在动画过程中慢慢消失，而不是在结束时瞬间消失。
-    val contentOpacity = transitionProgress.coerceIn(0f, 1f)
     val holder = styleStateHolders.getOrPut(style) { StyleLayerStateHolder() }
 
     // 0. 动态更新底图地名透明度（无需整包重载样式）
@@ -1001,11 +1099,6 @@ private fun updateMapLayers(
             holder.routeColor = primaryArgb
             holder.routeOpacity = contentOpacity
             addRoutePolyline(style, latchedStations, latchedSegments, primaryArgb, casingColor, contentOpacity)
-        } else if (holder.routeOpacity != contentOpacity) {
-            holder.routeOpacity = contentOpacity
-            style.getLayer("route-layer")?.setProperties(PropertyFactory.lineOpacity(contentOpacity))
-            style.getLayer("route-casing")?.setProperties(PropertyFactory.lineOpacity(contentOpacity * 0.92f))
-            style.getLayer("route-glow-outer")?.setProperties(PropertyFactory.lineOpacity(contentOpacity * 0.16f))
         }
     } else {
         if (holder.routeKey != null) {
@@ -1081,12 +1174,6 @@ private fun updateMapLayers(
         holder.markersColor = primaryArgb
         holder.markersOpacity = contentOpacity
         addStationMarkers(style, allMarkersToShow, true, primaryArgb, surfaceContainerLowestArgb, contentOpacity)
-    } else if (holder.markersOpacity != contentOpacity) {
-        holder.markersOpacity = contentOpacity
-        style.getLayer("stations-layer")?.setProperties(
-            PropertyFactory.circleOpacity(contentOpacity),
-            PropertyFactory.circleStrokeOpacity(contentOpacity),
-        )
     }
 
     // 5. 终点图钉标记：Material 3 Expressive 定制主题色圆润信标
@@ -1105,9 +1192,6 @@ private fun updateMapLayers(
                 haloSurfaceArgb = surfaceContainerLowestArgb,
                 opacity = contentOpacity,
             )
-        } else if (holder.destinationOpacity != contentOpacity) {
-            holder.destinationOpacity = contentOpacity
-            style.getLayer("destination-layer")?.setProperties(PropertyFactory.iconOpacity(contentOpacity))
         }
     } else {
         if (holder.destinationId != null) {
@@ -1139,9 +1223,6 @@ private fun updateMapLayers(
                 maxLabels = maxStationLabels,
                 activeImageIds = holder.activePillImageIds,
             )
-        } else if (holder.pillsOpacity != contentOpacity) {
-            holder.pillsOpacity = contentOpacity
-            style.getLayer("highlighted-pill-layer")?.setProperties(PropertyFactory.iconOpacity(contentOpacity))
         }
     } else {
         if (holder.pillsKey != null) {
@@ -1151,6 +1232,8 @@ private fun updateMapLayers(
             holder.activePillImageIds.clear()
         }
     }
+
+    holder.updateRouteOpacity(style, contentOpacity)
 
     // 7. 动态列车标点：Material 3 Expressive 悬浮导航圆盘 + 航向动车箭头
     if (showTrainMarker && latchedStations.size >= 2) {
@@ -1769,7 +1852,9 @@ private fun createExpressiveDestinationBitmap(
     val d = context.resources.displayMetrics.density
     val w = (40f * d).toInt()
     val h = (46f * d).toInt()
-    val bitmap = createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+        density = context.resources.displayMetrics.densityDpi
+    }
     val canvas = Canvas(bitmap)
     val cx = w / 2f
     val tipY = h - 7f * d
@@ -1835,7 +1920,9 @@ private fun createExpressiveTrainPuckBitmap(
 ): Bitmap {
     val d = context.resources.displayMetrics.density
     val sizePx = (40f * d).toInt()
-    val bitmap = createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).apply {
+        density = context.resources.displayMetrics.densityDpi
+    }
     val canvas = Canvas(bitmap)
     val c = sizePx / 2f
 
@@ -1984,7 +2071,9 @@ private fun createPillBitmap(
     borderColor: Int?,
 ): Bitmap {
     val density = context.resources.displayMetrics.density
-    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val textPaint = Paint(
+        Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+    ).apply {
         textSize = 12.5f * density
         color = textColor
         typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -2002,7 +2091,10 @@ private fun createPillBitmap(
     val width = pillWidth + shadowPad * 2
     val height = pillHeight + pointerHeight + shadowPad * 2
     val cornerRadius = pillHeight / 2f
-    val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+        // 显式对齐当前 DisplayMetrics DPI，避免自定义显示缩放设备上 MapLibre 二次拉伸导致站名模糊/锯齿
+        this.density = context.resources.displayMetrics.densityDpi
+    }
     val canvas = Canvas(bitmap)
 
     val left = shadowPad.toFloat()
@@ -2064,11 +2156,12 @@ private fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0
     val boundaryCountryColor = if (isDarkMode) "#6A7A6E" else "#7A7268"
     val boundaryProvinceColor = if (isDarkMode) "#3A4A3E" else "#A8A098"
     val boundaryCityColor = if (isDarkMode) "#2A3A2E" else "#C0B8AE"
-    val labelColor = if (isDarkMode) "#C9D1C4" else "#4A4A4A"
+    val cityLabelColor = if (isDarkMode) "#E6EEE2" else "#262421"
+    val townLabelColor = if (isDarkMode) "#B8C5B4" else "#4A4640"
+    val labelHaloColor = if (isDarkMode) "#0B0F0C" else "#FAF7F1"
     return JSONObject().apply {
         put("version", 8)
-        // 字形 URL 指向不存在的 asset 目录：请求 404 后 MapLibre 回退到
-        // localIdeographFontFamily 本地光栅化（中文标注靠它渲染）
+        // 离线 2×（48px）高精度 SDF 字形（由 scripts/generate_map_glyphs.py 基于 Noto Sans SC Medium 3× 超采样点采样生成）
         put("glyphs", "asset://glyphs/{fontstack}/{range}.pbf")
         put("sources", JSONObject().apply {
             put("base", JSONObject().apply {
@@ -2195,27 +2288,40 @@ private fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0
                     put("line-dasharray", JSONArray().apply { put(2); put(2) })
                 })
             })
-            // 地名标注：城市从 z4 起，镇从 z7 起
+            // 地名标注：离线 2×（48px）高精度 SDF 字形 + 零模糊清晰描边 + 高对比墨色；
+            // 字形尺寸为标准 24px 的 2 倍，故样式 text-size 折半以还原 12~15.5dp 视觉字号，
+            // 同时获得 4 倍 SDF 采样密度，消除 24px 网格下复杂汉字转角圆钝发虚的问题。
             put(JSONObject().apply {
                 put("id", "place-city"); put("type", "symbol"); put("source", "base"); put("source-layer", "place")
                 put("filter", JSONArray().apply { put("=="); put("class"); put("city") })
                 put("layout", JSONObject().apply {
                     put("text-field", "{name}")
-                    put("text-font", JSONArray().apply { put("sans-serif") })
+                    put("text-font", JSONArray().apply { put("NotoSansSC") })
                     put("text-size", JSONObject().apply {
                         put("base", 1.0)
                         put("stops", JSONArray().apply {
-                            put(JSONArray().apply { put(4); put(11) })
-                            put(JSONArray().apply { put(8); put(13) })
+                            put(JSONArray().apply { put(4); put(6.0) })
+                            put(JSONArray().apply { put(8); put(7.0) })
+                            put(JSONArray().apply { put(11); put(7.75) })
                         })
                     })
+                    put("text-max-width", 20)
+                    put("text-letter-spacing", 0.08)
                     put("text-allow-overlap", false)
                 })
                 put("paint", JSONObject().apply {
-                    put("text-color", labelColor)
+                    put("text-color", cityLabelColor)
                     put("text-opacity", labelOpacity.toDouble())
-                    put("text-halo-color", bgColor)
-                    put("text-halo-width", 1.2)
+                    put("text-halo-color", labelHaloColor)
+                    put("text-halo-width", JSONObject().apply {
+                        put("base", 1.0)
+                        put("stops", JSONArray().apply {
+                            put(JSONArray().apply { put(4); put(0.70) })
+                            put(JSONArray().apply { put(8); put(0.82) })
+                            put(JSONArray().apply { put(11); put(0.90) })
+                        })
+                    })
+                    put("text-halo-blur", 0.0)
                 })
             })
             put(JSONObject().apply {
@@ -2224,15 +2330,30 @@ private fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0
                 put("filter", JSONArray().apply { put("=="); put("class"); put("town") })
                 put("layout", JSONObject().apply {
                     put("text-field", "{name}")
-                    put("text-font", JSONArray().apply { put("sans-serif") })
-                    put("text-size", 10.5)
+                    put("text-font", JSONArray().apply { put("NotoSansSC") })
+                    put("text-size", JSONObject().apply {
+                        put("base", 1.0)
+                        put("stops", JSONArray().apply {
+                            put(JSONArray().apply { put(7); put(5.5) })
+                            put(JSONArray().apply { put(10); put(6.25) })
+                        })
+                    })
+                    put("text-max-width", 20)
+                    put("text-letter-spacing", 0.06)
                     put("text-allow-overlap", false)
                 })
                 put("paint", JSONObject().apply {
-                    put("text-color", labelColor)
+                    put("text-color", townLabelColor)
                     put("text-opacity", labelOpacity.toDouble())
-                    put("text-halo-color", bgColor)
-                    put("text-halo-width", 1.0)
+                    put("text-halo-color", labelHaloColor)
+                    put("text-halo-width", JSONObject().apply {
+                        put("base", 1.0)
+                        put("stops", JSONArray().apply {
+                            put(JSONArray().apply { put(7); put(0.62) })
+                            put(JSONArray().apply { put(10); put(0.72) })
+                        })
+                    })
+                    put("text-halo-blur", 0.0)
                 })
             })
         })

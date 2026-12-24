@@ -46,8 +46,23 @@ class WeatherRepository @Inject constructor(
     /** 每个网格一把锁，收敛同一网格的并发刷新 */
     private val gridLocks = ConcurrentHashMap<String, Mutex>()
 
+    /** 进程内轻量内存缓存：启动预取命中后 HomeViewModel 零耗时复用，免二次查库 */
+    private val memoryCache = ConcurrentHashMap<String, WeatherCacheEntity>()
+
     /** 当前时间（可注入以便测试） */
     internal var nowProvider: () -> Long = { System.currentTimeMillis() }
+
+    /**
+     * 仅读取本地缓存（内存 -> Room），绝不发起网络请求。
+     * 用于冷启动弱网时的快速兜底展示（stale-while-revalidate）。
+     */
+    suspend fun getCachedWeather(latitude: Double, longitude: Double): WeatherInfo? {
+        val gridKey = GeoGrid.keyOf(latitude, longitude)
+        memoryCache[gridKey]?.let { return it.toDomain() }
+        val cached = weatherDataAccess.getByGrid(gridKey) ?: return null
+        memoryCache[gridKey] = cached
+        return cached.toDomain()
+    }
 
     /**
      * 获取指定坐标的当前天气。
@@ -65,16 +80,31 @@ class WeatherRepository @Inject constructor(
         val gridKey = GeoGrid.keyOf(latitude, longitude)
         val now = nowProvider()
 
-        val cached = weatherDataAccess.getByGrid(gridKey)
+        if (!forceRefresh) {
+            memoryCache[gridKey]?.let { mem ->
+                if (now - mem.weatherFetchedAt < WEATHER_TTL_MS) {
+                    return mem.toDomain()
+                }
+            }
+        }
+
+        val cached = weatherDataAccess.getByGrid(gridKey)?.also { memoryCache[gridKey] = it }
         if (!forceRefresh && cached != null && now - cached.weatherFetchedAt < WEATHER_TTL_MS) {
             return cached.toDomain()
         }
 
         val mutex = gridLocks.getOrPut(gridKey) { Mutex() }
         return mutex.withLock {
-            // 双重检查：等待锁期间可能已有其他协程刷新过
-            val recheck = weatherDataAccess.getByGrid(gridKey)
+            // 双重检查：等待锁期间可能已有其他协程刷新过（例如启动期预取刚刚落库）
             val recheckNow = nowProvider()
+            if (!forceRefresh) {
+                memoryCache[gridKey]?.let { mem ->
+                    if (recheckNow - mem.weatherFetchedAt < WEATHER_TTL_MS) {
+                        return@withLock mem.toDomain()
+                    }
+                }
+            }
+            val recheck = weatherDataAccess.getByGrid(gridKey)?.also { memoryCache[gridKey] = it }
             if (!forceRefresh && recheck != null &&
                 recheckNow - recheck.weatherFetchedAt < WEATHER_TTL_MS
             ) {
@@ -152,6 +182,7 @@ class WeatherRepository @Inject constructor(
                 weatherFetchedAt = nowProvider(),
             )
             weatherDataAccess.upsert(entity)
+            memoryCache[gridKey] = entity
             return entity.toDomain()
         }
 

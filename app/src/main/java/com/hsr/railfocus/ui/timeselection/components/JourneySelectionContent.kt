@@ -26,13 +26,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.hsr.railfocus.R
@@ -70,28 +69,12 @@ fun JourneySelectionContent(
 ) {
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
-    var bottomPanelSize by remember { mutableStateOf(IntSize.Zero) }
-    var topPanelSize by remember { mutableStateOf(IntSize.Zero) }
+    var bottomPanelHeightWithMargin by remember { mutableIntStateOf(8) }
+    var topPanelHeightWithMargin by remember { mutableIntStateOf(8) }
     
     // 搜索状态管理
     var isSearchActive by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
-
-    val bottomPanelHeightDp = remember(bottomPanelSize) {
-        with(density) { bottomPanelSize.height.toDp() }
-    }
-    val topPanelHeightDp = remember(topPanelSize) {
-        with(density) { topPanelSize.height.toDp() }
-    }
-    val bottomPanelHeightWithMargin = bottomPanelHeightDp.value.toInt() + 8
-    val topPanelHeightWithMargin = topPanelHeightDp.value.toInt() + 8
-
-    LaunchedEffect(bottomPanelHeightWithMargin) {
-        // 关键：只有当高度真正改变且不为 0 时才通知外部，避免初次加载时的抖动
-        if (bottomPanelHeightWithMargin > 8) {
-            onBottomPanelHeightChanged?.invoke(bottomPanelHeightWithMargin)
-        }
-    }
 
     // 监听返回键收起搜索
     androidx.activity.compose.BackHandler(enabled = isSearchActive) {
@@ -131,8 +114,8 @@ fun JourneySelectionContent(
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(16.dp)
-                .onGloballyPositioned { coordinates ->
-                    topPanelSize = coordinates.size
+                .onSizeChanged { size ->
+                    if (showMap) topPanelHeightWithMargin = with(density) { size.height.toDp().value.toInt() } + 8
                 },
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -307,8 +290,12 @@ fun JourneySelectionContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onGloballyPositioned { coordinates ->
-                        bottomPanelSize = coordinates.size
+                    .onSizeChanged { size ->
+                        if (size.height > 0) {
+                            val height = with(density) { size.height.toDp().value.toInt() } + 8
+                            if (showMap) bottomPanelHeightWithMargin = height
+                            onBottomPanelHeightChanged?.invoke(height)
+                        }
                     }
                     .padding(bottom = 16.dp)
                     .navigationBarsPadding(),

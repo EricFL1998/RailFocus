@@ -9,6 +9,7 @@ import com.hsr.railfocus.data.repository.AppUpdateInfo
 import com.hsr.railfocus.data.repository.AppUpdateRepository
 import com.hsr.railfocus.data.repository.FactsSyncRepository
 import com.hsr.railfocus.data.repository.UpdateCheckResult
+import com.hsr.railfocus.domain.model.MembershipTier
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.data.repository.StationRepository
 import com.hsr.railfocus.data.repository.WeatherRepository
@@ -16,15 +17,19 @@ import com.hsr.railfocus.domain.model.WeatherInfo
 import com.hsr.railfocus.domain.service.WeatherManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.android.geometry.LatLng
 import java.util.Calendar
 import javax.inject.Inject
@@ -60,6 +65,14 @@ class HomeViewModel @Inject constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
             initialValue = emptyList()
+        )
+
+    val membershipTier: StateFlow<MembershipTier> = preferencesRepository.frequentFlyerState
+        .map { it.tier }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = MembershipTier.CLASSIC,
         )
 
     init {
@@ -114,7 +127,9 @@ class HomeViewModel @Inject constructor(
      */
     private fun observeSavedLocationChanges() {
         viewModelScope.launch {
-            preferencesRepository.lastLocation.collect { saved ->
+            // 跳过首条发射（启动首次定位与天气由 loadNearbyStations 负责），仅响应后续旅程终点变更，
+            // 避免启动阶段与 loadNearbyStations 竞态并重复取消/拉取天气。
+            preferencesRepository.lastLocation.drop(1).collect { saved ->
                 val stationId = saved?.stationId ?: return@collect
                 if (stationId == _uiState.value.currentStation.id) return@collect
                 try {
@@ -124,7 +139,7 @@ class HomeViewModel @Inject constructor(
                         currentLocation = LatLng(station.lat, station.lng),
                         currentStationName = station.city,
                         currentStationDisplayName = station.name,
-                        greeting = getGreeting(),
+                        greeting = getGreeting(station.lat, station.lng),
                         isLoading = false,
                     )
                     refreshCurrentStationWeather(station)
@@ -142,14 +157,16 @@ class HomeViewModel @Inject constructor(
                     val savedStation = stationRepository.getStationById(savedLocation.stationId)
                         ?: stationRepository.getAllStations().find { it.id == savedLocation.stationId }
                     if (savedStation != null) {
-                        _uiState.value = _uiState.value.copy(
-                            currentStation = savedStation,
-                            currentLocation = LatLng(savedStation.lat, savedStation.lng),
-                            currentStationName = savedStation.city,
-                            currentStationDisplayName = savedStation.name,
-                            greeting = getGreeting(),
-                            isLoading = false
-                        )
+                        _uiState.update {
+                            it.copy(
+                                currentStation = savedStation,
+                                currentLocation = LatLng(savedStation.lat, savedStation.lng),
+                                currentStationName = savedStation.city,
+                                currentStationDisplayName = savedStation.name,
+                                greeting = getGreeting(savedStation.lat, savedStation.lng),
+                                isLoading = false,
+                            )
+                        }
                         refreshCurrentStationWeather(savedStation)
                         
                         // 移除这里的 refreshLocation 调用，尊重用户“只有第一次使用是gps定位”的需求
@@ -165,10 +182,12 @@ class HomeViewModel @Inject constructor(
                     val allStations = stationRepository.getAllStations()
                     val locationFetched = refreshLocation(allStations)
                     if (locationFetched) {
-                        _uiState.value = _uiState.value.copy(
-                            greeting = getGreeting(),
-                            isLoading = false
-                        )
+                        _uiState.update {
+                            it.copy(
+                                greeting = getGreeting(it.currentStation.lat, it.currentStation.lng),
+                                isLoading = false,
+                            )
+                        }
                         return@launch
                     }
                 }
@@ -181,13 +200,14 @@ class HomeViewModel @Inject constructor(
                     currentLocation = LatLng(currentStation.lat, currentStation.lng),
                     currentStationName = currentStation.city,
                     currentStationDisplayName = currentStation.name,
-                    greeting = getGreeting(),
+                    greeting = getGreeting(currentStation.lat, currentStation.lng),
                     isLoading = false
                 )
                 refreshCurrentStationWeather(currentStation)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
+                    isWeatherSettled = true,
                     error = e.message
                 )
             }
@@ -311,13 +331,51 @@ class HomeViewModel @Inject constructor(
         weatherManager.updateCoordinates(station.lat, station.lng)
         weatherJob?.cancel()
         weatherJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val weather = runCatching {
-                weatherRepository.getWeather(station.lat, station.lng)
+            // 1. 先检查本地缓存（内存/Room）：新鲜缓存 <1ms 直接命中，零网络等待
+            val cached = runCatching {
+                weatherRepository.getCachedWeather(station.lat, station.lng)
             }.getOrNull()
+            val now = System.currentTimeMillis()
+            if (cached != null && now - cached.fetchedAt < WeatherRepository.WEATHER_TTL_MS) {
+                ensureActive()
+                weatherManager.setHomeWeather(cached)
+                _uiState.update { it.copy(weatherInfo = cached, isWeatherSettled = true) }
+                return@launch
+            }
+
+            // 2. 缓存过期或不存在：发起/复用启动期已开始的同网格网络请求（共享 per-grid Mutex，不会重复请求）
+            val networkDeferred = async {
+                runCatching { weatherRepository.getWeather(station.lat, station.lng) }.getOrNull()
+            }
+
+            // 冷启动且已有旧缓存时采用 stale-while-revalidate：
+            // 给在线刷新 700ms 宽限期（正常 Wi-Fi/5G 下可直接拿到最新天气）；若弱网较慢，
+            // 先用旧缓存立刻呈现天气并放行开屏，后台继续等待最新天气静默更新。
+            if (cached != null && !_uiState.value.isWeatherSettled) {
+                val fastFresh = withTimeoutOrNull(STARTUP_WEATHER_REFRESH_GRACE_MS) {
+                    networkDeferred.await()
+                }
+                ensureActive()
+                if (fastFresh != null) {
+                    weatherManager.setHomeWeather(fastFresh)
+                    _uiState.update { it.copy(weatherInfo = fastFresh, isWeatherSettled = true) }
+                    return@launch
+                }
+                weatherManager.setHomeWeather(cached)
+                _uiState.update { it.copy(weatherInfo = cached, isWeatherSettled = true) }
+            }
+
+            val fresh = networkDeferred.await()
             ensureActive()
-            _uiState.update { it.copy(weatherInfo = weather) }
-            weatherManager.setHomeWeather(weather)
+            // 先同步写入 WeatherManager，再更新 UI 状态，确保 MapWeatherLayer 首帧组合时天气状态已就绪
+            weatherManager.setHomeWeather(fresh)
+            _uiState.update { it.copy(weatherInfo = fresh, isWeatherSettled = true) }
         }
+    }
+
+    companion object {
+        /** 冷启动存在过期天气缓存时，等待网络最新天气的宽限时长（超时则先展示缓存并后台刷新） */
+        private const val STARTUP_WEATHER_REFRESH_GRACE_MS = 700L
     }
 }
 
@@ -328,6 +386,7 @@ data class HomeUiState(
     val currentStationDisplayName: String = "南京南站",
     val greeting: String = "你好",
     val isLoading: Boolean = true,
+    val isWeatherSettled: Boolean = false,
     val needsLocationPermission: Boolean = false,
     val error: String? = null,
     val weatherInfo: WeatherInfo? = null,

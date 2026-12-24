@@ -74,6 +74,8 @@ fun TicketCheckInScreen(
     destination: DestinationOption,
     focusType: FocusType?,
     seatNumber: String?,
+    initialCarriageNumber: String? = null,
+    handoffFromSeatPicker: Boolean = false,
     onDepartStart: (carriageNumber: String) -> Unit,
     onCheckInComplete: (carriageNumber: String) -> Unit,
     onCancel: () -> Unit,
@@ -86,8 +88,11 @@ fun TicketCheckInScreen(
     val endStation = destination.station
     val plannedMinutes = destination.travelTimeMinutes
 
-    // 分配车厢与生成车次编号
-    val carriageNumber = remember { (1..16).random().toString() }
+    // 优先使用用户在选座车厢中挑选的车厢号，未指定时回退到随机分配
+    val carriageNumber = remember(initialCarriageNumber) {
+        initialCarriageNumber?.trim()?.trimStart('0')?.takeIf { it.isNotEmpty() }
+            ?: (1..16).random().toString()
+    }
     val (trainSeries, prefix, maxSpeed) = remember(plannedMinutes, focusType) {
         TrainTicketHelper.determineTrainSeries(plannedMinutes, focusType = focusType?.displayName)
     }
@@ -194,17 +199,26 @@ fun TicketCheckInScreen(
     )
 
     // 预加载音效资源 + Expressive 弹簧入场编排
+    // 从选座面板无缝交接时，遮罩立即补位（与选座淡出互补无闪烁），车票稍候 95ms 待选座抽屉清空画面后顺势弹起。
     LaunchedEffect(Unit) {
         TicketFeedbackHelper.preload(context)
         if (reduceMotion) {
             scrimAlphaAnim.snapTo(0.42f)
             ticketEnterAnim.snapTo(1f)
         } else {
-            launch { scrimAlphaAnim.animateTo(0.42f, tween(260, easing = FastOutSlowInEasing)) }
             launch {
+                scrimAlphaAnim.animateTo(
+                    targetValue = 0.42f,
+                    animationSpec = tween(if (handoffFromSeatPicker) 200 else 260, easing = FastOutSlowInEasing),
+                )
+            }
+            launch {
+                if (handoffFromSeatPicker) {
+                    delay(95L)
+                }
                 ticketEnterAnim.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.66f, stiffness = 430f),
+                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f),
                 )
             }
         }
@@ -246,22 +260,28 @@ fun TicketCheckInScreen(
                 // 停顿 230ms 完整欣赏打孔、礼花与验讫红章弹性落印
                 delay(if (reduceMotion) 120L else 230L)
 
-                // 先派发重活，再执行蓄力上推离场
+                // 先派发重活，再执行蓄力上推离场；车票冲出过半即无缝交接给专注页的错峰弹性入场
                 isCompleted = true
                 onDepartStart(carriageNumber)
                 if (reduceMotion) {
-                    ticketDepartAnim.animateTo(1f, tween(160))
-                    scrimAlphaAnim.animateTo(0f, tween(160))
+                    launch { scrimAlphaAnim.animateTo(0f, tween(150)) }
+                    ticketDepartAnim.animateTo(1f, tween(150))
+                    onCheckInComplete(carriageNumber)
                 } else {
-                    launch { scrimAlphaAnim.animateTo(0f, tween(340, easing = FastOutSlowInEasing)) }
-                    // 极短下沉蓄力 (-0.055f) 后高速丝滑上推离场
-                    ticketDepartAnim.animateTo(-0.055f, tween(80, easing = FastOutSlowInEasing))
-                    ticketDepartAnim.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(360, easing = CubicBezierEasing(0.32f, 0f, 0.2f, 1f)),
-                    )
+                    launch { scrimAlphaAnim.animateTo(0f, tween(300, easing = FastOutSlowInEasing)) }
+                    // 极短下沉蓄力 (-0.055f) 后高速丝滑上推进闸
+                    ticketDepartAnim.animateTo(-0.055f, tween(70, easing = FastOutSlowInEasing))
+                    val departJob = launch {
+                        ticketDepartAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(360, easing = CubicBezierEasing(0.32f, 0f, 0.2f, 1f)),
+                        )
+                    }
+                    // 在车票上推 ~60% 时即刻切入专注页，让专注 HUD 与车票尾迹衔接成同一口气
+                    delay(200L)
+                    onCheckInComplete(carriageNumber)
+                    departJob.join()
                 }
-                onCheckInComplete(carriageNumber)
             }
         }
     }
@@ -297,15 +317,15 @@ fun TicketCheckInScreen(
                 .graphicsLayer {
                     val enter = ticketEnterAnim.value
                     val depart = ticketDepartAnim.value
-                    val enterOffsetY = (1f - enter) * 240f
-                    val enterScale = 0.86f + 0.14f * enter
-                    val enterRotX = (1f - enter) * 14f
-                    val enterRotZ = (1f - enter) * -3.5f
+                    val enterOffsetY = (1f - enter) * 320f
+                    val enterScale = 0.84f + 0.16f * enter
+                    val enterRotX = (1f - enter) * 16f
+                    val enterRotZ = (1f - enter) * -3.8f
 
-                    val departOffsetY = -depart * 520f
-                    val departAlpha = (1f - depart.coerceAtLeast(0f) * 0.92f).coerceIn(0f, 1f)
-                    val departScale = 1f - depart.coerceAtLeast(0f) * 0.12f
-                    val departRotX = -depart.coerceAtLeast(0f) * 10f
+                    val departOffsetY = -depart * 560f
+                    val departAlpha = (1f - depart.coerceAtLeast(0f) * 0.95f).coerceIn(0f, 1f)
+                    val departScale = 1f - depart.coerceAtLeast(0f) * 0.14f
+                    val departRotX = -depart.coerceAtLeast(0f) * 12f
 
                     val combinedScale = enterScale * departScale * livePressScale * punchRecoilScale.value
                     translationY = enterOffsetY + departOffsetY
