@@ -129,7 +129,9 @@ fun MapLibreView(
             context,
             org.maplibre.android.maps.MapLibreMapOptions.createFromAttributes(context)
                 .textureMode(true)
-                .localIdeographFontFamily("sans-serif")
+                // 关闭本地 24px 非 SDF 汉字回退，直接使用 assets/glyphs/NotoSansSC 的 4× 超采样高精度 SDF PBF，
+                // 彻底消除高分屏底图地名锯齿与硬边描边
+                .localIdeographFontFamilyEnabled(false)
                 .apply {
                     // 首页已知初始坐标时直接在建图阶段设定初始相机，跳过默认 (0,0) z0 空海面瓦片解码
                     if (viewport == MapViewport.Home && isInitialPositionReady) {
@@ -1850,7 +1852,9 @@ private fun createExpressiveDestinationBitmap(
     val d = context.resources.displayMetrics.density
     val w = (40f * d).toInt()
     val h = (46f * d).toInt()
-    val bitmap = createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+        density = context.resources.displayMetrics.densityDpi
+    }
     val canvas = Canvas(bitmap)
     val cx = w / 2f
     val tipY = h - 7f * d
@@ -1916,7 +1920,9 @@ private fun createExpressiveTrainPuckBitmap(
 ): Bitmap {
     val d = context.resources.displayMetrics.density
     val sizePx = (40f * d).toInt()
-    val bitmap = createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).apply {
+        density = context.resources.displayMetrics.densityDpi
+    }
     val canvas = Canvas(bitmap)
     val c = sizePx / 2f
 
@@ -2065,7 +2071,9 @@ private fun createPillBitmap(
     borderColor: Int?,
 ): Bitmap {
     val density = context.resources.displayMetrics.density
-    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val textPaint = Paint(
+        Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+    ).apply {
         textSize = 12.5f * density
         color = textColor
         typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -2083,7 +2091,10 @@ private fun createPillBitmap(
     val width = pillWidth + shadowPad * 2
     val height = pillHeight + pointerHeight + shadowPad * 2
     val cornerRadius = pillHeight / 2f
-    val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+        // 显式对齐当前 DisplayMetrics DPI，避免自定义显示缩放设备上 MapLibre 二次拉伸导致站名模糊/锯齿
+        this.density = context.resources.displayMetrics.densityDpi
+    }
     val canvas = Canvas(bitmap)
 
     val left = shadowPad.toFloat()
@@ -2148,8 +2159,7 @@ private fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0
     val labelColor = if (isDarkMode) "#C9D1C4" else "#4A4A4A"
     return JSONObject().apply {
         put("version", 8)
-        // 字形 URL 指向不存在的 asset 目录：请求 404 后 MapLibre 回退到
-        // localIdeographFontFamily 本地光栅化（中文标注靠它渲染）
+        // 离线高精度 SDF 字形（由 scripts/generate_map_glyphs.py 基于 Noto Sans SC Medium 4× 超采样生成）
         put("glyphs", "asset://glyphs/{fontstack}/{range}.pbf")
         put("sources", JSONObject().apply {
             put("base", JSONObject().apply {
@@ -2276,27 +2286,30 @@ private fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0
                     put("line-dasharray", JSONArray().apply { put(2); put(2) })
                 })
             })
-            // 地名标注：城市从 z4 起，镇从 z7 起
+            // 地名标注：使用离线 NotoSansSC 高精度 SDF 字形 + 平滑描边柔化，消除高分屏锯齿感
             put(JSONObject().apply {
                 put("id", "place-city"); put("type", "symbol"); put("source", "base"); put("source-layer", "place")
                 put("filter", JSONArray().apply { put("=="); put("class"); put("city") })
                 put("layout", JSONObject().apply {
                     put("text-field", "{name}")
-                    put("text-font", JSONArray().apply { put("sans-serif") })
+                    put("text-font", JSONArray().apply { put("NotoSansSC") })
                     put("text-size", JSONObject().apply {
                         put("base", 1.0)
                         put("stops", JSONArray().apply {
-                            put(JSONArray().apply { put(4); put(11) })
-                            put(JSONArray().apply { put(8); put(13) })
+                            put(JSONArray().apply { put(4); put(11.5) })
+                            put(JSONArray().apply { put(8); put(13.5) })
+                            put(JSONArray().apply { put(11); put(15.0) })
                         })
                     })
+                    put("text-letter-spacing", 0.04)
                     put("text-allow-overlap", false)
                 })
                 put("paint", JSONObject().apply {
                     put("text-color", labelColor)
                     put("text-opacity", labelOpacity.toDouble())
                     put("text-halo-color", bgColor)
-                    put("text-halo-width", 1.2)
+                    put("text-halo-width", 1.6)
+                    put("text-halo-blur", 0.6)
                 })
             })
             put(JSONObject().apply {
@@ -2305,15 +2318,23 @@ private fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0
                 put("filter", JSONArray().apply { put("=="); put("class"); put("town") })
                 put("layout", JSONObject().apply {
                     put("text-field", "{name}")
-                    put("text-font", JSONArray().apply { put("sans-serif") })
-                    put("text-size", 10.5)
+                    put("text-font", JSONArray().apply { put("NotoSansSC") })
+                    put("text-size", JSONObject().apply {
+                        put("base", 1.0)
+                        put("stops", JSONArray().apply {
+                            put(JSONArray().apply { put(7); put(10.5) })
+                            put(JSONArray().apply { put(10); put(12.0) })
+                        })
+                    })
+                    put("text-letter-spacing", 0.03)
                     put("text-allow-overlap", false)
                 })
                 put("paint", JSONObject().apply {
                     put("text-color", labelColor)
                     put("text-opacity", labelOpacity.toDouble())
                     put("text-halo-color", bgColor)
-                    put("text-halo-width", 1.0)
+                    put("text-halo-width", 1.35)
+                    put("text-halo-blur", 0.55)
                 })
             })
         })
