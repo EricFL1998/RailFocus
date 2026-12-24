@@ -42,9 +42,9 @@ import com.hsr.railfocus.ui.timeselection.TimeSelectionScreen
 fun RailFocusNavGraph(
     navController: NavHostController,
     sharedTransitionScope: SharedTransitionScope,
+    startDestinationViewModel: StartDestinationViewModel = hiltViewModel(),
 ) {
-    val viewModel: StartDestinationViewModel = hiltViewModel()
-    val startDestination by viewModel.startDestination.collectAsStateWithLifecycle()
+    val startDestination by startDestinationViewModel.startDestination.collectAsStateWithLifecycle()
 
     startDestination?.let { initialRoute ->
         NavHost(
@@ -79,6 +79,8 @@ fun RailFocusNavGraph(
                     onAllJourneysClick = { navController.navigate(Screen.AllJourneys) },
                     onFocusTypeSettingsClick = { navController.navigate(Screen.FocusTypeSettings) },
                     onAnnualSummaryClick = { navController.navigate(Screen.AnnualSummary) },
+                    onMapRendered = startDestinationViewModel::onHomeMapRendered,
+                    onWeatherSettled = startDestinationViewModel::onHomeWeatherSettled,
                     sharedTransitionScope = sharedTransitionScope,
                 )
             }

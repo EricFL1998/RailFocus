@@ -80,6 +80,8 @@ fun HomeScreen(
     onAllJourneysClick: () -> Unit,
     onFocusTypeSettingsClick: () -> Unit = {},
     onAnnualSummaryClick: () -> Unit = {},
+    onMapRendered: () -> Unit = {},
+    onWeatherSettled: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope,
     viewModel: HomeViewModel = hiltViewModel(),
     focusSessionViewModel: FocusSessionViewModel = hiltViewModel(),
@@ -87,6 +89,12 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val focusUiState by focusSessionViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    LaunchedEffect(uiState.isWeatherSettled) {
+        if (uiState.isWeatherSettled) {
+            onWeatherSettled()
+        }
+    }
 
     var phase by rememberSaveable { mutableStateOf(HomePhase.None) }
     var activeDestinationJson by rememberSaveable { mutableStateOf("") }
@@ -239,8 +247,10 @@ fun HomeScreen(
                     HomePhase.FocusSession -> 290
                     HomePhase.JourneySelection, HomePhase.CheckIn -> bottomPanelHeightWithMargin
                 },
-                showLocationMarker = phase != HomePhase.FocusSession,
+                showLocationMarker = phase != HomePhase.FocusSession && !uiState.isLoading,
                 basemapLabelOpacity = if (phase == HomePhase.FocusSession) 0.45f else 1.0f,
+                isInitialPositionReady = !uiState.isLoading,
+                onMapFullyRendered = onMapRendered,
             )
 
             // 活地图效果层：基于当地真实日出日落的昼夜色温 + 当前站呼吸环
@@ -260,7 +270,9 @@ fun HomeScreen(
             // 返回首页时会先重置旅程状态，待车票退出动画结束再恢复天气。
             val leavingFocus = phaseTransition.currentState == HomePhase.FocusSession && !inFocus
             MapWeatherLayer(
-                visible = phase != HomePhase.CheckIn && !leavingFocus &&
+                // 等首次天气加载落定后再挂载天气动效层，使 Crossfade 首帧即处于目标天气，
+                // 避免开屏淡出后再播放 680ms 从无到有的延迟渐显。
+                visible = uiState.isWeatherSettled && phase != HomePhase.CheckIn && !leavingFocus &&
                     !(inFocus && (focusUiState.isCompleted || focusUiState.isStopped)),
                 boundedToMap = inFocus,
             )

@@ -88,8 +88,13 @@ fun MapLibreView(
     maxStationLabels: Int = Int.MAX_VALUE,
     // 专注页：底图地名透明度（0~1），默认 1，专注页传 0.45 让地名退到背景
     basemapLabelOpacity: Float = 1.0f,
+    // 首页初始定位是否已解析完成；false 时仍并行初始化 MapView 与样式，但暂不落位默认坐标，
+    // 待真实站点就绪后一次性直达目标位置，避免冷启动时先加载南京默认瓦片再跳变。
+    isInitialPositionReady: Boolean = true,
     onMapReady: (MapLibreMap) -> Unit = {},
     onMapLoaded: () -> Unit = {},
+    // 样式加载完毕、相机落位真实坐标且矢量瓦片完成首帧完整渲染后触发（仅首次）
+    onMapFullyRendered: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -434,20 +439,32 @@ fun MapLibreView(
         syncNativeCenterBounds(map, map.zoom)
     }
 
-    // 首页框选需要视图尺寸；布局完成前为 0，等到有尺寸后再放行
-    var mapSizeReady by remember { mutableStateOf(false) }
-    LaunchedEffect(mapInstance) {
-        if (mapInstance == null || mapSizeReady) return@LaunchedEffect
-        while (mapView.width == 0 || mapView.height == 0) {
-            delay(50)
+    // 首页框选需要视图尺寸；通过 OnLayoutChangeListener 零延迟感知，避免轮询 delay(50) 拖慢首帧
+    var mapSizeReady by remember { mutableStateOf(mapView.width > 0 && mapView.height > 0) }
+    DisposableEffect(mapView) {
+        if (mapView.width > 0 && mapView.height > 0) {
+            mapSizeReady = true
+            onDispose { }
+        } else {
+            val layoutListener = android.view.View.OnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                if (v.width > 0 && v.height > 0) {
+                    mapSizeReady = true
+                }
+            }
+            mapView.addOnLayoutChangeListener(layoutListener)
+            onDispose {
+                mapView.removeOnLayoutChangeListener(layoutListener)
+            }
         }
-        mapSizeReady = true
     }
+
+    var hasPositionedInitialHomeCamera by remember { mutableStateOf(false) }
 
     // 2. 核心相机指挥部：进入/退出路线或专注时各自只触发一次平滑动画
     LaunchedEffect(
         mapInstance,
         mapSizeReady,
+        isInitialPositionReady,
         viewport,
         cameraTargetBounds,
         latchedBounds,
@@ -462,6 +479,7 @@ fun MapLibreView(
     ) {
         val map = mapInstance ?: return@LaunchedEffect
         if (!mapSizeReady) return@LaunchedEffect
+        if (viewport == MapViewport.Home && !isInitialPositionReady) return@LaunchedEffect
 
         // 首页相机：尽量居中"我的位置"标点；可视范围不许越过 HOME_BOUNDS + MARGIN，
         // 当前缩放放不下时定位点被夹到允许范围边缘（卡边界前提下尽量居中）。
@@ -524,6 +542,7 @@ fun MapLibreView(
                     map.easeCamera(CameraUpdateFactory.newCameraPosition(homeCameraPosition), 500, true)
                 }
             }
+            hasPositionedInitialHomeCamera = true
         }
 
         // 2. 核心相机指挥部：从路线返回主页时保持原来的效果，平滑归位到"我的位置"居中
@@ -731,12 +750,58 @@ fun MapLibreView(
         }
     }
 
+    val onMapFullyRenderedRef = rememberUpdatedState(onMapFullyRendered)
+    var hasNotifiedFullyRendered by remember { mutableStateOf(false) }
+    val readyToObserveFirstFrame = !hasNotifiedFullyRendered &&
+        mapInstance != null &&
+        styleLoaded == isDarkMode &&
+        isInitialPositionReady &&
+        (viewport != MapViewport.Home || hasPositionedInitialHomeCamera)
+
+    // 等样式、真实坐标和首帧相机全部到位后，再监听首帧完整渲染回调；
+    // 主动 triggerRepaint() 确保即便瓦片此前已解码完毕，也必然收到一次 fully == true 回调。
+    DisposableEffect(mapView, mapInstance, readyToObserveFirstFrame) {
+        val map = mapInstance
+        if (!readyToObserveFirstFrame || map == null) {
+            onDispose { }
+        } else {
+            var notified = false
+            lateinit var frameListener: MapView.OnDidFinishRenderingFrameListener
+            lateinit var mapRenderListener: MapView.OnDidFinishRenderingMapListener
+
+            fun notifyOnce() {
+                if (notified || hasNotifiedFullyRendered) return
+                notified = true
+                hasNotifiedFullyRendered = true
+                mapView.removeOnDidFinishRenderingFrameListener(frameListener)
+                mapView.removeOnDidFinishRenderingMapListener(mapRenderListener)
+                onMapFullyRenderedRef.value()
+            }
+
+            frameListener = MapView.OnDidFinishRenderingFrameListener { fully, _, _ ->
+                if (fully) notifyOnce()
+            }
+            mapRenderListener = MapView.OnDidFinishRenderingMapListener { fully ->
+                if (fully) notifyOnce()
+            }
+
+            mapView.addOnDidFinishRenderingFrameListener(frameListener)
+            mapView.addOnDidFinishRenderingMapListener(mapRenderListener)
+            map.triggerRepaint()
+
+            onDispose {
+                mapView.removeOnDidFinishRenderingFrameListener(frameListener)
+                mapView.removeOnDidFinishRenderingMapListener(mapRenderListener)
+            }
+        }
+    }
+
     Box(modifier = modifier) {
     AndroidView(
         modifier = Modifier.matchParentSize(),
         factory = { mapView },
         update = { view ->
-            view.setBackgroundColor(if (isDarkMode) "#1a1a1a".toColorInt() else "#f5f0e8".toColorInt())
+            view.setBackgroundColor(if (isDarkMode) "#0B0F0C".toColorInt() else "#F3EEE4".toColorInt())
             view.getMapAsync { map ->
                 mapInstance = map
                 if (enableGestures != lastAppliedGestures) {
