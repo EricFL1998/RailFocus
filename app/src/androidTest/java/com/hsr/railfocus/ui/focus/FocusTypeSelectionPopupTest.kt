@@ -50,6 +50,8 @@ class FocusTypeSelectionPopupTest {
             selection = Triple(type, seat, carriage)
         }
         compose.onNodeWithText("泉州南 → 厦门北").assertIsDisplayed()
+        compose.onNodeWithText("车厢", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("二等座", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("座位 06F 靠窗").assertDoesNotExist()
         val left = compose.onNodeWithContentDescription("座位 05B 中间")
         val window = compose.onNodeWithContentDescription("座位 05F 靠窗")
@@ -66,7 +68,7 @@ class FocusTypeSelectionPopupTest {
         val (type, seat, carriage) = requireNotNull(selection)
         assertEquals("阅读", type.displayName)
         assertEquals("05F", seat)
-        compose.onNodeWithText("${carriage.padStart(2, '0')}车 · 二等座").assertExists()
+        compose.onNodeWithText("${carriage.padStart(2, '0')}车厢", substring = true).assertExists()
     }
 
     @Test

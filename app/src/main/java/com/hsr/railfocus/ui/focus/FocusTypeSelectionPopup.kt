@@ -60,12 +60,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -78,6 +83,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -263,6 +269,7 @@ fun FocusTypeSelectionPopup(
         val statusBarTopPx = WindowInsets.statusBars.getTop(density)
         val screenWidthPx = constraints.maxWidth
         val screenHeightPx = constraints.maxHeight
+        val stackTrainDetails = maxWidth < 312.dp * density.fontScale
 
         // 底部高铁选座抽屉
         Surface(
@@ -327,15 +334,17 @@ fun FocusTypeSelectionPopup(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                // 顶栏：大字标题 + 车次与航段信息胶囊
-                BoardingHeader(routeSummary = routeSummary)
+                BoardingHeader(
+                    routeSummary = routeSummary,
+                    displayCarriage = displayCarriage,
+                    stackDetails = stackTrainDetails,
+                )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // 核心视觉：高铁车厢平面选座图（按常客等级自动升舱并随机分配编组车厢）
                 HsrCabinMap(
                     coachClass = coachClass,
-                    displayCarriage = displayCarriage,
                     selectedSeat = selectedSeat,
                     onSeatSelected = { seat, anchor ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -445,11 +454,16 @@ fun FocusTypeSelectionPopup(
 @Composable
 private fun BoardingHeader(
     routeSummary: Triple<String, String, Int>?,
+    displayCarriage: String,
+    stackDetails: Boolean,
 ) {
+    val carriage = stringResource(R.string.seat_cabin_number, displayCarriage)
+    val detailStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+    val detailColor = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -465,20 +479,18 @@ private fun BoardingHeader(
                 text = routeSummary?.second ?: stringResource(R.string.seat_pick_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
 
+        Spacer(modifier = Modifier.width(12.dp))
         if (routeSummary != null) {
-            Spacer(modifier = Modifier.width(12.dp))
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    horizontalAlignment = Alignment.End,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -497,23 +509,27 @@ private fun BoardingHeader(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
+                    val duration = stringResource(R.string.seat_route_duration, routeSummary.third)
                     Text(
-                        text = stringResource(R.string.seat_route_duration, routeSummary.third),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = if (stackDetails) "$carriage\n$duration" else "$carriage · $duration",
+                        style = detailStyle,
+                        color = detailColor,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
+        } else {
+            Text(carriage, style = detailStyle, color = detailColor)
         }
     }
 }
 
+private val CabinLight = Color(0xFFFFDB99)
+private val WindowWidth = 16.dp
+
 @Composable
 private fun HsrCabinMap(
     coachClass: HsrCoachClass,
-    displayCarriage: String,
     selectedSeat: SelectedSeat?,
     onSeatSelected: (SelectedSeat, SeatAnchor) -> Unit,
 ) {
@@ -523,9 +539,19 @@ private fun HsrCabinMap(
     val accentContainer = if (isBusiness) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer
     val onAccentContainer = if (isBusiness) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
 
-    val hullColor = MaterialTheme.colorScheme.surfaceContainer
+    val night = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val surface = MaterialTheme.colorScheme.surfaceContainer
+    val hullColor = if (night) CabinLight.copy(alpha = 0.035f).compositeOver(surface) else surface
     val aisleRibbonColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.82f)
-    val windowIdleColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    // 夜间车窗位置显示整排的常亮阅读灯，选座时保留暖色。
+    val windowSelection = if (night) null else selectedSeat
+    val windowIdleColor = if (night) {
+        CabinLight.copy(alpha = 0.68f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    }
+    val upholstery = lerp(MaterialTheme.colorScheme.surfaceContainerHighest, accentColor, 0.09f)
+    val idleSeatColor = if (night) CabinLight.copy(alpha = 0.055f).compositeOver(upholstery) else upholstery
 
     // 5 列各 48dp，另留 36dp 过道、两侧车窗和内边距，宽屏上也保持纵向车厢比例。
     val cabinMaxWidth = 328.dp
@@ -537,31 +563,9 @@ private fun HsrCabinMap(
             .fillMaxWidth()
             .clip(cabinShape)
             .background(hullColor, cabinShape)
-            .padding(top = 14.dp, bottom = 16.dp, start = 10.dp, end = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 简洁车厢铭牌（如 04车 · 二等座）
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f),
-        ) {
-            Text(
-                text = stringResource(
-                    R.string.seat_cabin_badge,
-                    displayCarriage,
-                    stringResource(coachClass.labelRes),
-                ),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum",
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
         // 切换席别时车厢排布柔和过渡（3+2 <-> 2+2 <-> 1+2）
         AnimatedContent(
             targetState = coachClass,
@@ -575,14 +579,16 @@ private fun HsrCabinMap(
             label = "coach_layout_switch",
         ) { activeCoach ->
             val columns = activeCoach.leftColumns + activeCoach.rightColumns
-            val rowHeight = activeCoach.seatHeightDp + 8.dp
+            val rowHeight = activeCoach.seatHeightDp + 12.dp
 
             // 车窗、过道按实际宽度排版，左右所有座位列均分剩余宽度。
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (night) Modifier.readingLights(activeCoach.rows) else Modifier),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                WindowColumn(activeCoach, columns.first(), selectedSeat, accentColor, windowIdleColor, rowHeight)
+                WindowColumn(activeCoach, columns.first(), windowSelection, accentColor, windowIdleColor, rowHeight)
                 columns.forEachIndexed { index, column ->
                     if (index == activeCoach.leftColumns.size) {
                         Column(
@@ -624,6 +630,7 @@ private fun HsrCabinMap(
                                 label = column,
                                 seatCode = seat.code,
                                 coachClass = activeCoach,
+                                idleColor = idleSeatColor,
                                 isSelected = selectedSeat == seat,
                                 onClick = { anchor -> onSeatSelected(seat, anchor) },
                                 modifier = Modifier.fillMaxWidth().height(rowHeight),
@@ -631,8 +638,29 @@ private fun HsrCabinMap(
                         }
                     }
                 }
-                WindowColumn(activeCoach, columns.last(), selectedSeat, accentColor, windowIdleColor, rowHeight)
+                WindowColumn(activeCoach, columns.last(), windowSelection, accentColor, windowIdleColor, rowHeight)
             }
+        }
+    }
+}
+
+/** 复用同一束暖光，画在每排两侧的座位下层，保持字母和选中色清晰。 */
+private fun Modifier.readingLights(rows: Int) = drawWithCache {
+    val rowHeight = size.height / rows
+    val inset = WindowWidth.toPx() / 2
+    val radius = rowHeight * 0.58f
+    val glow = Brush.radialGradient(
+        0f to CabinLight.copy(alpha = 0.24f),
+        0.45f to CabinLight.copy(alpha = 0.085f),
+        1f to CabinLight.copy(alpha = 0f),
+        center = Offset.Zero,
+        radius = radius,
+    )
+    onDrawBehind {
+        repeat(rows) { row ->
+            val y = (row + 0.5f) * rowHeight
+            translate(inset, y) { drawCircle(glow, radius, Offset.Zero) }
+            translate(size.width - inset, y) { drawCircle(glow, radius, Offset.Zero) }
         }
     }
 }
@@ -654,7 +682,7 @@ private fun WindowColumn(
                 isRowSelected = active,
                 accentColor = accentColor,
                 idleColor = idleColor,
-                modifier = Modifier.size(16.dp, rowHeight),
+                modifier = Modifier.size(WindowWidth, rowHeight),
             )
         }
     }
@@ -707,6 +735,7 @@ private fun HsrSeatTile(
     label: String,
     seatCode: String,
     coachClass: HsrCoachClass,
+    idleColor: Color,
     isSelected: Boolean,
     onClick: (SeatAnchor) -> Unit,
     modifier: Modifier = Modifier,
@@ -719,7 +748,7 @@ private fun HsrSeatTile(
 
     val accent = if (business) colors.tertiary else colors.primary
     val seatColor by animateColorAsState(
-        targetValue = if (isSelected) accent else lerp(colors.surfaceContainerHighest, accent, 0.09f),
+        targetValue = if (isSelected) accent else idleColor,
         animationSpec = if (reduceMotion) tween(Motion.Instant) else ColorEffectSpec,
         label = "seat_fill",
     )
@@ -750,7 +779,7 @@ private fun HsrSeatTile(
                 role = Role.Button,
                 onClick = { onClick(currentAnchor) },
             )
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(

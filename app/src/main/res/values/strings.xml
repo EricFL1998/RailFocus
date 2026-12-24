@@ -323,7 +323,7 @@
     <string name="seat_coach_second">二等座</string>
     <string name="seat_coach_first">一等座</string>
     <string name="seat_coach_business">商务座</string>
-    <string name="seat_cabin_badge">%1$s车 · %2$s</string>
+    <string name="seat_cabin_number">%1$s车厢</string>
     <string name="seat_pos_window">靠窗</string>
     <string name="seat_pos_aisle">过道</string>
     <string name="seat_pos_middle">中间</string>
