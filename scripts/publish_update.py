@@ -16,7 +16,7 @@ def build_manifest(release, apk, badging):
     if apk.name != f"RailFocus-{version}.apk":
         raise ValueError("APK name does not match the release")
     package = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging, re.M)
-    if (not package or package[1] != "com.hsr.railfocus" or package[3] != version
+    if (not package or package[1] != "com.railfocus.focus" or package[3] != version
             or int(package[2]) <= 0 or "application-debuggable" in badging):
         raise ValueError("APK package, version or build type does not match the release")
 
