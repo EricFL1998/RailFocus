@@ -60,10 +60,10 @@ class FocusTimerService : Service() {
         const val NOTIFICATION_ID = 1001
         const val NOTIFICATION_ID_COMPLETED = 1002
 
-        const val ACTION_START = "com.hsr.railfocus.ACTION_START_FOCUS"
-        const val ACTION_PAUSE = "com.hsr.railfocus.ACTION_PAUSE_FOCUS"
-        const val ACTION_RESUME = "com.hsr.railfocus.ACTION_RESUME_FOCUS"
-        const val ACTION_STOP = "com.hsr.railfocus.ACTION_STOP_FOCUS"
+        const val ACTION_START = "com.railfocus.focus.ACTION_START_FOCUS"
+        const val ACTION_PAUSE = "com.railfocus.focus.ACTION_PAUSE_FOCUS"
+        const val ACTION_RESUME = "com.railfocus.focus.ACTION_RESUME_FOCUS"
+        const val ACTION_STOP = "com.railfocus.focus.ACTION_STOP_FOCUS"
 
         /** 应用是否在前台；前台完成旅程时不再弹"已到达"通知，由完成卡片直接呈现 */
         @Volatile

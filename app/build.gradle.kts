@@ -11,10 +11,10 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.hsr.railfocus"
+        applicationId = "com.railfocus.focus"
         minSdk = 31
         targetSdk = 37
-        versionCode = 20
+        versionCode = 21
         versionName = "4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
