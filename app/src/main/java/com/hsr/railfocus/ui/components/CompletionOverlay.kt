@@ -289,8 +289,10 @@ private fun FocusResult(minutes: Int, type: FocusType?) {
 
 @Composable
 private fun ArrivalMessage(companions: JourneyCompanions?, startedAt: Long) {
-    val shared = companions != null && companions.count > 0
-    val options = stringArrayResource(if (shared) R.array.completion_companions else R.array.completion_greetings)
+    val activeCompanions = companions?.takeIf { it.count > 0 }
+    val options = stringArrayResource(
+        if (activeCompanions != null) R.array.completion_companions else R.array.completion_greetings,
+    )
     // 同一段旅程在打开手账和重组时保持同一句。
     val line = options[(startedAt / 1000L).mod(options.size)]
     Row(
@@ -298,15 +300,15 @@ private fun ArrivalMessage(companions: JourneyCompanions?, startedAt: Long) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (shared && companions != null) {
-            if (companions.avatarSeeds.isEmpty()) {
+        if (activeCompanions != null) {
+            if (activeCompanions.avatarSeeds.isEmpty()) {
                 Icon(Icons.Default.Groups, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
             } else {
-                CompanionAvatars(companions.avatarSeeds, size = 28.dp)
+                CompanionAvatars(activeCompanions.avatarSeeds, size = 28.dp)
             }
         }
         Text(
-            if (shared) line.format(companions?.count) else line,
+            if (activeCompanions != null) line.format(activeCompanions.count) else line,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
