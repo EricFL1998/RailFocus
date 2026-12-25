@@ -100,4 +100,28 @@ class FrequentFlyerCardTest {
         assertTrue(rightTilt.x < neutral.x)
         assertTrue(upTilt.y > neutral.y)
     }
+
+    @Test
+    fun rimLightFadesContinuouslyThroughTheOldDirectionSwitch() {
+        assertEquals(0f, computeRimTiltWeight(0f, 1f), 0f)
+        for (axisMax in listOf(MaxCardTiltXDeg, MaxCardTiltYDeg)) {
+            val formerSwitch = axisMax * 0.03f
+            val before = computeRimTiltWeight(formerSwitch - 0.01f, 1f)
+            val after = computeRimTiltWeight(formerSwitch + 0.01f, 1f)
+            assertTrue(before > 0f && after > before)
+            assertTrue(after - before < 0.001f)
+            assertTrue(after < 0.02f)
+            assertEquals(1f, computeRimTiltWeight(axisMax, 1.1f), 0f)
+        }
+    }
+
+    @Test
+    fun springOvershootCannotRelightTheOppositeEdgeAfterLanding() {
+        // 大角度松手时，卡面会向反方向回弹几度，此时抬升动画已接近结束。
+        val rebound = 4f
+        assertEquals(0f, computeRimTiltWeight(rebound, -0.02f), 0f)
+        assertEquals(0f, computeRimTiltWeight(rebound, 0f), 0f)
+        assertTrue(computeRimTiltWeight(rebound, 0.04f) < 0.001f)
+        assertTrue(computeRimTiltWeight(rebound, 1f) > 0.1f)
+    }
 }

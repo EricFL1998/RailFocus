@@ -74,7 +74,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
@@ -89,6 +88,8 @@ internal const val MaxCardTiltYDeg = 28f
 internal const val MaxCardTiltXDeg = 22f
 internal const val MaxCardRollZDeg = 2.6f
 private const val HoldEngageMillis = 120L
+private const val FullRimTiltDeg = 12f
+private val restingRimDirection = Offset(cos(-PI * 0.72).toFloat(), sin(-PI * 0.72).toFloat())
 
 /**
  * 3D 拖拽姿态快照：纯数学计算，无 Android 依赖，便于单测验证方向与阻尼曲线。
@@ -167,6 +168,12 @@ internal fun computeSpecularCenter(
         x = (0.5f - nx * 0.42f).coerceIn(-0.15f, 1.15f),
         y = (0.36f + ny * 0.44f).coerceIn(-0.15f, 1.15f),
     )
+}
+
+/** 回正时逐渐减弱倾斜光。弹簧越过零点时，已经落下的卡片不会突然亮起另一侧。 */
+internal fun computeRimTiltWeight(tiltDegrees: Float, liftProgress: Float): Float {
+    val t = (tiltDegrees / FullRimTiltDeg).coerceIn(0f, 1f) * liftProgress.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
 }
 
 private enum class CardGestureOutcome {
@@ -813,36 +820,44 @@ private fun DynamicMetalLightingOverlay(
         )
 
         // 3) 游走金属倒角外框高光
-        val rimAngle = if (tiltMagnitude > 0.03f) {
-            atan2(tx.toDouble(), -ty.toDouble()).toFloat()
-        } else {
-            (-PI * 0.72).toFloat()
-        }
-        val dirX = cos(rimAngle)
-        val dirY = sin(rimAngle)
-        val rimStart = Offset(w * 0.5f - dirX * w * 0.55f, h * 0.5f - dirY * h * 0.55f)
-        val rimEnd = Offset(w * 0.5f + dirX * w * 0.55f, h * 0.5f + dirY * h * 0.55f)
         val strokePx = 1.25.dp.toPx()
         val inset = strokePx * 0.5f
         val cornerPx = (CardCornerRadius.toPx() - inset).coerceAtLeast(0f)
 
         drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    style.edgeHighlight.copy(alpha = 0.78f + 0.18f * liftProgress.coerceAtMost(1f)),
-                    style.edgeCore.copy(alpha = 0.36f),
-                    style.edgeDark.copy(alpha = 0.42f),
-                    style.edgeCore.copy(alpha = 0.45f),
-                ),
-                start = rimStart,
-                end = rimEnd,
-            ),
+            brush = style.rimBrush(size, Offset(-ty, tx), liftProgress),
             topLeft = Offset(inset, inset),
             size = Size(w - strokePx, h - strokePx),
             cornerRadius = CornerRadius(cornerPx),
             style = Stroke(width = strokePx),
         )
     }
+}
+
+private fun MetalCardStyle.rimBrush(size: Size, tilt: Offset, liftProgress: Float): Brush {
+    val center = Offset(size.width / 2f, size.height / 2f)
+    fun gradient(direction: Offset, weight: Float): Brush {
+        val span = Offset(direction.x * size.width, direction.y * size.height) * 0.55f
+        return Brush.linearGradient(
+            colors = listOf(
+                edgeHighlight.copy(alpha = (0.78f + 0.18f * liftProgress.coerceAtMost(1f)) * weight),
+                edgeCore.copy(alpha = 0.36f * weight),
+                edgeDark.copy(alpha = 0.42f * weight),
+                edgeCore.copy(alpha = 0.45f * weight),
+            ),
+            start = center - span,
+            end = center + span,
+        )
+    }
+
+    val degrees = tilt.getDistance()
+    val weight = computeRimTiltWeight(degrees, liftProgress)
+    if (weight <= 0f) return gradient(restingRimDirection, 1f)
+    val moving = gradient(tilt / degrees, weight)
+    if (weight >= 1f) return moving
+
+    // 混合两束光而非插值方向，避免相反方向抵消成零向量。只描边一次，保持亮度和边宽稳定。
+    return Brush.composite(gradient(restingRimDirection, 1f - weight), moving, BlendMode.Plus)
 }
 
 private data class MetalCardStyle(
