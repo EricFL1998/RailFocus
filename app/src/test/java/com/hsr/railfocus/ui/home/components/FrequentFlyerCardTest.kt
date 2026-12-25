@@ -93,35 +93,45 @@ class FrequentFlyerCardTest {
     }
 
     @Test
-    fun specularCenterMovesOppositeTiltAngle() {
-        val neutral = computeSpecularCenter(0f, 0f)
-        val rightTilt = computeSpecularCenter(0f, 20f)
-        val upTilt = computeSpecularCenter(15f, 0f)
-        assertTrue(rightTilt.x < neutral.x)
-        assertTrue(upTilt.y > neutral.y)
+    fun reflectionFollowsTheNearEdgeOfTheCard() {
+        val neutral = computeCardReflection(0f, 0f, 1f)
+        val rightTilt = computeCardReflection(0f, 20f, 1f)
+        val upTilt = computeCardReflection(15f, 0f, 1f)
+        assertTrue(rightTilt.center.x < neutral.center.x)
+        assertTrue(upTilt.center.y > neutral.center.y)
     }
 
     @Test
-    fun rimLightFadesContinuouslyThroughTheOldDirectionSwitch() {
-        assertEquals(0f, computeRimTiltWeight(0f, 1f), 0f)
-        for (axisMax in listOf(MaxCardTiltXDeg, MaxCardTiltYDeg)) {
-            val formerSwitch = axisMax * 0.03f
-            val before = computeRimTiltWeight(formerSwitch - 0.01f, 1f)
-            val after = computeRimTiltWeight(formerSwitch + 0.01f, 1f)
-            assertTrue(before > 0f && after > before)
-            assertTrue(after - before < 0.001f)
-            assertTrue(after < 0.02f)
-            assertEquals(1f, computeRimTiltWeight(axisMax, 1.1f), 0f)
+    fun reflectedLightMovesContinuouslyThroughFlatAndShallowTilts() {
+        for (angle in listOf(0f, MaxCardTiltXDeg * 0.03f, MaxCardTiltYDeg * 0.03f)) {
+            val before = computeCardReflection(angle - 0.01f, angle - 0.01f, 1f)
+            val after = computeCardReflection(angle + 0.01f, angle + 0.01f, 1f)
+            assertTrue((before.center - after.center).getDistance() < 0.001f)
+            assertEquals(before.slope, after.slope, 0.001f)
+            assertEquals(before.strength, after.strength, 0.001f)
         }
     }
 
     @Test
     fun springOvershootCannotRelightTheOppositeEdgeAfterLanding() {
-        // 大角度松手时，卡面会向反方向回弹几度，此时抬升动画已接近结束。
-        val rebound = 4f
-        assertEquals(0f, computeRimTiltWeight(rebound, -0.02f), 0f)
-        assertEquals(0f, computeRimTiltWeight(rebound, 0f), 0f)
-        assertTrue(computeRimTiltWeight(rebound, 0.04f) < 0.001f)
-        assertTrue(computeRimTiltWeight(rebound, 1f) > 0.1f)
+        val rest = computeCardReflection(0f, 0f, 0f)
+        assertEquals(rest, computeCardReflection(4f, -4f, -0.02f))
+        assertEquals(rest, computeCardReflection(-4f, 4f, 0f))
+        val rebound = computeCardReflection(4f, -4f, 0.04f)
+        assertTrue((rebound.center - rest.center).getDistance() < 0.001f)
+        assertEquals(rest.slope, rebound.slope, 0.001f)
+        assertTrue(rebound.strength < 0.005f)
+    }
+
+    @Test
+    fun idleDriftStopsWhileHeldAndResumesAtTheCurrentPhase() {
+        val left = computeCardReflection(0f, 0f, 0f, idleDrift = -1f)
+        val right = computeCardReflection(0f, 0f, 0f, idleDrift = 1f)
+        assertTrue(left.center.x < right.center.x)
+        assertEquals(
+            computeCardReflection(18f, 20f, 1f, idleDrift = -1f),
+            computeCardReflection(18f, 20f, 1.1f, idleDrift = 1f),
+        )
+        assertEquals(right, computeCardReflection(1f, 1f, 0f, idleDrift = 1f))
     }
 }
