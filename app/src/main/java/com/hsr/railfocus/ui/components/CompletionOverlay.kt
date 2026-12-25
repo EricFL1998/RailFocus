@@ -148,6 +148,7 @@ fun CompletionOverlay(
                                         ArrivalDetail(
                                             stringResource(R.string.completion_city_fact, city.ifBlank { endStation }),
                                             Icons.Outlined.Lightbulb,
+                                            collapsible = false,
                                         ) {
                                             Text(
                                                 text = stationFact.content,
@@ -290,7 +291,7 @@ private fun FocusResult(minutes: Int, type: FocusType?) {
 private fun ArrivalMessage(companions: JourneyCompanions?, startedAt: Long) {
     val shared = companions != null && companions.count > 0
     val options = stringArrayResource(if (shared) R.array.completion_companions else R.array.completion_greetings)
-    // 同一段旅程在展开小记、打开手账和重组时保持同一句。
+    // 同一段旅程在打开手账和重组时保持同一句。
     val line = options[(startedAt / 1000L).mod(options.size)]
     Row(
         Modifier.fillMaxWidth().heightIn(min = 30.dp),
@@ -313,27 +314,36 @@ private fun ArrivalMessage(companions: JourneyCompanions?, startedAt: Long) {
 }
 
 @Composable
-private fun ArrivalDetail(title: String, icon: ImageVector, content: @Composable () -> Unit) {
+private fun ArrivalDetail(
+    title: String,
+    icon: ImageVector,
+    collapsible: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     var expanded by rememberSaveable(title) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    val stateLabel = stringResource(if (expanded) R.string.completion_collapse else R.string.completion_expand)
+    val toggle = if (collapsible) {
+        val label = stringResource(if (expanded) R.string.completion_collapse else R.string.completion_expand)
+        Modifier.semantics { stateDescription = label }
+            .clickable(role = Role.Button, onClickLabel = label) { expanded = !expanded }
+    } else Modifier
     HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.56f))
-    Column(if (LocalReduceMotion.current) Modifier else Modifier.animateContentSize()) {
+    Column(if (collapsible && !LocalReduceMotion.current) Modifier.animateContentSize() else Modifier) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 50.dp)
-                .semantics { stateDescription = stateLabel }
-                .clickable(role = Role.Button, onClickLabel = stateLabel) { expanded = !expanded },
+            Modifier.fillMaxWidth().heightIn(min = if (collapsible) 50.dp else 42.dp).then(toggle),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(icon, null, Modifier.size(20.dp), tint = colors.primary)
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            Icon(
-                Icons.Default.KeyboardArrowDown, null,
-                Modifier.size(22.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f },
-                tint = colors.onSurfaceVariant,
-            )
+            if (collapsible) {
+                Icon(
+                    Icons.Default.KeyboardArrowDown, null,
+                    Modifier.size(22.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                    tint = colors.onSurfaceVariant,
+                )
+            }
         }
-        if (expanded) content()
+        if (!collapsible || expanded) content()
     }
 }

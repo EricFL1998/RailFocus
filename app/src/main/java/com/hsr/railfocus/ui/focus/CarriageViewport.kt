@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.theme.Motion
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -46,18 +47,40 @@ import kotlinx.coroutines.launch
 
 /** 左右绕行和俯仰独立。下滑展开，上滑回到平行侧视后停止。 */
 internal data class CarriageOrbit(val tilt: Offset = Offset.Zero) {
-    val nearSideView: Boolean get() = tilt.y <= 0.19f
+    // 约在面板高度的 7.5% 内松手时吸附，车厢的横向浏览位置不变。
+    val nearSideView: Boolean get() = tilt.y <= 0.22f
     val lift: Float
         get() {
             // 侧视附近缓起，俯视端仍有斜率，拖到尽头后反向也能立即看到变化。
-            val t = ((tilt.y - 0.07f) / 0.93f).coerceIn(0f, 1f)
+            val t = ((tilt.y - 0.09f) / 0.91f).coerceIn(0f, 1f)
             return t * t * (2.5f - 1.5f * t)
         }
 
     fun drag(delta: Offset): CarriageOrbit {
+        if (delta.y == 0f) return this
         val x = (tilt.x + delta.x).coerceIn(-1f, 1f)
         val y = (tilt.y + delta.y).coerceIn(0f, 1f)
         return CarriageOrbit(Offset(x, y))
+    }
+}
+
+/** 横滑只浏览车厢。按短段判断是否转向，避免手指抖动，也允许中途改为斜拖。 */
+private class CarriageDragFilter(private val touchSlop: Float) {
+    private var panning = false
+    private var pending = Offset.Zero
+
+    fun cameraDelta(delta: Offset): Offset {
+        if (!panning && abs(delta.y) > abs(delta.x) * 0.35f) return delta
+
+        panning = true
+        pending += delta
+        if (pending.getDistance() < touchSlop) return Offset.Zero
+        val segment = pending
+        pending = Offset.Zero
+        if (abs(segment.y) <= abs(segment.x) * 0.45f) return Offset.Zero
+
+        panning = false
+        return segment
     }
 }
 
@@ -85,6 +108,7 @@ internal fun CarriageViewport(
                 onInspecting(true)
                 var last = down.position
                 var dragging = false
+                val filter = CarriageDragFilter(viewConfiguration.touchSlop)
                 try {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -93,11 +117,13 @@ internal fun CarriageViewport(
                         if (!dragging && delta.getDistance() < viewConfiguration.touchSlop) continue
                         dragging = true
                         last = pointer.position
-                        // 同一条轨迹可以从横滑转为俯视再画弧线，不交给单轴滚动识别器锁方向。
                         pointer.consume()
-                        val along = delta.x * direction
-                        scroll.dispatchRawDelta(-along * (1f - 0.55f * orbit.lift))
-                        orbit = orbit.drag(Offset(along / (size.width * 0.36f), delta.y / (size.height * 0.34f)))
+                        scroll.dispatchRawDelta(-delta.x * direction * (1f - 0.55f * orbit.lift))
+                        val turn = filter.cameraDelta(delta)
+                        if (turn == Offset.Zero) continue
+                        orbit = orbit.drag(
+                            Offset(turn.x * direction / (size.width * 0.36f), turn.y / (size.height * 0.34f)),
+                        )
                     }
                 } finally {
                     onInspecting(false)

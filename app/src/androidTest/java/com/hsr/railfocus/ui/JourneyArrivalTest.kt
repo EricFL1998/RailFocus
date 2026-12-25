@@ -50,7 +50,7 @@ class JourneyArrivalTest {
         compose.onNodeWithText("26 人与你同行").assertIsDisplayed()
         compose.onNodeWithText("上海虹桥").assertIsDisplayed()
         compose.onNodeWithContentDescription("记录旅行手账").assertIsDisplayed()
-        compose.onNodeWithText("上海小记").performClick()
+        compose.onNodeWithText("上海小记").assertIsDisplayed().assertHasNoClickAction()
         compose.onNodeWithText("虹桥站的站台上", substring = true).assertIsDisplayed()
         compose.onNodeWithText("26 人与你同行").assertIsDisplayed()
         compose.onNodeWithText("完成旅程").assertIsDisplayed().performClick()
@@ -79,6 +79,7 @@ class JourneyArrivalTest {
         }
         compose.onNodeWithText("晚点 12 分钟", substring = true).assertIsDisplayed()
         compose.onNodeWithText("与 108 人共乘一程").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("城市与草原相依。").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("完成旅程").assertIsDisplayed()
     }
 

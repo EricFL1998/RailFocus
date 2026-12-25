@@ -378,10 +378,10 @@ class FocusCarriageDioramaTest {
             assertEquals(gap.x, separation().x, 2f)
             assertEquals(gap.y, separation().y, 2f)
 
-            // 反向拖到距离原点约 5% 面板高度，松手吸附到侧视，横向滚动仍保留。
+            // 反向拖到距离原点约 7% 面板高度，松手吸附到侧视，横向滚动仍保留。
             cabin.performTouchInput {
                 down(center)
-                moveTo(center - Offset(dx * width * 0.26f, height * 0.28f), delayMillis = 160)
+                moveTo(center - Offset(dx * width * 0.26f, height * 0.26f), delayMillis = 160)
             }
             compose.mainClock.advanceTimeBy(64)
             val near = separation()
@@ -396,12 +396,11 @@ class FocusCarriageDioramaTest {
 
     @Test
     fun orbitStopsAtSideViewAndStillTurnsBothWaysWhenRaised() {
-        val sideways = CarriageOrbit().drag(Offset(1.3f, 0f))
-        val inward = sideways.drag(Offset(-0.1f, 0f))
-        assertTrue(inward.tilt.x < sideways.tilt.x)
-        assertEquals(0f, inward.tilt.y, 0.001f)
-        val center = inward.drag(Offset(-inward.tilt.x, 0f))
-        assertEquals(0f, center.lift, 0.001f)
+        val center = CarriageOrbit()
+        assertEquals(center, center.drag(Offset(1.3f, 0f)))
+        val tilted = center.drag(Offset(0.4f, 0.6f))
+        assertEquals(tilted, tilted.drag(Offset(-1.3f, 0f)))
+        assertFalse(center.drag(Offset(0f, 0.25f)).nearSideView)
         fun view(pose: CarriageOrbit) = CarriageCamera(200f, pose.tilt, pose.lift)
         val up = view(center.drag(Offset(0f, -0.7f)))
         val down = view(center.drag(Offset(0f, 0.7f)))
@@ -410,11 +409,12 @@ class FocusCarriageDioramaTest {
         assertEquals(gap(view(CarriageOrbit())), gap(up), 0.001f)
         assertTrue(gap(down) > gap(up) * 3f)
         // 两端都不积累超出边界的位移，横向转满后反拖也立即生效。
-        val full = sideways.drag(Offset(0f, 1.8f))
-        val reversed = full.drag(Offset(0f, -0.02f))
+        val full = center.drag(Offset(1.3f, 1.8f))
+        val reversed = full.drag(Offset(-0.1f, -0.02f))
+        assertTrue(reversed.tilt.x < full.tilt.x)
         assertTrue(reversed.lift < full.lift)
         val parallel = reversed.drag(Offset(0f, -2f))
-        assertEquals(sideways.tilt, parallel.tilt)
+        assertEquals(0f, parallel.tilt.y, 0.001f)
         assertEquals(0f, parallel.lift, 0.001f)
         assertTrue(parallel.drag(Offset(0f, 0.3f)).lift > 0f)
         // 同一个座椅的前后两个角在左右转动时互换左右顺序，俯视时露出顶面。
@@ -425,6 +425,45 @@ class FocusCarriageDioramaTest {
             assertTrue(across.x * sign / camera.zoom > 10f)
             assertTrue(across.y > 12f)
         }
+    }
+
+    @Test
+    fun horizontalSwipesPanWithoutTurningTheRaisedCamera() {
+        lateinit var readAngle: () -> CarriageOrbit
+        lateinit var readTravel: () -> Float
+        val cabin = CarriageLayout(12, HsrCoachClass.SECOND)
+        val palette = CarriagePalette(androidx.compose.material3.darkColorScheme())
+        compose.setContent {
+            CarriageViewport(
+                cabin, palette, reduceMotion = true, leftward = false,
+                modifier = Modifier.width(350.dp).testTag("viewport"),
+                onInspecting = {}, ownColumn = 0, counter = {},
+            ) { angle, travel, _ ->
+                readAngle = angle
+                readTravel = travel
+            }
+        }
+        val view = compose.onNodeWithTag("viewport")
+        view.performTouchInput {
+            down(center)
+            moveTo(center + Offset(-0.12f * width, 0.28f * height))
+            up()
+        }
+        val tilted = compose.runOnIdle { readAngle() }
+        val start = compose.runOnIdle { readTravel() }
+        assertTrue(tilted.lift > 0.5f && tilted.tilt.x < 0f)
+        view.performTouchInput {
+            down(center)
+            moveTo(center + Offset(-width * 0.22f, height * 0.04f))
+            moveTo(center + Offset(-width * 0.36f, height * 0.02f))
+            up()
+        }
+        val after = compose.runOnIdle { readTravel() }
+        assertTrue(after > start)
+        assertEquals(tilted, compose.runOnIdle { readAngle() })
+        view.performTouchInput { swipeRight() }
+        assertTrue(compose.runOnIdle { readTravel() } < after)
+        assertEquals(tilted, compose.runOnIdle { readAngle() })
     }
 
     @Test
@@ -446,7 +485,7 @@ class FocusCarriageDioramaTest {
         val left = move(-0.3f, 0f)
         assertEquals(rest.x, left.x, 6f)
         val down = move(-0.3f, 0.3f)
-        assertTrue(down.x < rest.x - 10f)
+        assertTrue(down.y > rest.y * 1.8f)
         val halfway = move(-0.3f, 0.15f)
         assertTrue(halfway.y < down.y - 8f && halfway.y > rest.y + 8f)
         val parallel = move(-0.3f, 0f)
