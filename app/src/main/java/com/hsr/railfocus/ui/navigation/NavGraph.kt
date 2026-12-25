@@ -58,6 +58,7 @@ fun RailFocusNavGraph(
                 val route = it.toRoute<Screen.Onboarding>()
                 OnboardingScreen(
                     startAtPermissions = route.startAtPermissions,
+                    onLogin = { navController.navigate(Screen.Auth) { launchSingleTop = true } },
                     onComplete = {
                         navController.navigate(Screen.Home) {
                             popUpTo<Screen.Onboarding> { inclusive = true }

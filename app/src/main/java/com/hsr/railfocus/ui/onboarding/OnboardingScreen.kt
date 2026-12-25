@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,14 +61,17 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.R
+import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.PermissionPriority
 import com.hsr.railfocus.domain.model.PermissionState
 import com.hsr.railfocus.domain.model.PermissionStatus
 import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.domain.model.PermissionsOverview
+import com.hsr.railfocus.ui.components.HsrPixelSpiritFullBody
+import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.pressScale
 import kotlinx.coroutines.launch
@@ -78,7 +83,7 @@ private enum class OnboardingHeroKind {
     JOURNEY,
     FOCUS_GUARD,
     JOURNAL,
-    CLUB,
+    COMPANIONS,
 }
 
 private enum class OnboardingTone {
@@ -90,7 +95,7 @@ private enum class OnboardingTone {
 private data class OnboardingStep(
     val heroKind: OnboardingHeroKind,
     val tone: OnboardingTone,
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
     @param:StringRes val tagRes: Int,
     @param:StringRes val titleRes: Int,
     @param:StringRes val descRes: Int,
@@ -154,35 +159,30 @@ private val ONBOARDING_STEPS = listOf(
         permissions = listOf(PermissionType.RECORD_AUDIO),
     ),
     OnboardingStep(
-        heroKind = OnboardingHeroKind.CLUB,
+        heroKind = OnboardingHeroKind.COMPANIONS,
         tone = OnboardingTone.PRIMARY,
-        icon = Icons.Default.EmojiEvents,
-        tagRes = R.string.onboarding_feature_club_subtitle,
-        titleRes = R.string.onboarding_feature_club_title,
-        descRes = R.string.onboarding_feature_club_desc,
-        permissions = emptyList(),
+        tagRes = R.string.onboarding_companions_tag,
+        titleRes = R.string.onboarding_companions_title,
+        descRes = R.string.onboarding_companions_desc,
     ),
 )
 
 @Composable
 fun OnboardingScreen(
     startAtPermissions: Boolean,
+    onLogin: () -> Unit,
     onComplete: () -> Unit,
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val authState by viewModel.authState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
+    var pendingLogin by rememberSaveable { mutableStateOf(false) }
 
-    // 从系统设置页返回前台时自动刷新权限状态
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.checkPermissions()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    // 仅从登录页成功返回时自动结束引导，取消登录或从系统设置返回则保留当前页。
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.checkPermissions(returningFromLogin = pendingLogin)
+        pendingLogin = false
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -266,6 +266,11 @@ fun OnboardingScreen(
             } else {
                 OnboardingPagerFlow(
                     overview = state.overview,
+                    isLoggedIn = authState is AuthState.LoggedIn,
+                    onLogin = {
+                        pendingLogin = true
+                        onLogin()
+                    },
                     onRequestPermission = requestPermission,
                     onComplete = { viewModel.completeOnboarding() },
                 )
@@ -298,8 +303,10 @@ fun OnboardingScreen(
  * Material 3 Expressive 故事式引导主流程
  */
 @Composable
-private fun OnboardingPagerFlow(
+internal fun OnboardingPagerFlow(
     overview: PermissionsOverview,
+    isLoggedIn: Boolean,
+    onLogin: () -> Unit,
     onRequestPermission: (PermissionType) -> Unit,
     onComplete: () -> Unit,
 ) {
@@ -359,14 +366,13 @@ private fun OnboardingPagerFlow(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            // 1. 顶部栏：返回按钮 + 步骤胶囊计数
+            // 保留固定高度，翻页时内容不会随返回键的显隐上下跳动。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 10.dp)
                     .height(44.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 AnimatedVisibility(
                     visible = !isFirstPage,
@@ -378,7 +384,7 @@ private fun OnboardingPagerFlow(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             scope.launch {
-                                pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                                pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
                             }
                         },
                         interactionSource = backSource,
@@ -398,41 +404,30 @@ private fun OnboardingPagerFlow(
                         )
                     }
                 }
-
-                if (isFirstPage) {
-                    Spacer(modifier = Modifier.size(42.dp))
-                }
-
-                // 轻巧步骤编号胶囊
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
-                ) {
-                    Text(
-                        text = "${pagerState.currentPage + 1} / $pageCount",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                    )
-                }
             }
 
-            // 2. 横向滑动故事内容页
+            // 慢拖约四分之一屏即可翻页，仍由 Pager 区分横滑和页内上下滚动。
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                flingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    snapPositionalThreshold = 0.25f,
+                ),
             ) { pageIndex ->
                 val step = ONBOARDING_STEPS[pageIndex]
                 val pageOffset = abs(pagerState.getOffsetDistanceInPages(pageIndex)).coerceIn(0f, 1f)
-                val stepPermissionStates = step.permissions.mapNotNull { permissionMap[it] }
+                val stepPermissionStates = if (step.heroKind == OnboardingHeroKind.COMPANIONS) {
+                    missingRequiredOverall
+                } else {
+                    step.permissions.mapNotNull { permissionMap[it] }
+                }
 
                 OnboardingStepPage(
                     step = step,
                     pageOffset = pageOffset,
                     permissionStates = stepPermissionStates,
-                    isLastPage = pageIndex == pageCount - 1,
-                    missingRequiredOverall = missingRequiredOverall,
+                    isLoggedIn = isLoggedIn,
                     onRequestPermission = { type ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onRequestPermission(type)
@@ -448,6 +443,35 @@ private fun OnboardingPagerFlow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (isLastPage && !isLoggedIn && missingRequiredOverall.isEmpty()) {
+                    FilledTonalButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onComplete()
+                        },
+                        modifier = Modifier.weight(1f).height(54.dp),
+                    ) {
+                        Text(stringResource(R.string.onboarding_skip), style = MaterialTheme.typography.titleMedium)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Button(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onLogin()
+                        },
+                        modifier = Modifier.weight(1.5f).height(54.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.account_action_login),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp))
+                    }
+                    return@Row
+                }
+
                 ExpressivePageIndicator(
                     pageCount = pageCount,
                     currentPage = pagerState.currentPage,
@@ -485,7 +509,7 @@ private fun OnboardingPagerFlow(
                             isLastPage -> onComplete()
                             else -> {
                                 scope.launch {
-                                    pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                                    pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(pageCount - 1))
                                 }
                             }
                         }
@@ -535,8 +559,7 @@ private fun OnboardingStepPage(
     step: OnboardingStep,
     pageOffset: Float,
     permissionStates: List<PermissionState>,
-    isLastPage: Boolean,
-    missingRequiredOverall: List<PermissionState>,
+    isLoggedIn: Boolean,
     onRequestPermission: (PermissionType) -> Unit,
 ) {
     val reduceMotion = LocalReduceMotion.current
@@ -638,64 +661,14 @@ private fun OnboardingStepPage(
             }
         }
 
-        // 5. 末页就绪态（若一切必需权限已齐，呈现清雅启程徽章；若此前跳过必需项，仅精简提示缺失的那 1~2 项）
-        if (isLastPage) {
-            Spacer(modifier = Modifier.height(26.dp))
-            if (missingRequiredOverall.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(44.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = stringResource(R.string.onboarding_ready_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Text(
-                                text = stringResource(R.string.onboarding_ready_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                            )
-                        }
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    missingRequiredOverall.forEach { state ->
-                        ContextualPermissionCard(
-                            permissionState = state,
-                            onRequestPermission = { onRequestPermission(state.type) },
-                        )
-                    }
-                }
-            }
+        if (step.heroKind == OnboardingHeroKind.COMPANIONS && !isLoggedIn && permissionStates.isEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.onboarding_companions_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -1012,7 +985,7 @@ private fun ContextualPermissionCard(
 private fun OnboardingHeroArt(
     kind: OnboardingHeroKind,
     tone: OnboardingTone,
-    icon: ImageVector,
+    icon: ImageVector?,
 ) {
     val container = when (tone) {
         OnboardingTone.PRIMARY -> MaterialTheme.colorScheme.primaryContainer
@@ -1031,7 +1004,10 @@ private fun OnboardingHeroArt(
     }
 
     Box(
-        modifier = Modifier.size(152.dp),
+        modifier = Modifier.size(
+            width = if (kind == OnboardingHeroKind.COMPANIONS) 208.dp else 152.dp,
+            height = 152.dp,
+        ),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1130,20 +1106,34 @@ private fun OnboardingHeroArt(
                     }
                 }
 
-                OnboardingHeroKind.CLUB -> {
-                    // 花瓣/星章叠层（M3 Expressive Scalloped Accent）
-                    for (deg in listOf(0f, 30f, 60f)) {
-                        rotate(degrees = deg) {
-                            drawRoundRect(
-                                color = container.copy(alpha = 0.34f),
-                                topLeft = Offset(cx - r * 0.78f, cy - r * 0.78f),
-                                size = Size(r * 1.56f, r * 1.56f),
-                                cornerRadius = CornerRadius(36.dp.toPx()),
-                            )
-                        }
-                    }
+                OnboardingHeroKind.COMPANIONS -> {
+                    drawCircle(color = container.copy(alpha = 0.6f), radius = r)
+                    drawLine(
+                        color = accent.copy(alpha = 0.28f),
+                        start = Offset(8.dp.toPx(), cy + 42.dp.toPx()),
+                        end = Offset(size.width - 8.dp.toPx(), cy + 42.dp.toPx()),
+                        strokeWidth = 4.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
                 }
             }
+        }
+
+        if (icon == null) {
+            Row(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 33.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                for (seed in listOf(4, 3, 1)) {
+                    HsrPixelSpiritFullBody(
+                        appearance = remember(seed) { SpiritAppearance.fromSeed(seed) },
+                        height = if (seed == 3) 96.dp else 76.dp,
+                        animSeed = seed,
+                    )
+                }
+            }
+            return@Box
         }
 
         // 中心质感方圆核心徽章
