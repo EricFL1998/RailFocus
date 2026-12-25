@@ -31,7 +31,7 @@ class PassengerSyncApiTest {
             }
             BackendHttpClient.HttpResponse(
                 200,
-                """{"seatClass":"first","coachCount":41,"totalCount":45,"revision":${if (first) 9 else lastRevision},
+                """{"seatClass":"first","coachCount":41,"totalCount":45,"journeyPeerCount":59,"revision":${if (first) 9 else lastRevision},
                     "peers":[$peers],"nextPeerCursor":"${if (first) "peer-23" else ""}"}""",
             )
         }
@@ -43,12 +43,25 @@ class PassengerSyncApiTest {
         val calls = pages(9)
         val result = api.sync("token", request) as PresenceApiResult.Success
         assertEquals(45, result.data.totalCount)
+        assertEquals(59, result.data.journeyPeerCount)
         assertEquals(41, result.data.peers.size)
         assertTrue(result.data.peers.first().isSelf)
         assertEquals("读三体", result.data.peers.last().focusName)
         assertTrue(result.data.peers.all { it.seatClass == PassengerSeatClass.FIRST })
         assertEquals(listOf("", "peer-23"), calls.map { it.peerCursor })
         assertEquals(listOf(8L, 0L), calls.map { it.waitRevision })
+    }
+
+    @Test
+    fun alightReadsTheFinalCountAndAcceptsOldReceipts() = runTest {
+        coEvery { http.request(any(), any(), any(), any(), any(), any()) } returnsMany listOf(
+            BackendHttpClient.HttpResponse(200, """{"ok":true,"journeyPeerCount":72}"""),
+            BackendHttpClient.HttpResponse(200, """{"ok":true}"""),
+            BackendHttpClient.HttpResponse(200, """{"ok":true,"journeyPeerCount":0}"""),
+        )
+        assertEquals(72, api.alight("token", "self"))
+        assertEquals(null, api.alight("token", "self"))
+        assertEquals(0, api.alight("token", "self"))
     }
 
     @Test

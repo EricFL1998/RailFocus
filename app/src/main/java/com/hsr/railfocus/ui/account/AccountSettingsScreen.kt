@@ -24,10 +24,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -51,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +62,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -126,6 +133,7 @@ internal fun AccountSettingsContent(
     }
 
     val user = (authState as? AuthState.LoggedIn)?.user
+    var choosingAvatar by rememberSaveable(user?.id) { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -194,9 +202,6 @@ internal fun AccountSettingsContent(
             }
             else -> stringResource(R.string.account_tier_free)
         }
-        val currentAppearance = remember(user.avatarSeed) {
-            SpiritAppearance.fromSeed(user.avatarSeed)
-        }
 
         Column(
             modifier = Modifier
@@ -221,7 +226,30 @@ internal fun AccountSettingsContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    UserAvatar(user = user, size = 64.dp)
+                    val editLabel = stringResource(R.string.account_edit_avatar)
+                    val avatarSource = remember { MutableInteractionSource() }
+                    Box(
+                        Modifier.pressScale(avatarSource)
+                            .semantics { contentDescription = editLabel }
+                            .clickable(
+                                interactionSource = avatarSource,
+                                indication = null,
+                                role = Role.Button,
+                                enabled = !uiState.isBusy,
+                            ) { choosingAvatar = true },
+                    ) {
+                        UserAvatar(user = user, size = 64.dp)
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.align(Alignment.BottomEnd)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow, CircleShape)
+                                .padding(2.dp)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                                .padding(5.dp).size(14.dp),
+                        )
+                    }
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -278,122 +306,7 @@ internal fun AccountSettingsContent(
                 }
             }
 
-            // 2. 小机宝形象与独立头饰搭配（机身与头饰完全解耦，可随时替换）
-            Card(
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(78.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(currentAppearance.body.avatarBackdrop),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            HsrPixelSpiritFullBody(
-                                appearance = currentAppearance,
-                                height = 72.dp,
-                                animate = true,
-                                animSeed = currentAppearance.body.id,
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.account_avatar_style),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                            Text(
-                                text = "${currentAppearance.body.displayName} · ${currentAppearance.headwear.displayName}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = stringResource(R.string.account_spirit_body_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(SpiritBody.entries, key = { it.id }) { body ->
-                            SpiritBodyOption(
-                                body = body,
-                                selected = currentAppearance.body == body,
-                                onClick = {
-                                    if (currentAppearance.body != body) {
-                                        val nextSeed = currentAppearance.copy(body = body).encodeSeed()
-                                        onUpdateAvatarSeed(nextSeed)
-                                    }
-                                },
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = stringResource(R.string.account_spirit_headwear_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(SpiritHeadwear.entries, key = { it.id }) { headwear ->
-                            SpiritHeadwearOption(
-                                headwear = headwear,
-                                selected = currentAppearance.headwear == headwear,
-                                onClick = {
-                                    if (currentAppearance.headwear != headwear) {
-                                        val nextSeed = currentAppearance.copy(headwear = headwear).encodeSeed()
-                                        onUpdateAvatarSeed(nextSeed)
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 3. 权益码兑换（为商业化预留）
+            // 2. 权益码兑换
             Card(
                 shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.cardColors(
@@ -409,7 +322,7 @@ internal fun AccountSettingsContent(
                 )
             }
 
-            // 4. 退出登录与注销账号
+            // 3. 退出登录与注销账号
             FilledTonalButton(
                 onClick = { showLogoutDialog = true },
                 enabled = !uiState.isBusy,
@@ -449,6 +362,17 @@ internal fun AccountSettingsContent(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (choosingAvatar && user != null) {
+        AvatarSelectionSheet(
+            seed = user.avatarSeed,
+            onDismiss = { choosingAvatar = false },
+            onSave = { next ->
+                choosingAvatar = false
+                onUpdateAvatarSeed(next)
+            },
+        )
     }
 
     if (showRedeemDialog) {
@@ -545,6 +469,100 @@ internal fun AccountSettingsContent(
                 }
             },
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AvatarSelectionSheet(seed: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    var draft by rememberSaveable(seed) { mutableStateOf(seed) }
+    val original = remember(seed) { SpiritAppearance.fromSeed(seed) }
+    val appearance = remember(draft) { SpiritAppearance.fromSeed(draft) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Box(
+                        Modifier.size(88.dp).background(appearance.body.avatarBackdrop, RoundedCornerShape(28.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        HsrPixelSpiritFullBody(appearance, height = 78.dp, animSeed = appearance.body.id)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            stringResource(R.string.account_avatar_style),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "${appearance.body.displayName} · ${appearance.headwear.displayName}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Text(
+                    stringResource(R.string.account_spirit_body_label),
+                    modifier = Modifier.padding(start = 20.dp, top = 6.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(SpiritBody.entries, key = { it.id }) { body ->
+                        SpiritBodyOption(
+                            body = body,
+                            selected = appearance.body == body,
+                            onClick = { draft = appearance.copy(body = body).encodeSeed() },
+                        )
+                    }
+                }
+                Text(
+                    stringResource(R.string.account_spirit_headwear_label),
+                    modifier = Modifier.padding(start = 20.dp, top = 6.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(SpiritHeadwear.entries, key = { it.id }) { headwear ->
+                        SpiritHeadwearOption(
+                            headwear = headwear,
+                            selected = appearance.headwear == headwear,
+                            onClick = { draft = appearance.copy(headwear = headwear).encodeSeed() },
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FilledTonalButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(50.dp)) {
+                    Text(stringResource(R.string.account_cancel))
+                }
+                Button(
+                    enabled = appearance != original,
+                    onClick = { onSave(appearance.encodeSeed()) },
+                    modifier = Modifier.weight(1.5f).height(50.dp),
+                ) {
+                    Text(stringResource(R.string.account_save))
+                }
+            }
+        }
     }
 }
 

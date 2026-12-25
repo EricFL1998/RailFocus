@@ -1,5 +1,6 @@
 package com.hsr.railfocus.ui.focus
 
+import com.hsr.railfocus.domain.model.JourneyCompanions
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.util.GeoPoint
@@ -27,6 +28,7 @@ data class FocusSessionUiState(
     val isDwelling: Boolean = false,
     val isPaused: Boolean = false,
     val isCompleted: Boolean = false,
+    val companions: JourneyCompanions? = null,
     val isStopped: Boolean = false,
     val focusType: FocusType? = null,
     val seatNumber: String? = null,

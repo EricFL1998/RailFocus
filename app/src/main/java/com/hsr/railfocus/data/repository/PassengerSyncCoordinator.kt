@@ -8,6 +8,7 @@ import com.hsr.railfocus.data.remote.presence.PresenceSyncRequest
 import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.FocusName
 import com.hsr.railfocus.domain.model.FocusType
+import com.hsr.railfocus.domain.model.JourneyCompanions
 import com.hsr.railfocus.domain.model.PassengerActivityMapper
 import com.hsr.railfocus.domain.model.PassengerDeltaEvent
 import com.hsr.railfocus.domain.model.PassengerPeer
@@ -166,25 +167,39 @@ class PassengerSyncCoordinator internal constructor(
         }
     }
 
-    /** 专注完成、取消或重置时立即离车并停止心跳 */
-    fun stopSession() {
+    /** 本地计时立即结束。下车回执包括最后一次心跳后短暂同车的旅客。 */
+    fun stopSession(onCompanions: ((JourneyCompanions) -> Unit)? = null) {
         val ending = activeContext.value
+        val snapshot = lastSnapshot
         activeContext.value = null
         stopHeartbeat()
         lastSnapshot = null
         lastPeersById = emptyMap()
         consecutiveFailures = 0
 
-        if (ending != null && _syncState.value !is PassengerSyncState.Disabled) sendAlight(ending)
+        if (ending == null || _syncState.value is PassengerSyncState.Disabled) return
+        sendAlight(ending) { finalCount ->
+            if (onCompanions == null) return@sendAlight
+            // 缺少回执时只用已确认的累计数，不能把最后一个区间的人数当成全程人数。
+            val count = finalCount ?: snapshot?.journeyPeerCount ?: return@sendAlight
+            if (count <= 0) return@sendAlight
+            val seeds = snapshot?.peers.orEmpty().asSequence()
+                .filter { !it.isSelf && it.seatClass == ending.seatClass }
+                .take(minOf(3, count))
+                .map { it.avatarSeed }
+                .toList()
+            onCompanions(JourneyCompanions(count, seeds))
+        }
     }
 
-    private fun sendAlight(ending: JourneySyncContext) {
-        if (authStateFlow.value !is AuthState.LoggedIn) return
+    private fun sendAlight(ending: JourneySyncContext, onResult: ((Int?) -> Unit)? = null) {
+        val owner = (authStateFlow.value as? AuthState.LoggedIn)?.user?.id ?: return
         scope.launch {
-            writeMutex.withLock {
-                val token = accessTokenProvider(false) ?: return@launch
+            val count = writeMutex.withLock {
+                val token = accessTokenProvider(false) ?: return@withLock null
                 gateway.alight(token, ending.sessionId)
             }
+            if ((authStateFlow.value as? AuthState.LoggedIn)?.user?.id == owner) onResult?.invoke(count)
         }
     }
 

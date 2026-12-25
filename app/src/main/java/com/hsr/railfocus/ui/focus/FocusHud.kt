@@ -69,8 +69,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.BulletTrainIcon
-import com.hsr.railfocus.ui.components.HsrPixelSpiritHeadPortrait
-import com.hsr.railfocus.ui.components.SpiritAppearance
+import com.hsr.railfocus.ui.components.CompanionAvatars
 import com.hsr.railfocus.ui.theme.ContextLine
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
@@ -184,32 +183,7 @@ fun FocusTopStatusPill(
                 overflow = TextOverflow.Ellipsis,
             )
 
-            val previewSeeds = remember(companionAvatarSeeds) { companionAvatarSeeds.take(3) }
-            if (previewSeeds.isNotEmpty()) {
-                val stackWidth = (20 + (previewSeeds.size - 1) * 12).dp
-                Box(
-                    modifier = Modifier
-                        .width(stackWidth)
-                        .height(20.dp),
-                ) {
-                    previewSeeds.forEachIndexed { index, seed ->
-                        val appearance = remember(seed) { SpiritAppearance.fromSeed(seed) }
-                        Box(
-                            modifier = Modifier
-                                .offset(x = (index * 12).dp)
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .background(appearance.body.avatarBackdrop),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            HsrPixelSpiritHeadPortrait(
-                                appearance = appearance,
-                                size = 18.dp,
-                            )
-                        }
-                    }
-                }
-            }
+            CompanionAvatars(companionAvatarSeeds, size = 20.dp)
 
             if (showRouteToggle) {
                 Icon(

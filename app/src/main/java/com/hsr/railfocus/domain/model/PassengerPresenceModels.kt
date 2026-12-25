@@ -124,9 +124,13 @@ data class PassengerPeer(
     val focusName: String = "",
 )
 
-/**
- * 服务端返回的同车同步快照。
- */
+/** 上车到下车期间全车去重同行人数，不含本人。头像仅取自同席别旅客。 */
+data class JourneyCompanions(
+    val count: Int,
+    val avatarSeeds: List<Int>,
+)
+
+/** 服务端返回的同车同步快照。 */
 data class TrainRoomSnapshot(
     val serverTimeMs: Long,
     val nextPollSec: Int,
@@ -139,6 +143,7 @@ data class TrainRoomSnapshot(
     val activityCounts: Map<PassengerActivity, Int>,
     val peers: List<PassengerPeer>,
     val revision: Long = 0L,
+    val journeyPeerCount: Int? = null,
 )
 
 /**

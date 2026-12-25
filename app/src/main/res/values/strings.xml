@@ -63,17 +63,32 @@
     <string name="settings_focus_density">专注页信息密度</string>
 
     <!-- Completion Overlay -->
-    <string name="completion_welcome">欢迎来到</string>
-    <string name="completion_journey_ended">旅程已结束</string>
-<string name="completion_not_completed">已退票</string>
-   <string name="completion_duration_label">专注时长</string>
-   <string name="completion_type_label">专注类型</string>
-    <string name="completion_delay_label">运行状态</string>
+    <string name="completion_not_completed">已退票</string>
+    <string name="completion_from">%1$s出发</string>
+    <string name="completion_arrival">%1$s  ·  %2$s</string>
+    <string name="completion_hours">小时</string>
+    <string name="completion_minutes">分钟</string>
+    <string name="completion_city_fact">%1$s小记</string>
+    <string name="completion_memory">车站旧忆</string>
+    <string name="completion_expand">展开</string>
+    <string name="completion_collapse">收起</string>
+    <string-array name="completion_companions">
+        <item>%1$d 人与你同行</item>
+        <item>与 %1$d 人共乘一程</item>
+        <item>这一路，%1$d 人相伴</item>
+        <item>和 %1$d 人坐过同一趟车</item>
+    </string-array>
+    <string-array name="completion_greetings">
+        <item>这一程，辛苦了</item>
+        <item>到站了，伸个懒腰吧</item>
+        <item>歇一会儿，再出发</item>
+        <item>下一程，车上见</item>
+    </string-array>
     <string name="completion_on_time">正点到达</string>
-<string name="completion_delayed">晚点 %1$d 分钟</string>
-   <string name="completion_finish">完成旅程</string>
+    <string name="completion_delayed">晚点 %1$d 分钟</string>
+    <string name="completion_finish">完成旅程</string>
     <string name="completion_back_home">返回首页</string>
-    <string name="completion_type_default">通用</string>
+    <string name="completion_type_default">专注</string>
 
    <!-- History / My Journeys -->
    <string name="history_title">我的旅程</string>
@@ -236,8 +251,6 @@
     <string name="settings_delete_scene_confirm">确定要删除场景「%1$s」吗？</string>
     <string name="settings_no_custom_scenes">暂无自定义场景，点击下方按钮添加</string>
     <string name="checkin_stamp_date">★ 准予乘车 · 正点出行 ★</string>
-    <string name="completion_stamp_arrived">正点到达</string>
-    <string name="completion_stamp_delayed">晚点到达</string>
     <string name="settings_permissions">权限设置</string>
 
     <!-- Notifications -->
@@ -568,9 +581,10 @@
     <string name="account_tier_pro_lifetime">终身常客</string>
     <string name="account_edit_nickname">修改昵称</string>
     <string name="account_edit_nickname_empty">未设置昵称</string>
+    <string name="account_edit_avatar">更换头像</string>
     <string name="account_avatar_style">小机宝形象与头饰</string>
     <string name="account_spirit_body_label">机身涂装</string>
-    <string name="account_spirit_headwear_label">头饰搭配（可随时替换）</string>
+    <string name="account_spirit_headwear_label">头饰搭配</string>
     <string name="account_redeem_title">兑换权益码</string>
     <string name="account_redeem_summary">输入兑换码开通尊享常客权益</string>
     <string name="account_redeem_placeholder">如 RF-XXXX-XXXX</string>

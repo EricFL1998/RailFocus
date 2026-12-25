@@ -67,6 +67,7 @@ private data class PresenceSyncResponseWire(
     val revision: Long = 0,
     val nextPeerCursor: String = "",
     val peerCount: Int = 0,
+    val journeyPeerCount: Int? = null,
     val segmentCount: Int = 0,
     val nationwideCount: Int = 0,
     val activityCounts: Map<String, Int> = emptyMap(),
@@ -78,6 +79,9 @@ private data class PresenceAlightRequest(
     val sessionId: String,
 )
 
+@Serializable
+private data class PresenceAlightResponse(val ok: Boolean, val journeyPeerCount: Int? = null)
+
 sealed interface PresenceApiResult<out T> {
     data class Success<T>(val data: T) : PresenceApiResult<T>
     data object Unchanged : PresenceApiResult<Nothing>
@@ -88,7 +92,8 @@ sealed interface PresenceApiResult<out T> {
 
 interface PassengerSyncGateway {
     suspend fun sync(accessToken: String, request: PresenceSyncRequest): PresenceApiResult<TrainRoomSnapshot>
-    suspend fun alight(accessToken: String, sessionId: String): Boolean
+    /** 下车时由服务器确认的本次去重同行人数，旧服务或无有效回执时为空。 */
+    suspend fun alight(accessToken: String, sessionId: String): Int?
 }
 
 /**
@@ -154,7 +159,7 @@ class PassengerSyncApi @Inject constructor(
         }
     }
 
-    override suspend fun alight(accessToken: String, sessionId: String): Boolean {
+    override suspend fun alight(accessToken: String, sessionId: String): Int? {
         return try {
             val resp = http.request(
                 method = "POST",
@@ -163,9 +168,13 @@ class PassengerSyncApi @Inject constructor(
                 bearerToken = accessToken,
                 timeoutMs = 5_000,
             )
-            resp.statusCode in 200..299
+            if (resp.statusCode !in 200..299) return null
+            val receipt = appJson.decodeFromString<PresenceAlightResponse>(resp.body)
+            receipt.journeyPeerCount?.takeIf { receipt.ok && it >= 0 }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
-            false
+            null
         }
     }
 
@@ -185,6 +194,7 @@ class PassengerSyncApi @Inject constructor(
             scopeLabel = scopeLabel,
             totalCount = totalCount.coerceAtLeast(0),
             peerCount = peerCount.coerceAtLeast(0),
+            journeyPeerCount = journeyPeerCount?.takeIf { it >= 0 },
             segmentCount = segmentCount.coerceAtLeast(0),
             nationwideCount = nationwideCount.coerceAtLeast(0),
             activityCounts = mappedCounts,

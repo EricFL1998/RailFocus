@@ -7,13 +7,18 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -493,6 +498,25 @@ fun HsrPixelSpiritHeadPortrait(
                 unit = unit,
                 isBlinking = false,
             )
+        }
+    }
+}
+
+/** 专注胶囊和到站卡都只显示最多三位旅客。 */
+@Composable
+internal fun CompanionAvatars(seeds: List<Int>, size: Dp) {
+    val shown = seeds.take(3)
+    if (shown.isEmpty()) return
+    val step = size * 0.6f
+    Box(Modifier.size(size + step * (shown.size - 1), size)) {
+        shown.forEachIndexed { index, seed ->
+            val appearance = remember(seed) { SpiritAppearance.fromSeed(seed) }
+            Box(
+                Modifier.offset(x = step * index).size(size).background(appearance.body.avatarBackdrop, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                HsrPixelSpiritHeadPortrait(appearance, size = size * 0.9f)
+            }
         }
     }
 }

@@ -178,6 +178,10 @@ class FocusSessionViewModel @Inject constructor(
                 totalSeconds = totalSeconds,
                 sessionStartTimeMillis = nowMillis,
                 isCompleted = false,
+                companions = null,
+                stationFact = null,
+                memoryRecall = null,
+                journal = null,
                 isStopped = false,
                 focusType = focusType,
                 seatNumber = seatNumber,
@@ -269,6 +273,7 @@ class FocusSessionViewModel @Inject constructor(
                 totalSeconds = totalSeconds,
                 sessionStartTimeMillis = record.createdAt,
                 isCompleted = false,
+                companions = null,
                 isStopped = false,
                 isPaused = false,
                 focusType = restoredFocusType,
@@ -401,9 +406,16 @@ class FocusSessionViewModel @Inject constructor(
                         checkpointRemaining(_uiState.value.remainingSeconds)
                     }
                     is JourneyTimerService.TimerState.Completed -> {
-                        passengerSyncCoordinator.stopSession()
+                        val startedAt = _uiState.value.sessionStartTimeMillis
                         val currentDelay = timerService.delayMinutes
                         _uiState.update { it.copy(isCompleted = true, delayMinutes = currentDelay) }
+                        passengerSyncCoordinator.stopSession { companions ->
+                            _uiState.update {
+                                if (it.isCompleted && it.sessionStartTimeMillis == startedAt) {
+                                    it.copy(companions = companions)
+                                } else it
+                            }
+                        }
                         loadStationFact()
                         checkMemoryRecall(_uiState.value.endStation.id, _uiState.value.journeyId)
                         finishJourney(com.hsr.railfocus.domain.model.JourneyStatus.COMPLETED)

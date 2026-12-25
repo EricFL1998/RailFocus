@@ -385,6 +385,8 @@ fun FocusSessionScreen(
                 duration = uiState.totalSeconds / 60,
                 focusType = uiState.focusType,
                 stationFact = uiState.stationFact,
+                companions = uiState.companions,
+                journeyStartMs = uiState.sessionStartTimeMillis,
                 delayMinutes = uiState.delayMinutes,
                 journal = uiState.journal,
                 hasJournalEntries = hasJournalEntries,

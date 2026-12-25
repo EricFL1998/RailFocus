@@ -60,9 +60,11 @@ class PassengerSyncCoordinatorTest {
             return nextSyncResult(request)
         }
 
-        override suspend fun alight(accessToken: String, sessionId: String): Boolean {
+        var finalCount: Int? = null
+
+        override suspend fun alight(accessToken: String, sessionId: String): Int? {
             alightedSessions += sessionId
-            return true
+            return finalCount
         }
     }
 
@@ -216,6 +218,37 @@ class PassengerSyncCoordinatorTest {
         coord.stopSession()
         runCurrent()
         assertEquals(1, gateway.alightedSessions.size)
+    }
+
+    @Test
+    fun `completion prefers the alight count and never uses the current train total`() = runTest {
+        val gateway = FakeGateway()
+        val auth = AuthState.LoggedIn(AccountUser(id = "u1", uid = 10001, avatarSeed = 1))
+        val coord = PassengerSyncCoordinator(
+            gateway, MutableStateFlow(auth), { "jwt" }, MutableStateFlow(true),
+            { testScheduler.currentTime }, backgroundScope,
+        )
+        val original = gateway.nextSyncResult
+        fun trip(last: Int?, receipt: Int?): Int? {
+            gateway.nextSyncResult = { request ->
+                val sample = (original(request) as PresenceApiResult.Success).data
+                PresenceApiResult.Success(sample.copy(totalCount = 8, journeyPeerCount = last))
+            }
+            gateway.finalCount = receipt
+            coord.startSession("南京南", "上海虹桥", null, null, null, null)
+            runCurrent()
+            var companions: Int? = null
+            coord.stopSession {
+                assertEquals(listOf(2), it.avatarSeeds)
+                companions = it.count
+            }
+            runCurrent()
+            return companions
+        }
+        assertEquals(15, trip(13, 15))
+        assertEquals(10, trip(10, null))
+        assertEquals(null, trip(null, null))
+        assertEquals(null, trip(0, 0))
     }
 
     @Test
