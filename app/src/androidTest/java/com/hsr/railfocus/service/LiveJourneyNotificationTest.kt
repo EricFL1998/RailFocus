@@ -1,6 +1,8 @@
 package com.hsr.railfocus.service
 
 import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
@@ -32,6 +34,7 @@ class LiveJourneyNotificationTest {
             .setContentTitle("前方到站：乐清")
             .setSubText("乐清东 → 福鼎")
             .setContentText(liveJourneyDetails("福鼎", "乐清", 199, null, null, false))
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(route.toProgressStyle(context, segment = 1, fraction = 0f))
             .setLiveCountdown(remaining, System.currentTimeMillis() + remaining * 1000L, useTitle)
             .build()
@@ -66,5 +69,31 @@ class LiveJourneyNotificationTest {
         assertEquals(R.drawable.ic_notif_route_end, style.progressEndIcon?.resId)
         assertEquals(listOf(12, 29, 63, 86), style.progressPoints.map { it.position * 100 / style.progressMax })
         assertEquals(style.progressPoints.first().position, style.progress)
+    }
+
+    @Test
+    fun notificationChannelsExposePublicLockscreenVisibilityAndMigrateLegacyChannel() {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                FocusTimerService.LEGACY_CHANNEL_ID,
+                "legacy",
+                NotificationManager.IMPORTANCE_LOW,
+            ),
+        )
+
+        FocusTimerService.ensureNotificationChannels(context)
+
+        assertNull(manager.getNotificationChannel(FocusTimerService.LEGACY_CHANNEL_ID))
+        val ongoing = manager.getNotificationChannel(FocusTimerService.CHANNEL_ID)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, ongoing?.importance)
+        assertEquals(Notification.VISIBILITY_PUBLIC, ongoing?.lockscreenVisibility)
+        assertNull(ongoing?.sound)
+        assertFalse(ongoing?.shouldVibrate() ?: true)
+
+        val completed = manager.getNotificationChannel(FocusTimerService.CHANNEL_ID_COMPLETED)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, completed?.importance)
+        assertEquals(Notification.VISIBILITY_PUBLIC, completed?.lockscreenVisibility)
+        assertEquals(Notification.VISIBILITY_PUBLIC, notification(3798, false).visibility)
     }
 }

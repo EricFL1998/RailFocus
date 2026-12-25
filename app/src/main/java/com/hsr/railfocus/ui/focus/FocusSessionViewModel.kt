@@ -420,11 +420,12 @@ class FocusSessionViewModel @Inject constructor(
                         checkMemoryRecall(_uiState.value.endStation.id, _uiState.value.journeyId)
                         finishJourney(com.hsr.railfocus.domain.model.JourneyStatus.COMPLETED)
                         saveLastLocation()
-                        // 应用在前台展示完成卡片时，撤掉"已到达"通知，避免通知残留
-                        dismissCompletionNotification()
-
-                        // Stop the foreground service to dismiss notification
-                        context.stopService(Intent(context, FocusTimerService::class.java))
+                        if (FocusTimerService.isUserViewingApp(context)) {
+                            // 仅在应用位于前台且已解锁展示完成卡片时撤掉"已到达"通知并停止服务；
+                            // 锁屏/后台场景交由 FocusTimerService 弹出到站通知后自行结束，避免提前终止服务吞掉通知。
+                            dismissCompletionNotification()
+                            context.stopService(Intent(context, FocusTimerService::class.java))
+                        }
                     }
                     else -> { /* Idle */ }
                 }
@@ -550,7 +551,7 @@ class FocusSessionViewModel @Inject constructor(
      * 取消"已到达"完成通知；仅在应用已展示完成卡片时调用，
      * 锁屏/后台场景保留通知供用户点击回到应用
      */
-    private fun dismissCompletionNotification() {
+    fun dismissCompletionNotification() {
         try {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
                 as android.app.NotificationManager

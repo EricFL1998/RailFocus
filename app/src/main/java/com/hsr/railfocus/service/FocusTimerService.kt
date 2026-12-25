@@ -1,5 +1,6 @@
 package com.hsr.railfocus.service
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -53,7 +54,9 @@ import javax.inject.Inject
 class FocusTimerService : Service() {
 
     companion object {
-        const val CHANNEL_ID = "focus_timer"
+        internal const val LEGACY_CHANNEL_ID = "focus_timer"
+        const val CHANNEL_ID = "focus_timer_ongoing"
+        const val CHANNEL_ID_COMPLETED = "focus_timer_completed"
         const val NOTIFICATION_ID = 1001
         const val NOTIFICATION_ID_COMPLETED = 1002
 
@@ -71,6 +74,61 @@ class FocusTimerService : Service() {
 
         private const val AMBIENT_NORMAL_VOLUME = 0.3f
         private const val AMBIENT_DUCK_VOLUME = 0.1f
+
+        internal fun isUserViewingApp(
+            inForeground: Boolean,
+            isInteractive: Boolean,
+            isKeyguardLocked: Boolean,
+        ): Boolean = inForeground && isInteractive && !isKeyguardLocked
+
+        /** 应用位于前台且屏幕点亮并已解锁时返回 true；锁屏/熄屏/后台均返回 false */
+        fun isUserViewingApp(context: Context): Boolean {
+            if (!isAppInForeground) return false
+            val power = context.getSystemService(PowerManager::class.java)
+            val keyguard = context.getSystemService(KeyguardManager::class.java)
+            return isUserViewingApp(
+                inForeground = true,
+                isInteractive = power?.isInteractive ?: true,
+                isKeyguardLocked = keyguard?.isKeyguardLocked ?: false,
+            )
+        }
+
+        /**
+         * 初始化通知渠道并迁移旧的低重要性渠道。
+         *
+         * 旧渠道 `focus_timer` 使用 `IMPORTANCE_LOW` 且未声明锁屏可见性，Android 缓存渠道设置后无法原地升级，
+         * 在 HyperOS/One UI 及隐藏静默锁屏通知的设备上会导致锁屏完全不显示。
+         * 进行中渠道升级为 `IMPORTANCE_DEFAULT`（静音无震动）并设为 `VISIBILITY_PUBLIC`，
+         * 完成提醒拆分至 `IMPORTANCE_HIGH` 独立渠道确保锁屏与后台可靠提醒。
+         */
+        fun ensureNotificationChannels(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            if (manager.getNotificationChannel(LEGACY_CHANNEL_ID) != null) {
+                manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+            }
+
+            val ongoingChannel = NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.notif_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = context.getString(R.string.notif_channel_desc)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
+                enableVibration(false)
+            }
+
+            val completedChannel = NotificationChannel(
+                CHANNEL_ID_COMPLETED,
+                context.getString(R.string.notif_channel_completed_name),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = context.getString(R.string.notif_channel_completed_desc)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+
+            manager.createNotificationChannels(listOf(ongoingChannel, completedChannel))
+        }
 
         fun createStartIntent(context: Context, destinationJson: String, sceneId: String? = null): Intent {
             return Intent(context, FocusTimerService::class.java).apply {
@@ -598,17 +656,7 @@ class FocusTimerService : Service() {
     }
 
     private fun createNotificationChannel() {
-        val manager = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.notif_channel_name),
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = getString(R.string.notif_channel_desc)
-                setSound(null, null)
-                enableVibration(false)
-            }
-        manager.createNotificationChannel(channel)
+        ensureNotificationChannels(this)
     }
 
     private fun buildNotification(remaining: Int = timerService.getRemainingSeconds()): Notification {
@@ -700,6 +748,7 @@ class FocusTimerService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_PROGRESS)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(createContentPendingIntent())
             .addAction(createNotificationAction(if (isPaused) ACTION_RESUME else ACTION_PAUSE))
             .addAction(createNotificationAction(ACTION_STOP))
@@ -745,6 +794,9 @@ class FocusTimerService : Service() {
             .setColor(0xFF2E7D32.toInt())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_PROGRESS)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .setWhen(absoluteEndTimeMillis)
             .setUsesChronometer(!isPaused)
             .setChronometerCountDown(true)
@@ -801,9 +853,10 @@ class FocusTimerService : Service() {
     }
 
     private fun showCompletionNotification() {
-        // 应用在前台时会直接展示完成卡片，无需再弹通知
-        if (isAppInForeground) return
+        // 应用在前台且已解锁时会直接展示完成卡片，无需再弹通知
+        if (isUserViewingApp(this)) return
         try {
+            createNotificationChannel()
             val manager = getSystemService(NotificationManager::class.java)
             val intent = Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -814,11 +867,13 @@ class FocusTimerService : Service() {
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notification = Notification.Builder(this, CHANNEL_ID)
+            val notification = Notification.Builder(this, CHANNEL_ID_COMPLETED)
                 .setContentTitle(getString(R.string.notif_completed_title, endStationName))
                 .setContentText(getString(R.string.notif_completed_content))
                 .setSmallIcon(R.drawable.ic_notif_bullet_train)
                 .setColor(0xFF2E7D32.toInt())
+                .setCategory(Notification.CATEGORY_REMINDER)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()

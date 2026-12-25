@@ -173,14 +173,14 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onResume() {
-        super.onResume()
-        // 服务据此判断应用是否在前台：前台完成旅程时不再弹"已到达"通知
+        // 先标记前台状态再触发 Lifecycle ON_RESUME，避免恢复回调读取到过期状态
         FocusTimerService.isAppInForeground = true
+        super.onResume()
     }
 
     override fun onPause() {
-        super.onPause()
         FocusTimerService.isAppInForeground = false
+        super.onPause()
     }
 
     override fun onDestroy() {

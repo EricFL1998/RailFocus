@@ -255,7 +255,9 @@
 
     <!-- Notifications -->
     <string name="notif_channel_name">专注计时</string>
-   <string name="notif_channel_desc">显示专注旅程的列车运行进度</string>
+    <string name="notif_channel_desc">显示专注旅程的列车运行进度</string>
+    <string name="notif_channel_completed_name">到站提醒</string>
+    <string name="notif_channel_completed_desc">专注旅程完成时发送到站提醒</string>
    <string name="notif_action_pause">暂停</string>
    <string name="notif_action_resume">继续</string>
    <string name="notif_action_stop">停止</string>

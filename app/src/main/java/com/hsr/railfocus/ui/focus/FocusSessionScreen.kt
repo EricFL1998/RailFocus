@@ -142,6 +142,18 @@ fun FocusSessionScreen(
         }
     }
 
+    // 锁屏或后台完成旅程后保留到站通知，待用户解锁回到完成卡片时再清除。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(uiState.isCompleted, lifecycleOwner) {
+        if (uiState.isCompleted) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (FocusTimerService.isUserViewingApp(context)) {
+                    viewModel.dismissCompletionNotification()
+                }
+            }
+        }
+    }
+
     // 预测性返回：专注进行中拦截并弹出确认对话框，避免一次误滑直接销毁专注会话
     PredictiveBackHandler { progressFlow ->
         try {
