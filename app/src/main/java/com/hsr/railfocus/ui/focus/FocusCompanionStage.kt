@@ -63,6 +63,7 @@ import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.pressScale
 import kotlin.math.abs
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 /**
  * 车门批量上车/下车自适应变速计划：
@@ -105,6 +106,25 @@ object CarriageBoardingScheduler {
 }
 
 private const val WALKER_SCALE = 1.06f
+
+/** 只累计就座专注的时间。单人间隔 5–9 分钟，多人轮流散步，每次至少间隔 75 秒。 */
+internal class CarriageStrollTimer(private val random: Random = Random.Default) {
+    private val maxRate = 4
+    private var remainingMs = nextInterval()
+
+    private fun nextInterval() = random.nextLong(300_000L, 540_001L)
+
+    fun advance(elapsedMs: Long, seatedCount: Int): Boolean {
+        remainingMs -= elapsedMs * seatedCount.coerceIn(0, maxRate)
+        if (remainingMs > 0L) return false
+        remainingMs = nextInterval()
+        return true
+    }
+
+    fun deferAfterInspection() {
+        remainingMs = maxOf(remainingMs, 2_200L * maxRate)
+    }
+}
 
 private data class DoorTransitAnimation(
     val peer: PassengerPeer,
@@ -164,7 +184,7 @@ internal fun FocusCarriageDiorama(
     var headClockMs by remember { mutableLongStateOf(android.os.SystemClock.uptimeMillis()) }
     var doorTransits by remember { mutableStateOf<List<DoorTransitAnimation>>(emptyList()) }
     var activeStroll by remember { mutableStateOf<AisleStrollAnimation?>(null) }
-    var nextStrollAtMs by remember { mutableLongStateOf(6_500L) }
+    val strollTimer = remember(seating) { CarriageStrollTimer() }
     var inspecting by remember { mutableStateOf(false) }
     var strollRotationIdx by remember { mutableStateOf(0) }
     var lastHandledDeltaAt by remember { mutableLongStateOf(-1L) }
@@ -243,7 +263,7 @@ internal fun FocusCarriageDiorama(
 
     // 帧循环（仅在车厢面板展开且未开启减弱动效时运行）
     var sceneryScroll by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(reduceMotion, isRunning, isDwelling, activePeers, cabin, previewWalkerSessionId) {
+    LaunchedEffect(reduceMotion, isRunning, isDwelling, activePeers, cabin, previewWalkerSessionId, strollTimer) {
         if (reduceMotion) return@LaunchedEffect
         var prevFrame = -1L
         while (true) {
@@ -266,12 +286,12 @@ internal fun FocusCarriageDiorama(
                 val stroll = activeStroll
                 if (stroll != null && clockMs >= stroll.endMs) {
                     activeStroll = null
-                    nextStrollAtMs = clockMs + 7_500L + ((strollRotationIdx * 1_700L) % 5_000L)
                 }
 
-                // 无车门进出时，偶尔挑一位已就座的旅客起来沿过道走走再回座
-                if (!inspecting && previewWalkerSessionId == null && activeStroll == null && doorTransits.isEmpty() &&
-                    activePeers.isNotEmpty() && clockMs >= nextStrollAtMs
+                // 暂停、停站、上下车和拖动观察时都不累计散步时间。
+                if (isRunning && !isDwelling && !inspecting && previewWalkerSessionId == null &&
+                    activeStroll == null && doorTransits.isEmpty() && activePeers.isNotEmpty() &&
+                    strollTimer.advance(dt, seatAssignments.size)
                 ) {
                     val candidate = activePeers[strollRotationIdx % activePeers.size]
                     strollRotationIdx += 1
@@ -289,8 +309,6 @@ internal fun FocusCarriageDiorama(
                             targetX = targetX,
                             startMs = clockMs,
                         )
-                    } else {
-                        nextStrollAtMs = clockMs + 5_000L
                     }
                 }
             }
@@ -320,7 +338,7 @@ internal fun FocusCarriageDiorama(
             onInspecting = { held ->
                 inspecting = held
                 // 松手后稍等再安排散步，避免观察中的乘客突然离座。
-                if (!held) nextStrollAtMs = maxOf(nextStrollAtMs, clockMs + 2_200L)
+                if (!held) strollTimer.deferAfterInspection()
             },
         ) { orbit, travel, viewWidth ->
             val unit = maxWidth / cabin.width
@@ -353,7 +371,9 @@ internal fun FocusCarriageDiorama(
                 }
             }
 
-            // 按真实横向深度从窗侧画到近侧。侧视为本人留出视线，斜拖后恢复全部座位。
+            CarriageCanvas(cabin) { drawCabinLuggage(palette, cabin, camera) }
+
+            // 座椅始终按深度从窗侧画到近侧，落座和起身只改变乘客的遮挡。
             val groups = seats.chunked(cabin.lanes.size)
             val primary = groups.map { group ->
                 group.firstOrNull { it.second?.isSelf == true } ?: group.lastOrNull { it.second != null }
@@ -367,36 +387,32 @@ internal fun FocusCarriageDiorama(
                     val now = clockMs
                     for ((slot, peer) in rowSeats) {
                         if (!view.visible(slot.x, row.z)) continue
-                        val focus = primary[slot.column]?.first
-                        val hidden = focus != null && slot.row.z > focus.row.z
-                        if (hidden && view.reveal < 0.12f) continue
-                        // 侧视时逐步露出前景，避免座位突然盖住本人。
-                        val cut = if (hidden && view.reveal < 0.85f) {
-                            val floor = view.point(slot.x, 0f, row.z).y
-                            floor + 20f - (view.reveal - 0.12f) * 178f
-                        } else 0f
-                        clipRect(top = cut.coerceAtLeast(0f), bottom = CABIN_HEIGHT, right = cabin.width) {
-                            val chair = model(
-                                view, slot.x, 0f, row.z, row.scale * view.figureScale,
-                                depthScale = row.depthScale,
-                            )
-                            onPlane(view.horizontal(0f)) {
-                                val radius = 24f * view.figureScale
-                                drawOval(palette.shadow, Offset(slot.x - radius, row.z - radius), Size(radius * 2f, radius * 2f))
-                            }
-                            chair.drawSeat(palette, row.rear, peer?.isSelf == true, outerEdge)
-                            if (peer != null) {
-                                if (focus != slot && view.reveal < 0.45f) {
-                                    val cutoff = -41.5f * (1f - view.reveal / 0.45f)
-                                    clipRect(bottom = view.point(slot.x, cutoff, row.z).y, right = cabin.width) {
-                                        drawPassenger(view, peer, slot.seated, now, reduceMotion, headClockMs)
-                                    }
-                                } else {
+                        val chair = model(
+                            view, slot.x, 0f, row.z, row.scale * view.figureScale,
+                            depthScale = row.depthScale,
+                        )
+                        onPlane(view.horizontal(0f)) {
+                            val radius = 24f * view.figureScale
+                            drawOval(palette.shadow, Offset(slot.x - radius, row.z - radius), Size(radius * 2f, radius * 2f))
+                        }
+                        chair.drawSeat(palette, row.rear, peer?.isSelf == true, outerEdge)
+                        if (peer != null) {
+                            val focus = primary[slot.column]?.first
+                            // 侧视时只裁剪会遮住本人的前景乘客，后排乘客先露出头部。
+                            val top = if (focus != null && row.z > focus.row.z && view.reveal < 0.85f) {
+                                view.point(slot.x, 0f, row.z).y + 20f - (view.reveal - 0.12f) * 178f
+                            } else 0f
+                            val bottom = if (focus != slot && view.reveal < 0.45f) {
+                                val cutoff = -41.5f * (1f - view.reveal / 0.45f)
+                                view.point(slot.x, cutoff, row.z).y
+                            } else CABIN_HEIGHT
+                            if (top < bottom) {
+                                clipRect(top = top, bottom = bottom, right = cabin.width) {
                                     drawPassenger(view, peer, slot.seated, now, reduceMotion, headClockMs)
                                 }
                             }
-                            chair.drawArmrest(palette, own = peer?.isSelf == true)
                         }
+                        chair.drawArmrest(palette, own = peer?.isSelf == true)
                     }
 
                     if (doorTransits.isEmpty() && walkingId == null) return@CarriageCanvas

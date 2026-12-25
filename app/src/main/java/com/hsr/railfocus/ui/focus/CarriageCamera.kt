@@ -27,12 +27,12 @@ internal class Projection(val u: Float, val v: Float, val w: Float) {
 internal class CarriageCamera(
     private val center: Float,
     tilt: Offset,
-    val reveal: Float = tilt.getDistance().coerceAtMost(1f),
+    val reveal: Float = CarriageOrbit(tilt).lift,
     private val viewWidth: Float = 424f,
     val wallZ: Float = REAR_Z - 30f,
 ) {
-    private val yaw = tilt.x * (0.008f + reveal * 0.332f)
-    private val pitch = 0.066f + 0.97f * reveal + tilt.y * 0.12f
+    private val yaw = tilt.x * reveal * 0.34f
+    private val pitch = 0.066f + (0.97f + tilt.y * 0.12f) * reveal
     private val sy = sin(yaw)
     private val cy = cos(yaw)
     private val sp = sin(pitch)

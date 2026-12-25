@@ -24,12 +24,11 @@ internal fun CarriageModel.drawActivity(activity: PassengerActivity, body: Spiri
     when (activity) {
         PassengerActivity.CODE, PassengerActivity.WORK -> drawLaptop(body, time)
         PassengerActivity.READ -> drawBook(body, time)
-        PassengerActivity.LEARN, PassengerActivity.WRITE -> drawNotebook(body, time)
+        PassengerActivity.LEARN, PassengerActivity.WRITE, PassengerActivity.OTHER -> drawNotebook(body, time)
         PassengerActivity.RESEARCH -> drawMagnifier(body, time)
         PassengerActivity.VIDEO -> drawPlayer(body, time)
         PassengerActivity.GAME -> drawHandheld(body, time)
         PassengerActivity.MUSIC -> front(8f) { drawMusicNote(time) }
-        PassengerActivity.OTHER -> Unit
     }
 }
 

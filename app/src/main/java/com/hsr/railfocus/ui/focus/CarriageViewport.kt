@@ -39,31 +39,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.theme.Motion
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-// 侧视附近先缓慢抬起镜头，横滑时的小幅上下偏移不会带离侧视。
-private fun orbitLift(distance: Float): Float {
-    val t = ((distance - 0.07f) / 0.68f).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-}
-
-/** 累积每次移动的增量，在边界反向一像素也能立刻转回来。 */
-internal data class CarriageOrbit(val tilt: Offset = Offset.Zero, val lift: Float = 0f) {
-    // 对应面板宽度约 6%、高度约 7% 的拖动范围。只吸附方向，保留横向浏览位置。
-    val nearSideView: Boolean get() = lift <= orbitLift(0.17f)
+/** 左右绕行和俯仰独立。下滑展开，上滑回到平行侧视后停止。 */
+internal data class CarriageOrbit(val tilt: Offset = Offset.Zero) {
+    val nearSideView: Boolean get() = tilt.y <= 0.19f
+    val lift: Float
+        get() {
+            // 侧视附近缓起，俯视端仍有斜率，拖到尽头后反向也能立即看到变化。
+            val t = ((tilt.y - 0.07f) / 0.93f).coerceIn(0f, 1f)
+            return t * t * (2.5f - 1.5f * t)
+        }
 
     fun drag(delta: Offset): CarriageOrbit {
-        val next = Offset(
-            (tilt.x + delta.x).coerceIn(-1f, 1f),
-            (tilt.y + delta.y).coerceIn(-1f, 1f),
-        )
-        // 横向绕行可以保持俯视。只有向中心拖回时，才按距中心的距离逐步降低视角。
-        val raised = maxOf(lift, orbitLift(abs(next.y)))
-        return CarriageOrbit(next, minOf(raised, orbitLift(next.getDistance())))
+        val x = (tilt.x + delta.x).coerceIn(-1f, 1f)
+        val y = (tilt.y + delta.y).coerceIn(0f, 1f)
+        return CarriageOrbit(Offset(x, y))
     }
 }
 
@@ -103,7 +97,7 @@ internal fun CarriageViewport(
                         pointer.consume()
                         val along = delta.x * direction
                         scroll.dispatchRawDelta(-along * (1f - 0.55f * orbit.lift))
-                        orbit = orbit.drag(Offset(along / (size.width * 0.36f), delta.y / (size.height * 0.41f)))
+                        orbit = orbit.drag(Offset(along / (size.width * 0.36f), delta.y / (size.height * 0.34f)))
                     }
                 } finally {
                     onInspecting(false)
@@ -116,7 +110,7 @@ internal fun CarriageViewport(
                         snapping = launch {
                             animate(1f, 0f, animationSpec = Motion.settle) { fraction, _ ->
                                 val weight = fraction.coerceIn(0f, 1f)
-                                orbit = CarriageOrbit(released.tilt * weight, released.lift * weight)
+                                orbit = CarriageOrbit(released.tilt * weight)
                             }
                         }
                     }

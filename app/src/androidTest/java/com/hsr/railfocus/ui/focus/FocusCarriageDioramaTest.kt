@@ -86,7 +86,8 @@ class FocusCarriageDioramaTest {
         passengers: List<PassengerPeer>,
         width: Dp = 394.dp,
         dark: Boolean = true,
-        walker: String? = null,
+        walker: () -> String? = { null },
+        seatNumber: String? = null,
         reduced: Boolean = true,
         leftward: Boolean = false,
         delta: PassengerDeltaEvent? = null,
@@ -103,14 +104,15 @@ class FocusCarriageDioramaTest {
                 CompositionLocalProvider(LocalReduceMotion provides reduced) {
                     FocusCarriageDiorama(
                         syncState = PassengerSyncState.Active(snapshot, latestDelta = delta),
-                        isDwelling = walker != null,
+                        isDwelling = walker() != null,
                         isRunning = true,
                         leftward = leftward,
                         onNavigateToAuth = {},
                         onRetry = {},
                         weather = weather(),
                         isNight = isNight(),
-                        previewWalkerSessionId = walker,
+                        previewWalkerSessionId = walker(),
+                        seatNumber = seatNumber,
                         modifier = Modifier.width(width).testTag("carriage"),
                     )
                 }
@@ -314,9 +316,31 @@ class FocusCarriageDioramaTest {
 
     @Test
     fun walkingPassengerLeavesSeatAndOthersStayVisible() {
-        showCarriage(peers, walker = "3")
+        showCarriage(peers, walker = { "3" })
         compose.onNodeWithText("码字记录").assertDoesNotExist()
         compose.onNodeWithText("听歌放松").assertIsDisplayed()
+    }
+
+    @Test
+    fun foregroundChairsStayInPlaceWhenTheWindowPassengerSitsDown() {
+        val self = peers.first().copy(avatarSeed = 1, activity = PassengerActivity.OTHER)
+        val walking = mutableStateOf<String?>(self.sessionId)
+        showCarriage(listOf(self), walker = { walking.value }, seatNumber = "01A")
+        val cabin = compose.onNodeWithTag("carriage")
+        val before = cabin.captureToImage().toPixelMap()
+        compose.runOnIdle { walking.value = null }
+        compose.onNodeWithText(self.activity.bubblePhrase).assertIsDisplayed()
+        val seated = cabin.captureToImage().toPixelMap()
+        val view = CarriageCamera(0f, Offset.Zero)
+        val scale = seated.height / CABIN_HEIGHT
+        // 检查靠近镜头的 F 座底座和支架。本人坐在同一列远端的 A 座。
+        for (y in listOf(-2f, -7f)) {
+            val point = view.point(seatCenter(0) - 4f, y, NEAR_Z) * scale
+            val x = point.x.toInt()
+            val row = point.y.toInt()
+            assertNotEquals(before[x, row], before[x, row + (12 * scale).toInt()])
+            assertEquals(before[x, row], seated[x, row])
+        }
     }
 
     @Test
@@ -331,11 +355,11 @@ class FocusCarriageDioramaTest {
         compose.mainClock.advanceTimeBy(150)
         val origin = rearCenter()
         val restingGap = separation()
-        for ((dx, dy) in listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1)) {
+        for (dx in listOf(-1, 1)) {
             val before = rearCenter()
             cabin.performTouchInput {
                 down(center)
-                moveTo(center + Offset(dx * width * 0.26f, dy * height * 0.33f), delayMillis = 160)
+                moveTo(center + Offset(dx * width * 0.26f, height * 0.33f), delayMillis = 160)
             }
             compose.mainClock.advanceTimeBy(150)
             val during = rearCenter()
@@ -357,7 +381,7 @@ class FocusCarriageDioramaTest {
             // 反向拖到距离原点约 5% 面板高度，松手吸附到侧视，横向滚动仍保留。
             cabin.performTouchInput {
                 down(center)
-                moveTo(center - Offset(dx * width * 0.26f, dy * height * 0.28f), delayMillis = 160)
+                moveTo(center - Offset(dx * width * 0.26f, height * 0.28f), delayMillis = 160)
             }
             compose.mainClock.advanceTimeBy(64)
             val near = separation()
@@ -371,7 +395,7 @@ class FocusCarriageDioramaTest {
     }
 
     @Test
-    fun orbitChangesBothAxesAndCanReverseWithoutCollapsing() {
+    fun orbitStopsAtSideViewAndStillTurnsBothWaysWhenRaised() {
         val sideways = CarriageOrbit().drag(Offset(1.3f, 0f))
         val inward = sideways.drag(Offset(-0.1f, 0f))
         assertTrue(inward.tilt.x < sideways.tilt.x)
@@ -383,8 +407,16 @@ class FocusCarriageDioramaTest {
         val down = view(center.drag(Offset(0f, 0.7f)))
         fun gap(camera: CarriageCamera) =
             camera.point(200f, -45f, NEAR_Z).y - camera.point(200f, -45f, REAR_Z).y
-        assertTrue(gap(down) > gap(up) + 12f)
-        assertTrue(gap(up) > gap(view(CarriageOrbit())) * 3f)
+        assertEquals(gap(view(CarriageOrbit())), gap(up), 0.001f)
+        assertTrue(gap(down) > gap(up) * 3f)
+        // 两端都不积累超出边界的位移，横向转满后反拖也立即生效。
+        val full = sideways.drag(Offset(0f, 1.8f))
+        val reversed = full.drag(Offset(0f, -0.02f))
+        assertTrue(reversed.lift < full.lift)
+        val parallel = reversed.drag(Offset(0f, -2f))
+        assertEquals(sideways.tilt, parallel.tilt)
+        assertEquals(0f, parallel.lift, 0.001f)
+        assertTrue(parallel.drag(Offset(0f, 0.3f)).lift > 0f)
         // 同一个座椅的前后两个角在左右转动时互换左右顺序，俯视时露出顶面。
         for (sign in listOf(-1f, 1f)) {
             val camera = view(center.drag(Offset(sign, 0.8f)))
@@ -396,7 +428,7 @@ class FocusCarriageDioramaTest {
     }
 
     @Test
-    fun continuousDragCanCircleAndResumeAfterLiftingFinger() {
+    fun upwardDragClosesTheViewEvenAfterPanningAndStopsAtParallel() {
         compose.mainClock.autoAdvance = false
         showCarriage(peers, reduced = false)
         val cabin = compose.onNodeWithTag("carriage")
@@ -415,22 +447,28 @@ class FocusCarriageDioramaTest {
         assertEquals(rest.x, left.x, 6f)
         val down = move(-0.3f, 0.3f)
         assertTrue(down.x < rest.x - 10f)
-        val up = move(-0.3f, -0.3f)
-        assertTrue(down.y > up.y + 8f)
-        val crossed = move(-0.24f, 0f)
-        assertTrue(crossed.y > rest.y * 1.8f)
+        val halfway = move(-0.3f, 0.15f)
+        assertTrue(halfway.y < down.y - 8f && halfway.y > rest.y + 8f)
+        val parallel = move(-0.3f, 0f)
+        assertEquals(rest.y, parallel.y, 2f)
+        val overshoot = move(-0.3f, -0.3f)
+        assertEquals(parallel.y, overshoot.y, 1f)
         cabin.performTouchInput { up() }
         compose.mainClock.advanceTimeBy(1400)
-        assertEquals(crossed.y, gap().y, 1f)
+        assertEquals(rest.y, gap().y, 1f)
         cabin.performTouchInput { down(center) }
         move(0.16f, 0.3f)
-        val right = move(0.46f, 0f)
+        val right = move(0.36f, 0.3f)
         assertTrue(right.x > rest.x + 10f)
         assertTrue(right.y > rest.y * 1.8f)
         cabin.performTouchInput { up() }
         compose.mainClock.advanceTimeBy(1600)
         assertEquals(right.x, gap().x, 2f)
         assertEquals(right.y, gap().y, 2f)
+        cabin.performTouchInput { down(center) }
+        val returned = move(0f, -0.4f)
+        assertEquals(rest.y, returned.y, 2f)
+        cabin.performTouchInput { up() }
     }
 
     @Test
@@ -490,7 +528,7 @@ class FocusCarriageDioramaTest {
             return IntArray(240 * 240).also { image.asAndroidBitmap().getPixels(it, 0, 240, 0, 0, 240, 240) }
         }
         for (sign in listOf(-1f, 1f)) {
-            for (tilt in listOf(-1f, 1f)) {
+            for (tilt in listOf(0f, 0.5f, 1f)) {
                 val view = CarriageCamera(220f, Offset(sign, tilt), viewWidth = 440f)
                 val x = 220f + sign * 205f - SEAT_PITCH * 0.5f
                 val center = view.point(x + SEAT_PITCH * 0.5f, -40f, NEAR_Z)
@@ -556,7 +594,7 @@ class FocusCarriageDioramaTest {
             }
             return image.asAndroidBitmap()
         }
-        for (activity in PassengerActivity.entries - PassengerActivity.OTHER) {
+        for (activity in PassengerActivity.entries) {
             assertFalse(activity.name, frame(activity, 0L).sameAs(frame(activity, 3790L)))
         }
     }

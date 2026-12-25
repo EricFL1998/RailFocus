@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -108,15 +107,43 @@ internal fun DrawScope.drawCabinShell(p: CarriagePalette, cabin: CarriageLayout)
     for (x in cabin.windowStarts) {
         panel(p.headrest, x + 20f, 15f, cabin.windowWidth(x) - 40f, 3f, 1.5f)
     }
+}
 
-    // 尾端留一只轮廓简洁的行李箱，作为横滑到底的位置提示。
-    translate(cabin.width - 39f, -4f) {
-        panel(p.handle, 9f, 130f, 15f, 31f, 4f)
-        panel(p.wall, 12f, 133f, 9f, 23f, 2f)
-        panel(p.seatBase, 4f, 188f, 5f, 10f, 2.5f)
-        panel(p.seatBase, 24f, 188f, 5f, 10f, 2.5f)
-        panel(p.seat, 0f, 151f, 33f, 43f, 8f)
-        panel(p.headrest, 7f, 158f, 10f, 4f, 2f)
+/** 尾端的行李箱立在地板上，和座椅共用透视投影。 */
+internal fun DrawScope.drawCabinLuggage(p: CarriagePalette, cabin: CarriageLayout, view: CarriageCamera) {
+    val x = cabin.width - 30f
+    val z = cabin.wallZ + 22f
+    if (!view.visible(x, z)) return
+    onPlane(view.horizontal(0f)) {
+        drawOval(p.shadow, Offset(x - 21f, z - 13f), Size(42f, 28f))
+    }
+    val shell = lerp(p.seat, p.accent, 0.24f)
+    val trim = lerp(p.seatBase, p.floor, 0.48f)
+    with(model(view, x, 0f, z, 1f).turned(0f, 0f, roll = 0f, yaw = 0.27f)) {
+        for (side in -1..1 step 2) {
+            val wheelX = 11f * side
+            for (axle in -1..1 step 2) {
+                val wheelZ = 6f * axle
+                block(wheelX - 2.5f, -6f, wheelX + 2.5f, 0f, wheelZ - 2f, wheelZ + 2f, trim, 1.6f)
+            }
+        }
+        // 箱壳、中间的拉链和正面的压纹。
+        block(-16f, -46f, 16f, -4f, -10f, -1f, shell, 3.2f)
+        block(-15.6f, -45.5f, 15.6f, -4.5f, -2f, 1.5f, trim, 1.2f)
+        block(-16f, -46f, 16f, -4f, 1f, 10f, shell, 3.2f)
+        for (rib in -1..1) {
+            val ribX = rib * 7f
+            block(ribX - 1.2f, -33f, ribX + 1.2f, -10f, 9f, 11f, shell, 0.8f)
+        }
+        block(-11f, -41f, -2f, -37f, 9f, 11f, p.headrest, 0.9f)
+
+        // 两根伸缩杆嵌入后半箱壳，提手装在顶部。
+        for (side in -1..1 step 2) {
+            val rodX = side * 6f
+            block(rodX - 1f, -65f, rodX + 1f, -45f, -7f, -5f, p.rearHeadrest, 0.6f)
+        }
+        block(-8.5f, -68f, 8.5f, -64f, -8f, -4f, p.handle, 1.5f)
+        block(-6f, -48.5f, 6f, -45.5f, 2f, 6f, trim, 1.2f)
     }
 }
 
