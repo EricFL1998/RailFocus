@@ -900,7 +900,13 @@ private fun FocusSceneAnchoredPopup(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = stringResource(R.string.focus_name_visibility),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Spacer(modifier = Modifier.height(10.dp))
 
                 val chunkedTypes = focusTypes.chunked(2)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

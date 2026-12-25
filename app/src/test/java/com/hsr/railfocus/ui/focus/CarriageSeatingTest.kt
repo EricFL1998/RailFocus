@@ -1,0 +1,96 @@
+package com.hsr.railfocus.ui.focus
+
+import com.hsr.railfocus.domain.model.PassengerActivity
+import com.hsr.railfocus.domain.model.PassengerPeer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CarriageSeatingTest {
+    private fun passenger(id: Int) = PassengerPeer(
+        "passenger-$id", PassengerActivity.READ, id, "南京南", "上海虹桥", id == 0,
+    )
+
+    @Test
+    fun seatsTouchAcrossEachBankWithOnlyOneOpenAisle() {
+        for (coach in HsrCoachClass.entries) {
+            val lanes = coach.seatLanes()
+            var aisles = 0
+            for ((a, b) in lanes.zipWithNext()) {
+                val clearance = b.z - a.z - (a.width + b.width) / 2f
+                if (a.rear != b.rear) {
+                    assertEquals(AISLE_HALF * 2f, clearance, 0.01f)
+                    aisles++
+                } else {
+                    assertEquals(0f, clearance, 0.01f)
+                }
+            }
+            assertEquals(1, aisles)
+        }
+    }
+
+    @Test
+    fun ticketDeterminesCoachAndSeat() {
+        val coachCodes = listOf("second", "first", "special")
+        val columns = listOf("ABC|DF", "AC|DF", "A|CF")
+        for ((i, coach) in HsrCoachClass.entries.withIndex()) {
+            assertEquals(coachCodes[i], coach.seatClass.code)
+            for (number in coach.carriagePool) {
+                assertEquals(coach, FocusSessionUiState(carriageNumber = number.toString()).coach)
+            }
+            val lanes = coach.seatLanes()
+            val letters = lanes.partition { it.rear }.toList().joinToString("|") { group ->
+                group.joinToString("") { it.letter }
+            }
+            assertEquals(columns[i], letters)
+            for (row in 1..coach.rows) for ((j, lane) in lanes.withIndex()) {
+                val layout = CarriageSeating(coach, "0$row${lane.letter}")
+                val seats = layout.assign(List(45, ::passenger).reversed())
+                assertEquals((row - 1) * lanes.size + j, seats.getValue("passenger-0"))
+                assertEquals(45, seats.values.toSet().size)
+                assertTrue(seats.values.all { it in 0 until 45 + lanes.lastIndex })
+            }
+        }
+    }
+
+    @Test
+    fun onlyTheLastRowMovesUpToReplaceDepartures() {
+        val layout = CarriageSeating(HsrCoachClass.SECOND, "05F")
+        val crowd = List(45, ::passenger)
+        val initial = layout.assign(crowd)
+        assertEquals(initial, layout.assign(crowd.reversed()))
+        val leaving = initial.entries.first { it.value == 2 }.key
+        val remaining = crowd.filterNot { it.sessionId == leaving }
+        val next = layout.assign(remaining.reversed())
+        assertEquals(24, next.getValue("passenger-0"))
+        assertEquals(next.size, next.values.toSet().size)
+        val moved = next.filter { (id, seat) -> initial[id] != seat }
+        assertEquals(1, moved.size)
+        assertEquals(2, moved.values.single())
+        assertTrue(initial.getValue(moved.keys.single()) >= 40)
+        assertTrue((0 until 40).all { it in next.values })
+        val exchange = layout.assign(remaining.filterNot { next[it.sessionId] == 8 } + passenger(56))
+        assertEquals(8, exchange["passenger-56"])
+        assertEquals(1, exchange.keys.count { it !in next })
+        for ((id, seat) in next) if (id in exchange) assertEquals(seat, exchange[id])
+    }
+
+    @Test
+    fun vacanciesAreLimitedToTheLastRowWhenThereAreMorePeopleThanTheBaseCoach() {
+        for (coach in HsrCoachClass.entries) {
+            val seating = CarriageSeating(coach, "01A")
+            val width = seating.lanes.size
+            var peers = List(59, ::passenger)
+            while (peers.size >= coach.rows * width) {
+                val assignments = seating.assign(peers)
+                assertEquals(0, assignments["passenger-0"])
+                val occupied = assignments.values.toSet()
+                assertEquals(peers.size, occupied.size)
+                val fullRows = peers.size / width
+                assertTrue((0 until fullRows * width).all { it in occupied })
+                assertTrue(occupied.max() < ((peers.size + width - 1) / width) * width)
+                peers = peers.filterIndexed { i, _ -> i != 1 }
+            }
+        }
+    }
+}

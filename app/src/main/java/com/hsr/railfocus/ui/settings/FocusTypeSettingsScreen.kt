@@ -70,6 +70,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.hsr.railfocus.R
+import com.hsr.railfocus.domain.model.FocusName
 import com.hsr.railfocus.domain.model.PermissionStatus
 import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.ui.focus.*
@@ -443,7 +444,8 @@ internal fun EditFocusTypeSheet(
         label = "edit_scene_accent",
     )
 
-    val canSave = displayName.isNotBlank()
+    val unchanged = displayName == focusType.displayName
+    val canSave = FocusName.isValid(displayName) || (unchanged && displayName.isNotBlank())
 
     if (showPausePicker) {
         AppPickerDialog(
@@ -643,6 +645,7 @@ internal fun EditFocusTypeSheet(
                         }
                     }
 
+                    FocusNameHint(displayName, unchanged)
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // 紧凑一行主题色圆点 + 完整调色盘入口
@@ -852,7 +855,7 @@ internal fun EditFocusTypeSheet(
                     Button(
                         onClick = {
                             if (canSave) {
-                                val trimmed = displayName.trim()
+                                val trimmed = if (unchanged) displayName else FocusName.clean(displayName)
                                 val updated = focusType.copy(
                                     displayName = trimmed,
                                     iconName = selectedIconName,
@@ -1180,7 +1183,7 @@ private fun ColorSwatchRow(
 /* ========================================================================= */
 
 @Composable
-private fun AddFocusTypeDialog(
+internal fun AddFocusTypeDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, String, Color) -> Unit,
 ) {
@@ -1355,7 +1358,8 @@ private fun AddFocusTypeDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
+                FocusNameHint(name)
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // 第三段：精选主题色排 + 调色盘
                 ColorSwatchRow(
@@ -1373,12 +1377,12 @@ private fun AddFocusTypeDialog(
                 val doneSource = remember { MutableInteractionSource() }
                 Button(
                     onClick = {
-                        if (name.isNotBlank()) {
+                        if (FocusName.isValid(name)) {
                             val actualIcon = if (selectedIconName == "Add") "Lightbulb" else selectedIconName
-                            onConfirm(name.trim(), actualIcon, selectedColor)
+                            onConfirm(FocusName.clean(name), actualIcon, selectedColor)
                         }
                     },
-                    enabled = name.isNotBlank(),
+                    enabled = FocusName.isValid(name),
                     interactionSource = doneSource,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1790,6 +1794,37 @@ private fun FullColorPickerDialog(
                 }
             }
         }
+    }
+}
+
+// 保留输入法的拼音组合串，超限时即时提示并禁用保存。
+@Composable
+private fun FocusNameHint(name: String, unchanged: Boolean = false) {
+    val count = FocusName.length(name)
+    val max = FocusName.MAX_LENGTH
+    val overLimit = count > max
+    val color = if (overLimit && !unchanged) MaterialTheme.colorScheme.error
+        else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = when {
+                overLimit && unchanged -> stringResource(R.string.focus_name_legacy_hint, max)
+                overLimit -> stringResource(R.string.focus_name_too_long, max)
+                else -> stringResource(R.string.focus_name_visibility)
+            },
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = color,
+        )
+        Text(
+            text = stringResource(R.string.focus_name_length, count, max),
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+        )
     }
 }
 

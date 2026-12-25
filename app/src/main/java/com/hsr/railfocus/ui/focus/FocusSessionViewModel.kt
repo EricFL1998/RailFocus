@@ -19,6 +19,8 @@ import com.hsr.railfocus.data.graph.RailGraph
 import com.hsr.railfocus.data.repository.FocusTypeRepository
 import com.hsr.railfocus.data.repository.JourneyRepository
 import com.hsr.railfocus.data.repository.JournalRepository
+import com.hsr.railfocus.data.repository.PassengerSyncCoordinator
+import com.hsr.railfocus.domain.model.PassengerSyncState
 import com.hsr.railfocus.util.JournalImageManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -59,6 +61,7 @@ class FocusSessionViewModel @Inject constructor(
     private val getMemoryRecallUseCase: GetMemoryRecallUseCase,
     private val preferencesRepository: com.hsr.railfocus.data.preferences.UserPreferencesRepository,
     private val railGraph: RailGraph,
+    private val passengerSyncCoordinator: PassengerSyncCoordinator,
 ) : ViewModel() {
 
     companion object {
@@ -68,6 +71,15 @@ class FocusSessionViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(FocusSessionUiState())
     val uiState: StateFlow<FocusSessionUiState> = _uiState.asStateFlow()
+
+    /** 同车乘客异步同步状态（强制登录门禁；断网优雅降级，不影响本地计时） */
+    val passengerSyncState: StateFlow<PassengerSyncState> = passengerSyncCoordinator.syncState
+
+    suspend fun watchCarriage() = passengerSyncCoordinator.watchCarriage()
+
+    fun refreshCompanionRoom() {
+        passengerSyncCoordinator.requestImmediateSync()
+    }
 
     val hasJournalEntries = journalRepository.observeHasEntries()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), false)
@@ -150,7 +162,7 @@ class FocusSessionViewModel @Inject constructor(
         )
 
         val totalSeconds = destination.travelTimeMinutes * 60
-        val assignedCarriage = carriageNumber ?: (1..16).random().toString()
+        val assignedCarriage = carriageNumber ?: randomCarriageForCoach(HsrCoachClass.SECOND).toString()
         val nowMillis = System.currentTimeMillis()
 
         _uiState.update {
@@ -177,6 +189,17 @@ class FocusSessionViewModel @Inject constructor(
         lastCheckpointRemaining = -1
 
         timerService.startWithProgress(path, totalSeconds, viewModelScope)
+
+        val startStn = destination.pathStations.firstOrNull() ?: Station.DEFAULT
+        passengerSyncCoordinator.startSession(
+            seatClass = _uiState.value.coach.seatClass,
+            startStationName = startStn.name,
+            endStationName = destination.station.name,
+            currentStationName = startStn.name,
+            nextStationName = destination.pathStations.getOrNull(1)?.name ?: destination.station.name,
+            lineKey = path.edges.firstOrNull()?.lineName,
+            focusType = focusType,
+        )
 
         // 按需异步加载真实铁路物理折线（< 1ms），同步更新地图渲染与跨城天气插值
         if (path.path.size >= 2) {
@@ -258,6 +281,15 @@ class FocusSessionViewModel @Inject constructor(
         lastCheckpointRemaining = remaining
 
         timerService.restoreProgress(record.path, totalSeconds, remaining, viewModelScope, restoredSegments)
+        passengerSyncCoordinator.startSession(
+            seatClass = _uiState.value.coach.seatClass,
+            startStationName = record.startStation.name,
+            endStationName = record.endStation.name,
+            currentStationName = record.startStation.name,
+            nextStationName = record.path.path.getOrNull(1)?.name ?: record.endStation.name,
+            lineKey = record.path.edges.firstOrNull()?.lineName,
+            focusType = restoredFocusType,
+        )
     }
 
     private fun recoverExistingSession() {
@@ -279,6 +311,19 @@ class FocusSessionViewModel @Inject constructor(
                 currentSpeed = progress.currentSpeed,
                 isDwelling = progress.isDwelling,
                 isRestored = true
+            )
+        }
+        val curName = progress.currentSegmentStartStation?.name.orEmpty()
+        val nextName = progress.nextStation?.name.orEmpty()
+        if (curName.isNotBlank() || nextName.isNotBlank()) {
+            passengerSyncCoordinator.startSession(
+                seatClass = _uiState.value.coach.seatClass,
+                startStationName = curName.ifBlank { nextName },
+                endStationName = nextName.ifBlank { curName },
+                currentStationName = curName,
+                nextStationName = nextName,
+                lineKey = null,
+                focusType = _uiState.value.focusType,
             )
         }
     }
@@ -356,6 +401,7 @@ class FocusSessionViewModel @Inject constructor(
                         checkpointRemaining(_uiState.value.remainingSeconds)
                     }
                     is JourneyTimerService.TimerState.Completed -> {
+                        passengerSyncCoordinator.stopSession()
                         val currentDelay = timerService.delayMinutes
                         _uiState.update { it.copy(isCompleted = true, delayMinutes = currentDelay) }
                         loadStationFact()
@@ -385,6 +431,18 @@ class FocusSessionViewModel @Inject constructor(
                             isDwelling = progress.isDwelling
                         )
                     }
+                    val curStation = progress.currentSegmentStartStation
+                    val nextStation = progress.nextStation
+                    val currentLine = _uiState.value.path?.edges?.firstOrNull { edge ->
+                        (curStation != null && edge.from.id == curStation.id) &&
+                            (nextStation == null || edge.to.id == nextStation.id)
+                    }?.lineName
+                    passengerSyncCoordinator.updateProgress(
+                        currentStationName = curStation?.name,
+                        nextStationName = nextStation?.name,
+                        lineKey = currentLine,
+                        isPaused = _uiState.value.isPaused,
+                    )
                 }
             }
             .launchIn(viewModelScope)
@@ -490,14 +548,25 @@ class FocusSessionViewModel @Inject constructor(
 
     fun pause() {
         timerService.pause()
+        passengerSyncCoordinator.updateProgress(
+            currentStationName = _uiState.value.currentStation?.name,
+            nextStationName = _uiState.value.nextStation?.name,
+            isPaused = true,
+        )
     }
 
     fun resume() {
         timerService.resume(viewModelScope)
+        passengerSyncCoordinator.updateProgress(
+            currentStationName = _uiState.value.currentStation?.name,
+            nextStationName = _uiState.value.nextStation?.name,
+            isPaused = false,
+        )
     }
 
    fun stop() {
        if (_uiState.value.isStopped) return
+        passengerSyncCoordinator.stopSession()
         val currentDelay = timerService.delayMinutes
        timerService.stop()
         _uiState.update { it.copy(isStopped = true, delayMinutes = currentDelay) }
@@ -560,6 +629,7 @@ class FocusSessionViewModel @Inject constructor(
     }
 
     fun resetSession() {
+        passengerSyncCoordinator.stopSession()
         timerService.stop()
         _uiState.value = FocusSessionUiState()
         hasFinished = false

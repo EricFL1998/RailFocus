@@ -1,8 +1,10 @@
 package com.hsr.railfocus.ui.account
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,7 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,9 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -52,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -63,6 +66,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.AuthState
+import com.hsr.railfocus.ui.components.HsrPixelSpiritFullBody
+import com.hsr.railfocus.ui.components.SpiritAppearance
+import com.hsr.railfocus.ui.components.SpiritBody
+import com.hsr.railfocus.ui.components.SpiritHeadwear
 import com.hsr.railfocus.ui.theme.pressScale
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -187,9 +194,8 @@ internal fun AccountSettingsContent(
             }
             else -> stringResource(R.string.account_tier_free)
         }
-        val monogram = remember(user.nickname, user.email, user.uid) {
-            val src = user.nickname.trim().ifEmpty { user.email.trim() }
-            src.firstOrNull()?.uppercaseChar()?.toString() ?: user.uid.toString().takeLast(1)
+        val currentAppearance = remember(user.avatarSeed) {
+            SpiritAppearance.fromSeed(user.avatarSeed)
         }
 
         Column(
@@ -272,7 +278,7 @@ internal fun AccountSettingsContent(
                 }
             }
 
-            // 2. 头像配色（昵称注册后不可修改）
+            // 2. 小机宝形象与独立头饰搭配（机身与头饰完全解耦，可随时替换）
             Card(
                 shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.cardColors(
@@ -283,38 +289,102 @@ internal fun AccountSettingsContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Palette,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.account_avatar_style),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(78.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(currentAppearance.body.avatarBackdrop),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            HsrPixelSpiritFullBody(
+                                appearance = currentAppearance,
+                                height = 72.dp,
+                                animate = true,
+                                animSeed = currentAppearance.body.id,
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.account_avatar_style),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Text(
+                                text = "${currentAppearance.body.displayName} · ${currentAppearance.headwear.displayName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
+
+                    Text(
+                        text = stringResource(R.string.account_spirit_body_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        itemsIndexed(AVATAR_PALETTES) { index, _ ->
-                            AvatarSeedOption(
-                                seed = index,
-                                monogram = monogram,
-                                selected = user.avatarSeed == index,
+                        items(SpiritBody.entries, key = { it.id }) { body ->
+                            SpiritBodyOption(
+                                body = body,
+                                selected = currentAppearance.body == body,
                                 onClick = {
-                                    if (user.avatarSeed != index) {
-                                        onUpdateAvatarSeed(index)
+                                    if (currentAppearance.body != body) {
+                                        val nextSeed = currentAppearance.copy(body = body).encodeSeed()
+                                        onUpdateAvatarSeed(nextSeed)
+                                    }
+                                },
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = stringResource(R.string.account_spirit_headwear_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(SpiritHeadwear.entries, key = { it.id }) { headwear ->
+                            SpiritHeadwearOption(
+                                headwear = headwear,
+                                selected = currentAppearance.headwear == headwear,
+                                onClick = {
+                                    if (currentAppearance.headwear != headwear) {
+                                        val nextSeed = currentAppearance.copy(headwear = headwear).encodeSeed()
+                                        onUpdateAvatarSeed(nextSeed)
                                     }
                                 },
                             )

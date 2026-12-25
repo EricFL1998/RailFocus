@@ -121,7 +121,8 @@ fun RailFocusNavGraph(
                     },
                     destinationJson = focusSession.destinationJson,
                     sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = this
+                    animatedVisibilityScope = this,
+                    onNavigateToAuth = { navController.navigate(Screen.Auth) },
                 )
             }
 

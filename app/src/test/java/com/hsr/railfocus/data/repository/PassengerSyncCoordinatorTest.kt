@@ -1,0 +1,248 @@
+package com.hsr.railfocus.data.repository
+
+import com.hsr.railfocus.data.remote.presence.PassengerSyncGateway
+import com.hsr.railfocus.data.remote.presence.PresenceApiResult
+import com.hsr.railfocus.data.remote.presence.PresenceSyncRequest
+import com.hsr.railfocus.domain.model.AccountUser
+import com.hsr.railfocus.domain.model.AuthState
+import com.hsr.railfocus.domain.model.FocusType
+import com.hsr.railfocus.domain.model.MatchScope
+import com.hsr.railfocus.domain.model.PassengerActivity
+import com.hsr.railfocus.domain.model.PassengerDeltaEvent
+import com.hsr.railfocus.domain.model.PassengerPeer
+import com.hsr.railfocus.domain.model.PassengerSeatClass
+import com.hsr.railfocus.domain.model.PassengerSyncState
+import com.hsr.railfocus.domain.model.TrainRoomSnapshot
+import com.hsr.railfocus.ui.components.SpiritAppearance
+import com.hsr.railfocus.ui.components.SpiritBody
+import com.hsr.railfocus.ui.components.SpiritHeadwear
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PassengerSyncCoordinatorTest {
+
+    private class FakeGateway : PassengerSyncGateway {
+        val syncRequests = mutableListOf<Pair<String, PresenceSyncRequest>>()
+        val alightedSessions = mutableListOf<String>()
+        var nextSyncResult: (PresenceSyncRequest) -> PresenceApiResult<TrainRoomSnapshot> = { req ->
+            PresenceApiResult.Success(
+                TrainRoomSnapshot(
+                    serverTimeMs = 1_000L,
+                    nextPollSec = 45,
+                    scope = MatchScope.SEGMENT,
+                    scopeLabel = "南京南 → 镇江南",
+                    totalCount = 2,
+                    peerCount = 1,
+                    segmentCount = 2,
+                    nationwideCount = 10,
+                    activityCounts = mapOf(PassengerActivity.CODE to 2),
+                    peers = listOf(
+                        PassengerPeer(req.sessionId, PassengerActivity.CODE, req.avatarSeed, "南京南", "上海虹桥", isSelf = true),
+                        PassengerPeer("peer-1", PassengerActivity.CODE, 2, "南京南", "苏州北", isSelf = false),
+                    ),
+                ),
+            )
+        }
+
+        override suspend fun sync(accessToken: String, request: PresenceSyncRequest): PresenceApiResult<TrainRoomSnapshot> {
+            syncRequests += accessToken to request
+            return nextSyncResult(request)
+        }
+
+        override suspend fun alight(accessToken: String, sessionId: String): Boolean {
+            alightedSessions += sessionId
+            return true
+        }
+    }
+
+    @Test
+    fun `logged out user stays in RequiresLogin and never calls gateway`() = runTest {
+        val gateway = FakeGateway()
+        val authFlow = MutableStateFlow<AuthState>(AuthState.LoggedOut)
+        val enabledFlow = MutableStateFlow(true)
+        val coord = PassengerSyncCoordinator(
+            gateway = gateway,
+            authStateFlow = authFlow,
+            accessTokenProvider = { null },
+            syncEnabledFlow = enabledFlow,
+            nowProvider = { 1000L },
+            scope = backgroundScope,
+        )
+
+        coord.startSession("南京南", "上海虹桥", "南京南", "镇江南", "京沪高铁", FocusType.DEFAULT_LIST.first())
+        runCurrent()
+
+        assertEquals(PassengerSyncState.RequiresLogin, coord.syncState.value)
+        assertTrue(gateway.syncRequests.isEmpty())
+    }
+
+    @Test
+    fun `logged in user boards with packed modular avatarSeed and alights cleanly`() = runTest {
+        val customSeed = SpiritAppearance(SpiritBody.AMBER, SpiritHeadwear.CROWN).encodeSeed()
+        val gateway = FakeGateway()
+        val authFlow = MutableStateFlow<AuthState>(
+            AuthState.LoggedIn(AccountUser(id = "u1", uid = 10001, nickname = "列车长", avatarSeed = customSeed)),
+        )
+        val enabledFlow = MutableStateFlow(true)
+        val coord = PassengerSyncCoordinator(
+            gateway = gateway,
+            authStateFlow = authFlow,
+            accessTokenProvider = { "jwt-token-1" },
+            syncEnabledFlow = enabledFlow,
+            nowProvider = { 2000L },
+            scope = backgroundScope,
+        )
+
+        coord.startSession("南京南", "上海虹桥", "南京南", "镇江南", "京沪高铁", FocusType.DEFAULT_LIST.first())
+        runCurrent()
+
+        assertEquals(1, gateway.syncRequests.size)
+        val (token, req) = gateway.syncRequests.first()
+        assertEquals("jwt-token-1", token)
+        assertEquals("board", req.action)
+        assertEquals("南京南->镇江南", req.segmentKey)
+        assertEquals(customSeed, req.avatarSeed)
+        assertEquals("code", req.activityCode)
+        assertEquals("编程", req.focusName)
+
+        val state = coord.syncState.value
+        assertTrue(state is PassengerSyncState.Active)
+        assertEquals(2, (state as PassengerSyncState.Active).snapshot.totalCount)
+
+        coord.stopSession()
+        runCurrent()
+        assertEquals(listOf(req.sessionId), gateway.alightedSessions)
+    }
+
+    @Test
+    fun `unauthorized response triggers forced token refresh retry once`() = runTest {
+        val gateway = FakeGateway()
+        var attempts = 0
+        gateway.nextSyncResult = { req ->
+            attempts += 1
+            if (attempts == 1) {
+                PresenceApiResult.Unauthorized
+            } else {
+                PresenceApiResult.Success(
+                    TrainRoomSnapshot(
+                        serverTimeMs = 3_000L,
+                        nextPollSec = 45,
+                        scope = MatchScope.NATIONWIDE,
+                        scopeLabel = "全国在线高铁",
+                        totalCount = 1,
+                        peerCount = 0,
+                        segmentCount = 1,
+                        nationwideCount = 1,
+                        activityCounts = mapOf(PassengerActivity.LEARN to 1),
+                        peers = listOf(PassengerPeer(req.sessionId, PassengerActivity.LEARN, req.avatarSeed, "北京南", "天津", isSelf = true)),
+                    ),
+                )
+            }
+        }
+        val authFlow = MutableStateFlow<AuthState>(
+            AuthState.LoggedIn(AccountUser(id = "u1", uid = 10001, avatarSeed = 1)),
+        )
+        val refreshFlags = mutableListOf<Boolean>()
+        val coord = PassengerSyncCoordinator(
+            gateway = gateway,
+            authStateFlow = authFlow,
+            accessTokenProvider = { force ->
+                refreshFlags += force
+                if (force) "fresh-jwt" else "expired-jwt"
+            },
+            syncEnabledFlow = MutableStateFlow(true),
+            nowProvider = { 3000L },
+            scope = backgroundScope,
+        )
+
+        coord.startSession("北京南", "天津", "北京南", "天津", "京津城际", FocusType.DEFAULT_LIST[1])
+        runCurrent()
+
+        assertEquals(listOf(false, true), refreshFlags)
+        assertEquals("fresh-jwt", gateway.syncRequests.last().first)
+        assertTrue(coord.syncState.value is PassengerSyncState.Active)
+    }
+
+    @Test
+    fun `live updates count other classes and handle simultaneous exchange`() = runTest {
+        val gateway = FakeGateway()
+        val auth = AuthState.LoggedIn(AccountUser(id = "u1", uid = 10001, nickname = "旅客", avatarSeed = 2))
+        val coord = PassengerSyncCoordinator(
+            gateway, MutableStateFlow(auth), { "jwt" }, MutableStateFlow(true),
+            { testScheduler.currentTime }, backgroundScope,
+        )
+        val original = gateway.nextSyncResult
+        gateway.nextSyncResult = { req ->
+            val sample = (original(req) as PresenceApiResult.Success).data
+            val revision = req.waitRevision + 1
+            val peers = sample.peers.map {
+                it.copy(
+                    seatClass = PassengerSeatClass.FIRST,
+                    sessionId = if (!it.isSelf && revision >= 3) "new" else it.sessionId,
+                )
+            }
+            PresenceApiResult.Success(
+                sample.copy(totalCount = if (revision == 2L) 45 else 44, peers = peers, revision = revision),
+            )
+        }
+        coord.startSession("南京南", "上海虹桥", null, null, null, null, PassengerSeatClass.FIRST)
+        runCurrent()
+        val watch = backgroundScope.launch { coord.watchCarriage() }
+        runCurrent()
+        val otherClass = coord.syncState.value as PassengerSyncState.Active
+        assertEquals(45, otherClass.snapshot.totalCount)
+        assertEquals(null, otherClass.latestDelta)
+        assertEquals(1L, gateway.syncRequests.last().second.waitRevision)
+        advanceTimeBy(1_200)
+        runCurrent()
+        val exchange = coord.syncState.value as PassengerSyncState.Active
+        assertEquals(44, exchange.snapshot.totalCount)
+        assertTrue(gateway.syncRequests.all { it.second.seatClass == "first" })
+        val delta = exchange.latestDelta as PassengerDeltaEvent.Exchanged
+        assertEquals("new", delta.boarded.single().sessionId)
+        assertEquals("peer-1", delta.alighted.single().sessionId)
+        watch.cancel()
+        coord.stopSession()
+        runCurrent()
+        assertEquals(1, gateway.alightedSessions.size)
+    }
+
+    @Test
+    fun `computeDelta reports boarded and alighted peers accurately`() {
+        val peerA = PassengerPeer("a", PassengerActivity.CODE, 0, "南京南", "上海虹桥", isSelf = false)
+        val peerB = PassengerPeer("b", PassengerActivity.LEARN, 1, "南京南", "苏州北", isSelf = false)
+        val peerC = PassengerPeer("c", PassengerActivity.READ, 2, "南京南", "无锡东", isSelf = false)
+
+        val boarded = PassengerSyncCoordinator.computeDelta(
+            mapOf("a" to peerA),
+            mapOf("a" to peerA, "b" to peerB, "c" to peerC),
+            100L,
+        )
+        assertEquals(PassengerDeltaEvent.Boarded(listOf(peerB, peerC), 100L), boarded)
+
+        val alighted = PassengerSyncCoordinator.computeDelta(
+            mapOf("a" to peerA, "b" to peerB),
+            mapOf("a" to peerA),
+            200L,
+        )
+        assertEquals(PassengerDeltaEvent.Alighted(listOf(peerB), 200L), alighted)
+
+        val unchanged = PassengerSyncCoordinator.computeDelta(
+            mapOf("a" to peerA),
+            mapOf("a" to peerA),
+            300L,
+        )
+        assertEquals(null, unchanged)
+    }
+}

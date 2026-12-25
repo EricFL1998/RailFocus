@@ -431,6 +431,7 @@ fun HomeScreen(
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = this@AnimatedContent,
                             showMap = false,
+                            onNavigateToAuth = { onAccountClick(false) },
                             viewModel = focusSessionViewModel,
                         )
                     }

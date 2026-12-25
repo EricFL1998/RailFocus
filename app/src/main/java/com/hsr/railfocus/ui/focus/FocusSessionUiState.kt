@@ -45,6 +45,15 @@ data class FocusSessionUiState(
     /** 【那年今日 · 车站旧忆】时光唤醒 */
     val memoryRecall: com.hsr.railfocus.domain.model.MemoryRecall? = null,
 ) {
+    internal val coach: HsrCoachClass
+        get() = HsrCoachClass.entries.firstOrNull { carriageNumber?.toIntOrNull() in it.carriagePool }
+            ?: HsrCoachClass.SECOND
+
     val isRunning: Boolean
         get() = !isPaused && !isCompleted && !isStopped
+
+    // 以全程起终点定向，途中弯道不改变车头。正南北线路用纬度区分往返。
+    val isCarriageLeftward: Boolean
+        get() = endStation.lng < startStation.lng ||
+            (endStation.lng == startStation.lng && endStation.lat > startStation.lat)
 }

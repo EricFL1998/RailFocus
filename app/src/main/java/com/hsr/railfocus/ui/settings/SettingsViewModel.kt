@@ -157,6 +157,19 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    val passengerSyncEnabled = userPreferencesRepository.passengerSyncEnabled
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = true,
+        )
+
+    fun setPassengerSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setPassengerSyncEnabled(enabled)
+        }
+    }
+
     val focusDensity = userPreferencesRepository.focusDensity
         .stateIn(
             scope = viewModelScope,

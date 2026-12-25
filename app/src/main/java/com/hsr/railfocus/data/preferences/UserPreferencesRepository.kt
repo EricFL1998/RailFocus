@@ -57,6 +57,7 @@ class UserPreferencesRepository @Inject constructor(
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val UNLOCKED_CITY_FACTS = stringSetPreferencesKey("unlocked_city_facts")
         val FOCUS_DENSITY = stringPreferencesKey("focus_density")
+        val PASSENGER_SYNC_ENABLED = booleanPreferencesKey("passenger_sync_enabled")
         const val PAUSED_APPS_PREFIX = "paused_apps."
     }
 
@@ -453,6 +454,17 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setFocusDensity(density: String) {
         context.dataStore.edit { preferences ->
             preferences[Keys.FOCUS_DENSITY] = density
+        }
+    }
+
+    /** 同车乘客异步同步开关（默认开启，仅登录后生效） */
+    val passengerSyncEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[Keys.PASSENGER_SYNC_ENABLED] ?: true
+    }.distinctUntilChanged()
+
+    suspend fun setPassengerSyncEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[Keys.PASSENGER_SYNC_ENABLED] = enabled
         }
     }
 }

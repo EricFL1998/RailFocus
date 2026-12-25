@@ -568,7 +568,9 @@
     <string name="account_tier_pro_lifetime">终身常客</string>
     <string name="account_edit_nickname">修改昵称</string>
     <string name="account_edit_nickname_empty">未设置昵称</string>
-    <string name="account_avatar_style">头像配色</string>
+    <string name="account_avatar_style">小机宝形象与头饰</string>
+    <string name="account_spirit_body_label">机身涂装</string>
+    <string name="account_spirit_headwear_label">头饰搭配（可随时替换）</string>
     <string name="account_redeem_title">兑换权益码</string>
     <string name="account_redeem_summary">输入兑换码开通尊享常客权益</string>
     <string name="account_redeem_placeholder">如 RF-XXXX-XXXX</string>
@@ -584,4 +586,27 @@
     <string name="account_save">保存</string>
     <string name="account_cancel">取消</string>
     <string name="account_confirm">确认</string>
+
+    <!-- 同车乘客同步与车厢泡泡 -->
+    <string name="settings_passenger_sync_title">同车同步</string>
+    <string name="settings_passenger_sync_summary">查看全车人数，与同区间、同席别的旅客互相展示形象和专注名称</string>
+    <string name="focus_name_visibility">开启同车同步后，同席别旅客可见名称</string>
+    <string name="focus_name_legacy_hint">同车气泡只显示前 %1$d 个字</string>
+    <string name="focus_name_too_long">名称最多 %1$d 个字，请缩短后保存</string>
+    <string name="focus_name_length">%1$d/%2$d</string>
+    <string name="settings_passenger_sync_need_login">需登录账号后开启同车同步</string>
+    <string name="companion_login_prompt">登录查看同车旅客</string>
+    <string name="companion_syncing">正在连接同车车厢…</string>
+    <string name="companion_offline">同车同步暂离线</string>
+    <string name="companion_count_format">%1$s · %2$d 人同乘</string>
+    <string name="companion_solo_format">%1$s · 独享静谧车厢</string>
+    <string name="companion_stage_title">车厢同乘实况</string>
+    <string name="companion_train_total">全车 %1$d 人</string>
+    <string name="companion_return_seat">回到我的座位</string>
+    <string name="companion_stage_subtitle_peers">共 %1$d 位真实旅客在线专注</string>
+    <string name="companion_stage_subtitle_solo">目前这节车厢只有你，安静享受旅程吧</string>
+    <string name="companion_self_badge">我</string>
+    <string name="companion_boarded_toast">有新旅客上车了</string>
+    <string name="companion_alighted_toast">有同车旅客到站下车</string>
+    <string name="companion_collapse">收起</string>
 </resources>

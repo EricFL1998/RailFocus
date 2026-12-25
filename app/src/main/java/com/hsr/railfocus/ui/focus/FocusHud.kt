@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -68,6 +69,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.BulletTrainIcon
+import com.hsr.railfocus.ui.components.HsrPixelSpiritHeadPortrait
+import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.theme.ContextLine
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
@@ -94,6 +97,7 @@ fun FocusTopStatusPill(
     showRouteToggle: Boolean,
     isRouteExpanded: Boolean,
     onToggleRouteExpanded: () -> Unit,
+    companionAvatarSeeds: List<Int> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val isApproaching = state.overallProgress > 0.9f && !state.isPaused && !state.isDwelling
@@ -179,6 +183,33 @@ fun FocusTopStatusPill(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+
+            val previewSeeds = remember(companionAvatarSeeds) { companionAvatarSeeds.take(3) }
+            if (previewSeeds.isNotEmpty()) {
+                val stackWidth = (20 + (previewSeeds.size - 1) * 12).dp
+                Box(
+                    modifier = Modifier
+                        .width(stackWidth)
+                        .height(20.dp),
+                ) {
+                    previewSeeds.forEachIndexed { index, seed ->
+                        val appearance = remember(seed) { SpiritAppearance.fromSeed(seed) }
+                        Box(
+                            modifier = Modifier
+                                .offset(x = (index * 12).dp)
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(appearance.body.avatarBackdrop),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            HsrPixelSpiritHeadPortrait(
+                                appearance = appearance,
+                                size = 18.dp,
+                            )
+                        }
+                    }
+                }
+            }
 
             if (showRouteToggle) {
                 Icon(

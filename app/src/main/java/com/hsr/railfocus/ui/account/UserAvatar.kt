@@ -5,10 +5,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material3.Icon
@@ -21,52 +25,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.domain.model.AccountUser
 import com.hsr.railfocus.domain.model.AuthState
+import com.hsr.railfocus.ui.components.HsrPixelSpiritHeadPortrait
+import com.hsr.railfocus.ui.components.SpiritAppearance
+import com.hsr.railfocus.ui.components.SpiritBody
+import com.hsr.railfocus.ui.components.SpiritHeadwear
+import com.hsr.railfocus.ui.components.SpiritHeadwearIcon
 import com.hsr.railfocus.ui.theme.pressScale
 
 /**
- * 16 套柔和的铁道风物色调头像配色（与服务端 avatarSeed 0..15 一一对应）
- */
-data class AvatarPalette(
-    val container: Color,
-    val content: Color,
-)
-
-val AVATAR_PALETTES: List<AvatarPalette> = listOf(
-    AvatarPalette(Color(0xFFD3E3FD), Color(0xFF0B57D0)), // 复兴蓝
-    AvatarPalette(Color(0xFFC4EED0), Color(0xFF146C2E)), // 江南青
-    AvatarPalette(Color(0xFFFAD2CF), Color(0xFFB3261E)), // 朱红站牌
-    AvatarPalette(Color(0xFFFEEFC3), Color(0xFF8C5D00)), // 银杏金
-    AvatarPalette(Color(0xFFE8DEF8), Color(0xFF5B3F9B)), // 暮紫
-    AvatarPalette(Color(0xFFC2F0F7), Color(0xFF006473)), // 滨海碧
-    AvatarPalette(Color(0xFFFFDCC2), Color(0xFF8F4C00)), // 晚霞橙
-    AvatarPalette(Color(0xFFF8D8E8), Color(0xFF9E1F63)), // 樱花绯
-    AvatarPalette(Color(0xFFD7E8CD), Color(0xFF34692B)), // 竹林绿
-    AvatarPalette(Color(0xFFDCE1FF), Color(0xFF3B4D9B)), // 霁蓝
-    AvatarPalette(Color(0xFFFFD8E4), Color(0xFF8B2252)), // 梅红
-    AvatarPalette(Color(0xFFCBE8F6), Color(0xFF0F5C7E)), // 晴空蓝
-    AvatarPalette(Color(0xFFE6E0D4), Color(0xFF574C3A)), // 枕木褐
-    AvatarPalette(Color(0xFFD0F0E0), Color(0xFF0E6B4B)), // 翡翠绿
-    AvatarPalette(Color(0xFFF4D9C6), Color(0xFF7D3C19)), // 丹霞陶
-    AvatarPalette(Color(0xFFE0E3EC), Color(0xFF3E4759)), // 钢轨灰蓝
-)
-
-fun avatarPaletteFor(seed: Int): AvatarPalette {
-    val idx = ((seed % AVATAR_PALETTES.size) + AVATAR_PALETTES.size) % AVATAR_PALETTES.size
-    return AVATAR_PALETTES[idx]
-}
-
-/**
  * 统一的 Material 3 Expressive 圆形用户头像组件。
- * - 已登录：按 avatarSeed 展示柔和色调底与昵称/邮箱首字（Pro 旅客附带柔金色外环）
+ * - 已登录：渲染复兴号像素小机宝特写（支持独立机身 + 头饰组合，Pro 旅客附带柔金色外环）
  * - 未登录：展示克制的 tonal 游客人像图标
  */
 @Composable
@@ -94,25 +72,17 @@ fun UserAvatar(
             }
         }
     } else {
-        val palette = remember(user.avatarSeed) { avatarPaletteFor(user.avatarSeed) }
-        val monogram = remember(user.nickname, user.email, user.uid) {
-            val source = user.nickname.trim().ifEmpty { user.email.trim() }
-            source.firstOrNull()?.uppercaseChar()?.toString()
-                ?: user.uid.toString().takeLast(1)
-        }
+        val appearance = remember(user.avatarSeed) { SpiritAppearance.fromSeed(user.avatarSeed) }
         Surface(
             modifier = modifier.size(size),
             shape = CircleShape,
-            color = palette.container,
-            contentColor = palette.content,
+            color = appearance.body.avatarBackdrop,
             border = ringBorder,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = monogram,
-                    fontSize = (size.value * 0.42f).sp,
-                    fontWeight = FontWeight.Black,
-                    color = palette.content,
+                HsrPixelSpiritHeadPortrait(
+                    appearance = appearance,
+                    size = size * 0.90f,
                 )
             }
         }
@@ -151,39 +121,131 @@ fun UserAvatarButton(
 }
 
 /**
- * 头像风格选择器中的单个色圈项
+ * 机身涂装选择器中的单个基础角色项（裸机特写，清晰区分机身与头饰）。
  */
 @Composable
-fun AvatarSeedOption(
-    seed: Int,
-    monogram: String,
+fun SpiritBodyOption(
+    body: SpiritBody,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = remember(seed) { avatarPaletteFor(seed) }
-    val ringColor = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
-    Box(
+    val bareAppearance = remember(body) { SpiritAppearance(body = body, headwear = SpiritHeadwear.NONE) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+
+    Column(
         modifier = modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .border(width = if (selected) 2.5.dp else 0.dp, color = ringColor, shape = CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .width(68.dp)
+            .pressScale(interactionSource)
+            .clip(RoundedCornerShape(20.dp))
+            .background(containerColor)
+            .border(width = if (selected) 2.dp else 0.dp, color = borderColor, shape = RoundedCornerShape(20.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(if (selected) 38.dp else 42.dp)
+                .size(44.dp)
                 .clip(CircleShape)
-                .background(palette.container),
+                .background(body.avatarBackdrop),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = monogram,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Black,
-                color = palette.content,
+            HsrPixelSpiritHeadPortrait(
+                appearance = bareAppearance,
+                size = 38.dp,
             )
         }
+        Text(
+            text = body.displayName,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * 可替换头饰选择器中的单个头饰项。
+ */
+@Composable
+fun SpiritHeadwearOption(
+    headwear: SpiritHeadwear,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val borderColor = if (selected) MaterialTheme.colorScheme.secondary else Color.Transparent
+
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val iconSlotBg = if (isDark) {
+        if (selected) Color(0xFF425247) else Color(0xFF38443C)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+
+    Column(
+        modifier = modifier
+            .width(68.dp)
+            .pressScale(interactionSource)
+            .clip(RoundedCornerShape(20.dp))
+            .background(containerColor)
+            .border(width = if (selected) 2.dp else 0.dp, color = borderColor, shape = RoundedCornerShape(20.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(iconSlotBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            SpiritHeadwearIcon(
+                headwear = headwear,
+                size = 34.dp,
+            )
+        }
+        Text(
+            text = headwear.displayName,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

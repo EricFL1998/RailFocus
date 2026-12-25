@@ -1,0 +1,579 @@
+package com.hsr.railfocus.ui.focus
+
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hsr.railfocus.domain.model.MatchScope
+import com.hsr.railfocus.domain.model.PassengerActivity
+import com.hsr.railfocus.domain.model.PassengerBubble
+import com.hsr.railfocus.domain.model.PassengerDeltaEvent
+import com.hsr.railfocus.domain.model.PassengerPeer
+import com.hsr.railfocus.domain.model.PassengerSyncState
+import com.hsr.railfocus.domain.model.TrainRoomSnapshot
+import com.hsr.railfocus.domain.model.WeatherCondition
+import com.hsr.railfocus.ui.components.SpiritBody
+import com.hsr.railfocus.ui.components.SpiritPose
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.RailFocusTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class FocusCarriageDioramaTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val peers = listOf(
+        PassengerActivity.CODE, PassengerActivity.WORK, PassengerActivity.MUSIC, PassengerActivity.WRITE,
+        PassengerActivity.VIDEO, PassengerActivity.LEARN, PassengerActivity.READ, PassengerActivity.GAME,
+    ).mapIndexed { index, activity ->
+        PassengerPeer(
+            sessionId = index.toString(), activity = activity,
+            avatarSeed = listOf(3, 2, 4, 7, 6, 0, 1, 5)[index],
+            startStationId = "南京南", endStationId = "上海虹桥", isSelf = index == 0,
+        )
+    }
+
+    // 按分配后的横排和深度定位，旅客 ID 或返回顺序不代表座位。
+    private fun ordered(passengers: List<PassengerPeer>): List<PassengerPeer> {
+        val seating = CarriageSeating(HsrCoachClass.SECOND, null)
+        val positions = seating.assign(passengers)
+        val width = seating.lanes.size
+        return passengers.sortedWith(compareBy<PassengerPeer> { positions.getValue(it.sessionId) / width }
+            .thenByDescending { positions.getValue(it.sessionId) % width })
+    }
+
+    private fun fullCoach() = List(30) { i ->
+        peers[i % peers.size].copy(
+            sessionId = i.toString(), isSelf = i == 0,
+            bubble = PassengerBubble("text", "同行${i + 1}", Long.MAX_VALUE),
+        )
+    }
+
+    private fun showCarriage(
+        passengers: List<PassengerPeer>,
+        width: Dp = 394.dp,
+        dark: Boolean = true,
+        walker: String? = null,
+        reduced: Boolean = true,
+        leftward: Boolean = false,
+        delta: PassengerDeltaEvent? = null,
+        weather: () -> WeatherCondition? = { WeatherCondition.CLEAR },
+        isNight: () -> Boolean = { dark },
+    ) {
+        val snapshot = TrainRoomSnapshot(
+            serverTimeMs = 1L, nextPollSec = 30, scope = MatchScope.SEGMENT, scopeLabel = "",
+            totalCount = passengers.size, peerCount = passengers.size - 1, segmentCount = passengers.size,
+            nationwideCount = passengers.size, activityCounts = emptyMap(), peers = passengers,
+        )
+        compose.setContent {
+            RailFocusTheme(darkTheme = dark) {
+                CompositionLocalProvider(LocalReduceMotion provides reduced) {
+                    FocusCarriageDiorama(
+                        syncState = PassengerSyncState.Active(snapshot, latestDelta = delta),
+                        isDwelling = walker != null,
+                        isRunning = true,
+                        leftward = leftward,
+                        onNavigateToAuth = {},
+                        onRetry = {},
+                        weather = weather(),
+                        isNight = isNight(),
+                        previewWalkerSessionId = walker,
+                        modifier = Modifier.width(width).testTag("carriage"),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun labelsFitWhenFullOnCompactScreen() {
+        showCarriage(peers, width = 288.dp)
+
+        val cabin = compose.onNodeWithTag("carriage").fetchSemanticsNode().boundsInRoot
+        val labels = ordered(peers).map {
+            compose.onNodeWithText(it.activity.bubblePhrase).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        labels.forEachIndexed { i, label ->
+            assertTrue(cabin.contains(label.center))
+            labels.take(i - i % 2).forEach { other -> assertFalse(label.overlaps(other)) }
+        }
+        labels.chunked(2).forEach { (front, back) ->
+            assertTrue(back.center.y < front.center.y)
+            assertTrue(back.center.x > front.center.x)
+            assertTrue(front.bottom < cabin.top + cabin.height * 0.53f)
+        }
+    }
+
+    @Test
+    fun obliqueViewProjectsDepthAndKeepsTheAisleOnTheFloor() {
+        for (direction in listOf(-1f, 1f)) {
+            val view = CarriageCamera(200f, Offset(direction, 1f))
+            fun widthAt(z: Float) = view.point(260f, 0f, z).x - view.point(140f, 0f, z).x
+            assertTrue(widthAt(NEAR_Z) > widthAt(REAR_Z) * 1.10f)
+            val near = view.point(200f, -78f, NEAR_Z)
+            val rear = view.point(200f, 0f, REAR_Z)
+            assertTrue("Rear passenger should clear the front label", near.y - rear.y > 24f)
+            val edge = view.point(240f, 0f, REAR_Z)
+            assertTrue((rear.y - edge.y) * direction > 1f)
+            val floor = view.horizontal(0f).map(Offset(240f, REAR_Z))
+            assertEquals(edge.x, floor.x, 0.01f)
+            assertEquals(edge.y, floor.y, 0.01f)
+        }
+    }
+
+    @Test
+    fun completeBanksStackAtRestThenFanOutOneBubblePerPassenger() {
+        compose.mainClock.autoAdvance = false
+        val passengers = fullCoach()
+        showCarriage(passengers, reduced = false)
+        compose.mainClock.advanceTimeBy(100)
+        val bank = ordered(passengers).drop(5).take(5)
+        fun bubbles() = bank.map {
+            compose.onNodeWithText(it.bubble!!.payload).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        val rest = bubbles()
+        assertTrue(rest[1].overlaps(rest[2]))
+        // 前两颗外轮廓相叠，两行文字的中心仍分离。
+        assertTrue(rest[0].center.y - rest[1].center.y > rest[0].height * 0.7f)
+        assertTrue(rest[0].center.y - rest[1].center.y < rest[0].height * 1.5f)
+        val cabin = compose.onNodeWithTag("carriage")
+        cabin.performTouchInput {
+            down(center)
+            moveTo(center + Offset(-width * 0.12f, height * 0.39f), delayMillis = 120)
+        }
+        compose.mainClock.advanceTimeBy(150)
+        val expanded = bubbles()
+        expanded.zipWithNext().forEach { (near, far) ->
+            assertTrue(near.center.y > far.center.y)
+            assertFalse(near.overlaps(far))
+        }
+        cabin.performTouchInput { up() }
+    }
+
+    @Test
+    fun fullSnapshotCanScrollBeyondFirstEightSeats() {
+        val passengers = fullCoach()
+        val last = ordered(passengers).last().bubble!!.payload
+        showCarriage(passengers)
+        compose.onNodeWithText("同行1").assertIsDisplayed()
+        compose.onNodeWithText("全车 30 人").assertIsDisplayed()
+        compose.onNodeWithText(last).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("同行1").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun changingWeatherAndLocalNightOnlyAffectsTheViewOutside() {
+        val weather = mutableStateOf<WeatherCondition?>(WeatherCondition.CLEAR)
+        val night = mutableStateOf(false)
+        showCarriage(peers, dark = false, weather = { weather.value }, isNight = { night.value })
+        fun sample() = compose.onNodeWithTag("carriage").captureToImage().toPixelMap().let { pixels ->
+            // 第一扇窗的天空和上方墙面，避开灯条、云和气泡。
+            val x = (pixels.width * 0.32f).toInt()
+            pixels[x, (pixels.height * 0.21f).toInt()] to pixels[x, (pixels.height * 0.08f).toInt()]
+        }
+        val clear = sample()
+        compose.runOnIdle { weather.value = WeatherCondition.HEAVY_RAIN }
+        val rain = sample()
+        assertNotEquals(clear.first, rain.first)
+        assertEquals(clear.second, rain.second)
+        compose.runOnIdle { night.value = true }
+        val dark = sample()
+        assertTrue(dark.first.luminance() < rain.first.luminance())
+        assertEquals(clear.second, dark.second)
+        compose.onNodeWithText(peers.first().activity.bubblePhrase).assertIsDisplayed()
+    }
+
+    @Test
+    fun boardingPassengersOnlyShowLabelsOnceSeated() {
+        compose.mainClock.autoAdvance = false
+        showCarriage(peers, reduced = false, delta = PassengerDeltaEvent.Boarded(peers, 1L))
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText(peers.first().activity.bubblePhrase).assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(4500)
+        compose.onNodeWithText(peers.first().activity.bubblePhrase).assertIsDisplayed()
+        compose.onNodeWithText(peers.last().activity.bubblePhrase).assertExists()
+    }
+
+    @Test
+    fun liveCountIncludesOtherClassesAndTracksDeparturesWithoutSwitchingCoaches() {
+        val first = peers.first()
+        val same = peers[1]
+        val other = peers[2].copy(seatClass = com.hsr.railfocus.domain.model.PassengerSeatClass.FIRST)
+        val current = mutableStateOf(listOf(first, same, other))
+        compose.setContent {
+            val passengers = current.value
+            val snapshot = TrainRoomSnapshot(
+                1L, 30, MatchScope.SEGMENT, "A->B", passengers.size, passengers.size - 1,
+                passengers.size, 99, emptyMap(), passengers,
+            )
+            RailFocusTheme(darkTheme = true) {
+                CompositionLocalProvider(LocalReduceMotion provides true) {
+                    FocusCarriageDiorama(
+                        syncState = PassengerSyncState.Active(snapshot), isDwelling = false, isRunning = true,
+                        weather = null, isNight = true, onNavigateToAuth = {}, onRetry = {}, seatNumber = "05F",
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("全车 3 人").assertIsDisplayed()
+        compose.onNodeWithText(first.activity.bubblePhrase).assertIsDisplayed()
+        compose.onNodeWithText(other.activity.bubblePhrase).assertDoesNotExist()
+        compose.runOnIdle { current.value = listOf(first, same) }
+        compose.onNodeWithText("全车 2 人").assertIsDisplayed()
+        compose.onNodeWithText(same.activity.bubblePhrase).assertExists()
+        compose.runOnIdle { current.value = listOf(first) }
+        compose.onNodeWithText("全车 1 人").assertIsDisplayed()
+        compose.onNodeWithText(same.activity.bubblePhrase).assertDoesNotExist()
+        compose.runOnIdle { current.value = listOf(first, same, other) }
+        compose.onNodeWithText("全车 3 人").assertIsDisplayed()
+        compose.onNodeWithText(same.activity.bubblePhrase).assertExists()
+        compose.onNodeWithText(other.activity.bubblePhrase).assertDoesNotExist()
+    }
+
+    @Test
+    fun bubbleShowsTheEnteredNameInsteadOfTheAnimationCaption() {
+        showCarriage(listOf(peers.first().copy(focusName = "刷题复习")))
+        compose.onNodeWithText("刷题复习").assertIsDisplayed()
+        compose.onNodeWithText(peers.first().activity.bubblePhrase).assertDoesNotExist()
+    }
+
+    @Test
+    fun passengerFromTheLastRowWalksToTheVacatedSeat() {
+        compose.mainClock.autoAdvance = false
+        val passengers = fullCoach().take(26)
+        val sorted = ordered(passengers)
+        val leaving = sorted[5]
+        val replacement = sorted.last()
+        val departed = mutableStateOf(false)
+        compose.setContent {
+            val current = if (departed.value) passengers - leaving else passengers
+            val snapshot = TrainRoomSnapshot(
+                1L, 30, MatchScope.SEGMENT, "A->B", current.size, current.size - 1,
+                current.size, 99, emptyMap(), current,
+            )
+            val change = if (departed.value) PassengerDeltaEvent.Alighted(listOf(leaving), 100L) else null
+            RailFocusTheme(darkTheme = true) {
+                CompositionLocalProvider(LocalReduceMotion provides false) {
+                    FocusCarriageDiorama(
+                        syncState = PassengerSyncState.Active(snapshot, change), isDwelling = false, isRunning = true,
+                        weather = null, isNight = true, onNavigateToAuth = {}, onRetry = {},
+                        modifier = Modifier.width(394.dp),
+                    )
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(120)
+        val oldLabel = compose.onNodeWithText(leaving.bubble!!.payload)
+        val newLabel = compose.onNodeWithText(replacement.bubble!!.payload)
+        val initial = oldLabel.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center
+        compose.runOnIdle { departed.value = true }
+        compose.mainClock.advanceTimeBy(850)
+        compose.onNodeWithText("全车 25 人").assertIsDisplayed()
+        oldLabel.assertDoesNotExist()
+        newLabel.assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(3_600)
+        val final = newLabel.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center
+        assertEquals(initial.x, final.x, 2f)
+        assertEquals(initial.y, final.y, 2f)
+        compose.onNodeWithText("同行1").assertIsDisplayed()
+    }
+
+    @Test
+    fun walkingPassengerLeavesSeatAndOthersStayVisible() {
+        showCarriage(peers, walker = "3")
+        compose.onNodeWithText("码字记录").assertDoesNotExist()
+        compose.onNodeWithText("听歌放松").assertIsDisplayed()
+    }
+
+    @Test
+    fun diagonalDragHoldsUntilDraggedCloseToSideView() {
+        compose.mainClock.autoAdvance = false
+        showCarriage(peers, reduced = false)
+        val cabin = compose.onNodeWithTag("carriage")
+        val rear = compose.onNodeWithText(ordered(peers)[3].activity.bubblePhrase)
+        val front = compose.onNodeWithText(ordered(peers)[2].activity.bubblePhrase)
+        fun rearCenter() = rear.fetchSemanticsNode().boundsInRoot.center
+        fun separation() = front.fetchSemanticsNode().boundsInRoot.center - rearCenter()
+        compose.mainClock.advanceTimeBy(150)
+        val origin = rearCenter()
+        val restingGap = separation()
+        for ((dx, dy) in listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1)) {
+            val before = rearCenter()
+            cabin.performTouchInput {
+                down(center)
+                moveTo(center + Offset(dx * width * 0.26f, dy * height * 0.33f), delayMillis = 160)
+            }
+            compose.mainClock.advanceTimeBy(150)
+            val during = rearCenter()
+            val gap = separation()
+
+            assertTrue("Reveal the back row: $restingGap -> $gap", gap.y > restingGap.y * 1.32f)
+            assertTrue("Horizontal parallax: $restingGap -> $gap", (gap.x - restingGap.x) * dx > 1f)
+            assertTrue("Panning horizontally: $before -> $during", (during.x - before.x) * dx > 1f)
+            cabin.performTouchInput {
+                advanceEventTime(200)
+                up()
+            }
+            compose.mainClock.advanceTimeBy(1250)
+            assertEquals(during.x, rearCenter().x, 2f)
+            assertEquals(during.y, rearCenter().y, 2f)
+            assertEquals(gap.x, separation().x, 2f)
+            assertEquals(gap.y, separation().y, 2f)
+
+            // 反向拖到距离原点约 5% 面板高度，松手吸附到侧视，横向滚动仍保留。
+            cabin.performTouchInput {
+                down(center)
+                moveTo(center - Offset(dx * width * 0.26f, dy * height * 0.28f), delayMillis = 160)
+            }
+            compose.mainClock.advanceTimeBy(64)
+            val near = separation()
+            cabin.performTouchInput { up() }
+            compose.mainClock.advanceTimeBy(550)
+            assertTrue("Snap should finish moving the camera: $near -> ${separation()}", near != separation())
+            assertEquals(origin.y, rearCenter().y, 2f)
+            assertEquals(restingGap.x, separation().x, 2f)
+            assertEquals(restingGap.y, separation().y, 2f)
+        }
+    }
+
+    @Test
+    fun orbitChangesBothAxesAndCanReverseWithoutCollapsing() {
+        val sideways = CarriageOrbit().drag(Offset(1.3f, 0f))
+        val inward = sideways.drag(Offset(-0.1f, 0f))
+        assertTrue(inward.tilt.x < sideways.tilt.x)
+        assertEquals(0f, inward.tilt.y, 0.001f)
+        val center = inward.drag(Offset(-inward.tilt.x, 0f))
+        assertEquals(0f, center.lift, 0.001f)
+        fun view(pose: CarriageOrbit) = CarriageCamera(200f, pose.tilt, pose.lift)
+        val up = view(center.drag(Offset(0f, -0.7f)))
+        val down = view(center.drag(Offset(0f, 0.7f)))
+        fun gap(camera: CarriageCamera) =
+            camera.point(200f, -45f, NEAR_Z).y - camera.point(200f, -45f, REAR_Z).y
+        assertTrue(gap(down) > gap(up) + 12f)
+        assertTrue(gap(up) > gap(view(CarriageOrbit())) * 3f)
+        // 同一个座椅的前后两个角在左右转动时互换左右顺序，俯视时露出顶面。
+        for (sign in listOf(-1f, 1f)) {
+            val camera = view(center.drag(Offset(sign, 0.8f)))
+            val across = camera.point(200f, -22f, NEAR_Z + 20f) - camera.point(200f, -22f, NEAR_Z - 20f)
+            // 为容纳 5 列座位，俯视时会自动拉远，按相机缩放还原水平视差。
+            assertTrue(across.x * sign / camera.zoom > 10f)
+            assertTrue(across.y > 12f)
+        }
+    }
+
+    @Test
+    fun continuousDragCanCircleAndResumeAfterLiftingFinger() {
+        compose.mainClock.autoAdvance = false
+        showCarriage(peers, reduced = false)
+        val cabin = compose.onNodeWithTag("carriage")
+        val front = compose.onNodeWithText(ordered(peers)[2].activity.bubblePhrase)
+        val back = compose.onNodeWithText(ordered(peers)[3].activity.bubblePhrase)
+        fun gap() = front.fetchSemanticsNode().boundsInRoot.center - back.fetchSemanticsNode().boundsInRoot.center
+        fun move(x: Float, y: Float): Offset {
+            cabin.performTouchInput { moveTo(center + Offset(x * width, y * height), delayMillis = 80) }
+            compose.mainClock.advanceTimeBy(80)
+            return gap()
+        }
+        compose.mainClock.advanceTimeBy(150)
+        val rest = gap()
+        cabin.performTouchInput { down(center) }
+        val left = move(-0.3f, 0f)
+        assertEquals(rest.x, left.x, 6f)
+        val down = move(-0.3f, 0.3f)
+        assertTrue(down.x < rest.x - 10f)
+        val up = move(-0.3f, -0.3f)
+        assertTrue(down.y > up.y + 8f)
+        val crossed = move(-0.24f, 0f)
+        assertTrue(crossed.y > rest.y * 1.8f)
+        cabin.performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(1400)
+        assertEquals(crossed.y, gap().y, 1f)
+        cabin.performTouchInput { down(center) }
+        move(0.16f, 0.3f)
+        val right = move(0.46f, 0f)
+        assertTrue(right.x > rest.x + 10f)
+        assertTrue(right.y > rest.y * 1.8f)
+        cabin.performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(1600)
+        assertEquals(right.x, gap().x, 2f)
+        assertEquals(right.y, gap().y, 2f)
+    }
+
+    @Test
+    fun reducedMotionHoldsTheAngleAndSnapsWithoutAnimationOnReturnTrain() {
+        showCarriage(peers, reduced = true, leftward = true)
+        val cabin = compose.onNodeWithTag("carriage")
+        val front = compose.onNodeWithText(ordered(peers)[2].activity.bubblePhrase)
+        val back = compose.onNodeWithText(ordered(peers)[3].activity.bubblePhrase)
+        fun gap() = front.fetchSemanticsNode().boundsInRoot.center - back.fetchSemanticsNode().boundsInRoot.center
+        val side = gap()
+        cabin.performTouchInput {
+            down(center)
+            moveTo(center + Offset(width * 0.2f, height * 0.28f))
+            up()
+        }
+        val held = gap()
+        assertTrue(held.y > side.y * 1.5f)
+        cabin.performTouchInput { down(center); up() }
+        assertEquals(held, gap())
+        cabin.performTouchInput {
+            down(center)
+            moveTo(center - Offset(width * 0.18f, height * 0.23f))
+            up()
+        }
+        assertEquals(side.x, gap().x, 2f)
+        assertEquals(side.y, gap().y, 2f)
+    }
+
+    @Test
+    fun returnJourneyFlipsTheCarriageAndScrollDirection() {
+        val west = com.hsr.railfocus.domain.model.Station.DEFAULT
+        val east = west.copy(lng = west.lng + 2)
+        val outbound = FocusSessionUiState(startStation = west, endStation = east)
+        val inbound = outbound.copy(startStation = east, endStation = west)
+        assertFalse(outbound.isCarriageLeftward)
+        assertTrue(inbound.isCarriageLeftward)
+        val passengers = fullCoach()
+        val seats = ordered(passengers)
+        showCarriage(passengers, leftward = inbound.isCarriageLeftward)
+        val cabin = compose.onNodeWithTag("carriage")
+        val self = compose.onNodeWithText("同行1")
+        val next = compose.onNodeWithText(seats[5].bubble!!.payload)
+        assertTrue(self.fetchSemanticsNode().boundsInRoot.center.x > next.fetchSemanticsNode().boundsInRoot.center.x)
+        cabin.performTouchInput { swipeRight() }
+        compose.onNodeWithText(seats.last().bubble!!.payload).assertIsDisplayed()
+        cabin.performTouchInput { swipeLeft() }
+        self.assertIsDisplayed()
+    }
+
+    @Test
+    fun propsStayClearOfTheSeatAheadAtTheEdgesOfTheOrbit() {
+        val palette = CarriagePalette(androidx.compose.material3.darkColorScheme())
+        // 分别渲染乘客和相邻座椅的轮廓。两者分层后即使遮挡看不出来，也能找到交叠像素。
+        fun mask(draw: DrawScope.() -> Unit): IntArray {
+            val image = ImageBitmap(240, 240)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(240f, 240f), draw)
+            return IntArray(240 * 240).also { image.asAndroidBitmap().getPixels(it, 0, 240, 0, 0, 240, 240) }
+        }
+        for (sign in listOf(-1f, 1f)) {
+            for (tilt in listOf(-1f, 1f)) {
+                val view = CarriageCamera(220f, Offset(sign, tilt), viewWidth = 440f)
+                val x = 220f + sign * 205f - SEAT_PITCH * 0.5f
+                val center = view.point(x + SEAT_PITCH * 0.5f, -40f, NEAR_Z)
+                fun silhouette(draw: DrawScope.() -> Unit) = mask {
+                    scale(2f, 2f, Offset.Zero) { translate(60f - center.x, 60f - center.y, draw) }
+                }
+                val seat = silhouette {
+                    val chair = model(view, x + SEAT_PITCH, 0f, NEAR_Z, 1f)
+                    chair.drawSeat(palette, false)
+                    chair.drawArmrest(palette)
+                }
+                assertTrue(seat.any { it != 0 })
+                val position = CarriagePosition(x, NEAR_Z, 1f, SpiritPose.SEATED)
+                for (activity in PassengerActivity.entries) {
+                    val passenger = silhouette {
+                        drawPassenger(view, peers.first().copy(activity = activity), position, 0L, true)
+                    }
+                    assertTrue(passenger.any { it != 0 })
+                    assertFalse("Collision at $sign, $tilt with $activity", seat.indices.any { i ->
+                        seat[i] ushr 24 > 64 && passenger[i] ushr 24 > 64
+                    })
+                }
+            }
+        }
+    }
+
+    @Test
+    fun onlySeatedPassengersWithMotionEnabledLookAround() {
+        val peer = peers.first { it.activity == PassengerActivity.MUSIC }
+        val seed = peer.sessionId.hashCode() and Int.MAX_VALUE
+        val times = 0L until 7_200_000L step 100L
+        val rest = times.first { passengerHeadYaw(seed, it) == RESTING_HEAD_YAW }
+        val left = times.first { passengerHeadYaw(seed, it) < -0.2f }
+        val right = times.first { passengerHeadYaw(seed, it) > 0.65f }
+        val camera = CarriageCamera(64f, Offset.Zero)
+        fun frame(time: Long, pose: SpiritPose = SpiritPose.SEATED, reduced: Boolean = false): android.graphics.Bitmap {
+            val image = ImageBitmap(128, 128)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(128f, 128f)) {
+                translate(0f, -116f) {
+                    val position = CarriagePosition(64f, NEAR_Z, 1f, pose)
+                    drawPassenger(camera, peer, position, clockMs = 0L, reduceMotion = reduced, headClockMs = time)
+                }
+            }
+            return image.asAndroidBitmap()
+        }
+        val still = frame(rest)
+        assertFalse(still.sameAs(frame(left)))
+        assertFalse(still.sameAs(frame(right)))
+        assertFalse(frame(left).sameAs(frame(right)))
+        assertTrue(frame(left, reduced = true).sameAs(frame(right, reduced = true)))
+        assertTrue(frame(left, SpiritPose.WALKING).sameAs(frame(right, SpiritPose.WALKING)))
+    }
+
+    @Test
+    fun activityPropsChangeIndependentlyOfBlinkingAndBreathing() {
+        fun frame(activity: PassengerActivity, time: Long): android.graphics.Bitmap {
+            val image = ImageBitmap(128, 128)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(128f, 128f)) {
+                scale(4f, 4f, Offset.Zero) {
+                    model(CarriageCamera(16f, Offset.Zero), 0f, -224f, 0f, 1f)
+                        .drawActivity(activity, SpiritBody.GREEN, time)
+                }
+            }
+            return image.asAndroidBitmap()
+        }
+        for (activity in PassengerActivity.entries - PassengerActivity.OTHER) {
+            assertFalse(activity.name, frame(activity, 0L).sameAs(frame(activity, 3790L)))
+        }
+    }
+
+    @Test
+    fun reducedMotionStillAllowsScrollingToLastSeatAndBack() {
+        val passengers = fullCoach()
+        val last = ordered(passengers).last().bubble!!.payload
+        showCarriage(passengers, dark = false)
+        val cabin = compose.onNodeWithTag("carriage")
+        val still = cabin.captureToImage().asAndroidBitmap()
+        compose.mainClock.advanceTimeBy(550)
+        assertTrue(still.sameAs(cabin.captureToImage().asAndroidBitmap()))
+        cabin.performTouchInput { swipeLeft() }
+        compose.onNodeWithText(last).assertIsDisplayed()
+
+        cabin.performTouchInput { swipeRight() }
+        compose.onNodeWithText("同行1").assertIsDisplayed()
+    }
+}

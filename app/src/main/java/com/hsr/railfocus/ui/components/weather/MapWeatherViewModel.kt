@@ -75,7 +75,7 @@ internal fun WeatherPanel(
 }
 
 @Composable
-private fun rememberNightAt(coordinates: Pair<Double, Double>): Boolean {
+internal fun rememberNightAt(coordinates: Pair<Double, Double>): Boolean {
     val owner = LocalLifecycleOwner.current
     val initial = remember { isNightNow(coordinates.first, coordinates.second) }
     return produceState(initialValue = initial, key1 = owner, key2 = coordinates) {

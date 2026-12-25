@@ -21,6 +21,20 @@ class FocusTypeRepositoryTest {
     private val repository = FocusTypeRepository(dao, prefs)
 
     @Test
+    fun editedPresetNameIsNotResetAndLegacyNamesArePreserved() = runTest {
+        val scene = FocusType.DEFAULT_LIST.first().copy(displayName = "练算法")
+        every { dao.getAllFlow() } returns flowOf(listOf(scene.toEntity()))
+        every { prefs.pausedAppsByScene } returns flowOf(emptyMap())
+        assertEquals("练算法", repository.getFocusTypesFlow().first().single().displayName)
+        val old = scene.copy(displayName = "这是旧版长名字")
+        coEvery { dao.getById(scene.id) } returns old.toEntity()
+        repository.saveFocusType(old)
+        coVerify { dao.insert(old.toEntity()) }
+        val invalid = runCatching { repository.saveFocusType(scene.copy(displayName = "新的长名字")) }
+        assertTrue(invalid.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test
     fun pausedAppsUseSceneIdAndLeaveNotificationsAlone() = runTest {
         val scene = FocusType.DEFAULT_LIST.first().copy(allowedAppPackages = "app.chat")
         val other = scene.copy(id = "another")

@@ -49,7 +49,7 @@ class AccountSettingsViewModel @Inject constructor(
             _uiState.update { it.copy(isBusy = true, error = null, message = null) }
             when (val res = authRepository.updateProfile(avatarSeed = seed)) {
                 is AccountResult.Success -> _uiState.update {
-                    it.copy(isBusy = false, message = "头像配色已更新")
+                    it.copy(isBusy = false, message = "小机宝形象已更新")
                 }
                 is AccountResult.Error -> _uiState.update {
                     it.copy(isBusy = false, error = res.message)

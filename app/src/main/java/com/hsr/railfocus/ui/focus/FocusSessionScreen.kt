@@ -43,13 +43,18 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.service.FocusTimerService
 import com.hsr.railfocus.ui.components.CompletionOverlay
-import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.components.MapLibreView
 import com.hsr.railfocus.ui.components.RouteProgressionStrip
+import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
+import com.hsr.railfocus.ui.components.weather.MapWeatherViewModel
+import com.hsr.railfocus.ui.components.weather.rememberNightAt
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import kotlinx.coroutines.delay
@@ -74,9 +79,11 @@ fun FocusSessionScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     showMap: Boolean = true,
+    onNavigateToAuth: () -> Unit = {},
     viewModel: FocusSessionViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val passengerSyncState by viewModel.passengerSyncState.collectAsStateWithLifecycle()
     val hasJournalEntries by viewModel.hasJournalEntries.collectAsStateWithLifecycle()
     val keepScreenOnEnabled by viewModel.keepScreenOnEnabled.collectAsStateWithLifecycle()
     val ambientEnabled by viewModel.ambientSoundEnabled.collectAsStateWithLifecycle()
@@ -86,7 +93,7 @@ fun FocusSessionScreen(
 
     var showStopConfirm by remember { mutableStateOf(false) }
     var pureModeOverride by remember { mutableStateOf<Boolean?>(null) }
-    var routeStripOverride by remember { mutableStateOf<Boolean?>(null) }
+    var carriageExpanded by remember { mutableStateOf(false) }
     var chromeAlpha by remember { mutableFloatStateOf(1f) }
 
     val reduceMotion = LocalReduceMotion.current
@@ -114,7 +121,8 @@ fun FocusSessionScreen(
 
     val isPureMode = pureModeOverride ?: (focusDensity == "pure")
     val isFullDensity = focusDensity == "full"
-    val isRouteExpanded = routeStripOverride ?: isFullDensity
+    val isCarriageSyncDisabled = passengerSyncState is com.hsr.railfocus.domain.model.PassengerSyncState.Disabled
+    val isTopPanelExpanded = carriageExpanded
 
     // 屏幕常亮（同时尊重全局设置与专注场景配置）
     val shouldKeepScreenOn = (keepScreenOnEnabled && (uiState.focusType?.keepScreenOn ?: true)) && uiState.isRunning
@@ -220,27 +228,77 @@ fun FocusSessionScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val seating = remember(uiState.journeyId, uiState.coach, uiState.seatNumber) {
+                    CarriageSeating(uiState.coach, uiState.seatNumber)
+                }
+                val companionAvatarSeeds = when (val s = passengerSyncState) {
+                    is com.hsr.railfocus.domain.model.PassengerSyncState.Active ->
+                        s.snapshot.peers.sortedByDescending { it.isSelf }.take(3).map { it.avatarSeed }
+                    is com.hsr.railfocus.domain.model.PassengerSyncState.Offline ->
+                        s.lastSnapshot?.peers?.sortedByDescending { it.isSelf }?.take(3)?.map { it.avatarSeed }.orEmpty()
+                    else -> emptyList()
+                }
+                val canToggleTopPanel = !isCarriageSyncDisabled || routeStations.size >= 2
+
                 FocusTopStatusPill(
                     state = uiState,
-                    showRouteToggle = routeStations.size >= 2,
-                    isRouteExpanded = isRouteExpanded,
-                    onToggleRouteExpanded = { routeStripOverride = !isRouteExpanded },
+                    showRouteToggle = canToggleTopPanel,
+                    isRouteExpanded = isTopPanelExpanded,
+                    onToggleRouteExpanded = {
+                        val next = !carriageExpanded
+                        carriageExpanded = next
+                        if (next && !isCarriageSyncDisabled) {
+                            viewModel.refreshCompanionRoom()
+                        }
+                    },
+                    companionAvatarSeeds = companionAvatarSeeds,
                     modifier = Modifier.graphicsLayer { alpha = chromeAlpha },
                 )
 
-                AnimatedVisibility(
-                    visible = isRouteExpanded && routeStations.size >= 2,
-                    enter = fadeIn(tween(Motion.Base)) + expandVertically(tween(Motion.Base)),
-                    exit = fadeOut(tween(Motion.Fast)) + shrinkVertically(tween(Motion.Fast)),
-                ) {
-                    RouteProgressionStrip(
-                        stations = routeStations,
-                        currentStation = uiState.currentStation,
-                        nextStation = uiState.nextStation,
-                        progressPercent = (uiState.overallProgress.coerceIn(0f, 1f) * 100f).roundToInt(),
-                        isDwelling = uiState.isDwelling,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                // 关闭同车同步时，顶部胶囊降级展开站序条；开启时直接展开纯净高铁车厢视图
+                if (isCarriageSyncDisabled) {
+                    AnimatedVisibility(
+                        visible = isTopPanelExpanded && routeStations.size >= 2,
+                        enter = fadeIn(tween(Motion.Base)) + expandVertically(tween(Motion.Base)),
+                        exit = fadeOut(tween(Motion.Fast)) + shrinkVertically(tween(Motion.Fast)),
+                    ) {
+                        RouteProgressionStrip(
+                            stations = routeStations,
+                            currentStation = uiState.currentStation,
+                            nextStation = uiState.nextStation,
+                            progressPercent = (uiState.overallProgress.coerceIn(0f, 1f) * 100f).roundToInt(),
+                            isDwelling = uiState.isDwelling,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                } else {
+                    AnimatedVisibility(
+                        visible = isTopPanelExpanded,
+                        enter = fadeIn(tween(Motion.Base)) + expandVertically(tween(Motion.Base)),
+                        exit = fadeOut(tween(Motion.Fast)) + shrinkVertically(tween(Motion.Fast)),
+                    ) {
+                        val lifecycle = LocalLifecycleOwner.current.lifecycle
+                        LaunchedEffect(viewModel, lifecycle) {
+                            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.watchCarriage() }
+                        }
+                        val weather = hiltViewModel<MapWeatherViewModel>()
+                        val condition by weather.condition.collectAsStateWithLifecycle()
+                        val coordinates by weather.coordinates.collectAsStateWithLifecycle()
+                        FocusCarriageDiorama(
+                            syncState = passengerSyncState,
+                            coach = uiState.coach,
+                            seating = seating,
+                            seatNumber = uiState.seatNumber,
+                            leftward = uiState.isCarriageLeftward,
+                            isDwelling = uiState.isDwelling,
+                            isRunning = uiState.isRunning,
+                            weather = condition,
+                            isNight = rememberNightAt(coordinates),
+                            onNavigateToAuth = onNavigateToAuth,
+                            onRetry = viewModel::refreshCompanionRoom,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }

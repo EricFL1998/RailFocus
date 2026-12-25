@@ -1,0 +1,722 @@
+package com.hsr.railfocus.ui.focus
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hsr.railfocus.R
+import com.hsr.railfocus.domain.model.PassengerDeltaEvent
+import com.hsr.railfocus.domain.model.PassengerPeer
+import com.hsr.railfocus.domain.model.PassengerSyncState
+import com.hsr.railfocus.domain.model.TrainRoomSnapshot
+import com.hsr.railfocus.domain.model.WeatherCondition
+import com.hsr.railfocus.ui.components.SpiritPose
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.pressScale
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+/**
+ * 车门批量上车/下车自适应变速计划：
+ * 无论同时上车 1 人还是 20 人，总进站落座时长始终控制在 [MAX_TOTAL_BOARDING_MS] 内。
+ */
+data class BoardingTimingPlan(
+    val walkDurationMs: Long,
+    val staggerMs: Long,
+    val totalWindowMs: Long,
+)
+
+object CarriageBoardingScheduler {
+    const val MAX_TOTAL_BOARDING_MS: Long = 4_200L
+    const val SINGLE_WALK_MS: Long = 1_800L
+    const val MIN_WALK_MS: Long = 520L
+
+    fun computePlan(passengerCount: Int): BoardingTimingPlan {
+        if (passengerCount <= 0) {
+            return BoardingTimingPlan(0L, 0L, 0L)
+        }
+        if (passengerCount == 1) {
+            return BoardingTimingPlan(
+                walkDurationMs = SINGLE_WALK_MS,
+                staggerMs = 0L,
+                totalWindowMs = SINGLE_WALK_MS,
+            )
+        }
+        val walkMs = (SINGLE_WALK_MS / sqrt(passengerCount.toFloat()))
+            .toLong()
+            .coerceIn(MIN_WALK_MS, 1_450L)
+        val remainingBudget = (MAX_TOTAL_BOARDING_MS - walkMs).coerceAtLeast(0L)
+        val staggerMs = (remainingBudget / (passengerCount - 1)).coerceIn(0L, 480L)
+        val totalMs = staggerMs * (passengerCount - 1) + walkMs
+        return BoardingTimingPlan(
+            walkDurationMs = walkMs,
+            staggerMs = staggerMs,
+            totalWindowMs = totalMs,
+        )
+    }
+}
+
+private const val WALKER_SCALE = 1.06f
+
+private data class DoorTransitAnimation(
+    val peer: PassengerPeer,
+    val seatSlot: CarriageSeatSlot,
+    val isBoarding: Boolean,
+    val startMs: Long,
+    val durationMs: Long,
+    val fromSeat: CarriageSeatSlot? = null,
+)
+
+private data class AisleStrollAnimation(
+    val sessionId: String,
+    val seatSlot: CarriageSeatSlot,
+    val targetX: Float,
+    val startMs: Long,
+    val walkOutMs: Long = 1_500L,
+    val pauseMs: Long = 2_100L,
+    val walkBackMs: Long = 1_500L,
+) {
+    val endMs: Long get() = startMs + walkOutMs + pauseMs + walkBackMs
+}
+
+/** 从侧面看向同车旅客和窗外。停站或有旅客上下车时开启左侧移门。 */
+@Composable
+internal fun FocusCarriageDiorama(
+    syncState: PassengerSyncState,
+    isDwelling: Boolean,
+    isRunning: Boolean,
+    weather: WeatherCondition?,
+    isNight: Boolean,
+    onNavigateToAuth: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    previewDoorOpen: Float? = null,
+    previewWalkerSessionId: String? = null,
+    leftward: Boolean = false,
+    coach: HsrCoachClass = HsrCoachClass.SECOND,
+    seatNumber: String? = null,
+    seating: CarriageSeating = remember(coach, seatNumber) { CarriageSeating(coach, seatNumber) },
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val snapshot: TrainRoomSnapshot? = when (syncState) {
+        is PassengerSyncState.Active -> syncState.snapshot
+        is PassengerSyncState.Offline -> syncState.lastSnapshot
+        else -> null
+    }
+    val latestDelta: PassengerDeltaEvent? = (syncState as? PassengerSyncState.Active)?.latestDelta
+
+    var seatAssignments by remember(seating) { mutableStateOf(emptyMap<String, Int>()) }
+    val activePeers = remember(snapshot?.peers, coach) {
+        snapshot?.peers?.filter { it.seatClass == coach.seatClass }.orEmpty()
+    }
+
+    // 帧时钟（驱动呼吸、眨眼、车窗云移、车门进出与偶发散步）
+    var clockMs by remember { mutableLongStateOf(0L) }
+    // 使用单调帧时间安排偶发转头，收起再展开不会重播刚才的动作。
+    var headClockMs by remember { mutableLongStateOf(android.os.SystemClock.uptimeMillis()) }
+    var doorTransits by remember { mutableStateOf<List<DoorTransitAnimation>>(emptyList()) }
+    var activeStroll by remember { mutableStateOf<AisleStrollAnimation?>(null) }
+    var nextStrollAtMs by remember { mutableLongStateOf(6_500L) }
+    var inspecting by remember { mutableStateOf(false) }
+    var strollRotationIdx by remember { mutableStateOf(0) }
+    var lastHandledDeltaAt by remember { mutableLongStateOf(-1L) }
+
+    // 每两排一扇窗，末排有人离车时，等动画结束再缩短车厢。
+    val lastSeat = maxOf(
+        seatAssignments.values.maxOrNull() ?: seating.ownSeat,
+        doorTransits.maxOfOrNull { maxOf(it.seatSlot.index, it.fromSeat?.index ?: -1) } ?: -1,
+        activePeers.lastIndex,
+    )
+    val rowCount = maxOf(coach.rows, lastSeat / seating.lanes.size + 1)
+    val cabin = remember(rowCount, coach) { CarriageLayout(rowCount, coach) }
+    val slots = remember(cabin) { List(cabin.seatCount) { CarriageSeatSlot(it, cabin.lanes) } }
+
+    LaunchedEffect(seating, activePeers, latestDelta, reduceMotion) {
+        val before = seatAssignments
+        seatAssignments = seating.assign(activePeers)
+        val ids = seatAssignments.keys
+
+        if (reduceMotion) {
+            activeStroll = null
+            doorTransits = emptyList()
+            latestDelta?.let { lastHandledDeltaAt = it.atMs }
+            return@LaunchedEffect
+        }
+        if (activeStroll?.sessionId !in ids) activeStroll = null
+        val delta = latestDelta ?: return@LaunchedEffect
+        if (delta.atMs == lastHandledDeltaAt) return@LaunchedEffect
+        lastHandledDeltaAt = delta.atMs
+        val leaving = when (delta) {
+            is PassengerDeltaEvent.Alighted -> delta.peers
+            is PassengerDeltaEvent.Exchanged -> delta.alighted
+            else -> emptyList()
+        }.filter { it.sessionId in before }
+        val arriving = when (delta) {
+            is PassengerDeltaEvent.Boarded -> delta.peers
+            is PassengerDeltaEvent.Exchanged -> delta.boarded
+            else -> emptyList()
+        }.filter { it.sessionId in ids }
+        val passengers = leaving + arriving
+        if (passengers.isEmpty()) return@LaunchedEffect
+        val plan = CarriageBoardingScheduler.computePlan(passengers.size)
+        val doorLeadMs = minOf(260L, CarriageBoardingScheduler.MAX_TOTAL_BOARDING_MS - plan.totalWindowMs)
+        val newItems = passengers.mapIndexed { idx, peer ->
+            val boarding = idx >= leaving.size
+            val assignments = if (boarding) seatAssignments else before
+            DoorTransitAnimation(
+                peer = peer,
+                seatSlot = CarriageSeatSlot(assignments.getValue(peer.sessionId), seating.lanes),
+                isBoarding = boarding,
+                startMs = clockMs + doorLeadMs + idx * plan.staggerMs,
+                durationMs = plan.walkDurationMs,
+            )
+        }
+        // 补位者已经在车上，直接从原座经走道进入空位，不重复进门或计数。
+        val transfers = activePeers.mapNotNull { peer ->
+            val from = before[peer.sessionId] ?: return@mapNotNull null
+            val to = seatAssignments.getValue(peer.sessionId)
+            if (from == to) return@mapNotNull null
+            val departure = newItems.firstOrNull { !it.isBoarding && it.seatSlot.index == to }
+            val start = (departure?.startMs ?: clockMs) + plan.walkDurationMs / 5L
+            DoorTransitAnimation(
+                peer = peer,
+                seatSlot = CarriageSeatSlot(to, seating.lanes),
+                isBoarding = false,
+                startMs = start,
+                durationMs = minOf(1_300L, clockMs + CarriageBoardingScheduler.MAX_TOTAL_BOARDING_MS - start),
+                fromSeat = CarriageSeatSlot(from, seating.lanes),
+            )
+        }
+        val updated = newItems + transfers
+        val replaced = updated.mapTo(mutableSetOf()) { it.peer.sessionId }
+        doorTransits = doorTransits.filterNot { it.peer.sessionId in replaced } + updated
+        activeStroll = null
+    }
+
+    // 帧循环（仅在车厢面板展开且未开启减弱动效时运行）
+    var sceneryScroll by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(reduceMotion, isRunning, isDwelling, activePeers, cabin, previewWalkerSessionId) {
+        if (reduceMotion) return@LaunchedEffect
+        var prevFrame = -1L
+        while (true) {
+            withFrameMillis { frameMs ->
+                val dt = if (prevFrame < 0L) 16L else (frameMs - prevFrame).coerceIn(0L, 64L)
+                prevFrame = frameMs
+                clockMs += dt
+                headClockMs = frameMs
+
+                if (isRunning && !isDwelling) {
+                    sceneryScroll = (sceneryScroll + dt * 0.000024f) % 1f
+                }
+
+                // 清理已完成的车门进出动画
+                if (doorTransits.any { clockMs >= it.startMs + it.durationMs }) {
+                    doorTransits = doorTransits.filter { clockMs < it.startMs + it.durationMs }
+                }
+
+                // 清理已完成的过道散步
+                val stroll = activeStroll
+                if (stroll != null && clockMs >= stroll.endMs) {
+                    activeStroll = null
+                    nextStrollAtMs = clockMs + 7_500L + ((strollRotationIdx * 1_700L) % 5_000L)
+                }
+
+                // 无车门进出时，偶尔挑一位已就座的旅客起来沿过道走走再回座
+                if (!inspecting && previewWalkerSessionId == null && activeStroll == null && doorTransits.isEmpty() &&
+                    activePeers.isNotEmpty() && clockMs >= nextStrollAtMs
+                ) {
+                    val candidate = activePeers[strollRotationIdx % activePeers.size]
+                    strollRotationIdx += 1
+                    val slotIdx = seatAssignments[candidate.sessionId]
+                    if (slotIdx != null) {
+                        val slot = CarriageSeatSlot(slotIdx, seating.lanes)
+                        // 在邻座旁稍作停留
+                        val targetX = cabin.aisleStops
+                            .filter { abs(it - slot.x) >= 54f }
+                            .minByOrNull { abs(it - slot.x) }
+                            ?: cabin.aisleStops.first()
+                        activeStroll = AisleStrollAnimation(
+                            sessionId = candidate.sessionId,
+                            seatSlot = slot,
+                            targetX = targetX,
+                            startMs = clockMs,
+                        )
+                    } else {
+                        nextStrollAtMs = clockMs + 5_000L
+                    }
+                }
+            }
+        }
+    }
+
+    val doorShouldBeOpen = isDwelling || doorTransits.isNotEmpty()
+    val animatedDoorOpen by animateFloatAsState(
+        targetValue = if (doorShouldBeOpen) 1f else 0f,
+        animationSpec = tween(durationMillis = 480),
+        label = "carriage_door_open",
+    )
+    val colors = MaterialTheme.colorScheme
+    val palette = remember(colors) { CarriagePalette(colors) }
+    val transitIds = remember(doorTransits) { doorTransits.map { it.peer.sessionId }.toSet() }
+    val walkingId = activeStroll?.sessionId ?: previewWalkerSessionId
+    val seated = activePeers.associateBy { seatAssignments[it.sessionId] }
+    val seats = slots.mapIndexed { index, slot ->
+        slot to seated[index]?.takeUnless { it.sessionId in transitIds || it.sessionId == walkingId }
+    }
+
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        CarriageViewport(
+            cabin, palette, reduceMotion, leftward, Modifier.fillMaxWidth(),
+            ownColumn = seating.ownColumn,
+            counter = { if (snapshot != null) TrainCounter(snapshot.totalCount, palette) },
+            onInspecting = { held ->
+                inspecting = held
+                // 松手后稍等再安排散步，避免观察中的乘客突然离座。
+                if (!held) nextStrollAtMs = maxOf(nextStrollAtMs, clockMs + 2_200L)
+            },
+        ) { orbit, travel, viewWidth ->
+            val unit = maxWidth / cabin.width
+            val camera by remember(orbit, travel, viewWidth) {
+                derivedStateOf {
+                    val view = orbit()
+                    CarriageCamera(viewWidth / 2f + travel(), view.tilt, view.lift, viewWidth, cabin.wallZ)
+                }
+            }
+            CarriageCanvas(cabin) { drawFloor(palette, cabin, camera) }
+            // 门、窗框、灯和窗外的裁剪路径都在同一块竖直墙面上。
+            Box(
+                Modifier.fillMaxSize().drawWithContent {
+                    onPlane(camera.wall(size.width / cabin.width)) { this@drawWithContent.drawContent() }
+                },
+            ) {
+                CarriageCanvas(cabin) { drawCabinShell(palette, cabin) }
+                CarriageWindows(
+                    cabin, weather, isNight, palette.dark, { orbit().tilt }, travel,
+                    scroll = { sceneryScroll },
+                    clock = { if (reduceMotion) 0L else clockMs },
+                )
+                CarriageCanvas(cabin) {
+                    val open = previewDoorOpen ?: if (reduceMotion) {
+                        if (doorShouldBeOpen) 1f else 0f
+                    } else {
+                        animatedDoorOpen
+                    }
+                    drawCabinDoor(open.coerceIn(0f, 1f), palette)
+                }
+            }
+
+            // 按真实横向深度从窗侧画到近侧。侧视为本人留出视线，斜拖后恢复全部座位。
+            val groups = seats.chunked(cabin.lanes.size)
+            val primary = groups.map { group ->
+                group.firstOrNull { it.second?.isSelf == true } ?: group.lastOrNull { it.second != null }
+            }
+            for ((laneIndex, row) in cabin.lanes.withIndex()) {
+                val rowSeats = groups.map { it[laneIndex] }
+                val outerEdge = cabin.lanes.getOrNull(laneIndex - 1)?.rear != row.rear
+                val nextZ = cabin.lanes.getOrNull(laneIndex + 1)?.z ?: Float.POSITIVE_INFINITY
+                CarriageCanvas(cabin) {
+                    val view = camera
+                    val now = clockMs
+                    for ((slot, peer) in rowSeats) {
+                        if (!view.visible(slot.x, row.z)) continue
+                        val focus = primary[slot.column]?.first
+                        val hidden = focus != null && slot.row.z > focus.row.z
+                        if (hidden && view.reveal < 0.12f) continue
+                        // 侧视时逐步露出前景，避免座位突然盖住本人。
+                        val cut = if (hidden && view.reveal < 0.85f) {
+                            val floor = view.point(slot.x, 0f, row.z).y
+                            floor + 20f - (view.reveal - 0.12f) * 178f
+                        } else 0f
+                        clipRect(top = cut.coerceAtLeast(0f), bottom = CABIN_HEIGHT, right = cabin.width) {
+                            val chair = model(
+                                view, slot.x, 0f, row.z, row.scale * view.figureScale,
+                                depthScale = row.depthScale,
+                            )
+                            onPlane(view.horizontal(0f)) {
+                                val radius = 24f * view.figureScale
+                                drawOval(palette.shadow, Offset(slot.x - radius, row.z - radius), Size(radius * 2f, radius * 2f))
+                            }
+                            chair.drawSeat(palette, row.rear, peer?.isSelf == true, outerEdge)
+                            if (peer != null) {
+                                if (focus != slot && view.reveal < 0.45f) {
+                                    val cutoff = -41.5f * (1f - view.reveal / 0.45f)
+                                    clipRect(bottom = view.point(slot.x, cutoff, row.z).y, right = cabin.width) {
+                                        drawPassenger(view, peer, slot.seated, now, reduceMotion, headClockMs)
+                                    }
+                                } else {
+                                    drawPassenger(view, peer, slot.seated, now, reduceMotion, headClockMs)
+                                }
+                            }
+                            chair.drawArmrest(palette, own = peer?.isSelf == true)
+                        }
+                    }
+
+                    if (doorTransits.isEmpty() && walkingId == null) return@CarriageCanvas
+                    fun drawWalker(peer: PassengerPeer, position: CarriagePosition) {
+                        if ((laneIndex > 0 && position.z < row.z) || position.z >= nextZ) return
+                        drawPassenger(view, peer, position, now, reduceMotion, headClockMs)
+                        if (position.pose == SpiritPose.SEATED) {
+                            model(
+                                view, position.x, 0f, position.z, position.scale * view.figureScale,
+                                depthScale = row.depthScale,
+                            ).drawArmrest(palette)
+                        }
+                    }
+                    for (transit in doorTransits) {
+                        drawWalker(transit.peer, transit.position(now) ?: continue)
+                    }
+                    activePeers.firstOrNull { it.sessionId == walkingId }?.let { walker ->
+                        val position = activeStroll?.let { evaluateStrollPosition(it, now) }
+                            ?: CarriagePosition(204f, AISLE_Z, WALKER_SCALE, SpiritPose.WALKING, 0.22f)
+                        drawWalker(walker, position)
+                    }
+                }
+            }
+
+            // 侧视时后排气泡像一摞对话，俯视时每一条都回到自己头顶。
+            for (i in groups.indices) {
+                val main = primary[i]?.first ?: continue
+                val group = groups[i].filter { it.second != null }
+                val others = group.filterNot { it.first == main }
+                val far = group.first().first
+                for ((index, pair) in (others + group.first { it.first == main }).withIndex()) {
+                    val (slot, passenger) = pair
+                    val peer = passenger ?: continue
+                    val depth = others.size - index
+                    val labelWidth = if (depth == 0) 59f else 55f
+                    val insideBank = slot.row != cabin.lanes.first { it.rear == slot.row.rear }
+                    PassengerLabel(
+                        peer = peer,
+                        palette = palette,
+                        tailDirection = {
+                            if (!insideBank) 0f else if (leftward) camera.reveal else -camera.reveal
+                        },
+                        modifier = Modifier
+                            .offset(unit * (slot.x - labelWidth / 2f), unit * 100f)
+                            .size(unit * labelWidth, unit * 24f)
+                            .graphicsLayer {
+                                val view = camera
+                                val lift = view.reveal
+                                val head = view.point(slot.x, -78f * slot.row.scale * view.figureScale, slot.row.z)
+                                val next = view.point(slot.x + SEAT_PITCH, -78f * slot.row.scale * view.figureScale, slot.row.z)
+                                val projected = ((next.x - head.x) / SEAT_PITCH).coerceIn(0.57f, 0.68f)
+                                val shrink = lerp(1f - 0.035f * depth, projected, lift)
+                                scaleX = if (leftward) -shrink else shrink
+                                scaleY = shrink
+                                val stackTip = minOf(main.headTop(view), far.headTop(view))
+                                // 前景压住第二颗气泡的下缘，越往后越紧凑，斜拖后完全分开。
+                                val rise = when (depth) {
+                                    0 -> 0f
+                                    1 -> 16f
+                                    2 -> 28f
+                                    3 -> 39.5f
+                                    else -> 50.5f
+                                }
+                                val stagger = when (depth) {
+                                    0 -> 0f
+                                    1 -> 9f
+                                    2 -> -7f
+                                    3 -> 10f
+                                    else -> -5f
+                                }
+                                // 连座之间没有放气泡的缝隙，内侧气泡移到脸前的腿部空间上方。
+                                val anchor = if (insideBank) {
+                                    view.point(slot.x + 37f, -64f * slot.row.scale * view.figureScale, slot.row.z)
+                                } else {
+                                    Offset(head.x, slot.headTop(view) + 2f)
+                                }
+                                val tip = lerp(stackTip - rise, anchor.y, lift)
+                                val x = lerp(head.x + stagger, anchor.x, lift)
+                                val top = 2f
+                                translationX = (x - slot.x) * unit.toPx()
+                                translationY = (tip.coerceAtLeast(top + 24f * shrink) - 12f * shrink - 112f) * unit.toPx()
+                                alpha = 1f - depth * 0.07f * (1f - lift)
+                            },
+                    )
+                }
+            }
+        }
+
+
+        // 未登录和断网时，保留原来的入口。
+        when (syncState) {
+            is PassengerSyncState.RequiresLogin -> {
+                val interaction = remember { MutableInteractionSource() }
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .pressScale(interaction)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = onNavigateToAuth,
+                        ),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.96f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shadowElevation = 3.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Groups,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.companion_login_prompt),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+
+            is PassengerSyncState.Offline -> {
+                if (syncState.lastSnapshot == null) {
+                    val interaction = remember { MutableInteractionSource() }
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .pressScale(interaction)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                onClick = onRetry,
+                            ),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                        shadowElevation = 2.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.companion_offline),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun TrainCounter(total: Int, palette: CarriagePalette) {
+    Surface(
+        modifier = Modifier.padding(top = 8.dp, start = 12.dp, end = 12.dp),
+        shape = CircleShape,
+        color = palette.bubble.copy(alpha = 0.94f),
+        contentColor = palette.bubbleText,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(Icons.Default.Groups, null, Modifier.size(15.dp))
+            Text(
+                stringResource(R.string.companion_train_total, total),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PassengerLabel(
+    peer: PassengerPeer,
+    palette: CarriagePalette,
+    modifier: Modifier,
+    tailDirection: () -> Float,
+) {
+    val color = if (peer.isSelf) palette.selfBubble else palette.bubble
+    BoxWithConstraints(modifier, contentAlignment = Alignment.BottomCenter) {
+        val unit = maxWidth / 60f
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Surface(shape = CircleShape, color = color) {
+                Box(
+                    Modifier.widthIn(max = unit * 60f).height(unit * 20f).padding(horizontal = unit * 6f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = peer.focusName.ifBlank {
+                            peer.bubble?.payload?.takeIf { it.isNotBlank() } ?: peer.activity.bubblePhrase
+                        },
+                        color = if (peer.isSelf) palette.selfText else palette.bubbleText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            lineHeight = TextUnit.Unspecified,
+                            letterSpacing = 0.sp,
+                        ),
+                        autoSize = TextAutoSize.StepBased(4.sp, 10.5.sp, 0.5.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            BubbleTip(Modifier.size(unit * 8f, unit * 3.5f), color, tailDirection)
+        }
+    }
+}
+
+@Composable
+private fun BubbleTip(modifier: Modifier, color: Color, direction: () -> Float) {
+    Canvas(modifier) {
+        val shift = direction() * size.width
+        val tip = Path().apply {
+            moveTo(shift, -1f)
+            lineTo(size.width + shift, -1f)
+            quadraticTo(size.width * 0.5f + shift * 2.15f, size.height * 1.8f, shift, -1f)
+            close()
+        }
+        drawPath(tip, color)
+    }
+}
+
+internal data class CarriagePosition(
+    val x: Float,
+    val z: Float,
+    val scale: Float,
+    val pose: SpiritPose,
+    val walkPhase: Float = 0f,
+    val leftward: Boolean = false,
+)
+
+private fun CarriageSeatSlot.headTop(view: CarriageCamera): Float {
+    val scale = row.scale * view.figureScale
+    val center = view.point(x, -78f * scale, row.z)
+    val edge = view.point(x - 23f * scale, -75f * scale, row.z - 19f * scale)
+    return minOf(center.y - 3f, edge.y - 1f)
+}
+
+private fun CarriageSeatSlot.approach(fraction: Float, phase: Float): CarriagePosition {
+    val t = fraction.coerceIn(0f, 1f)
+    return CarriagePosition(
+        x = x,
+        z = lerp(AISLE_Z, row.z, t),
+        scale = lerp(WALKER_SCALE, row.scale, t),
+        pose = if (t > 0.78f) SpiritPose.SEATED else SpiritPose.WALKING,
+        walkPhase = phase,
+    )
+}
+
+private fun DoorTransitAnimation.position(now: Long): CarriagePosition? {
+    val elapsed = now - startMs
+    if (fromSeat != null) {
+        if (elapsed <= 0L) return fromSeat.seated
+        val fraction = (elapsed.toFloat() / durationMs).coerceIn(0f, 1f)
+        val phase = fraction * 4f
+        return when {
+            fraction < 0.23f -> fromSeat.approach(1f - fraction / 0.23f, phase)
+            fraction > 0.77f -> seatSlot.approach((fraction - 0.77f) / 0.23f, phase)
+            else -> CarriagePosition(
+                lerp(fromSeat.x, seatSlot.x, (fraction - 0.23f) / 0.54f),
+                AISLE_Z, WALKER_SCALE, SpiritPose.WALKING, phase, leftward = seatSlot.x < fromSeat.x,
+            )
+        }
+    }
+    if (elapsed < 0L) return if (isBoarding) null else seatSlot.seated
+    if (elapsed >= durationMs) return if (isBoarding) seatSlot.seated else null
+    val progress = elapsed.toFloat() / durationMs
+    val t = if (isBoarding) progress else 1f - progress
+    val phase = t * 4.5f
+    return when {
+        t < 0.16f -> {
+            val step = t / 0.16f
+            CarriagePosition(
+                lerp(DOOR_X, DOOR_X + 19f, step), lerp(seatSlot.lanes.first().let { it.z - it.width / 2f - 8f }, AISLE_Z, step),
+                lerp(0.82f, WALKER_SCALE, step), SpiritPose.WALKING, phase, leftward = !isBoarding,
+            )
+        }
+        t < 0.8f -> CarriagePosition(
+            lerp(DOOR_X + 19f, seatSlot.x, (t - 0.16f) / 0.64f), AISLE_Z, WALKER_SCALE,
+            SpiritPose.WALKING, phase, leftward = !isBoarding,
+        )
+        else -> seatSlot.approach((t - 0.8f) / 0.2f, phase)
+    }
+}
+
+private fun evaluateStrollPosition(stroll: AisleStrollAnimation, nowMs: Long): CarriagePosition {
+    val elapsed = (nowMs - stroll.startMs).coerceAtLeast(0L)
+    val returnAt = stroll.walkOutMs + stroll.pauseMs
+    val t = when {
+        elapsed < stroll.walkOutMs -> elapsed.toFloat() / stroll.walkOutMs
+        elapsed < returnAt -> return CarriagePosition(stroll.targetX, AISLE_Z, WALKER_SCALE, SpiritPose.STANDING)
+        else -> 1f - (elapsed - returnAt).toFloat() / stroll.walkBackMs
+    }
+    if (t < 0.28f) return stroll.seatSlot.approach(1f - t / 0.28f, t * 4f)
+    return CarriagePosition(
+        lerp(stroll.seatSlot.x, stroll.targetX, (t - 0.28f) / 0.72f),
+        AISLE_Z, WALKER_SCALE, SpiritPose.WALKING, t * 4f,
+        leftward = (stroll.targetX < stroll.seatSlot.x) != (elapsed >= returnAt),
+    )
+}
+
+private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
