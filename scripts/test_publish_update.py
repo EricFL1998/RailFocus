@@ -17,7 +17,7 @@ class UpdatePublicationTest(unittest.TestCase):
             "tag_name": "3.3", "draft": False, "prerelease": False,
             "body": "改进沿途天气", "assets": [{"name": self.apk.name, "size": 3}],
         }
-        self.badging = "package: name='com.hsr.railfocus' versionCode='18' versionName='3.3'"
+        self.badging = "package: name='com.railfocus.focus' versionCode='18' versionName='3.3'"
 
     def test_upload_order_and_manifest(self):
         data = build_manifest(self.release, self.apk, self.badging)
