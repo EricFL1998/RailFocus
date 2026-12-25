@@ -41,6 +41,7 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
@@ -1381,6 +1382,54 @@ private fun calculateTargetCameraState(
     return target to pos.zoom
 }
 
+/**
+ * 地图动态叠加图层的规范渲染层级（从底到顶）：
+ * 线路（总旅程叠加轨 / 当前高亮路线）始终位于站点圆环、起点当前位置圆圈、终点图钉、站名药丸与列车图标之下，
+ * 避免先渲染起点圆圈、进入选路后再创建路线图层时，路线反向压在起点圆圈之上。
+ */
+internal val MAP_OVERLAY_LAYER_ORDER = listOf(
+    "overlay-routes-glow",
+    "overlay-routes-layer",
+    "overlay-routes-core",
+    "route-glow-outer",
+    "route-casing",
+    "route-layer",
+    "stations-layer",
+    "current-location-outer",
+    "current-location-ring",
+    "current-location-inner",
+    "destination-layer",
+    "highlighted-pill-layer",
+    "train-layer",
+)
+
+internal fun findInsertBelowLayerId(
+    layerId: String,
+    existingLayerIds: Set<String>,
+): String? {
+    val index = MAP_OVERLAY_LAYER_ORDER.indexOf(layerId)
+    if (index < 0) return null
+    for (i in (index + 1) until MAP_OVERLAY_LAYER_ORDER.size) {
+        val candidate = MAP_OVERLAY_LAYER_ORDER[i]
+        if (candidate in existingLayerIds) return candidate
+    }
+    return null
+}
+
+private fun addOrderedLayer(style: Style, layer: Layer) {
+    val index = MAP_OVERLAY_LAYER_ORDER.indexOf(layer.id)
+    val belowId = if (index >= 0) {
+        ((index + 1) until MAP_OVERLAY_LAYER_ORDER.size)
+            .map { MAP_OVERLAY_LAYER_ORDER[it] }
+            .firstOrNull { style.getLayer(it) != null }
+    } else null
+    if (belowId != null) {
+        style.addLayerBelow(layer, belowId)
+    } else {
+        style.addLayer(layer)
+    }
+}
+
 private fun removeSourceAndLayer(style: Style, sourceId: String, vararg layerIds: String) {
     layerIds.forEach { layerId -> style.getLayer(layerId)?.let { style.removeLayer(it) } }
     style.getSource(sourceId)?.let { style.removeSource(it) }
@@ -1428,14 +1477,14 @@ private fun updateCurrentLocationMarker(
             PropertyFactory.circleOpacity(0.18f),
             PropertyFactory.circleBlur(0.85f)
         )
-        style.addLayer(outerCircle)
+        addOrderedLayer(style, outerCircle)
         val midRing = CircleLayer("current-location-ring", "current-location-source")
         midRing.withProperties(
             PropertyFactory.circleRadius(13f),
             PropertyFactory.circleColor(primaryContainerArgb),
             PropertyFactory.circleOpacity(0.55f),
         )
-        style.addLayer(midRing)
+        addOrderedLayer(style, midRing)
         val innerCircle = CircleLayer("current-location-inner", "current-location-source")
         innerCircle.withProperties(
             PropertyFactory.circleRadius(7.5f),
@@ -1444,7 +1493,7 @@ private fun updateCurrentLocationMarker(
             PropertyFactory.circleStrokeColor(surfaceContainerLowestArgb),
             PropertyFactory.circleStrokeWidth(3.2f)
         )
-        style.addLayer(innerCircle)
+        addOrderedLayer(style, innerCircle)
     }
 }
 
@@ -1497,7 +1546,7 @@ private fun addStationMarkers(
             PropertyFactory.circleOpacity(opacity),
             PropertyFactory.circleStrokeOpacity(opacity),
         )
-        style.addLayer(layer)
+        addOrderedLayer(style, layer)
     }
 }
 
@@ -1542,7 +1591,7 @@ private fun addDestinationMarker(
             PropertyFactory.iconIgnorePlacement(true),
             PropertyFactory.iconOpacity(opacity)
         )
-        style.addLayer(layer)
+        addOrderedLayer(style, layer)
     }
 }
 
@@ -1592,29 +1641,38 @@ private fun addRoutePolyline(
     } else {
         val source = GeoJsonSource("route-source", geoJson)
         style.addSource(source)
-        // 三层 Material 3 Expressive 轨道：柔和光晕 + 高对比描边外框 + 品牌主色高铁芯线
-        style.addLayer(LineLayer("route-glow-outer", "route-source").withProperties(
-            PropertyFactory.lineColor(lineColor),
-            PropertyFactory.lineWidth(16f),
-            PropertyFactory.lineOpacity(opacity * 0.16f),
-            PropertyFactory.lineBlur(6f),
-            PropertyFactory.lineCap("round"),
-            PropertyFactory.lineJoin("round"),
-        ))
-        style.addLayer(LineLayer("route-casing", "route-source").withProperties(
-            PropertyFactory.lineColor(casingColor),
-            PropertyFactory.lineWidth(7.2f),
-            PropertyFactory.lineOpacity(opacity * 0.92f),
-            PropertyFactory.lineCap("round"),
-            PropertyFactory.lineJoin("round"),
-        ))
-        style.addLayer(LineLayer("route-layer", "route-source").withProperties(
-            PropertyFactory.lineColor(lineColor),
-            PropertyFactory.lineWidth(4.2f),
-            PropertyFactory.lineOpacity(opacity),
-            PropertyFactory.lineCap("round"),
-            PropertyFactory.lineJoin("round"),
-        ))
+        // 三层 Material 3 Expressive 轨道：柔和光晕 + 高对比描边外框 + 品牌主色高铁芯线（始终插入在起点与站点图层之下）
+        addOrderedLayer(
+            style,
+            LineLayer("route-glow-outer", "route-source").withProperties(
+                PropertyFactory.lineColor(lineColor),
+                PropertyFactory.lineWidth(16f),
+                PropertyFactory.lineOpacity(opacity * 0.16f),
+                PropertyFactory.lineBlur(6f),
+                PropertyFactory.lineCap("round"),
+                PropertyFactory.lineJoin("round"),
+            ),
+        )
+        addOrderedLayer(
+            style,
+            LineLayer("route-casing", "route-source").withProperties(
+                PropertyFactory.lineColor(casingColor),
+                PropertyFactory.lineWidth(7.2f),
+                PropertyFactory.lineOpacity(opacity * 0.92f),
+                PropertyFactory.lineCap("round"),
+                PropertyFactory.lineJoin("round"),
+            ),
+        )
+        addOrderedLayer(
+            style,
+            LineLayer("route-layer", "route-source").withProperties(
+                PropertyFactory.lineColor(lineColor),
+                PropertyFactory.lineWidth(4.2f),
+                PropertyFactory.lineOpacity(opacity),
+                PropertyFactory.lineCap("round"),
+                PropertyFactory.lineJoin("round"),
+            ),
+        )
     }
     return stations
 }
@@ -1680,7 +1738,8 @@ private fun addOverlayRoutes(
         existingSource.setGeoJson(geoJson)
     } else {
         style.addSource(GeoJsonSource("overlay-routes-source", geoJson))
-        style.addLayer(
+        addOrderedLayer(
+            style,
             LineLayer("overlay-routes-glow", "overlay-routes-source").withProperties(
                 PropertyFactory.lineColor(Expression.toColor(Expression.get("glowColor"))),
                 PropertyFactory.lineWidth(Expression.get("glowWidth")),
@@ -1688,25 +1747,27 @@ private fun addOverlayRoutes(
                 PropertyFactory.lineBlur(4.2f),
                 PropertyFactory.lineCap("round"),
                 PropertyFactory.lineJoin("round"),
-            )
+            ),
         )
-        style.addLayer(
+        addOrderedLayer(
+            style,
             LineLayer("overlay-routes-layer", "overlay-routes-source").withProperties(
                 PropertyFactory.lineColor(Expression.toColor(Expression.get("color"))),
                 PropertyFactory.lineWidth(Expression.get("width")),
                 PropertyFactory.lineOpacity(lineAlpha),
                 PropertyFactory.lineCap("round"),
                 PropertyFactory.lineJoin("round"),
-            )
+            ),
         )
-        style.addLayer(
+        addOrderedLayer(
+            style,
             LineLayer("overlay-routes-core", "overlay-routes-source").withProperties(
                 PropertyFactory.lineColor(Expression.toColor(Expression.get("coreColor"))),
                 PropertyFactory.lineWidth(Expression.get("coreWidth")),
                 PropertyFactory.lineOpacity(coreOpacityExpr),
                 PropertyFactory.lineCap("round"),
                 PropertyFactory.lineJoin("round"),
-            )
+            ),
         )
     }
     style.getLayer("overlay-routes-glow")?.setProperties(
@@ -1763,7 +1824,7 @@ private fun updateTrainMarker(
             PropertyFactory.iconRotate(bearing),
             PropertyFactory.iconOpacity(opacity)
         )
-        style.addLayer(layer)
+        addOrderedLayer(style, layer)
     }
     style.getLayer("train-layer")?.setProperties(
         PropertyFactory.iconImage(imageId),
@@ -2057,7 +2118,7 @@ private fun addRouteStationPills(
             PropertyFactory.iconIgnorePlacement(true),
             PropertyFactory.iconOpacity(opacity)
         )
-        style.addLayer(symbolLayer)
+        addOrderedLayer(style, symbolLayer)
     }
     style.getLayer("highlighted-pill-layer")?.setProperties(PropertyFactory.iconOpacity(opacity))
 }
