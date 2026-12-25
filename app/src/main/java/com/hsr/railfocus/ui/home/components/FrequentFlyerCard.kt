@@ -3,14 +3,13 @@ package com.hsr.railfocus.ui.home.components
 import android.graphics.BlurMaskFilter
 import android.graphics.Paint as AndroidPaint
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -49,6 +48,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -72,9 +72,7 @@ import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.tanh
@@ -88,8 +86,6 @@ internal const val MaxCardTiltYDeg = 28f
 internal const val MaxCardTiltXDeg = 22f
 internal const val MaxCardRollZDeg = 2.6f
 private const val HoldEngageMillis = 120L
-private const val FullRimTiltDeg = 12f
-private val restingRimDirection = Offset(cos(-PI * 0.72).toFloat(), sin(-PI * 0.72).toFloat())
 
 /**
  * 3D 拖拽姿态快照：纯数学计算，无 Android 依赖，便于单测验证方向与阻尼曲线。
@@ -157,23 +153,32 @@ internal fun computeCardSlabOffset(
     )
 }
 
-/** 计算由当前 3D 倾斜驱动的金属高光中心（归一化坐标 0..1）。 */
-internal fun computeSpecularCenter(
+/** 卡面与倒角共用的反光带。中心为卡片内的相对坐标，法线方向为 (1, slope)。 */
+internal data class CardReflection(
+    val center: Offset,
+    val slope: Float,
+    val strength: Float,
+)
+
+internal fun computeCardReflection(
     tiltXDeg: Float,
     tiltYDeg: Float,
-): Offset {
-    val nx = (tiltYDeg / MaxCardTiltYDeg).coerceIn(-1.2f, 1.2f)
-    val ny = (tiltXDeg / MaxCardTiltXDeg).coerceIn(-1.2f, 1.2f)
-    return Offset(
-        x = (0.5f - nx * 0.42f).coerceIn(-0.15f, 1.15f),
-        y = (0.36f + ny * 0.44f).coerceIn(-0.15f, 1.15f),
+    liftProgress: Float,
+    idleDrift: Float = 0f,
+): CardReflection {
+    // 抬升量两端的斜率为零，松手落下时滤掉倾角弹簧越过零点的余振。
+    val lift = liftProgress.coerceIn(0f, 1f)
+    val weight = lift * lift * (3f - 2f * lift)
+    val nx = (tiltYDeg / MaxCardTiltYDeg).coerceIn(-1f, 1f) * weight
+    val ny = (tiltXDeg / MaxCardTiltXDeg).coerceIn(-1f, 1f) * weight
+    return CardReflection(
+        center = Offset(
+            x = 0.56f - 0.40f * nx + 0.075f * idleDrift * (1f - weight),
+            y = 0.44f + 0.40f * ny,
+        ),
+        slope = 0.52f + 0.18f * ny,
+        strength = weight,
     )
-}
-
-/** 回正时逐渐减弱倾斜光。弹簧越过零点时，已经落下的卡片不会突然亮起另一侧。 */
-internal fun computeRimTiltWeight(tiltDegrees: Float, liftProgress: Float): Float {
-    val t = (tiltDegrees / FullRimTiltDeg).coerceIn(0f, 1f) * liftProgress.coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
 }
 
 private enum class CardGestureOutcome {
@@ -234,18 +239,18 @@ fun FrequentFlyerCard(
         }
     }
 
-    val idleSheenPhase = if (reduceMotion || !animateSheen) {
+    val idleDrift = if (reduceMotion || !animateSheen) {
         null
     } else {
         val infiniteTransition = rememberInfiniteTransition(label = "card_idle_sheen")
         infiniteTransition.animateFloat(
-            initialValue = -0.35f,
-            targetValue = 1.35f,
+            initialValue = -1f,
+            targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(6800, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
+                animation = tween(6800, easing = EaseInOutSine),
+                repeatMode = RepeatMode.Reverse,
             ),
-            label = "idle_sheen_phase",
+            label = "idle_sheen_drift",
         )
     }
 
@@ -487,17 +492,9 @@ fun FrequentFlyerCard(
                     clip = true
                 },
         ) {
-            MinimalMetalCardFace(
-                flyerState = flyerState,
-                style = style,
-            )
-            DynamicMetalLightingOverlay(
-                style = style,
-                tiltXProvider = { tiltX.value },
-                tiltYProvider = { tiltY.value },
-                liftProvider = { lift.value },
-                idleSheenProvider = { idleSheenPhase?.value },
-            )
+            MinimalMetalCardFace(flyerState, style) {
+                computeCardReflection(tiltX.value, tiltY.value, lift.value, idleDrift?.value ?: 0f)
+            }
         }
     }
 }
@@ -528,6 +525,7 @@ private class DragTargetHolder {
 private fun MinimalMetalCardFace(
     flyerState: FrequentFlyerState,
     style: MetalCardStyle,
+    reflection: () -> CardReflection,
 ) {
     val tier = flyerState.tier
     val nextTier = tier.nextTier
@@ -547,7 +545,8 @@ private fun MinimalMetalCardFace(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .metalCardSurface(style = style),
+            .metalCardSurface(style)
+            .drawBehind { drawMetalReflection(style, reflection()) },
     ) {
         Column(
             modifier = Modifier
@@ -741,123 +740,57 @@ private fun Modifier.metalCardSurface(
     }
 }
 
-/**
- * 随 3D 倾斜角度实时变化的物理金属高光、扫光带与游走金属倒角边。
- * 全部读取发生在 draw 阶段，拖拽 120fps 零重组。
- */
-@Composable
-private fun DynamicMetalLightingOverlay(
-    style: MetalCardStyle,
-    tiltXProvider: () -> Float,
-    tiltYProvider: () -> Float,
-    liftProvider: () -> Float,
-    idleSheenProvider: () -> Float?,
-) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        val tx = tiltXProvider()
-        val ty = tiltYProvider()
-        val liftProgress = liftProvider().coerceIn(0f, 1.2f)
-        val tiltMagnitude = (abs(tx) / MaxCardTiltXDeg + abs(ty) / MaxCardTiltYDeg).coerceIn(0f, 1.4f)
+/** 反光只落在底材上，文字、车标和进度条在它上方绘制。 */
+private fun DrawScope.drawMetalReflection(style: MetalCardStyle, light: CardReflection) {
+    val center = Offset(size.width * light.center.x, size.height * light.center.y)
+    // 沿反光带法线投影，让同一高度上的光带宽度在倾斜时保持稳定。
+    val normal = Offset(1f, light.slope)
+    val span = normal * (size.width * 0.46f / normal.getDistanceSquared())
+    val start = center - span
+    val end = center + span
 
-        val specCenter = computeSpecularCenter(tx, ty)
-        val lightX = w * specCenter.x
-        val lightY = h * specCenter.y
+    val tint = style.sheenTint
+    drawRect(
+        brush = Brush.linearGradient(
+            0f to tint.copy(alpha = 0f),
+            0.22f to tint.copy(alpha = 0.12f),
+            0.38f to tint.copy(alpha = 0.40f),
+            0.46f to tint.copy(alpha = 0.72f),
+            0.50f to style.edgeHighlight,
+            0.54f to tint.copy(alpha = 0.76f),
+            0.64f to style.accent.copy(alpha = 0.28f),
+            0.74f to tint.copy(alpha = 0.10f),
+            0.79f to tint.copy(alpha = 0.19f),
+            1f to tint.copy(alpha = 0f),
+            start = start,
+            end = end,
+        ),
+        alpha = 0.16f + 0.09f * light.strength,
+        blendMode = BlendMode.Screen,
+    )
 
-        // 1) 广域拉丝金属漫反射光斑
-        val spotIntensity = 0.10f + 0.16f * tiltMagnitude.coerceAtMost(1f) + 0.05f * liftProgress
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    style.sheenTint.copy(alpha = spotIntensity),
-                    style.accent.copy(alpha = spotIntensity * 0.35f),
-                    Color.Transparent,
-                ),
-                center = Offset(lightX, lightY),
-                radius = maxOf(w, h) * 0.72f,
-            ),
-            blendMode = BlendMode.Screen,
-        )
-
-        // 2) 斜切各向异性金属扫光带：拖拽时由倾斜角主导，静止时柔和叠入微弱环境漂移光
-        val activeWeight = (liftProgress + tiltMagnitude * 1.4f).coerceIn(0f, 1f)
-        val beamWidth = w * 0.34f
-        val idlePhase = idleSheenProvider()
-        if (idlePhase != null && activeWeight < 0.99f) {
-            val idleX = w * idlePhase
-            val idleAlpha = 0.085f * (1f - activeWeight)
-            drawRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        style.sheenTint.copy(alpha = idleAlpha),
-                        Color.White.copy(alpha = idleAlpha * 0.6f),
-                        Color.Transparent,
-                    ),
-                    start = Offset(idleX - beamWidth, 0f),
-                    end = Offset(idleX + beamWidth, h),
-                ),
-                blendMode = BlendMode.Screen,
-            )
-        }
-
-        val tiltBeamX = w * (0.48f - (ty / MaxCardTiltYDeg) * 0.72f + (tx / MaxCardTiltXDeg) * 0.24f)
-        val tiltBeamAlpha = 0.06f + 0.20f * activeWeight
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    style.sheenTint.copy(alpha = tiltBeamAlpha),
-                    Color.White.copy(alpha = tiltBeamAlpha * 0.65f),
-                    style.accent.copy(alpha = tiltBeamAlpha * 0.45f),
-                    Color.Transparent,
-                ),
-                start = Offset(tiltBeamX - beamWidth, 0f),
-                end = Offset(tiltBeamX + beamWidth, h),
-            ),
-            blendMode = BlendMode.Screen,
-        )
-
-        // 3) 游走金属倒角外框高光
-        val strokePx = 1.25.dp.toPx()
-        val inset = strokePx * 0.5f
-        val cornerPx = (CardCornerRadius.toPx() - inset).coerceAtLeast(0f)
-
-        drawRoundRect(
-            brush = style.rimBrush(size, Offset(-ty, tx), liftProgress),
-            topLeft = Offset(inset, inset),
-            size = Size(w - strokePx, h - strokePx),
-            cornerRadius = CornerRadius(cornerPx),
-            style = Stroke(width = strokePx),
-        )
-    }
-}
-
-private fun MetalCardStyle.rimBrush(size: Size, tilt: Offset, liftProgress: Float): Brush {
-    val center = Offset(size.width / 2f, size.height / 2f)
-    fun gradient(direction: Offset, weight: Float): Brush {
-        val span = Offset(direction.x * size.width, direction.y * size.height) * 0.55f
-        return Brush.linearGradient(
-            colors = listOf(
-                edgeHighlight.copy(alpha = (0.78f + 0.18f * liftProgress.coerceAtMost(1f)) * weight),
-                edgeCore.copy(alpha = 0.36f * weight),
-                edgeDark.copy(alpha = 0.42f * weight),
-                edgeCore.copy(alpha = 0.45f * weight),
-            ),
-            start = center - span,
-            end = center + span,
-        )
-    }
-
-    val degrees = tilt.getDistance()
-    val weight = computeRimTiltWeight(degrees, liftProgress)
-    if (weight <= 0f) return gradient(restingRimDirection, 1f)
-    val moving = gradient(tilt / degrees, weight)
-    if (weight >= 1f) return moving
-
-    // 混合两束光而非插值方向，避免相反方向抵消成零向量。只描边一次，保持亮度和边宽稳定。
-    return Brush.composite(gradient(restingRimDirection, 1f - weight), moving, BlendMode.Plus)
+    // 倒角高光更窄，与卡面的峰值对齐，在圆角处自然从一条边过渡到另一条边。
+    val strokePx = 1.25.dp.toPx()
+    val inset = strokePx * 0.5f
+    drawRoundRect(
+        brush = Brush.linearGradient(
+            0f to style.edgeCore.copy(alpha = 0.42f),
+            0.24f to style.edgeDark.copy(alpha = 0.64f),
+            0.40f to style.edgeCore.copy(alpha = 0.80f),
+            0.48f to style.edgeHighlight.copy(alpha = 0.85f),
+            0.50f to Color.White,
+            0.52f to style.edgeHighlight.copy(alpha = 0.85f),
+            0.62f to style.edgeCore.copy(alpha = 0.68f),
+            0.74f to style.edgeDark.copy(alpha = 0.56f),
+            1f to style.edgeCore.copy(alpha = 0.42f),
+            start = start,
+            end = end,
+        ),
+        topLeft = Offset(inset, inset),
+        size = Size(size.width - strokePx, size.height - strokePx),
+        cornerRadius = CornerRadius((CardCornerRadius.toPx() - inset).coerceAtLeast(0f)),
+        style = Stroke(width = strokePx),
+    )
 }
 
 private data class MetalCardStyle(
