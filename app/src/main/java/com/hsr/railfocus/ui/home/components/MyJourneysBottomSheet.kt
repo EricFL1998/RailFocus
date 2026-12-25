@@ -192,6 +192,9 @@ fun MyJourneysContent(
     var hideEmbeddedPassport by remember { mutableStateOf(false) }
     var passportAnchor by remember { mutableStateOf<PassportPocketAnchor?>(null) }
 
+    // 实体常客卡处于 3D 拖拽态时提升层级，浮于相邻卡片之上
+    var isClubCardInteracting by remember { mutableStateOf(false) }
+
     // 车票夹一镜到底展开/回收状态
     var deckStage by remember { mutableStateOf(DeckStage.Closed) }
     val isDeckMounted = deckStage != DeckStage.Closed
@@ -391,11 +394,14 @@ fun MyJourneysContent(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                // 2) 金属常客会员卡
+                // 2) 实体金属常客会员卡（支持按住拖拽 3D 效果，松手回弹归位）
                 FrequentFlyerCard(
                     flyerState = frequentFlyer,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(if (isClubCardInteracting) 10f else 0f),
                     animateSheen = !isDeckMounted,
+                    onInteractionActiveChanged = { isClubCardInteracting = it },
                 )
 
                 // 3) 「车票夹」（位于记录本之前，点击一镜到底展开全部车票）

@@ -183,7 +183,7 @@
     <string name="club_validity_remaining">有效期剩余 %1$d 天</string>
     <string name="club_validity_warning">有效期剩余 %1$d 天，请及时出行保级</string>
     <string name="club_total_focus_minutes">累计时长 %1$d 分钟</string>
-    <string name="club_upgrade_required">升至%1$s需 %2$d 分钟</string>
+    <string name="club_upgrade_required">下一级需 %1$d 分钟</string>
     <string name="club_max_tier_reached">已达到最高等级</string>
 
     <string name="settings_ambient_sound">车厢环境音</string>
