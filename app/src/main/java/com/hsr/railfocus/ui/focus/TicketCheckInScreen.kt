@@ -84,8 +84,18 @@ fun TicketCheckInScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    val isJustGo = destination.isJustGo
+    val unknownMark = stringResource(R.string.just_go_unknown_mark)
+    val unknownCity = stringResource(R.string.just_go_unknown_city)
+    val unknownTrain = stringResource(R.string.just_go_unknown_train)
+    val kmUnit = stringResource(R.string.history_unit_km)
+
     val startStation = destination.pathStations.firstOrNull() ?: Station.DEFAULT
-    val endStation = destination.station
+    val endStation = if (isJustGo) {
+        startStation.copy(name = unknownMark, displayName = unknownMark, city = unknownCity)
+    } else {
+        destination.station
+    }
     val plannedMinutes = destination.travelTimeMinutes
 
     // 优先使用用户在选座车厢中挑选的车厢号，未指定时回退到随机分配
@@ -93,22 +103,32 @@ fun TicketCheckInScreen(
         initialCarriageNumber?.trim()?.trimStart('0')?.takeIf { it.isNotEmpty() }
             ?: (1..16).random().toString()
     }
-    val (trainSeries, prefix, maxSpeed) = remember(plannedMinutes, focusType) {
-        TrainTicketHelper.determineTrainSeries(plannedMinutes, focusType = focusType?.displayName)
+    val (trainSeries, prefix, maxSpeed) = remember(plannedMinutes, focusType, isJustGo) {
+        if (isJustGo) {
+            TrainTicketHelper.determineTrainSeries(60, focusType = focusType?.displayName)
+        } else {
+            TrainTicketHelper.determineTrainSeries(plannedMinutes, focusType = focusType?.displayName)
+        }
     }
-    val trainNumber = remember(prefix, startStation, endStation, plannedMinutes) {
-        TrainTicketHelper.synthesizeTrainNumber(
-            prefix,
-            startStation,
-            endStation,
-            plannedMinutes,
-        )
+    val trainNumber = remember(prefix, startStation, endStation, plannedMinutes, isJustGo, unknownTrain) {
+        if (isJustGo) {
+            unknownTrain
+        } else {
+            TrainTicketHelper.synthesizeTrainNumber(
+                prefix,
+                startStation,
+                endStation,
+                plannedMinutes,
+            )
+        }
     }
     val now = remember { System.currentTimeMillis() }
     val arrivalMillis = remember(now, plannedMinutes) { now + plannedMinutes * 60 * 1000 }
     val ticketDate = remember(now) { TrainTicketHelper.DATE_FORMAT.format(Date(now)) }
     val departureTime = remember(now) { TrainTicketHelper.TIME_FORMAT.format(Date(now)) }
-    val arrivalTime = remember(arrivalMillis) { TrainTicketHelper.TIME_FORMAT.format(Date(arrivalMillis)) }
+    val arrivalTime = remember(arrivalMillis, isJustGo, unknownMark) {
+        if (isJustGo) unknownMark else TrainTicketHelper.TIME_FORMAT.format(Date(arrivalMillis))
+    }
     val defaultSeatClass = stringResource(R.string.ticket_seat_class_second)
     val statusPending = stringResource(R.string.ticket_status_pending_checkin)
     val statusCheckedIn = stringResource(R.string.ticket_status_checked_in)
@@ -165,6 +185,8 @@ fun TicketCheckInScreen(
             completionStatus = if (isPunched) statusCheckedIn else statusPending,
             focusState = if (isPunched) stateWaiting else stateShowTicket,
             delayMinutes = 0,
+            distanceOverride = if (isJustGo) "$unknownMark $kmUnit" else null,
+            isMysteryDestination = isJustGo,
         )
     }
 

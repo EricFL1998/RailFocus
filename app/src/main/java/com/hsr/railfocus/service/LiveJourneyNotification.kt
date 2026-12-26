@@ -26,6 +26,7 @@ internal fun Notification.Builder.setLiveCountdown(
     remainingSeconds: Int,
     endTimeMillis: Long,
     showTimeInTitle: Boolean,
+    countUp: Boolean = false,
 ) = apply {
     if (showTimeInTitle) {
         val clock = formatLiveCountdown(remainingSeconds)
@@ -34,10 +35,10 @@ internal fun Notification.Builder.setLiveCountdown(
         setUsesChronometer(false)
         setShowWhen(false)
     } else {
-        // 原生胶囊优先读取短文本，不设置此字段才能由系统逐秒倒计时。
+        // 原生胶囊优先读取短文本，不设置此字段才能由系统逐秒计时。
         setWhen(endTimeMillis)
         setUsesChronometer(true)
-        setChronometerCountDown(true)
+        setChronometerCountDown(!countUp)
         setShowWhen(true)
     }
 }

@@ -154,12 +154,14 @@ fun FocusSessionScreen(
         }
     }
 
-    // 预测性返回：专注进行中拦截并弹出确认对话框，避免一次误滑直接销毁专注会话
+    // 预测性返回：Just Go 停靠车站时直接下车完成且无提示；其余专注中拦截并弹出确认框
     PredictiveBackHandler { progressFlow ->
         try {
             progressFlow.collect { _ -> }
             if (uiState.isCompleted || uiState.isStopped) {
                 onBackHome()
+            } else if (uiState.canAlightAtStation) {
+                viewModel.completeJustGo()
             } else {
                 showStopConfirm = true
             }
@@ -280,6 +282,8 @@ fun FocusSessionScreen(
                             nextStation = uiState.nextStation,
                             progressPercent = (uiState.overallProgress.coerceIn(0f, 1f) * 100f).roundToInt(),
                             isDwelling = uiState.isDwelling,
+                            isJustGo = uiState.isJustGo,
+                            reachedCount = uiState.reachedStations.size,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -334,8 +338,8 @@ fun FocusSessionScreen(
                 },
         ) {
             PureFocusHud(
-                remainingSeconds = uiState.remainingSeconds,
-                progress = uiState.overallProgress,
+                remainingSeconds = if (uiState.isJustGo) uiState.elapsedSeconds else uiState.remainingSeconds,
+                progress = if (uiState.isJustGo) uiState.legProgress else uiState.overallProgress,
                 isPaused = uiState.isPaused,
                 onExitPureMode = { pureModeOverride = false },
             )
@@ -372,10 +376,17 @@ fun FocusSessionScreen(
                 FocusExpressiveToolbar(
                     isPaused = uiState.isPaused,
                     ambientEnabled = ambientEnabled,
+                    canAlightNow = uiState.canAlightAtStation,
                     onPauseToggle = { if (uiState.isPaused) viewModel.resume() else viewModel.pause() },
                     onToggleAmbient = viewModel::toggleAmbientSound,
                     onEnterPureMode = { pureModeOverride = true },
-                    onStop = { showStopConfirm = true },
+                    onStop = {
+                        if (uiState.canAlightAtStation) {
+                            viewModel.completeJustGo()
+                        } else {
+                            showStopConfirm = true
+                        }
+                    },
                     modifier = Modifier.graphicsLayer {
                         val t = toolbarEnter.value
                         translationY = (1f - t) * 44.dp.toPx()
@@ -388,37 +399,63 @@ fun FocusSessionScreen(
             }
         }
 
-        // 完成覆盖层
+        // 完成覆盖层（Just Go 先展示车票 ??? -> 实际终点与时间 揭晓动画，再进入总结卡）
         if (uiState.isCompleted) {
-            CompletionOverlay(
-                startStation = uiState.startStation.name,
-                endStation = uiState.endStation.name,
-                city = uiState.endStation.city,
-                duration = uiState.totalSeconds / 60,
-                focusType = uiState.focusType,
-                stationFact = uiState.stationFact,
-                companions = uiState.companions,
-                journeyStartMs = uiState.sessionStartTimeMillis,
-                delayMinutes = uiState.delayMinutes,
-                journal = uiState.journal,
-                hasJournalEntries = hasJournalEntries,
-                memoryRecall = uiState.memoryRecall,
-                seatNumber = uiState.seatNumber,
-                carriageNumber = uiState.carriageNumber,
-                isSavingJournal = uiState.isSavingJournal,
-                onSaveJournal = viewModel::saveJournal,
-                onBackHome = onBackHome,
-            )
+            val completedPath = uiState.path
+            if (uiState.showJustGoTicketReveal && completedPath != null) {
+                JustGoTicketRevealOverlay(
+                    startStation = uiState.startStation,
+                    endStation = uiState.endStation,
+                    path = completedPath,
+                    sessionStartTimeMillis = uiState.sessionStartTimeMillis,
+                    completedAtMillis = uiState.completedAtMillis,
+                    actualDurationMin = (uiState.elapsedSeconds / 60).coerceAtLeast(1),
+                    delayMinutes = uiState.delayMinutes,
+                    focusType = uiState.focusType,
+                    seatNumber = uiState.seatNumber,
+                    carriageNumber = uiState.carriageNumber,
+                    onContinue = viewModel::dismissJustGoTicketReveal,
+                )
+            } else {
+                CompletionOverlay(
+                    startStation = uiState.startStation.name,
+                    endStation = uiState.endStation.name,
+                    city = uiState.endStation.city,
+                    duration = if (uiState.isJustGo) {
+                        (uiState.elapsedSeconds / 60).coerceAtLeast(1)
+                    } else {
+                        uiState.totalSeconds / 60
+                    },
+                    focusType = uiState.focusType,
+                    stationFact = uiState.stationFact,
+                    companions = uiState.companions,
+                    journeyStartMs = uiState.sessionStartTimeMillis,
+                    delayMinutes = uiState.delayMinutes,
+                    journal = uiState.journal,
+                    hasJournalEntries = hasJournalEntries,
+                    memoryRecall = uiState.memoryRecall,
+                    seatNumber = uiState.seatNumber,
+                    carriageNumber = uiState.carriageNumber,
+                    isSavingJournal = uiState.isSavingJournal,
+                    onSaveJournal = viewModel::saveJournal,
+                    onBackHome = onBackHome,
+                )
+            }
         }
 
 
         // 取消后的"未完成"车票
         if (uiState.isStopped && !uiState.isCompleted) {
+            val unknownMark = stringResource(R.string.just_go_unknown_mark)
             CompletionOverlay(
                 startStation = uiState.startStation.name,
-                endStation = uiState.endStation.name,
-                city = uiState.endStation.city,
-                duration = ((uiState.totalSeconds - uiState.remainingSeconds) / 60).coerceAtLeast(1),
+                endStation = if (uiState.isJustGo) unknownMark else uiState.endStation.name,
+                city = if (uiState.isJustGo) stringResource(R.string.just_go_unknown_city) else uiState.endStation.city,
+                duration = if (uiState.isJustGo) {
+                    (uiState.elapsedSeconds / 60).coerceAtLeast(1)
+                } else {
+                    ((uiState.totalSeconds - uiState.remainingSeconds) / 60).coerceAtLeast(1)
+                },
                 focusType = uiState.focusType,
                 stationFact = null,
                 completed = false,
@@ -441,12 +478,25 @@ fun FocusSessionScreen(
             )
         }
 
-        // 取消旅程确认弹窗
+        // 取消旅程确认弹窗（Just Go 在中途下车提示作废；停靠车站时不会进入此弹窗）
         if (showStopConfirm) {
+            val isJustGo = uiState.isJustGo
             AlertDialog(
                 onDismissRequest = { showStopConfirm = false },
-                title = { Text(stringResource(R.string.focus_stop_confirm_title)) },
-                text = { Text(stringResource(R.string.focus_stop_confirm_text)) },
+                title = {
+                    Text(
+                        stringResource(
+                            if (isJustGo) R.string.just_go_midway_stop_title else R.string.focus_stop_confirm_title
+                        )
+                    )
+                },
+                text = {
+                    Text(
+                        stringResource(
+                            if (isJustGo) R.string.just_go_midway_stop_text else R.string.focus_stop_confirm_text
+                        )
+                    )
+                },
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -457,12 +507,20 @@ fun FocusSessionScreen(
                             contentColor = MaterialTheme.colorScheme.error,
                         ),
                     ) {
-                        Text(stringResource(R.string.focus_stop_confirm))
+                        Text(
+                            stringResource(
+                                if (isJustGo) R.string.just_go_midway_stop_confirm else R.string.focus_stop_confirm
+                            )
+                        )
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showStopConfirm = false }) {
-                        Text(stringResource(R.string.focus_stop_keep))
+                        Text(
+                            stringResource(
+                                if (isJustGo) R.string.just_go_keep_riding_btn else R.string.focus_stop_keep
+                            )
+                        )
                     }
                 },
             )

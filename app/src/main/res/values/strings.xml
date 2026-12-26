@@ -21,6 +21,24 @@
     <string name="selection_duration_minutes">%1$d分钟</string>
     <string name="selection_duration_hours">%1$d小时</string>
     <string name="selection_duration_hours_mins">%1$d小时%2$d分钟</string>
+    <string name="selection_just_go">Just Go</string>
+
+    <!-- Just Go (未知终点随心漫游) -->
+    <string name="just_go_unknown_mark">\???</string>
+    <string name="just_go_unknown_city">未知目的地</string>
+    <string name="just_go_unknown_train">G???</string>
+    <string name="just_go_heading_to">前往 %1$s</string>
+    <string name="just_go_dwelling_can_alight">停靠 %1$s · 点结束即可下车</string>
+    <string name="just_go_dwelling_cta">停靠 %1$s · 下车完成</string>
+    <string name="just_go_alight_action">下车完成</string>
+    <string name="just_go_reached_count">已过 %1$d 站</string>
+    <string name="just_go_next_station">下一站 %1$s</string>
+    <string name="just_go_midway_stop_title">中途下车将作废旅程？</string>
+    <string name="just_go_midway_stop_text">列车仍在行驶途中，现在下车本次旅程将作废；等列车停靠车站后再点击结束，即可直接下车完成。</string>
+    <string name="just_go_midway_stop_confirm">中途下车</string>
+    <string name="just_go_keep_riding_btn">继续乘坐</string>
+    <string name="just_go_reveal_title">抵达揭晓</string>
+    <string name="just_go_reveal_continue">收好车票</string>
 
     <!-- Focus Session -->
     <string name="focus_heading">正在前往</string>

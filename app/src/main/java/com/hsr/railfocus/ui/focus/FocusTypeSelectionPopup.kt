@@ -199,18 +199,24 @@ fun FocusTypeSelectionPopup(
     var popupSize by remember { mutableStateOf(IntSize.Zero) }
     var isProceedingToSession by remember { mutableStateOf(false) }
 
-    val routeSummary = remember(destination) {
+    val unknownMark = stringResource(R.string.just_go_unknown_mark)
+    val unknownTrain = stringResource(R.string.just_go_unknown_train)
+    val routeSummary = remember(destination, unknownMark, unknownTrain) {
         destination?.let { dest ->
             val start = dest.pathStations.firstOrNull() ?: Station.DEFAULT
-            val end = dest.station
-            val (_, prefix, _) = TrainTicketHelper.determineTrainSeries(dest.travelTimeMinutes)
-            val trainNumber = TrainTicketHelper.synthesizeTrainNumber(
-                prefix = prefix,
-                startStation = start,
-                endStation = end,
-                plannedDurationMin = dest.travelTimeMinutes,
-            )
-            Triple(trainNumber, "${start.name} → ${end.name}", dest.travelTimeMinutes)
+            if (dest.isJustGo) {
+                Triple(unknownTrain, "${start.name} → $unknownMark", 0)
+            } else {
+                val end = dest.station
+                val (_, prefix, _) = TrainTicketHelper.determineTrainSeries(dest.travelTimeMinutes)
+                val trainNumber = TrainTicketHelper.synthesizeTrainNumber(
+                    prefix = prefix,
+                    startStation = start,
+                    endStation = end,
+                    plannedDurationMin = dest.travelTimeMinutes,
+                )
+                Triple(trainNumber, "${start.name} → ${end.name}", dest.travelTimeMinutes)
+            }
         }
     }
 
@@ -512,7 +518,11 @@ private fun BoardingHeader(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
-                    val duration = stringResource(R.string.seat_route_duration, routeSummary.third)
+                    val duration = if (routeSummary.third > 0) {
+                        stringResource(R.string.seat_route_duration, routeSummary.third)
+                    } else {
+                        stringResource(R.string.just_go_unknown_mark)
+                    }
                     Text(
                         text = if (stackDetails) "$carriage\n$duration" else "$carriage · $duration",
                         style = detailStyle,

@@ -39,6 +39,7 @@ fun TimeSelectionScreen(
         searchResults = searchResults,
         onBack = onBack,
         onStartFocus = onStartFocus,
+        onStartJustGo = { onStartFocus(DestinationOption.justGo(uiState.startStation)) },
         onShowStationSearch = { viewModel.setShowStationSearch(show = true) },
         onSearchQueryChanged = viewModel::onSearchQueryChanged,
         onStationSelected = { station ->

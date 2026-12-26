@@ -116,6 +116,66 @@ class JourneyRepository @Inject constructor(
     }
 
     /**
+     * 更新「Just Go」进行中旅程的动态路径与已行进秒数检查点
+     */
+    suspend fun updateActiveOpenEndedRoute(
+        journeyId: String,
+        endStationId: String,
+        path: PathResult,
+        elapsedSec: Int,
+    ) {
+        val pathJson = appJson.encodeToString(path)
+        pathResultCache[journeyId] = path
+        journeyDataAccess.updateActiveOpenEndedRoute(
+            id = journeyId,
+            endStationId = endStationId,
+            pathJson = pathJson,
+            elapsedSec = elapsedSec,
+        )
+    }
+
+    /**
+     * 原子完成「Just Go」旅程，写回实际下车站、截断后的完整路径、实际时长与到达时间，并记录沿途打卡站。
+     */
+    suspend fun completeJustGoJourney(
+        journeyId: String,
+        endStation: Station,
+        completedPath: PathResult,
+        actualDurationMin: Int,
+        completedAt: Long,
+        delayMinutes: Int = 0,
+        earnedTier: String? = null,
+    ): Boolean {
+        val pathJson = appJson.encodeToString(completedPath)
+        pathResultCache[journeyId] = completedPath
+        return userDatabase.withTransaction {
+            val updated = journeyDataAccess.markJustGoCompletedIfActive(
+                id = journeyId,
+                endStationId = endStation.id,
+                pathJson = pathJson,
+                plannedDurationMin = actualDurationMin,
+                actualDurationMin = actualDurationMin,
+                completedAt = completedAt,
+                delayMinutes = delayMinutes,
+                earnedTier = earnedTier,
+            )
+            if (updated > 0) {
+                val records = completedPath.path.map { station ->
+                    VisitedStationRecordEntity(
+                        stationId = station.id,
+                        journeyId = journeyId,
+                        visitedAt = completedAt,
+                    )
+                }
+                visitedStationDataAccess.insertAll(records)
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    /**
      * 根据ID获取旅程记录
      */
     suspend fun getJourneyById(id: String): JourneyRecord? {

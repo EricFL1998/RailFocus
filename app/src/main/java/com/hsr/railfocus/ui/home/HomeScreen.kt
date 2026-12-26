@@ -230,6 +230,9 @@ fun HomeScreen(
                 selectedDestination = timeSelectionUiState.selectedDestination,
                 selectedRouteSegments = timeSelectionUiState.selectedRouteSegments,
                 phase = phase,
+                justGoStartStation = pendingDestination?.takeIf { it.isJustGo }?.let {
+                    it.pathStations.firstOrNull() ?: it.station
+                },
                 focusPath = if (phase == HomePhase.FocusSession) focusUiState.path?.path else lastFocusPath,
                 focusSegments = if (phase == HomePhase.FocusSession) focusUiState.routeSegments else lastFocusSegments,
                 exitRouteStations = lastRouteStations,
@@ -564,11 +567,19 @@ private fun computeCameraState(
     selectedDestination: DestinationOption?,
     selectedRouteSegments: List<List<com.hsr.railfocus.util.GeoPoint>>,
     phase: HomePhase,
+    justGoStartStation: Station? = null,
     focusPath: List<Station>?,
     focusSegments: List<List<com.hsr.railfocus.util.GeoPoint>>,
     exitRouteStations: List<Station>?,
     exitRouteSegments: List<List<com.hsr.railfocus.util.GeoPoint>>,
 ): CameraState {
+    // Just Go 检票阶段只保留出发站，清除选线页留下的旧线路避免剧透
+    if (phase == HomePhase.CheckIn && justGoStartStation != null) {
+        val origin = listOf(justGoStartStation)
+        val bounds = remember(justGoStartStation) { listOf(LatLng(justGoStartStation.lat, justGoStartStation.lng)) }
+        return CameraState(homeTarget, 4.0, bounds, origin, emptyList())
+    }
+
     // 关键修正：即便 phase 已经切换回 None，但在退出动画 (isExiting) 期间，
     // 我们必须继续提供之前的路线数据，否则地图层会瞬间变空导致“消失”感。
     val currentRoute = if (phase == HomePhase.FocusSession) {
@@ -953,6 +964,9 @@ private fun RouteSelectionState(
         searchResults = searchResults,
         onBack = onDismiss,
         onStartFocus = onStartJourney,
+        onStartJustGo = {
+            onStartJourney(DestinationOption.justGo(timeSelectionUiState.startStation))
+        },
         onShowStationSearch = { },
         onSearchQueryChanged = timeSelectionViewModel::onSearchQueryChanged,
         onStationSelected = { station -> timeSelectionViewModel.updateStartStation(station) },

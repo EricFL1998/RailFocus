@@ -51,4 +51,8 @@ data class TrainTicketModel(
     val focusState: String,        // e.g. "专注达成"
     val delayMinutes: Int = 0,     // 晚点分钟数
     val memberTierName: String? = null, // 常客会员身份标识 e.g. "GOLD"
+    /** 距离覆盖文案（Just Go 检票/揭晓前显示 "??? km"） */
+    val distanceOverride: String? = null,
+    /** 是否处于 Just Go 未知终点态（终点与到达时刻以 ??? 清晰高亮展示） */
+    val isMysteryDestination: Boolean = false,
 )

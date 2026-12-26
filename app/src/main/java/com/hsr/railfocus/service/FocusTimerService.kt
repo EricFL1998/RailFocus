@@ -163,6 +163,7 @@ class FocusTimerService : Service() {
     private var destinationJson: String? = null
     private var startStationName: String = ""
     private var endStationName: String = ""
+    private var isJustGoSession: Boolean = false
     private var liveRoute = LiveRoute()
     // 部分小米系统收起后直接显示通知标题，无法只依靠系统计时器。
     private val useTitleClock = Build.VERSION.SDK_INT >= 36 &&
@@ -276,6 +277,51 @@ class FocusTimerService : Service() {
         destinationJson = json
 
         val destination = DestinationOption.fromJson(json) ?: return
+        isJustGoSession = destination.isJustGo
+        if (destination.isJustGo) {
+            val startStation = destination.pathStations.firstOrNull() ?: destination.station
+            totalSeconds = 0
+            startStationName = startStation.name
+            endStationName = getString(R.string.just_go_unknown_mark)
+            liveRoute = LiveRoute(timerService.getCurrentPath())
+            val elapsedSec = if (timerService.state.value is JourneyTimerService.TimerState.Idle) {
+                0
+            } else {
+                timerService.getElapsedSeconds()
+            }
+            absoluteEndTimeMillis = System.currentTimeMillis() - (elapsedSec * 1000L)
+
+            createNotificationChannel()
+            val notification = buildNotification(elapsedSec)
+            try {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                } else {
+                    startForeground(NOTIFICATION_ID, notification)
+                }
+            } catch (_: Exception) {}
+
+            // Just Go 开放式旅程申请较长上限锁（6 小时），退出或暂停时立即释放
+            acquireWakeLock(6 * 3600)
+
+            if (timerService.state.value is JourneyTimerService.TimerState.Idle) {
+                timerService.startOpenEnded(startStation, serviceScope)
+            } else {
+                timerService.bindScope(serviceScope)
+            }
+
+            serviceScope.launch {
+                if (preferencesRepository.ambientSoundEnabled.first()) {
+                    startAmbience()
+                }
+            }
+
+            observeStationAnnouncementPreference()
+            observeTimer()
+            observePausedApps(selectedScene)
+            return
+        }
+
         val path = com.hsr.railfocus.domain.model.PathResult(
             path = destination.pathStations,
             totalDurationMin = destination.travelTimeMinutes,
@@ -330,6 +376,15 @@ class FocusTimerService : Service() {
     private fun handleResume() {
         // 进程存活：直接恢复暂停中的计时
         if (timerService.state.value is JourneyTimerService.TimerState.Paused) {
+            if (isJustGoSession || timerService.isOpenEnded) {
+                val elapsed = timerService.getElapsedSeconds()
+                absoluteEndTimeMillis = System.currentTimeMillis() - (elapsed * 1000L)
+                acquireWakeLock(6 * 3600)
+                timerService.resume(serviceScope)
+                resumeAmbience()
+                updateNotification(force = true)
+                return
+            }
             val remaining = timerService.getRemainingSeconds()
             absoluteEndTimeMillis = System.currentTimeMillis() + (remaining * 1000L)
             acquireWakeLock(remaining)
@@ -346,6 +401,42 @@ class FocusTimerService : Service() {
                 stopSelf()
                 return@launch
             }
+            if (active.plannedDurationMin == 0) {
+                val elapsed = (active.remainingSec ?: 0).coerceAtLeast(0)
+                isJustGoSession = true
+                destinationJson = DestinationOption.justGo(active.startStation).toJson()
+                totalSeconds = 0
+                startStationName = active.startStation.name
+                endStationName = getString(R.string.just_go_unknown_mark)
+                liveRoute = LiveRoute(active.path)
+                absoluteEndTimeMillis = System.currentTimeMillis() - elapsed * 1000L
+
+                createNotificationChannel()
+                val notification = buildNotification(elapsed)
+                try {
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                    } else {
+                        startForeground(NOTIFICATION_ID, notification)
+                    }
+                } catch (_: Exception) {}
+
+                acquireWakeLock(6 * 3600)
+                timerService.restoreOpenEnded(active.path, elapsed, serviceScope)
+
+                if (preferencesRepository.ambientSoundEnabled.first()) {
+                    startAmbience()
+                }
+                observeStationAnnouncementPreference()
+                observeTimer()
+                updateNotification(force = true)
+                active.focusType?.let { name ->
+                    val scenes = focusTypeRepository.getFocusTypesFlow().first()
+                    observePausedApps(scenes.singleOrNull { it.displayName == name }?.id)
+                }
+                return@launch
+            }
+            isJustGoSession = false
             val total = active.plannedDurationMin * 60
             val remaining = (active.remainingSec ?: total).coerceIn(0, total)
             val destination = DestinationOption(
@@ -536,12 +627,16 @@ class FocusTimerService : Service() {
                         pauseAmbience()
                         releaseWakeLock()
                         stopForeground(STOP_FOREGROUND_REMOVE)
-                        serviceScope.launch {
-                            try {
-                                completeActiveJourneyInBackground()
-                                showCompletionNotification()
-                            } finally {
-                                stopSelf()
+                        if (isJustGoSession) {
+                            stopSelf()
+                        } else {
+                            serviceScope.launch {
+                                try {
+                                    completeActiveJourneyInBackground()
+                                    showCompletionNotification()
+                                } finally {
+                                    stopSelf()
+                                }
                             }
                         }
                     }
@@ -580,13 +675,21 @@ class FocusTimerService : Service() {
             }
             .launchIn(serviceScope)
 
+        val pathJob = timerService.livePath
+            .onEach { livePath ->
+                if (isJustGoSession && livePath != null) {
+                    liveRoute = LiveRoute(livePath)
+                }
+            }
+            .launchIn(serviceScope)
+
         val departureJob = timerService.stationDeparture
             .onEach {
                 playStationAnnouncement(R.raw.train_departure_announcement)
             }
             .launchIn(serviceScope)
 
-        observationJobs = listOf(stateJob, progressJob, upcomingJob, arrivalJob, departureJob)
+        observationJobs = listOf(stateJob, progressJob, pathJob, upcomingJob, arrivalJob, departureJob)
     }
 
     private fun announce(text: String, vibrate: Boolean) {
@@ -646,7 +749,20 @@ class FocusTimerService : Service() {
                     cachedActiveJourneyId = it
                 }
                 if (journeyId != null) {
-                    journeyRepository.updateRemaining(journeyId, remainingSeconds)
+                    if (isJustGoSession || timerService.isOpenEnded) {
+                        val path = timerService.getCurrentPath()
+                        val endId = path?.path?.lastOrNull()?.id
+                        if (path != null && endId != null) {
+                            journeyRepository.updateActiveOpenEndedRoute(
+                                journeyId = journeyId,
+                                endStationId = endId,
+                                path = path,
+                                elapsedSec = timerService.getElapsedSeconds(),
+                            )
+                        }
+                    } else {
+                        journeyRepository.updateRemaining(journeyId, remainingSeconds)
+                    }
                 }
             }
             runCatching {
@@ -734,10 +850,19 @@ class FocusTimerService : Service() {
         remaining: Int,
     ): Notification {
         val currentSegmentIndex = progress?.currentSegmentIndex ?: 0
-        if (!isPaused && remaining > 0) {
-            val expectedEnd = System.currentTimeMillis() + remaining * 1000L
-            if (kotlin.math.abs(expectedEnd - absoluteEndTimeMillis) > 2_000L) {
-                absoluteEndTimeMillis = expectedEnd
+        val countUp = isJustGoSession || timerService.isOpenEnded
+        val displaySeconds = if (countUp) timerService.getElapsedSeconds() else remaining
+        if (!isPaused) {
+            if (countUp) {
+                val expectedStart = System.currentTimeMillis() - displaySeconds * 1000L
+                if (kotlin.math.abs(expectedStart - absoluteEndTimeMillis) > 2_000L) {
+                    absoluteEndTimeMillis = expectedStart
+                }
+            } else if (remaining > 0) {
+                val expectedEnd = System.currentTimeMillis() + remaining * 1000L
+                if (kotlin.math.abs(expectedEnd - absoluteEndTimeMillis) > 2_000L) {
+                    absoluteEndTimeMillis = expectedEnd
+                }
             }
         }
 
@@ -771,7 +896,7 @@ class FocusTimerService : Service() {
             val (title, content) = buildNotificationContent(isPaused, currentSegmentIndex)
             builder.setContentTitle(title).setContentText(content)
         }
-        builder.setLiveCountdown(remaining, absoluteEndTimeMillis, showTimeInTitle)
+        builder.setLiveCountdown(displaySeconds, absoluteEndTimeMillis, showTimeInTitle, countUp = countUp)
         builder.extras.putBoolean("android.requestPromotedOngoing", true)
         return builder.build()
     }
@@ -786,6 +911,8 @@ class FocusTimerService : Service() {
     private fun buildFallbackNotification(isPaused: Boolean, currentSegmentIndex: Int): Notification {
         val progress = timerService.getCurrentProgress()
         val (titleText, contentText) = buildNotificationContent(isPaused, currentSegmentIndex)
+        val countUp = isJustGoSession || timerService.isOpenEnded
+        val progressFraction = if (countUp) (progress?.progressInSegment ?: 0f) else (progress?.overallProgress ?: 0f)
 
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(titleText)
@@ -799,9 +926,9 @@ class FocusTimerService : Service() {
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .setWhen(absoluteEndTimeMillis)
             .setUsesChronometer(!isPaused)
-            .setChronometerCountDown(true)
+            .setChronometerCountDown(!countUp)
             .setShowWhen(!isPaused)
-            .setProgress(100, ((progress?.overallProgress ?: 0f) * 100).toInt().coerceIn(0, 100), false)
+            .setProgress(100, (progressFraction * 100).toInt().coerceIn(0, 100), false)
             .setContentIntent(createContentPendingIntent())
             .addAction(createNotificationAction(if (isPaused) ACTION_RESUME else ACTION_PAUSE))
             .addAction(createNotificationAction(ACTION_STOP))

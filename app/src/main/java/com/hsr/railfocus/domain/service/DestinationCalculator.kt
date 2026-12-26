@@ -160,9 +160,22 @@ data class DestinationOption(
     // 完整路径信息（含途经站和各段边）
     val pathEdges: List<com.hsr.railfocus.domain.model.PathResult.PathEdge> = emptyList(),
     val pathStations: List<Station> = emptyList(),
-    val isVisited: Boolean = false
+    val isVisited: Boolean = false,
+    /** 是否为「Just Go」未知终点随心漫游模式 */
+    val isJustGo: Boolean = false,
 ) {
     companion object {
+        fun justGo(startStation: Station): DestinationOption = DestinationOption(
+            station = startStation,
+            travelTimeMinutes = 0,
+            distance = 0.0,
+            recommendationScore = 0.0,
+            pathEdges = emptyList(),
+            pathStations = listOf(startStation),
+            isVisited = false,
+            isJustGo = true,
+        )
+
         fun fromJson(json: String): DestinationOption? =
             try {
                 appJson.decodeFromString<DestinationOption>(json)

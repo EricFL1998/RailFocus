@@ -33,6 +33,31 @@ interface JourneyDataAccess {
     @Query("UPDATE journey_records SET remainingSec = :remainingSec WHERE id = :id")
     suspend fun updateRemaining(id: String, remainingSec: Int)
 
+    @Query("UPDATE journey_records SET endStationId = :endStationId, pathJson = :pathJson, remainingSec = :elapsedSec WHERE id = :id AND status = 'ACTIVE'")
+    suspend fun updateActiveOpenEndedRoute(
+        id: String,
+        endStationId: String,
+        pathJson: String,
+        elapsedSec: Int,
+    )
+
+    @Query(
+        "UPDATE journey_records SET status = 'COMPLETED', endStationId = :endStationId, pathJson = :pathJson, " +
+            "plannedDurationMin = :plannedDurationMin, actualDurationMin = :actualDurationMin, completedAt = :completedAt, " +
+            "delayMinutes = :delayMinutes, earnedTier = :earnedTier, remainingSec = 0 " +
+            "WHERE id = :id AND status = 'ACTIVE'"
+    )
+    suspend fun markJustGoCompletedIfActive(
+        id: String,
+        endStationId: String,
+        pathJson: String,
+        plannedDurationMin: Int,
+        actualDurationMin: Int,
+        completedAt: Long,
+        delayMinutes: Int = 0,
+        earnedTier: String? = null,
+    ): Int
+
     @Query("DELETE FROM journey_records")
     suspend fun deleteAll()
 }

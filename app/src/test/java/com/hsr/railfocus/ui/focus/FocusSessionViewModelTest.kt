@@ -13,6 +13,7 @@ import com.hsr.railfocus.data.repository.JournalRepository
 import com.hsr.railfocus.data.repository.JourneyRepository
 import com.hsr.railfocus.data.repository.PassengerSyncCoordinator
 import com.hsr.railfocus.domain.model.PassengerSyncState
+import com.hsr.railfocus.domain.service.DestinationCalculator
 import com.hsr.railfocus.domain.service.JourneyTimerService
 import com.hsr.railfocus.domain.usecase.CancelJourneyUseCase
 import com.hsr.railfocus.domain.usecase.CompleteJourneyUseCase
@@ -61,6 +62,9 @@ class FocusSessionViewModelTest {
         val timerService = mockk<JourneyTimerService>(relaxed = true)
         every { timerService.state } returns timerState
         every { timerService.progress } returns MutableStateFlow(null)
+        every { timerService.livePath } returns MutableStateFlow(null)
+        every { timerService.liveSegmentGeometries } returns MutableStateFlow(emptyList())
+        every { timerService.reachedStations } returns MutableStateFlow(emptyList())
 
         val notificationManager = mockk<NotificationManager>(relaxed = true)
         val powerManager = mockk<PowerManager>()
@@ -101,6 +105,7 @@ class FocusSessionViewModelTest {
             preferencesRepository = preferencesRepository,
             railGraph = mockk<RailGraph>(relaxed = true),
             passengerSyncCoordinator = syncCoordinator,
+            destinationCalculator = mockk<DestinationCalculator>(relaxed = true),
         )
         advanceUntilIdle()
 
