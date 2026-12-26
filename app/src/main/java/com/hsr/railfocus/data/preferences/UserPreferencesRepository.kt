@@ -190,6 +190,7 @@ class UserPreferencesRepository @Inject constructor(
             unlockedCityFacts = (preferences[Keys.UNLOCKED_CITY_FACTS] ?: emptySet()).sorted(),
             pausedAppsByScene = pausedApps,
             lastLocation = lastLocation,
+            passengerSyncEnabled = preferences[Keys.PASSENGER_SYNC_ENABLED] ?: true,
         )
 
         return BackupPreferencesSnapshot(
@@ -246,6 +247,9 @@ class UserPreferencesRepository @Inject constructor(
                 preferences[Keys.LAST_STATION_ID] = loc.stationId
                 preferences[Keys.LAST_STATION_NAME] = loc.stationName
                 preferences[Keys.LAST_CITY] = loc.city
+            }
+            backupPrefs.passengerSyncEnabled?.let { enabled ->
+                preferences[Keys.PASSENGER_SYNC_ENABLED] = enabled
             }
         }
     }
