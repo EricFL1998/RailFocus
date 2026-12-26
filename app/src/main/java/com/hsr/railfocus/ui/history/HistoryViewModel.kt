@@ -20,15 +20,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
 
@@ -73,7 +72,7 @@ class HistoryViewModel @Inject constructor(
 
     private fun observeHistory() {
         getJourneyHistoryUseCase()
-            .map { records ->
+            .onEach { records ->
                 val tickets = records
                     .asSequence()
                     // 排除进行中的旅程；完成的和取消的（未完成车票）都展示
@@ -84,12 +83,9 @@ class HistoryViewModel @Inject constructor(
                     }
                     .toList()
                 val availableTypes = tickets.asSequence().mapNotNull { it.record.focusType }.distinct().sorted().toList()
-                tickets to availableTypes
-            }
-            .catch { e ->
-                _uiState.update { it.copy(isLoading = false, error = e.message) }
-            }
-            .onEach { (tickets, availableTypes) ->
+                val litProvinces = tickets.collectLitProvinces()
+                val visitedCityStamps = tickets.collectVisitedCityStamps()
+                // 制票期间筛选条件可能变化，原子更新时按最新条件重新筛选。
                 _uiState.update { current ->
                     val filtered = filterAndSort(
                         tickets = tickets,
@@ -102,9 +98,15 @@ class HistoryViewModel @Inject constructor(
                         tickets = tickets,
                         filteredTickets = filtered,
                         availableFocusTypes = availableTypes,
+                        litProvinces = litProvinces,
+                        visitedCityStamps = visitedCityStamps,
                         error = null,
                     )
                 }
+            }
+            .flowOn(Dispatchers.Default)
+            .catch { e ->
+                _uiState.update { it.copy(isLoading = false, error = e.message) }
             }
             .launchIn(viewModelScope)
     }
@@ -157,9 +159,11 @@ class HistoryViewModel @Inject constructor(
     }
 
     fun JourneyRecord.toTrainTicketModel(tierName: String? = null): TrainTicketModel {
-        val ticketDate = DATE_FORMAT.format(Date(createdAt))
-        val departureTime = TIME_FORMAT.format(Date(createdAt))
-        val arrivalTime = completedAt?.let { TIME_FORMAT.format(Date(it)) } ?: "---"
+        val zone = ZoneId.systemDefault()
+        val departure = Instant.ofEpochMilli(createdAt).atZone(zone)
+        val ticketDate = DATE_FORMAT.format(departure)
+        val departureTime = TIME_FORMAT.format(departure)
+        val arrivalTime = completedAt?.let { TIME_FORMAT.format(Instant.ofEpochMilli(it).atZone(zone)) } ?: "---"
 
         val (trainSeries, prefix, maxSpeed) = determineTrainSeries(plannedDurationMin, createdAt, focusType)
         val trainNumber = synthesizeTrainNumber(prefix)
@@ -200,8 +204,8 @@ class HistoryViewModel @Inject constructor(
     }
 
     companion object {
-        private val DATE_FORMAT = SimpleDateFormat("yyyy年MM月dd日", Locale.CHINA)
-        private val TIME_FORMAT = SimpleDateFormat("HH:mm", Locale.CHINA)
+        private val DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy年MM月dd日", Locale.CHINA)
+        private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA)
 
         private val TRAIN_PREFIXES = listOf("G", "D", "C", "Z", "T", "K")
         private val SEAT_ROWS = (1..16)

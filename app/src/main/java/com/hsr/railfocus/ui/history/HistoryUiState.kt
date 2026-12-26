@@ -2,6 +2,8 @@ package com.hsr.railfocus.ui.history
 
 import androidx.compose.runtime.Immutable
 import com.hsr.railfocus.domain.model.JourneyRecord
+import com.hsr.railfocus.ui.passport.VisitedCityStamp
+import com.hsr.railfocus.util.ProvinceFormatter
 
 /**
  * 历史/我的 页面 UI 状态
@@ -15,10 +17,36 @@ data class HistoryUiState(
     val availableFocusTypes: List<String> = emptyList(),
     val isSortedByDateDesc: Boolean = true,
     val error: String? = null,
+    val litProvinces: Set<String> = tickets.collectLitProvinces(),
+    val visitedCityStamps: List<VisitedCityStamp> = tickets.collectVisitedCityStamps(),
 ) {
     val isEmpty: Boolean
         get() = !isLoading && tickets.isEmpty() && error == null
 }
+
+internal fun List<TrainTicketModel>.collectLitProvinces(): Set<String> = asSequence()
+    .filter { it.isCompleted }
+    .flatMap { it.record.path.path.asSequence() }
+    .map { ProvinceFormatter.format(it.province) }
+    .filter { it.isNotEmpty() }
+    .toSet()
+
+internal fun List<TrainTicketModel>.collectVisitedCityStamps(): List<VisitedCityStamp> = asSequence()
+    .filter { it.isCompleted }
+    .map { it.record }
+    .filter { it.endStation.city.isNotBlank() }
+    .groupBy { it.endStation.city.trim() }
+    .map { (city, cityRecords) ->
+        val firstRecord = cityRecords.minBy { it.completedAt ?: it.createdAt }
+        VisitedCityStamp(
+            city = city,
+            province = ProvinceFormatter.format(firstRecord.endStation.province, city),
+            firstArrivalTimeMillis = firstRecord.completedAt ?: firstRecord.createdAt,
+            visitCount = cityRecords.size,
+            firstStationName = firstRecord.endStation.name,
+        )
+    }
+    .sortedWith(compareBy<VisitedCityStamp> { it.firstArrivalTimeMillis }.thenBy { it.city })
 
 enum class TrainSeries {
     C_SERIES,  // 城际动车 15~25min

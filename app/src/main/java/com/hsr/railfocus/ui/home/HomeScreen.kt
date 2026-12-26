@@ -46,8 +46,10 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.withContext
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
@@ -57,6 +59,7 @@ import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.MapLibreView
 import com.hsr.railfocus.ui.components.MapViewport
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
+import com.hsr.railfocus.ui.components.preloadLeatherNormalBitmap
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.focus.CarriageMode
 import com.hsr.railfocus.ui.focus.FocusMapInsets
@@ -70,6 +73,7 @@ import com.hsr.railfocus.util.TicketFeedbackHelper
 import com.hsr.railfocus.ui.home.components.DataBottomSheet
 import com.hsr.railfocus.ui.home.components.LocationHeader
 import com.hsr.railfocus.ui.home.components.MyJourneysBottomSheet
+import com.hsr.railfocus.ui.home.components.preloadBrushedMetal
 import com.hsr.railfocus.ui.journeys.AllJourneysOverlay
 import com.hsr.railfocus.ui.journeys.AllJourneysViewModel
 import com.hsr.railfocus.ui.journeys.JourneyOverviewCenter
@@ -107,6 +111,16 @@ fun HomeScreen(
     LaunchedEffect(uiState.isWeatherSettled) {
         if (uiState.isWeatherSettled) {
             onWeatherSettled()
+        }
+    }
+
+    // 首屏就绪后在后台准备「我的」卡面，避免开面板时生成拉丝纹理和解码皮革贴图。
+    LaunchedEffect(isSplashReady) {
+        if (isSplashReady) {
+            withContext(Dispatchers.Default) {
+                preloadBrushedMetal()
+                preloadLeatherNormalBitmap(context)
+            }
         }
     }
 

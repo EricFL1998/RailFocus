@@ -113,7 +113,7 @@ private object LeatherNormalCache {
 
 /** 在后台线程预解码皮革法线贴图，避免首次打开手账本或记录本时阻塞主线程。 */
 internal fun preloadLeatherNormalBitmap(context: android.content.Context) {
-    LeatherNormalCache.get(context.applicationContext)
+    LeatherNormalCache.get(context.applicationContext).prepareToDraw()
 }
 
 /** 进程级复用 1024×1024 皮革法线贴图，避免每次打开记录本弹窗时在主线程重复解码 1MB JPEG。 */
