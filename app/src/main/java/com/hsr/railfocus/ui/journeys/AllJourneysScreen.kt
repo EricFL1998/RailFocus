@@ -234,7 +234,7 @@ internal fun RailwayFootprintCard(
     uiState: AllJourneysUiState,
     modifier: Modifier = Modifier,
 ) {
-    var isExpanded by remember { mutableStateOf(true) }
+    var isExpanded by remember { mutableStateOf(false) }
     val reduceMotion = LocalReduceMotion.current
     val chevronRotation by animateFloatAsState(
         targetValue = if (isExpanded) 0f else 180f,

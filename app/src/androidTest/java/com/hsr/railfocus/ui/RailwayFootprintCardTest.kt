@@ -49,7 +49,9 @@ class RailwayFootprintCardTest {
                 }
             }
         }
-        compose.onNodeWithText("累计旅程").assertIsDisplayed()
+        compose.onNodeWithContentDescription("查看足迹文牒").assertIsDisplayed()
+        compose.onNodeWithText("已点亮 2 / 34 个省级行政区").assertIsDisplayed()
+        compose.onNodeWithText("累计旅程").assertDoesNotExist()
         compose.mainClock.autoAdvance = false
     }
 
@@ -61,27 +63,29 @@ class RailwayFootprintCardTest {
     }
 
     @Test
-    fun bottomEdgeStaysFixedDuringCollapseAndExpansion() {
+    fun cardStartsCollapsedAndKeepsItsBottomEdgeFixedWhenToggled() {
         showCard()
         val gap = bottomGap()
-        compose.onNodeWithContentDescription("收起文牒").performClick()
-        compose.mainClock.advanceTimeBy(96)
-        assertEquals(gap, bottomGap())
-        compose.mainClock.advanceTimeBy(600)
-        compose.onNodeWithText("累计旅程").assertDoesNotExist()
-        assertEquals(gap, bottomGap())
-
         compose.onNodeWithContentDescription("查看足迹文牒").performClick()
         compose.mainClock.advanceTimeBy(96)
         assertEquals(gap, bottomGap())
         compose.mainClock.advanceTimeBy(600)
         compose.onNodeWithText("累计旅程").assertIsDisplayed()
         assertEquals(gap, bottomGap())
+
+        compose.onNodeWithContentDescription("收起文牒").performClick()
+        compose.mainClock.advanceTimeBy(96)
+        assertEquals(gap, bottomGap())
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNodeWithText("累计旅程").assertDoesNotExist()
+        assertEquals(gap, bottomGap())
     }
 
     @Test
     fun reversingACollapseRestoresTheExpandedCard() {
         showCard()
+        compose.onNodeWithContentDescription("查看足迹文牒").performClick()
+        compose.mainClock.advanceTimeBy(700)
         val card = compose.onNodeWithTag("footprint")
         val expanded = card.fetchSemanticsNode().boundsInRoot
         compose.onNodeWithText("华夏铁路足迹 · 通关文牒").performClick()
@@ -94,8 +98,11 @@ class RailwayFootprintCardTest {
     }
 
     @Test
-    fun reducedMotionCollapsesWithoutWaitingForTheAnimation() {
+    fun reducedMotionTogglesWithoutWaitingForTheAnimation() {
         showCard(reduceMotion = true)
+        compose.onNodeWithContentDescription("查看足迹文牒").performClick()
+        compose.mainClock.advanceTimeBy(32)
+        compose.onNodeWithText("累计旅程").assertIsDisplayed()
         compose.onNodeWithContentDescription("收起文牒").performClick()
         compose.mainClock.advanceTimeBy(32)
         compose.onNodeWithText("累计旅程").assertDoesNotExist()
