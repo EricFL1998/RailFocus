@@ -52,10 +52,10 @@
     <string name="focus_pause">暂停</string>
     <string name="focus_resume">继续</string>
     <string name="focus_stop">结束旅程</string>
-    <string name="focus_stop_confirm_title">结束这段旅程？</string>
-    <string name="focus_stop_confirm_text">提前结束会生成一张未完成的旅程车票，已专注的时长会记录在上面。</string>
-    <string name="focus_stop_confirm">结束旅程</string>
-    <string name="focus_stop_keep">继续专注</string>
+    <string name="focus_stop_confirm_title">现在要提前下车吗？</string>
+    <string name="focus_stop_confirm_text">还没到终点站，现在下车会取消这趟旅程并退票，已经专注的时长还是会帮你记在车票上。</string>
+    <string name="focus_stop_confirm">还是下车</string>
+    <string name="focus_stop_keep">再坐一会儿</string>
     <string name="focus_error_title">出错了</string>
     <string name="focus_ok">确定</string>
     <string name="focus_route_progress_title">行车经由路线</string>
