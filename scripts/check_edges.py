@@ -79,7 +79,14 @@ def validate(db):
               f"Invalid station {sid}")
         stations[sid] = (name, (lat, lon))
 
+    for sid, name, display, province, city in db.execute(
+        "SELECT id,name,display_name,province,city FROM stations"
+    ):
+        check(name == name.strip() and not name.endswith("站") and display == name + "站",
+              f"{sid}: inconsistent public station name {name!r}/{display!r}")
+        check(province and city and city.strip() == city, f"{sid}: missing administrative area")
     edges, active = set(), set()
+    distances = {}
     neighbors = {}
     for a, b, origin, destination, line, km, speed in db.execute(
         "SELECT from_id, to_id, from_name, to_name, line, distance_km, max_speed_kmh FROM edges"
@@ -90,10 +97,16 @@ def validate(db):
         check((origin, destination) == (stations[a][0], stations[b][0]), f"{key}: stale station names")
         check(line and km and 0 < km < math.inf and speed > 0, f"{key}: invalid line, distance or speed")
         edges.add(key)
+        distances[key] = km
         active.update(key)
         neighbors.setdefault(a, set()).add(b)
         neighbors.setdefault(b, set()).add(a)
     check(edges, "Empty network")
+    check_keys("route endpoints", set(stations), active)
+    # A shared name in different provinces (e.g. 南溪) is legitimate.
+    places = db.execute("SELECT province,city,name,count(*) FROM stations "
+                        "GROUP BY province,city,name HAVING count(*)>1").fetchall()
+    check(not places, f"Duplicate stations in one city: {places}")
     check(len({stations[sid] for sid in active}) == len(active), "Duplicate departure at same site")
 
     # The island railway is separate. Catch accidental two-station islands
@@ -101,6 +114,7 @@ def validate(db):
     remaining = set(active)
     for hub in ("南京南", "海口"):
         stack = [hub]
+        check(hub in remaining, f"Missing or unexpectedly linked network: {hub}")
         while stack:
             station = stack.pop()
             if station in remaining:
@@ -121,6 +135,8 @@ def validate(db):
               and distance_km(points[-1], stations[b][1]) < 0.001, f"{key}: misaligned geometry")
         km = sum(distance_km(p, q) for p, q in pairwise(points))
         check(km > 0, f"{key}: empty track")
+        check(distances[key] + 0.01 >= km,
+              f"{key}: distance {distances[key]} km shorter than mapped track {km:.3f} km")
 
         # Match build_window_scenery.py's quarter-kilometre sampling of the
         # simplified polyline, not the unsimplified operating distance.

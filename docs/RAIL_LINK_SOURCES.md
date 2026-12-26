@@ -40,13 +40,15 @@
 
 ## 重现补线
 
-使用仓库预置库与同一份 `scripts/osm_data/china-latest.osm.pbf`（2026-09-17）及配套铁路缓存，依次执行下列命令。轨迹脚本使用 Python 3.10+、numpy、osmium 和 shapely 2，最后一步只需标准库。保留的车站沿用原 ID，重复记录的旧 ID 仅供读取历史数据。替换 OSM 快照后需要重新核实引用的节点、路径和关系编号。
+4.0 最终清理步骤见 [中国路网](../RailDataSet/cn/README.md)。以下历史步骤从 3.0 预置库开始，使用同一份 `scripts/osm_data/china-latest.osm.pbf`（2026-09-17）及配套铁路缓存，依次执行下列命令。轨迹脚本使用 Python 3.10+、numpy、osmium 和 shapely 2，最后一步只需标准库。保留的车站沿用原 ID，重复记录的旧 ID 仅供读取历史数据。替换 OSM 快照后需要重新核实引用的节点、路径和关系编号。
 
 ```shell
 python scripts/repair_station_links.py
 python scripts/connect_future_rail.py --apply
 python scripts/connect_zhoushan.py --apply
 python scripts/connect_huhang.py --apply
+python scripts/prepare_china_rail.py --apply
 python scripts/build_window_scenery.py
 python scripts/check_edges.py
+python scripts/package_china_rail.py
 ```
