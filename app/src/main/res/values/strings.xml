@@ -22,7 +22,6 @@
     <string name="selection_duration_hours">%1$d小时</string>
     <string name="selection_duration_hours_mins">%1$d小时%2$d分钟</string>
     <string name="selection_just_go">说走就走</string>
-    <string name="selection_just_go_subtitle">未知终点</string>
 
     <!-- Just Go (未知终点随心漫游) -->
     <string name="just_go_unknown_mark">\???</string>

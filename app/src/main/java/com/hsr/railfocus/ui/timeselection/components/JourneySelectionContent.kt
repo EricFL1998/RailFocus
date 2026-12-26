@@ -465,7 +465,6 @@ private fun JustGoSlantedEdgeTab(
     val containerColor = if (isDark) Color(0xFF233227) else Color(0xFF1D2B22)
     val accentGold = RailColors.SignalYellow
     val titleColor = Color(0xFFFDFBF6)
-    val subtitleColor = accentGold.copy(alpha = 0.92f)
 
     Surface(
         onClick = {
@@ -491,7 +490,7 @@ private fun JustGoSlantedEdgeTab(
             .graphicsLayer {
                 alpha = (1f - popProgress.value.coerceIn(0f, 1f) * 0.9f).coerceIn(0f, 1f)
             }
-            .height(54.dp),
+            .height(48.dp),
     ) {
         Row(
             modifier = Modifier
@@ -522,30 +521,16 @@ private fun JustGoSlantedEdgeTab(
                 imageVector = Icons.Default.Explore,
                 contentDescription = null,
                 tint = accentGold,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(19.dp),
             )
-            Column(
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.selection_just_go),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Black,
-                    color = titleColor,
-                    maxLines = 1,
-                )
-                Text(
-                    text = stringResource(R.string.selection_just_go_subtitle),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
-                        letterSpacing = 0.6.sp,
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = subtitleColor,
-                    maxLines = 1,
-                )
-            }
+            Text(
+                text = stringResource(R.string.selection_just_go),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.4.sp,
+                color = titleColor,
+                maxLines = 1,
+            )
         }
     }
 }
