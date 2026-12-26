@@ -132,15 +132,7 @@ class HomeViewModel @Inject constructor(
                 if (stationId == _uiState.value.currentStation.id) return@collect
                 try {
                     val station = stationRepository.getStationById(stationId) ?: return@collect
-                    _uiState.value = _uiState.value.copy(
-                        currentStation = station,
-                        currentLocation = LatLng(station.lat, station.lng),
-                        currentStationName = station.city,
-                        currentStationDisplayName = station.name,
-                        greeting = getGreeting(station.lat, station.lng),
-                        isLoading = false,
-                    )
-                    refreshCurrentStationWeather(station)
+                    showDepartureStation(station)
                 } catch (_: Exception) {}
             }
         }
@@ -153,55 +145,17 @@ class HomeViewModel @Inject constructor(
                 val savedLocation = preferencesRepository.lastLocation.first()
                 if (savedLocation != null) {
                     val savedStation = stationRepository.getStationById(savedLocation.stationId)
-                        ?: stationRepository.getAllStations().find { it.id == savedLocation.stationId }
                     if (savedStation != null) {
-                        _uiState.update {
-                            it.copy(
-                                currentStation = savedStation,
-                                currentLocation = LatLng(savedStation.lat, savedStation.lng),
-                                currentStationName = savedStation.city,
-                                currentStationDisplayName = savedStation.name,
-                                greeting = getGreeting(savedStation.lat, savedStation.lng),
-                                isLoading = false,
-                            )
-                        }
-                        refreshCurrentStationWeather(savedStation)
-                        
-                        // 移除这里的 refreshLocation 调用，尊重用户“只有第一次使用是gps定位”的需求
-                        // if (locationManager.hasLocationPermission()) {
-                        //     refreshLocation(allStations)
-                        // }
+                        showDepartureStation(savedStation)
                         return@launch
                     }
                 }
 
                 // 2. 如果没有保存的位置但有权限，尝试实时定位 (这就是“第一次使用”的情况)
-                if (locationManager.hasLocationPermission()) {
-                    val allStations = stationRepository.getAllStations()
-                    val locationFetched = refreshLocation(allStations)
-                    if (locationFetched) {
-                        _uiState.update {
-                            it.copy(
-                                greeting = getGreeting(it.currentStation.lat, it.currentStation.lng),
-                                isLoading = false,
-                            )
-                        }
-                        return@launch
-                    }
-                }
+                if (locationManager.hasLocationPermission() && refreshLocation()) return@launch
 
                 // 3. 默认兜底使用南京南
-                val currentStation = stationRepository.getStationById("南京南") ?: Station.DEFAULT
-
-                _uiState.value = _uiState.value.copy(
-                    currentStation = currentStation,
-                    currentLocation = LatLng(currentStation.lat, currentStation.lng),
-                    currentStationName = currentStation.city,
-                    currentStationDisplayName = currentStation.name,
-                    greeting = getGreeting(currentStation.lat, currentStation.lng),
-                    isLoading = false
-                )
-                refreshCurrentStationWeather(currentStation)
+                showDepartureStation(stationRepository.getStationById("南京南") ?: Station.DEFAULT)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
@@ -210,6 +164,21 @@ class HomeViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    // 读取上次位置时不改写已保存的站点 ID。
+    private fun showDepartureStation(station: Station) {
+        _uiState.update {
+            it.copy(
+                currentStation = station,
+                currentLocation = LatLng(station.lat, station.lng),
+                currentStationName = station.city,
+                currentStationDisplayName = station.name,
+                greeting = getGreeting(station.lat, station.lng),
+                isLoading = false,
+            )
+        }
+        refreshCurrentStationWeather(station)
     }
 
     /**
@@ -227,17 +196,14 @@ class HomeViewModel @Inject constructor(
      */
     fun onPermissionGranted() {
         _uiState.value = _uiState.value.copy(needsLocationPermission = false)
-        viewModelScope.launch {
-            val allStations = stationRepository.getAllStations()
-            refreshLocation(allStations)
-        }
+        viewModelScope.launch { refreshLocation() }
     }
 
     /**
      * 核心定位逻辑：获取 GPS 并更新 UI 状态
      * @return 是否成功获取并更新了位置
      */
-    private suspend fun refreshLocation(allStations: List<Station>): Boolean {
+    private suspend fun refreshLocation(): Boolean {
         return try {
             val preferredProvider = preferencesRepository.preferredLocationProvider.first()
             val result = locationManager.getCurrentLocation(preferredProvider)
@@ -247,10 +213,9 @@ class HomeViewModel @Inject constructor(
                 // 记录这次成功的提供商，但不覆盖已保存的 lastLocation（避免覆盖上次旅程目的地）
                 preferencesRepository.setPreferredLocationProvider(result.provider)
 
-                val nearestStation = findNearestStation(
+                val nearestStation = stationRepository.nearestDeparture(
                     location.latitude,
                     location.longitude,
-                    allStations,
                 )
                 nearestStation?.let { station ->
                     // 仅在未保存过位置时（首次使用），才用 GPS 结果更新 lastLocation
@@ -267,13 +232,7 @@ class HomeViewModel @Inject constructor(
                         )
                     }
 
-                    _uiState.value = _uiState.value.copy(
-                        currentStation = station,
-                        currentLocation = LatLng(station.lat, station.lng),
-                        currentStationName = station.city,
-                        currentStationDisplayName = station.name,
-                    )
-                    refreshCurrentStationWeather(station)
+                    showDepartureStation(station)
                     return true
                 }
             }
@@ -281,36 +240,6 @@ class HomeViewModel @Inject constructor(
         } catch (_: Exception) {
             false
         }
-    }
-
-    /**
-     * 找到最近的车站
-     */
-    private fun findNearestStation(
-        lat: Double,
-        lng: Double,
-        stations: List<Station>
-    ): Station? {
-        return stations.minByOrNull { station ->
-            haversineDistance(lat, lng, station.lat, station.lng)
-        }
-    }
-
-    /**
-     * Haversine 公式计算两点距离（公里）
-     */
-    private fun haversineDistance(
-        lat1: Double, lng1: Double,
-        lat2: Double, lng2: Double
-    ): Double {
-        val r = 6371.0 // 地球半径（公里）
-        val dLat = Math.toRadians(lat2 - lat1)
-        val dLng = Math.toRadians(lng2 - lng1)
-        val a = (kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
-                kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
-                kotlin.math.sin(dLng / 2) * kotlin.math.sin(dLng / 2))
-        val c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-        return r * c
     }
 
     /**

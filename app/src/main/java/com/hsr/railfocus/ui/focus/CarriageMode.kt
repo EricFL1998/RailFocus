@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -100,6 +102,8 @@ internal fun rememberCarriageMode(state: FocusSessionUiState): CarriageMode {
     return CarriageMode(landscape) { manualLandscape = !landscape }
 }
 
+internal val LocalCarriageRotatedInPlace = staticCompositionLocalOf { false }
+
 @Composable
 internal fun LandscapeCarriage(mode: CarriageMode, isNight: Boolean, content: @Composable () -> Unit) {
     ImmersiveCarriageEffect()
@@ -109,7 +113,9 @@ internal fun LandscapeCarriage(mode: CarriageMode, isNight: Boolean, content: @C
             modifier = if (mode.rotateInPlace) Modifier.rotateCarriageInPlace() else Modifier,
             contentAlignment = Alignment.Center,
         ) {
-            MaterialTheme(colorScheme = colors, content = content)
+            CompositionLocalProvider(LocalCarriageRotatedInPlace provides mode.rotateInPlace) {
+                MaterialTheme(colorScheme = colors, content = content)
+            }
         }
     }
 }

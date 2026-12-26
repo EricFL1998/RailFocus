@@ -67,6 +67,7 @@ class TimeSelectionViewModelTest {
         destinationCalculator = mockk()
         stationRepository = mockk()
         railGraph = mockk()
+        coEvery { railGraph.canDepart(any()) } returns true
         every { destinationCalculator.hasCache(any(), any()) } returns true
         coEvery { railGraph.getRouteSegmentGeometries(any()) } returns listOf(
             listOf(GeoPoint(31.9689, 118.7979), GeoPoint(32.2010, 119.4310))
@@ -76,6 +77,21 @@ class TimeSelectionViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `没有符合时长的目的地时只有接入路网的站能说走就走`() = runTest(testDispatcher) {
+        coEvery { destinationCalculator.calculateDestinations(any(), 15) } returns emptyList()
+        coEvery { railGraph.canDepart(changzhou.id) } returns false
+        val vm = TimeSelectionViewModel(destinationCalculator, stationRepository, railGraph)
+        vm.setStartStation(origin)
+        waitUntil { vm.uiState.value.selectedDestination != null }
+        assertTrue(vm.uiState.value.destinations.single().isJustGo)
+
+        vm.setStartStation(changzhou)
+        waitUntil { !vm.uiState.value.isCalculating }
+        assertTrue(vm.uiState.value.destinations.isEmpty())
+        assertEquals(null, vm.uiState.value.selectedDestination)
     }
 
     @Test

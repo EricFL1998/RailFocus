@@ -15,6 +15,7 @@ import com.hsr.railfocus.domain.usecase.CancelJourneyUseCase
 import com.hsr.railfocus.domain.usecase.CompleteJourneyUseCase
 import com.hsr.railfocus.domain.usecase.StartJourneyUseCase
 import com.hsr.railfocus.domain.usecase.GetMemoryRecallUseCase
+import com.hsr.railfocus.domain.usecase.GetWindowSceneryUseCase
 import android.content.Context
 import android.content.Intent
 import com.hsr.railfocus.service.FocusTimerService
@@ -85,6 +86,7 @@ class FocusSessionViewModel @Inject constructor(
     private val railGraph: RailGraph,
     private val passengerSyncCoordinator: PassengerSyncCoordinator,
     private val destinationCalculator: DestinationCalculator,
+    getWindowScenery: GetWindowSceneryUseCase,
     endRequests: JourneyEndRequests,
 ) : ViewModel() {
 
@@ -95,6 +97,12 @@ class FocusSessionViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(FocusSessionUiState())
     val uiState: StateFlow<FocusSessionUiState> = _uiState.asStateFlow()
+
+    internal val windowScenery = uiState
+        .map { it.windowLeg() }
+        .distinctUntilChanged()
+        .map { (from, to) -> getWindowScenery(from, to) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), emptyList())
 
     /** 同车乘客异步同步状态（强制登录门禁；断网优雅降级，不影响本地计时） */
     val passengerSyncState: StateFlow<PassengerSyncState> = passengerSyncCoordinator.syncState

@@ -3,6 +3,7 @@ package com.hsr.railfocus.ui.focus
 import com.hsr.railfocus.domain.model.JourneyCompanions
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
+import com.hsr.railfocus.domain.model.WindowLandscape
 import com.hsr.railfocus.util.GeoPoint
 
 /**
@@ -91,4 +92,34 @@ data class FocusSessionUiState(
     /** Just Go 模式下列车正停靠在已抵达车站，可直接下车完成且不弹作废提示 */
     val canAlightAtStation: Boolean
         get() = isJustGo && isDwelling && reachedStations.isNotEmpty()
+}
+
+internal fun FocusSessionUiState.windowLeg(): Pair<Station, Station?> {
+    // 停靠时进度仍为 1，下一站可能已生成。继续取来向区间的最后一帧。
+    val stations = path?.path.orEmpty()
+    if (isCompleted) {
+        // 从历史恢复完成页时没有计时器进度，直接读取最终站序。
+        val previous = stations.getOrNull(stations.lastIndex - 1)
+            ?: reachedStations.getOrNull(reachedStations.lastIndex - 1) ?: startStation
+        return previous to endStation
+    }
+    if (isDwelling) {
+        val previous = stations.getOrNull(lastStationIndex - 1)
+            ?: reachedStations.getOrNull(lastStationIndex - 2) ?: startStation
+        val arrived = stations.getOrNull(lastStationIndex) ?: currentStation ?: reachedStations.lastOrNull()
+        return previous to arrived
+    }
+    val from = currentStation ?: stations.getOrNull(lastStationIndex) ?: startStation
+    val target = nextStation ?: stations.getOrNull(lastStationIndex + 1) ?: endStation.takeUnless { isJustGo }
+    return from to target
+}
+
+internal fun FocusSessionUiState.windowLandscape(samples: List<WindowLandscape>): WindowLandscape {
+    if (samples.isEmpty()) return WindowLandscape.MOUNTAINS
+    val fraction = when {
+        isDwelling || isCompleted -> 1f
+        !legProgress.isFinite() -> 0f
+        else -> legProgress.coerceIn(0f, 1f)
+    }
+    return samples[(fraction * samples.size).toInt().coerceAtMost(samples.lastIndex)]
 }

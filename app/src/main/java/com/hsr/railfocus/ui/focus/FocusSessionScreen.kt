@@ -227,6 +227,7 @@ internal fun FocusSessionScreen(
             }
         }
         val condition by weather.condition.collectAsStateWithLifecycle()
+        val scenery by viewModel.windowScenery.collectAsStateWithLifecycle()
         FocusCarriageDiorama(
             syncState = passengerSyncState,
             coach = uiState.coach,
@@ -234,6 +235,8 @@ internal fun FocusSessionScreen(
             seatNumber = uiState.seatNumber,
             leftward = uiState.isCarriageLeftward,
             platform = platform,
+            windowLandscape = uiState.windowLandscape(scenery),
+            speedKmh = uiState.currentSpeed,
             isDwelling = uiState.isDwelling,
             isRunning = uiState.isRunning,
             weather = condition,

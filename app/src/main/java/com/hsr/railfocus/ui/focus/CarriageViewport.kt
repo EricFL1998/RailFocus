@@ -250,10 +250,12 @@ private fun CarriageFrame(
     // 仅顶部控件避让屏幕开孔，车厢本身一直画到左右屏幕边缘。
     val cutout = WindowInsets.displayCutout.asPaddingValues()
     val direction = LocalLayoutDirection.current
-    val side = maxOf(
-        cutout.calculateLeftPadding(direction), cutout.calculateRightPadding(direction),
-        cutout.calculateTopPadding(), cutout.calculateBottomPadding(),
-    )
+    // 只有在竖屏窗口内旋转车厢时，物理屏幕的上下沿才会落到行程卡两侧。
+    val side = if (LocalCarriageRotatedInPlace.current) {
+        maxOf(cutout.calculateTopPadding(), cutout.calculateBottomPadding())
+    } else {
+        maxOf(cutout.calculateLeftPadding(direction), cutout.calculateRightPadding(direction))
+    }
     Column(modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = side + 8.dp).padding(top = 8.dp, bottom = 6.dp),

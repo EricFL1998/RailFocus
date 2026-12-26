@@ -111,6 +111,7 @@ class FocusSessionViewModelTest {
             railGraph = mockk<RailGraph>(relaxed = true),
             passengerSyncCoordinator = syncCoordinator,
             destinationCalculator = mockk<DestinationCalculator>(relaxed = true),
+            getWindowScenery = mockk(relaxed = true),
             endRequests = JourneyEndRequests(),
         )
         advanceUntilIdle()
