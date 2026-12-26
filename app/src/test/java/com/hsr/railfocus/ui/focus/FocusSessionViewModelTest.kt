@@ -13,6 +13,7 @@ import com.hsr.railfocus.data.repository.JournalRepository
 import com.hsr.railfocus.data.repository.JourneyRepository
 import com.hsr.railfocus.data.repository.PassengerSyncCoordinator
 import com.hsr.railfocus.domain.model.PassengerSyncState
+import com.hsr.railfocus.domain.model.StationFactsProvider
 import com.hsr.railfocus.domain.service.DestinationCalculator
 import com.hsr.railfocus.domain.service.JourneyTimerService
 import com.hsr.railfocus.domain.usecase.CancelJourneyUseCase
@@ -52,12 +53,15 @@ class FocusSessionViewModelTest {
 
     @After
     fun tearDown() {
+        StationFactsProvider.clearCloudOverlayForTest()
         FocusTimerService.isAppInForeground = false
         Dispatchers.resetMain()
     }
 
     @Test
     fun completingWhileLockedKeepsCompletionNotificationAndServiceAlive() = runTest {
+        // 预载到站卡所需的知识库，避免用模拟 Context 读 Android 资源和文件目录。
+        StationFactsProvider.loadSources({ """{"cities":{}}""" }) { emptyList() }
         val timerState = MutableStateFlow<JourneyTimerService.TimerState>(JourneyTimerService.TimerState.Idle)
         val timerService = mockk<JourneyTimerService>(relaxed = true)
         every { timerService.state } returns timerState

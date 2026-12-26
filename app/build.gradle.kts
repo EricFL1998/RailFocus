@@ -32,7 +32,11 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("String", "SYNC_BASE_URL", "\"http://49.234.37.203:8080\"")
+            // 本机联调配合 adb reverse 使用，正式构建始终使用线上地址。
+            val debugPort = providers.gradleProperty("debugSyncPort").orNull?.toInt()
+            require(debugPort == null || debugPort in 1..65535)
+            val syncUrl = debugPort?.let { "http://127.0.0.1:$it" } ?: "http://49.234.37.203:8080"
+            buildConfigField("String", "SYNC_BASE_URL", "\"$syncUrl\"")
         }
         release {
             buildConfigField("String", "SYNC_BASE_URL", "\"https://sync.railfocus.cn\"")

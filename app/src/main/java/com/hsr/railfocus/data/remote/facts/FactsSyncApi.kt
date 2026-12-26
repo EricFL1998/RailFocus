@@ -5,6 +5,7 @@ import com.hsr.railfocus.util.appJson
 import java.net.HttpURLConnection
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -22,10 +23,11 @@ data class RemoteFactItemDto(
 
 @Serializable
 data class RemoteFactsChangesDto(
-    val latestRevision: Long = 0L,
-    val nextSince: Long = 0L,
-    val hasMore: Boolean = false,
-    val items: List<RemoteFactItemDto> = emptyList(),
+    val latestRevision: Long,
+    val nextSince: Long,
+    val hasMore: Boolean,
+    val items: List<RemoteFactItemDto>,
+    val datasetId: String = "",
 )
 
 sealed interface FactsChangesFetchResult {
@@ -71,6 +73,8 @@ class HttpFactsSyncApi @Inject constructor(
                 }
                 else -> FactsChangesFetchResult.Failure("HTTP ${response.statusCode}")
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             FactsChangesFetchResult.Failure(e.message)
         }

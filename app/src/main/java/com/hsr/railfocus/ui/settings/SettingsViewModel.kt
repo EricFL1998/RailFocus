@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.hsr.railfocus.data.repository.AppUpdateRepository
 import com.hsr.railfocus.data.repository.AppUpdateInfo
 import com.hsr.railfocus.data.repository.AuthRepository
+import com.hsr.railfocus.data.repository.FactsSyncRepository
+import com.hsr.railfocus.data.repository.FactsSyncResult
 import com.hsr.railfocus.data.repository.UpdateCheckResult
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.domain.service.DestinationCalculator
@@ -43,6 +45,7 @@ class SettingsViewModel @Inject constructor(
     private val exportUserDataUseCase: ExportUserDataUseCase,
     private val importUserDataUseCase: ImportUserDataUseCase,
     private val permissionRepository: PermissionRepository,
+    private val factsSyncRepository: FactsSyncRepository,
 ) : ViewModel() {
 
     val authState: StateFlow<AuthState> = authRepository.authState
@@ -74,6 +77,28 @@ class SettingsViewModel @Inject constructor(
                 permissionRepository.requestSpecialPermission(type)
             } catch (_: android.content.ActivityNotFoundException) {
                 android.widget.Toast.makeText(context, R.string.scene_pause_permission_error, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val factsSyncStatus = factsSyncRepository.status
+    private val _factsSyncFeedback = MutableStateFlow(FactsSyncFeedback.Idle)
+    val factsSyncFeedback = _factsSyncFeedback.asStateFlow()
+
+    init {
+        viewModelScope.launch { factsSyncRepository.warmUpFromLocalCache() }
+    }
+
+    fun syncFacts() {
+        if (factsSyncStatus.value.syncing || _factsSyncFeedback.value == FactsSyncFeedback.Syncing) return
+        _factsSyncFeedback.value = FactsSyncFeedback.Syncing
+        viewModelScope.launch {
+            _factsSyncFeedback.value = when (factsSyncRepository.syncIfNeeded(force = true)) {
+                is FactsSyncResult.Synced -> FactsSyncFeedback.Synced
+                FactsSyncResult.UpToDate -> FactsSyncFeedback.UpToDate
+                is FactsSyncResult.Failure -> FactsSyncFeedback.Failed
+                // 续传提示以已保存的 hasMore 为准，自动同步完成后也能及时消失。
+                FactsSyncResult.Partial, FactsSyncResult.SkippedThrottled -> FactsSyncFeedback.Idle
             }
         }
     }
@@ -281,6 +306,8 @@ class SettingsViewModel @Inject constructor(
 data class SettingsUiState(
     val themeMode: String = "auto",
 )
+
+enum class FactsSyncFeedback { Idle, Syncing, Synced, UpToDate, Failed }
 
 /**
  * 更新检查 UI 状态。

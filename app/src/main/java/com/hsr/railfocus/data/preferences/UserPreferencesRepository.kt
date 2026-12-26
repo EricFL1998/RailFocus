@@ -16,15 +16,40 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.hsr.railfocus.data.local.CloudFactRecord
 import com.hsr.railfocus.domain.model.BackupPreferences
 import com.hsr.railfocus.domain.model.BackupSavedLocation
 import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.MembershipTier
+import com.hsr.railfocus.domain.model.factCityKey
+import com.hsr.railfocus.domain.model.stationFactUnlockKeys
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "user_preferences")
+
+/** 在旧版正文被替换之前，用旧缓存补上已解锁条目的稳定键。 */
+internal fun Set<String>.withCloudFactKeys(records: Collection<CloudFactRecord>): Set<String> {
+    if (isEmpty() || records.isEmpty()) return this
+    val byContent = records.asSequence()
+        .filter { it.factKey.isNotBlank() && it.content.isNotBlank() }
+        .groupBy { it.content.trim() }
+    val result = toMutableSet()
+    for (entry in this) {
+        val separator = entry.indexOf('|')
+        if (separator <= 0 || entry.startsWith("factKey:")) continue
+        val city = entry.substring(0, separator)
+        val content = entry.substring(separator + 1).trim()
+        val matches = byContent[content] ?: continue
+        val key = factCityKey(city)
+        val record = matches.filter { factCityKey(it.city) == key }.maxByOrNull { it.revision }
+            ?: matches.filter { it.city.isBlank() }.maxByOrNull { it.revision }
+            ?: continue
+        result.addAll(stationFactUnlockKeys(city, content, record.factKey))
+    }
+    return result
+}
 
 /**
  * 用户偏好存储
@@ -120,18 +145,28 @@ class UserPreferencesRepository @Inject constructor(
 
     /**
      * 已解锁的城市知识：完成旅程时展示的知识会记录为已解锁。
-     * 元素格式为 "城市|内容"，供城市图鉴按城市过滤展示。
+     * 保留「城市|内容」并为云端条目附加城市限定的稳定键，二者随同一份备份恢复。
      */
     val unlockedCityFacts: Flow<Set<String>> = context.dataStore.data.map { preferences ->
         preferences[Keys.UNLOCKED_CITY_FACTS] ?: emptySet()
     }.distinctUntilChanged()
 
     /** 将某城市的一条知识标记为已解锁 */
-    suspend fun unlockCityFact(city: String, content: String) {
-        if (city.isBlank() || content.isBlank()) return
+    suspend fun unlockCityFact(city: String, content: String, factKey: String = "") {
+        val keys = stationFactUnlockKeys(city, content, factKey)
+        if (keys.isEmpty()) return
         context.dataStore.edit { preferences ->
             val current = preferences[Keys.UNLOCKED_CITY_FACTS] ?: emptySet()
-            preferences[Keys.UNLOCKED_CITY_FACTS] = current + (city + "|" + content)
+            preferences[Keys.UNLOCKED_CITY_FACTS] = current + keys
+        }
+    }
+
+    suspend fun backfillUnlockedFactKeys(records: Collection<CloudFactRecord>) {
+        if (records.isEmpty()) return
+        context.dataStore.edit { preferences ->
+            val current = preferences[Keys.UNLOCKED_CITY_FACTS] ?: return@edit
+            val updated = current.withCloudFactKeys(records)
+            if (updated != current) preferences[Keys.UNLOCKED_CITY_FACTS] = updated
         }
     }
 

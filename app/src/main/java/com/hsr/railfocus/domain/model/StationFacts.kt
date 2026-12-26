@@ -3,11 +3,23 @@ package com.hsr.railfocus.domain.model
 import android.content.Context
 import com.hsr.railfocus.data.local.CloudFactRecord
 import com.hsr.railfocus.data.local.FileCloudFactsStorage
+import com.hsr.railfocus.util.appJson
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -17,8 +29,25 @@ data class StationFact(
     val city: String,
     val category: String, // 历史、地理、人文、美食、铁路、地标、趣闻、风物、漫游
     val content: String,
-    val title: String = ""
-)
+    val title: String = "",
+    val factKey: String = "",
+) {
+    fun isUnlockedFor(visitedCity: String, unlocked: Set<String>): Boolean =
+        stationFactUnlockKeys(visitedCity, content, factKey).any { it in unlocked }
+}
+
+/** 保留旧版「城市|正文」。通用条目也按实际到访的城市解锁，修订正文后仍可按键命中。 */
+internal fun stationFactUnlockKeys(city: String, content: String, factKey: String = ""): Set<String> {
+    val visited = city.trim()
+    if (visited.isEmpty() || content.isBlank()) return emptySet()
+    return buildSet {
+        add("$visited|${content.trim()}")
+        if (factKey.isNotBlank()) add("factKey:${visited.length}:$visited:${factKey.trim()}")
+    }
+}
+
+internal fun factCityKey(city: String): String =
+    city.trim().let { if (it.length > 2) it.removeSuffix("市") else it }
 
 /**
  * 城市趣味知识提供者
@@ -30,19 +59,16 @@ data class StationFact(
  */
 object StationFactsProvider {
 
-    /** 原始城市 JSON 树（含全部城市），作为惰性展开的后备数据源 */
-    @Volatile
-    private var citiesObj: JSONObject? = null
+    /** 每次发布都使用独立的惰性缓存，旧查询完成后不会写回新版知识库。 */
+    private data class Sources(
+        val cities: JsonObject? = null,
+        // null 表示尚未加载，空表则表示已同步删除全部云端条目。
+        val cloud: Map<String, List<CloudFactRecord>>? = null,
+    ) {
+        val cache = ConcurrentHashMap<String, List<StationFact>>()
+    }
 
-    /** 云端按城市分组的覆盖层（"" 表示通用铁路知识） */
-    @Volatile
-    private var cloudByCity: Map<String, List<CloudFactRecord>> = emptyMap()
-
-    @Volatile
-    private var cloudOverlayLoadedFromDisk: Boolean = false
-
-    /** 已展开并合并云端覆盖后的城市条目缓存（线程安全） */
-    private val factsCache = ConcurrentHashMap<String, List<StationFact>>()
+    private val sources = MutableStateFlow(Sources())
 
     /** 记录每个城市上一次展示的知识内容，用于避免连续重复 */
     private val lastFactByCity = ConcurrentHashMap<String, String>()
@@ -86,44 +112,49 @@ object StationFactsProvider {
      * 加载内置城市趣味知识 JSON 以及已持久化在本地的云端增量覆盖层（在 IO 线程执行）。
      */
     suspend fun load(context: Context) = withContext(Dispatchers.IO) {
-        if (citiesObj != null && cloudOverlayLoadedFromDisk) return@withContext
+        loadSources(
+            readCities = { context.assets.open("city_facts.json").bufferedReader().use { it.readText() } },
+            readOverlay = { FileCloudFactsStorage.readOverlaySync(context).items.values },
+        )
+    }
+
+    internal suspend fun loadSources(
+        readCities: () -> String,
+        readOverlay: () -> Collection<CloudFactRecord>,
+    ) {
         loadMutex.withLock {
-            if (citiesObj == null) {
-                citiesObj = try {
-                    val json = context.assets.open("city_facts.json").bufferedReader().use { it.readText() }
-                    JSONObject(json).optJSONObject("cities") ?: JSONObject()
-                } catch (_: Exception) {
-                    JSONObject()
-                }
+            val initial = sources.value
+            if (initial.cities != null && initial.cloud != null) return@withLock
+            val cities = initial.cities ?: try {
+                val root = appJson.parseToJsonElement(readCities()) as? JsonObject
+                root?.get("cities") as? JsonObject ?: JsonObject(emptyMap())
+            } catch (_: IOException) {
+                JsonObject(emptyMap())
+            } catch (_: SerializationException) {
+                JsonObject(emptyMap())
             }
-            if (!cloudOverlayLoadedFromDisk) {
-                val overlay = FileCloudFactsStorage.readOverlaySync(context)
-                if (overlay.items.isNotEmpty()) {
-                    applyCloudOverlay(overlay.items.values)
-                }
-                cloudOverlayLoadedFromDisk = true
+            val disk = initial.cloud ?: try {
+                groupByCity(readOverlay())
+            } catch (_: IOException) {
+                emptyMap()
             }
+            // 读盘期间可能已经收到同步结果，包含「全部删除」时的空表。
+            sources.update { Sources(cities, it.cloud ?: disk) }
         }
     }
 
-    /**
-     * 应用云端增量同步后的知识覆盖层（内存即时热更新，无需重启 App）。
-     */
+    private fun groupByCity(records: Collection<CloudFactRecord>) = records.asSequence()
+        .filter { it.content.isNotBlank() }
+        .groupBy { factCityKey(it.city) }
+
+    /** 一次性替换完整覆盖层，连同已删除的条目一起生效。 */
     fun applyCloudOverlay(records: Collection<CloudFactRecord>) {
-        val grouped = records
-            .asSequence()
-            .filter { it.content.isNotBlank() }
-            .groupBy { it.city.trim() }
-        cloudByCity = grouped
-        cloudOverlayLoadedFromDisk = true
-        factsCache.clear()
+        val grouped = groupByCity(records)
+        sources.update { it.copy(cloud = grouped) }
     }
 
-    /** 仅用于单元测试重置云端覆盖层 */
     internal fun clearCloudOverlayForTest() {
-        cloudByCity = emptyMap()
-        cloudOverlayLoadedFromDisk = false
-        factsCache.clear()
+        sources.value = Sources()
         lastFactByCity.clear()
     }
 
@@ -132,90 +163,34 @@ object StationFactsProvider {
         return categoryMap[key] ?: raw.trim().ifEmpty { "趣闻" }
     }
 
-    private fun currentFallbackFacts(): List<StationFact> {
-        val cloudGlobal = cloudByCity[""].orEmpty()
-        if (cloudGlobal.isEmpty()) return bundledFallbackFacts
-        val cloudFacts = cloudGlobal.map { rec ->
-            StationFact(
-                city = "",
-                category = resolveCategoryLabel(rec.category),
-                content = rec.content.trim(),
-                title = rec.title.trim(),
-            )
-        }
-        val replace = cloudGlobal.any { it.replacesBundled }
-        return if (replace) {
-            cloudFacts
-        } else {
-            mergeDistinctByContent(cloudFacts, bundledFallbackFacts)
-        }
-    }
-
-    /** 惰性展开并合并某个城市的内置 + 云端知识条目并缓存 */
-    private fun factsOf(city: String): List<StationFact> {
-        factsCache[city]?.let { return it }
-
-        val cloudRecords = cloudByCity[city].orEmpty()
-        val cloudFacts = cloudRecords.map { rec ->
-            StationFact(
-                city = city,
-                category = resolveCategoryLabel(rec.category),
-                content = rec.content.trim(),
-                title = rec.title.trim(),
-            )
-        }
-        val replaceBundled = cloudRecords.any { it.replacesBundled }
-
-        val bundled = if (replaceBundled) {
-            emptyList()
-        } else {
-            val obj = citiesObj?.optJSONObject(city)
-            if (obj == null) {
-                emptyList()
-            } else {
-                categoryMap.flatMap { (jsonKey, displayLabel) ->
-                    val array = obj.optJSONArray(jsonKey)
-                    if (array != null) {
-                        (0 until array.length()).mapNotNull { index ->
-                            val item = array.optJSONObject(index)
-                            val content = item?.optString("content", "") ?: ""
-                            if (content.isBlank()) null
-                            else StationFact(
-                                city = city,
-                                category = displayLabel,
-                                content = content,
-                                title = item?.optString("title", "") ?: ""
-                            )
-                        }
-                    } else {
-                        emptyList()
-                    }
-                }
+    private fun Sources.bundledFacts(city: String): List<StationFact> {
+        if (city.isEmpty()) return bundledFallbackFacts
+        val obj = (cities?.get(city) ?: cities?.get("${city}市")) as? JsonObject ?: return emptyList()
+        return categoryMap.flatMap { (jsonKey, label) ->
+            val array = obj[jsonKey] as? JsonArray ?: return@flatMap emptyList()
+            array.mapNotNull { element ->
+                val item = element as? JsonObject ?: return@mapNotNull null
+                val content = (item["content"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+                if (content.isEmpty()) return@mapNotNull null
+                val title = (item["title"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+                StationFact(city, label, content, title)
             }
         }
-
-        val merged = when {
-            cloudFacts.isEmpty() -> bundled
-            bundled.isEmpty() -> cloudFacts
-            else -> mergeDistinctByContent(cloudFacts, bundled)
-        }
-        factsCache[city] = merged
-        return merged
     }
 
-    private fun mergeDistinctByContent(
-        primary: List<StationFact>,
-        secondary: List<StationFact>,
-    ): List<StationFact> {
-        val seen = HashSet<String>(primary.size + secondary.size)
-        val out = ArrayList<StationFact>(primary.size + secondary.size)
-        for (fact in primary) {
-            if (seen.add(fact.content)) out.add(fact)
+    private fun Sources.factsOf(city: String): List<StationFact> = cache.computeIfAbsent(city) {
+        val records = cloud?.get(city).orEmpty()
+        val cloudFacts = records.sortedByDescending { it.revision }.map { record ->
+            StationFact(
+                city = city,
+                category = resolveCategoryLabel(record.category),
+                content = record.content.trim(),
+                title = record.title.trim(),
+                factKey = record.factKey.trim(),
+            )
         }
-        for (fact in secondary) {
-            if (seen.add(fact.content)) out.add(fact)
-        }
-        return out
+        val bundled = if (records.any { it.replacesBundled }) emptyList() else bundledFacts(city)
+        (cloudFacts + bundled).distinctBy { it.content }
     }
 
     /**
@@ -233,13 +208,18 @@ object StationFactsProvider {
     )
 
     /** 命中某城市的条目（非空才返回） */
-    private fun hit(name: String): List<StationFact>? =
-        factsOf(name).takeIf { it.isNotEmpty() }
+    private fun Sources.hit(name: String): List<StationFact>? =
+        factsOf(factCityKey(name)).takeIf { it.isNotEmpty() }
 
     /**
      * 根据城市名获取若干趣味知识（如果没有则返回通用铁路知识）
      */
-    fun getFactsForCity(city: String): List<StationFact> {
+    fun getFactsForCity(city: String): List<StationFact> = sources.value.resolve(city.trim())
+
+    fun observeFactsForCity(city: String): Flow<List<StationFact>> =
+        sources.map { it.resolve(city.trim()) }.distinctUntilChanged()
+
+    private fun Sources.resolve(city: String): List<StationFact> {
         hit(city)?.let { return it }
 
         // 1) 别名映射（站点名 -> 知识库城市名）
@@ -264,20 +244,35 @@ object StationFactsProvider {
             hit(city.dropLast(1))?.let { return it }
         }
 
-        return currentFallbackFacts()
+        return factsOf("")
     }
 
     /**
      * 随机获取一条该城市的趣味知识，尽量避免与上一次展示重复
      */
-    fun randomFactForCity(city: String): StationFact {
-        val facts = getFactsForCity(city)
-        val fallback = currentFallbackFacts()
-        if (facts.isEmpty()) return fallback.random()
-        val last = lastFactByCity[city]
-        val candidates = if (facts.size > 1) facts.filter { it.content != last } else facts
-        val picked = candidates.random()
-        lastFactByCity[city] = picked.content
+    fun randomFactForCity(city: String): StationFact = pick(city, getFactsForCity(city))
+
+    private fun pick(city: String, facts: List<StationFact>): StationFact {
+        val key = factCityKey(city)
+        val last = lastFactByCity[key]
+        val picked = facts.filterNot { it.content == last }.randomOrNull() ?: facts.first()
+        lastFactByCity[key] = picked.content
         return picked
+    }
+
+    /** 到站卡保留当前条目，修订时更新原文，撤回后才另选一条。 */
+    fun observeArrivalFact(city: String): Flow<StationFact> = flow {
+        var displayed: StationFact? = null
+        observeFactsForCity(city).collect { facts ->
+            val previous = displayed
+            val key = previous?.factKey.orEmpty()
+            val next = facts.firstOrNull { key.isNotEmpty() && it.factKey == key }
+                ?: facts.firstOrNull { it.content == previous?.content }
+                ?: pick(city, facts)
+            if (next != previous) {
+                displayed = next
+                emit(next)
+            }
+        }
     }
 }

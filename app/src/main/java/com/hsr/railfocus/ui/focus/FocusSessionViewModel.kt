@@ -29,7 +29,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.launchIn
@@ -37,6 +40,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
 
 /**
@@ -146,6 +150,7 @@ class FocusSessionViewModel @Inject constructor(
             }
         }
         observeTimer()
+        observeStationFacts()
     }
 
     /**
@@ -518,7 +523,6 @@ class FocusSessionViewModel @Inject constructor(
                 journal = existingJournal,
             )
         }
-        loadStationFact()
         checkMemoryRecall(endStation.id, latest?.id)
     }
 
@@ -588,7 +592,6 @@ class FocusSessionViewModel @Inject constructor(
                                 } else it
                             }
                         }
-                        loadStationFact()
                         checkMemoryRecall(_uiState.value.endStation.id, _uiState.value.journeyId)
                         finishJourney(com.hsr.railfocus.domain.model.JourneyStatus.COMPLETED)
                         saveLastLocation()
@@ -870,7 +873,6 @@ class FocusSessionViewModel @Inject constructor(
             }
         }
 
-        loadStationFact()
         checkMemoryRecall(result.endStation.id, _uiState.value.journeyId)
         saveLastLocation()
         dismissCompletionNotification()
@@ -973,15 +975,25 @@ class FocusSessionViewModel @Inject constructor(
         _uiState.update { it.copy(error = null) }
     }
 
-    private fun loadStationFact() {
+    /** 仅在到站期间跟随知识修订。退出完成卡或开始新旅程时结束旧订阅。 */
+    private fun observeStationFacts() {
         viewModelScope.launch {
-            try {
+            uiState.map { state ->
+                if (state.isCompleted) state.sessionStartTimeMillis to state.endStation.city.trim() else null
+            }.distinctUntilChanged().collectLatest { arrival ->
+                val (startedAt, city) = arrival ?: return@collectLatest
                 StationFactsProvider.load(context)
-                val fact = StationFactsProvider.randomFactForCity(_uiState.value.endStation.city)
-                preferencesRepository.unlockCityFact(_uiState.value.endStation.city, fact.content)
-                _uiState.update { it.copy(stationFact = fact) }
-            } catch (_: Exception) {
-                // ignore
+                StationFactsProvider.observeArrivalFact(city).collect { fact ->
+                    try {
+                        preferencesRepository.unlockCityFact(city, fact.content, fact.factKey)
+                    } catch (_: IOException) {
+                        // 本地偏好暂时无法写入时，仍展示到站知识。
+                    }
+                    _uiState.update {
+                        if (it.isCompleted && it.sessionStartTimeMillis == startedAt) it.copy(stationFact = fact)
+                        else it
+                    }
+                }
             }
         }
     }

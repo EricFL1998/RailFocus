@@ -898,13 +898,15 @@ private fun CityStampFactsDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    var facts by remember(stamp.city) { mutableStateOf<List<StationFact>>(emptyList()) }
+    var available by remember(stamp.city) { mutableStateOf<List<StationFact>>(emptyList()) }
+    val facts = remember(stamp.city, available, unlockedFacts) {
+        available.filter { it.isUnlockedFor(stamp.city, unlockedFacts) }
+    }
     val spec = remember(stamp.city, stamp.province) { CityStampCatalog.resolve(stamp.city, stamp.province) }
 
-    LaunchedEffect(stamp.city, unlockedFacts) {
+    LaunchedEffect(context, stamp.city) {
         StationFactsProvider.load(context)
-        facts = StationFactsProvider.getFactsForCity(stamp.city)
-            .filter { (stamp.city + "|" + it.content) in unlockedFacts }
+        StationFactsProvider.observeFactsForCity(stamp.city).collect { available = it }
     }
 
     AlertDialog(

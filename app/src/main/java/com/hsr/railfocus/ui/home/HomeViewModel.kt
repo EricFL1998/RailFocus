@@ -80,19 +80,17 @@ class HomeViewModel @Inject constructor(
         loadNearbyStations()
         observeSavedLocationChanges()
         checkForUpdateOnLaunch()
-        syncCloudFactsOnLaunch()
     }
 
-    /**
-     * 冷启动静默同步云端趣味知识增量（6 小时节流，离线自动降级为内置知识库）。
-     */
-    private fun syncCloudFactsOnLaunch() {
-        viewModelScope.launch {
-            runCatching {
-                factsSyncRepository.warmUpFromLocalCache()
-                kotlinx.coroutines.delay(2000)
-                factsSyncRepository.syncIfNeeded(force = false)
-            }
+    private var factsSyncJob: kotlinx.coroutines.Job? = null
+
+    /** 冷启动和返回首页时检查知识增量。限流按上次成功时间计算，离线失败不耽误重试。 */
+    fun syncCloudFactsOnStart() {
+        if (factsSyncJob?.isActive == true) return
+        factsSyncJob = viewModelScope.launch {
+            factsSyncRepository.warmUpFromLocalCache()
+            kotlinx.coroutines.delay(2_000L)
+            factsSyncRepository.syncIfNeeded()
         }
     }
 

@@ -37,12 +37,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.R
+import com.hsr.railfocus.data.repository.FactsSyncStatus
 import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.PermissionType
 import kotlinx.coroutines.launch
@@ -50,6 +55,8 @@ import com.hsr.railfocus.data.repository.UpdateCheckResult
 import com.hsr.railfocus.ui.account.UserAvatar
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
 import com.hsr.railfocus.ui.theme.pressScale
+import java.text.DateFormat
+import java.util.Date
 
 /**
  * 设置页面
@@ -336,6 +343,13 @@ fun SettingsScreen(
                 options = densityChoices,
                 selectedKey = viewModel.focusDensity.collectAsState().value,
                 onSelect = viewModel::setFocusDensity,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+
+            FactsSyncSection(
+                status = viewModel.factsSyncStatus.collectAsStateWithLifecycle().value,
+                feedback = viewModel.factsSyncFeedback.collectAsStateWithLifecycle().value,
+                onSync = viewModel::syncFacts,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 
@@ -916,6 +930,94 @@ private fun SettingsChoiceSection(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FactsSyncSection(
+    status: FactsSyncStatus,
+    feedback: FactsSyncFeedback,
+    onSync: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val syncing = status.syncing || feedback == FactsSyncFeedback.Syncing
+    val failed = feedback == FactsSyncFeedback.Failed
+    val action = when {
+        syncing -> R.string.facts_sync_in_progress
+        status.hasMore -> R.string.facts_sync_continue
+        failed -> R.string.facts_sync_retry
+        else -> R.string.facts_sync_now
+    }
+    val message = when {
+        syncing -> null
+        failed -> R.string.facts_sync_failed
+        status.hasMore -> R.string.facts_sync_partial
+        feedback == FactsSyncFeedback.Synced -> R.string.facts_sync_success
+        feedback == FactsSyncFeedback.UpToDate -> R.string.facts_sync_up_to_date
+        else -> null
+    }
+    val lastCheck = remember(status.lastSyncAtMs) {
+        if (status.lastSyncAtMs > 0L) {
+            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                .format(Date(status.lastSyncAtMs))
+        } else null
+    }
+    SettingsSection(modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            SettingsIconBadge(icon = Icons.Default.Lightbulb)
+            Column(modifier = Modifier.weight(1f)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.padding(end = 8.dp)) {
+                        Text(
+                            text = stringResource(R.string.facts_sync_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = stringResource(R.string.facts_sync_cached, status.activeCloudCount),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = if (lastCheck == null) {
+                                stringResource(R.string.facts_sync_never_checked)
+                            } else {
+                                stringResource(R.string.facts_sync_last_check, lastCheck)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onSync,
+                        enabled = !syncing,
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                    ) {
+                        if (syncing) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(stringResource(action))
+                    }
+                }
+                if (message != null) {
+                    Text(
+                        text = stringResource(message),
+                        modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         }
