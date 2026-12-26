@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.imageResource
@@ -58,11 +59,41 @@ import coil.compose.AsyncImage
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.drawLeather
+import com.hsr.railfocus.ui.components.preloadLeatherNormalBitmap
+import com.hsr.railfocus.ui.components.rememberLeatherNormalBitmap
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+
+private object JournalPaperCache {
+    @Volatile
+    private var cached: ImageBitmap? = null
+
+    fun get(context: android.content.Context): ImageBitmap {
+        cached?.let { return it }
+        synchronized(this) {
+            cached?.let { return it }
+            return ImageBitmap.imageResource(context.resources, R.drawable.journal_paper).also {
+                cached = it
+            }
+        }
+    }
+}
+
+/** 在后台线程预热手账本纸纹与皮革贴图，消除完成旅程后首次点击手账本的主线程解码卡顿。 */
+internal fun preloadJournalTextures(context: android.content.Context) {
+    val appContext = context.applicationContext
+    preloadLeatherNormalBitmap(appContext)
+    JournalPaperCache.get(appContext)
+}
+
+@Composable
+private fun rememberJournalPaperBitmap(): ImageBitmap {
+    val context = LocalContext.current.applicationContext
+    return remember(context) { JournalPaperCache.get(context) }
+}
 
 internal val JournalInk = Color(0xFF204F45)
 private val Paper = Color(0xFFF9F2E2)
@@ -161,9 +192,11 @@ private fun JournalBinding(
     ribbonDrop: Dp = 5.dp,
     leftReach: Dp = 0.dp,
     showLeftPage: Boolean = false,
+    composeContent: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val pose = remember(turn, leftReach) { CoverPose(turn, leftReach) }
+    val leather = rememberLeatherNormalBitmap()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val unit = minOf(maxWidth, maxHeight * 0.76f)
         val radius = unit * 0.067f
@@ -171,7 +204,6 @@ private fun JournalBinding(
         val shape = RoundedCornerShape(hinge, radius, radius, hinge)
         val inside = pose.edge <= 0f
         val board = if (inside) RoundedCornerShape(0.dp, radius, radius, 0.dp) else shape
-        val leather = ImageBitmap.imageResource(R.drawable.leather_normal)
         // 书芯固定在装订线右边，左侧随封面一起翻开。
         Box(
             Modifier.fillMaxSize()
@@ -182,7 +214,8 @@ private fun JournalBinding(
                 .then(if (grain != null) Modifier.journalPaper(grain) else Modifier.background(Paper))
                 .then(if (grain != null) Modifier.journalMargin() else Modifier),
         ) {
-            if (turn > 0f) content()
+            // 提前完成内页编辑器挂载，避免翻盖过半时突击组合导致动画掉帧。
+            if (composeContent) content()
             if (turn > 0f && turn < 0.7f) {
                 Box(Modifier.matchParentSize().drawBehind {
                     val edge = size.width * pose.edge.coerceIn(0f, 1f)
@@ -267,50 +300,35 @@ private fun JournalCover(
         val unit = minOf(maxWidth, maxHeight * 0.76f)
         val hinge = if (pose.edge > 0f) unit * 0.035f else 0.dp
         val shape = RoundedCornerShape(hinge, unit * 0.085f, unit * 0.085f, hinge)
+        val latestPose by rememberUpdatedState(pose)
         Box(
-            Modifier.fillMaxSize().projectCover(pose, shape).clip(shape).drawBehind {
+            Modifier.fillMaxSize().projectCover(pose, shape).clip(shape).drawWithCache {
                 val w = size.width
                 val h = size.height
-                if (pose.edge <= 0f) {
-                    // 背面按书脊镜像展开。皮面在装订处受压，越靠近书芯越暗。
-                    drawRect(Brush.linearGradient(listOf(Color(0xFF336453), Color(0xFF153E32), Color(0xFF0F2A21))))
-                    drawRect(Brush.horizontalGradient(
-                        0f to Color(0xFF0A201B), 0.12f to Color(0xEC0B2C21),
-                        0.39f to Color(0x9742735E), 1f to Color.Transparent, endX = 18.dp.toPx(),
-                    ))
-                    drawRect(Brush.verticalGradient(
-                        0f to Color(0x94F5E2BD), 0.004f to Color.Transparent,
-                        0.984f to Color.Transparent, 0.996f to Color(0x7004160E),
-                        0.998f to Color(0x38BDC9AA), 1f to Color(0xC004160E),
-                    ))
-                    drawLeather(normal, 1f)
-                    return@drawBehind
-                }
-                drawRect(Brush.linearGradient(listOf(Color(0xFF366450), Color(0xFF163E32), Color(0xFF102B24))))
-                drawRect(Brush.horizontalGradient(
+                val backBase = Brush.linearGradient(listOf(Color(0xFF336453), Color(0xFF153E32), Color(0xFF0F2A21)))
+                val backSpine = Brush.horizontalGradient(
+                    0f to Color(0xFF0A201B), 0.12f to Color(0xEC0B2C21),
+                    0.39f to Color(0x9742735E), 1f to Color.Transparent, endX = 18.dp.toPx(),
+                )
+                val backTrim = Brush.verticalGradient(
+                    0f to Color(0x94F5E2BD), 0.004f to Color.Transparent,
+                    0.984f to Color.Transparent, 0.996f to Color(0x7004160E),
+                    0.998f to Color(0x38BDC9AA), 1f to Color(0xC004160E),
+                )
+                val frontBase = Brush.linearGradient(listOf(Color(0xFF366450), Color(0xFF163E32), Color(0xFF102B24)))
+                val frontSpine = Brush.horizontalGradient(
                     0f to Color(0xFF0B2721), 0.16f to Color(0xFF307264), 0.32f to Color(0xFF5A9682),
                     0.53f to Color(0xFF2D6455), 0.68f to Color(0xFF0B312C), 0.74f to Color(0xFF508574),
                     1f to Color.Transparent, endX = w * 0.19f,
-                ))
-                drawRect(Brush.verticalGradient(
+                )
+                val frontVertical = Brush.verticalGradient(
                     0f to Color(0xAFFFEBC9), 0.008f to Color(0x23FFEBC9), 0.025f to Color.Transparent,
                     0.96f to Color.Transparent, 1f to Color(0xC000120C),
-                ))
-                drawRect(Brush.horizontalGradient(
+                )
+                val frontEdge = Brush.horizontalGradient(
                     0f to Color.Transparent, 0.92f to Color.Transparent,
                     0.985f to Color(0x3902140F), 1f to Color(0xA8000E0B),
-                ))
-                val reflection = (0.36f + pose.lift * 0.57f) * w
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(Color(0x32FFEDBD), Color.Transparent),
-                        center = Offset(reflection, h * 0.2f), radius = w * 0.73f,
-                    ),
-                    alpha = 0.18f + 0.82f * pose.lift,
                 )
-                // 先上色再压出皮纹，侧光下依然能看到细小的凹凸。
-                drawLeather(normal, 1f)
-                drawLeather(normal, 0.65f + pose.lift * 0.3f)
                 val seam = Path().apply {
                     moveTo(w * 0.16f, w * 0.036f)
                     lineTo(w * 0.908f, w * 0.036f)
@@ -320,15 +338,46 @@ private fun JournalCover(
                     lineTo(w * 0.16f, h - w * 0.036f)
                 }
                 val thread = PathEffect.dashPathEffect(floatArrayOf(w * 0.018f, w * 0.011f))
-                drawPath(seam, Color(0x99061911), style = Stroke(w * 0.007f, cap = StrokeCap.Round, pathEffect = thread))
-                translate(top = -w * 0.0014f) {
-                    drawPath(seam, Color(0xB5B7AD7F), style = Stroke(w * 0.0038f, cap = StrokeCap.Round, pathEffect = thread))
-                }
+                val seamShadow = Stroke(w * 0.007f, cap = StrokeCap.Round, pathEffect = thread)
+                val seamThread = Stroke(w * 0.0038f, cap = StrokeCap.Round, pathEffect = thread)
                 val foil = Brush.horizontalGradient(
                     listOf(Color(0xFF946638), gold, Color(0xFFC29653)), endX = w * 0.11f,
                 )
-                for (y in listOf(0.15f, 0.18f, 0.81f, 0.84f)) {
-                    drawLine(foil, Offset(0f, h * y), Offset(w * 0.105f, h * y), w * 0.014f)
+                val foilYs = listOf(h * 0.15f, h * 0.18f, h * 0.81f, h * 0.84f)
+                val foilEndX = w * 0.105f
+                val foilStroke = w * 0.014f
+                onDrawBehind {
+                    val p = latestPose
+                    if (p.edge <= 0f) {
+                        // 背面按书脊镜像展开。皮面在装订处受压，越靠近书芯越暗。
+                        drawRect(backBase)
+                        drawRect(backSpine)
+                        drawRect(backTrim)
+                        drawLeather(normal, 1f)
+                        return@onDrawBehind
+                    }
+                    drawRect(frontBase)
+                    drawRect(frontSpine)
+                    drawRect(frontVertical)
+                    drawRect(frontEdge)
+                    val reflection = (0.36f + p.lift * 0.57f) * w
+                    drawRect(
+                        Brush.radialGradient(
+                            listOf(Color(0x32FFEDBD), Color.Transparent),
+                            center = Offset(reflection, h * 0.2f), radius = w * 0.73f,
+                        ),
+                        alpha = 0.18f + 0.82f * p.lift,
+                    )
+                    // 先上色再压出皮纹，侧光下依然能看到细小的凹凸。
+                    drawLeather(normal, 1f)
+                    drawLeather(normal, 0.65f + p.lift * 0.3f)
+                    drawPath(seam, Color(0x99061911), style = seamShadow)
+                    translate(top = -w * 0.0014f) {
+                        drawPath(seam, Color(0xB5B7AD7F), style = seamThread)
+                    }
+                    for (y in foilYs) {
+                        drawLine(foil, Offset(0f, y), Offset(foilEndX, y), foilStroke)
+                    }
                 }
             },
             contentAlignment = Alignment.Center,
@@ -375,7 +424,7 @@ internal fun NotebookSheet(
     content: @Composable () -> Unit,
 ) {
     val reduceMotion = LocalReduceMotion.current
-    val grain = ImageBitmap.imageResource(R.drawable.journal_paper)
+    val grain = rememberJournalPaperBitmap()
     val focus = LocalFocusManager.current
     val outsideTap by rememberUpdatedState(onOutsideTap)
     val closeLabel = stringResource(R.string.journal_save_and_close)
@@ -385,8 +434,13 @@ internal fun NotebookSheet(
     LaunchedEffect(ready, closing, reduceMotion) {
         if (!ready) return@LaunchedEffect
         val target = if (closing) 0f else 1f
-        if (reduceMotion) progress.snapTo(target)
-        else progress.animateTo(target, tween(if (closing) 390 else 465, easing = LinearEasing))
+        if (reduceMotion) {
+            progress.snapTo(target)
+        } else {
+            // 首次打开时先等首帧布局与材质提交落定，再启动翻盖动画，避免首帧吃掉前半段插值。
+            if (!closing) withFrameNanos { }
+            progress.animateTo(target, tween(if (closing) 390 else 465, easing = LinearEasing))
+        }
         if (closing) onClosed()
     }
 
@@ -436,7 +490,16 @@ internal fun NotebookSheet(
             ) {
                 // 给远端圆角留出屏幕外的余量。
                 val leftReach = with(LocalDensity.current) { page.left.toDp() + width * 0.1f }
-                JournalBinding(saved, turn, grain, ribbonDrop, leftReach, showLeftPage, content)
+                JournalBinding(
+                    saved = saved,
+                    turn = turn,
+                    grain = grain,
+                    ribbonDrop = ribbonDrop,
+                    leftReach = leftReach,
+                    showLeftPage = showLeftPage,
+                    composeContent = true,
+                    content = content,
+                )
             }
         }
     }

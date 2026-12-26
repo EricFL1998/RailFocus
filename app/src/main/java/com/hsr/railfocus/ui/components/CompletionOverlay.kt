@@ -2,6 +2,9 @@ package com.hsr.railfocus.ui.components
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,10 +26,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,10 +56,15 @@ import com.hsr.railfocus.ui.focus.icon
 import com.hsr.railfocus.ui.journal.JournalEditDialog
 import com.hsr.railfocus.ui.journal.JournalTab
 import com.hsr.railfocus.ui.journal.MemoryRecallCard
+import com.hsr.railfocus.ui.journal.preloadJournalTextures
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
-import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailColors
 import com.hsr.railfocus.ui.theme.pressScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun CompletionOverlay(
@@ -78,17 +88,54 @@ fun CompletionOverlay(
     onBackHome: () -> Unit,
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     var editing by rememberSaveable(journeyStartMs) { mutableStateOf(false) }
     var tabBounds by remember { mutableStateOf(Rect.Zero) }
     val notebook = remember { Animatable(0f) }
-    val entrance = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val scrimAnim = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val cardAlpha = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val cardLift = remember { Animatable(if (reduceMotion) 1f else 0f) }
+
+    // 兜底在后台预热手账本皮革与纸纹贴图，确保首次点击手账本零主线程解码卡顿
+    LaunchedEffect(completed, onSaveJournal) {
+        if (completed && onSaveJournal != null) {
+            withContext(Dispatchers.IO) {
+                preloadJournalTextures(context)
+            }
+        }
+    }
+
     LaunchedEffect(reduceMotion) {
-        if (reduceMotion) entrance.snapTo(1f) else entrance.animateTo(1f, Motion.expressiveSpatial)
+        if (reduceMotion) {
+            scrimAnim.snapTo(1f)
+            cardAlpha.snapTo(1f)
+            cardLift.snapTo(1f)
+        } else {
+            // 等首帧完成布局提交后再启动入场编排：遮罩先柔和淡入，卡片错峰弹性升起放大
+            withFrameNanos { }
+            coroutineScope {
+                launch {
+                    scrimAnim.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    delay(70L)
+                    launch {
+                        cardAlpha.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+                    }
+                    launch {
+                        cardLift.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(dampingRatio = 0.74f, stiffness = 320f),
+                        )
+                    }
+                }
+            }
+        }
     }
 
     Box(
-        Modifier.fillMaxSize().background(RailColors.Scrim),
+        Modifier.fillMaxSize().drawBehind { drawRect(RailColors.Scrim, alpha = scrimAnim.value) },
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -99,11 +146,11 @@ fun CompletionOverlay(
                 .fillMaxWidth()
                 .then(if (editing) Modifier.clearAndSetSemantics {} else Modifier)
                 .graphicsLayer {
-                    val t = entrance.value
-                    alpha = (t * 1.6f).coerceIn(0f, 1f)
-                    scaleX = 0.94f + 0.06f * t
+                    val t = cardLift.value
+                    alpha = cardAlpha.value
+                    scaleX = 0.88f + 0.12f * t
                     scaleY = scaleX
-                    translationY = (1f - t) * 24.dp.toPx()
+                    translationY = (1f - t) * 72.dp.toPx()
                 },
             color = colors.surfaceContainerLow,
             shape = RoundedCornerShape(36.dp),
