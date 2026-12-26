@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
@@ -65,6 +66,11 @@ import com.hsr.railfocus.util.TicketFeedbackHelper
 import com.hsr.railfocus.ui.home.components.DataBottomSheet
 import com.hsr.railfocus.ui.home.components.LocationHeader
 import com.hsr.railfocus.ui.home.components.MyJourneysBottomSheet
+import com.hsr.railfocus.ui.journeys.AllJourneysOverlay
+import com.hsr.railfocus.ui.journeys.AllJourneysViewModel
+import com.hsr.railfocus.ui.journeys.JourneyOverviewCenter
+import com.hsr.railfocus.ui.journeys.JourneyOverviewZoom
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailColors
 import com.hsr.railfocus.ui.timeselection.TimeSelectionViewModel
 import com.hsr.railfocus.ui.timeselection.components.JourneySelectionContent
@@ -77,7 +83,6 @@ import org.maplibre.android.geometry.LatLng
 @Composable
 fun HomeScreen(
     onSettingsClick: () -> Unit,
-    onAllJourneysClick: () -> Unit,
     onFocusTypeSettingsClick: () -> Unit = {},
     onAnnualSummaryClick: () -> Unit = {},
     initialSavedLocation: com.hsr.railfocus.data.preferences.SavedLocation? = null,
@@ -99,8 +104,21 @@ fun HomeScreen(
     }
 
     var phase by rememberSaveable { mutableStateOf(HomePhase.None) }
-    // 仅在导航交叠期间保留弹层，返回时恢复的始终是首页。
+    // 抽屉收起时地图已在运动，等抽屉自身的退场结束再移除它。
     var closingData by remember { mutableStateOf(false) }
+    val overviewVisible = phase == HomePhase.Overview
+    val overviewActive = overviewVisible || phase == HomePhase.ReturningFromOverview
+    // 在数据抽屉打开时预取线路，进入、返回全程保持同一个订阅。
+    val overviewState = if (phase == HomePhase.Data || overviewActive) {
+        hiltViewModel<AllJourneysViewModel>().uiState.collectAsStateWithLifecycle().value
+    } else null
+    val reduceMotion = LocalReduceMotion.current
+    val overviewReady = overviewVisible && overviewState?.isLoading == false
+    val overviewOpacity = animateFloatAsState(
+        targetValue = if (overviewReady) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else tween(if (overviewReady) 560 else 300),
+        label = "journey_routes",
+    )
     var activeDestinationJson by rememberSaveable { mutableStateOf("") }
     var pendingDestination by remember { mutableStateOf<DestinationOption?>(null) }
     var showFocusTypePopup by remember { mutableStateOf(false) }
@@ -162,6 +180,8 @@ fun HomeScreen(
     val viewport by remember {
         derivedStateOf {
             when {
+                phase == HomePhase.Overview -> MapViewport.Overview
+                phase == HomePhase.ReturningFromOverview -> MapViewport.LeavingOverview
                 phase.showsRoute -> if (routeOpacity.value >= 1f) MapViewport.Route else MapViewport.EnteringRoute
                 routeOpacity.value > 0f -> MapViewport.LeavingRoute
                 else -> MapViewport.Home
@@ -212,10 +232,10 @@ fun HomeScreen(
     PredictiveBackHandler(enabled = phase != HomePhase.None && phase != HomePhase.FocusSession) { progressFlow ->
         try {
             progressFlow.collect { _ -> }
-            if (phase == HomePhase.CheckIn) {
-                phase = HomePhase.JourneySelection
-            } else {
-                phase = HomePhase.None
+            phase = when (phase) {
+                HomePhase.CheckIn -> HomePhase.JourneySelection
+                HomePhase.Overview, HomePhase.ReturningFromOverview -> HomePhase.ReturningFromOverview
+                else -> HomePhase.None
             }
         } catch (_: Exception) {}
     }
@@ -253,9 +273,16 @@ fun HomeScreen(
                 } else null,
                 initialZoom = 4.0,
                 viewport = viewport,
-                routeOpacity = routeOpacity,
+                routeOpacity = if (overviewActive) overviewOpacity else routeOpacity,
+                overlayRoutes = overviewState?.routes.orEmpty(),
+                overviewCamera = if (overviewReady) {
+                    (overviewState.cameraCenter ?: JourneyOverviewCenter) to JourneyOverviewZoom
+                } else null,
+                onOverviewReturned = {
+                    if (phase == HomePhase.ReturningFromOverview) phase = HomePhase.None
+                },
                 stations = emptyList(),
-                showStationMarkers = true,
+                showStationMarkers = !overviewActive,
                 cameraTargetBounds = if (phase == HomePhase.JourneySelection && bottomPanelHeightWithMargin == 0) {
                     emptyList()
                 } else cameraState.targetBounds,
@@ -263,16 +290,17 @@ fun HomeScreen(
                 routeSegments = cameraState.routeSegments,
                 trainProgress = focusUiState.overallProgress,
                 showTrainMarker = (phase == HomePhase.FocusSession),
-                enableGestures = (phase == HomePhase.None || phase == HomePhase.JourneySelection),
+                enableGestures = phase == HomePhase.None || phase == HomePhase.JourneySelection || overviewReady,
                 cameraInsetLeftDp = 32,
                 cameraInsetTopDp = if (phase == HomePhase.FocusSession) 112 else 100,
                 cameraInsetRightDp = 32,
                 cameraInsetBottomDp = when (phase) {
-                    HomePhase.None, HomePhase.MyJourneys, HomePhase.Data -> 168
+                    HomePhase.None, HomePhase.MyJourneys, HomePhase.Data,
+                    HomePhase.Overview, HomePhase.ReturningFromOverview -> 168
                     HomePhase.FocusSession -> 290
                     HomePhase.JourneySelection, HomePhase.CheckIn -> bottomPanelHeightWithMargin
                 },
-                showLocationMarker = phase != HomePhase.FocusSession && isLocationKnown,
+                showLocationMarker = !overviewActive && phase != HomePhase.FocusSession && isLocationKnown,
                 basemapLabelOpacity = if (phase == HomePhase.FocusSession) 0.45f else 1.0f,
                 isInitialPositionReady = isLocationKnown,
                 onMapFullyRendered = onMapRendered,
@@ -297,7 +325,7 @@ fun HomeScreen(
             MapWeatherLayer(
                 // 等首次天气加载落定后再挂载天气动效层，使 Crossfade 首帧即处于目标天气，
                 // 避免开屏淡出后再播放 680ms 从无到有的延迟渐显。
-                visible = uiState.isWeatherSettled && phase != HomePhase.CheckIn && !leavingFocus &&
+                visible = uiState.isWeatherSettled && !overviewActive && phase != HomePhase.CheckIn && !leavingFocus &&
                     !(inFocus && (focusUiState.isCompleted || focusUiState.isStopped)),
                 boundedToMap = inFocus,
             )
@@ -307,9 +335,15 @@ fun HomeScreen(
             // 包进 AnimatedVisibility 后它会全程参与布局并同步淡出，
             // 共享元素才能像退出时那样从首页位置连续形变到路线面板位置。
             AnimatedVisibility(
-                visible = phase == HomePhase.None || isPanelActive,
-                enter = EnterTransition.None, // 退出方向保持原样：首页立即完整出现
-                exit = fadeOut(tween(HOME_LAYER_FADE_MS)),
+                visible = phase == HomePhase.None || isPanelActive || phase == HomePhase.ReturningFromOverview,
+                enter = if (phase == HomePhase.ReturningFromOverview && !reduceMotion) {
+                    fadeIn(tween(300, delayMillis = 320))
+                } else EnterTransition.None,
+                exit = when {
+                    !overviewActive -> fadeOut(tween(HOME_LAYER_FADE_MS))
+                    reduceMotion -> ExitTransition.None
+                    else -> fadeOut(tween(160))
+                },
                 modifier = Modifier.fillMaxSize(),
             ) {
                 HomeState(
@@ -320,6 +354,7 @@ fun HomeScreen(
                     animatedVisibilityScope = this,
                     uiState = effectiveUiState,
                     showAnnualBanner = phase == HomePhase.None,
+                    showMenu = !overviewVisible,
                     onAnnualSummaryClick = onAnnualSummaryClick,
                     onStartJourney = { phase = HomePhase.JourneySelection },
                     onMyJourneysClick = { phase = HomePhase.MyJourneys },
@@ -467,6 +502,15 @@ fun HomeScreen(
                     }
                 )
             }
+            if (overviewState != null) {
+                AllJourneysOverlay(
+                    uiState = overviewState,
+                    visible = overviewVisible,
+                    onBack = {
+                        if (phase == HomePhase.Overview) phase = HomePhase.ReturningFromOverview
+                    },
+                )
+            }
             if (phase == HomePhase.Data || closingData) {
                 DataBottomSheet(
                     onDismiss = {
@@ -476,8 +520,7 @@ fun HomeScreen(
                     onAllJourneysClick = {
                         if (phase == HomePhase.Data) {
                             closingData = true
-                            phase = HomePhase.None
-                            onAllJourneysClick()
+                            phase = HomePhase.Overview
                         }
                     },
                     closing = closingData,
@@ -537,7 +580,7 @@ fun HomeScreen(
 private const val HOME_LAYER_FADE_MS = 300
 
 private enum class HomePhase {
-    None, MyJourneys, Data, JourneySelection, CheckIn, FocusSession;
+    None, MyJourneys, Data, Overview, ReturningFromOverview, JourneySelection, CheckIn, FocusSession;
 
     val showsRoute get() = this == JourneySelection || this == CheckIn || this == FocusSession
 }
@@ -605,6 +648,7 @@ private fun HomeState(
     animatedVisibilityScope: AnimatedVisibilityScope?,
     uiState: HomeUiState,
     showAnnualBanner: Boolean,
+    showMenu: Boolean,
     onAnnualSummaryClick: () -> Unit,
     onStartJourney: () -> Unit,
     onMyJourneysClick: () -> Unit,
@@ -665,14 +709,17 @@ private fun HomeState(
             AnnualSummaryEntry(visible = showAnnualBanner, onClick = onAnnualSummaryClick)
         }
 
-        HomeMenuContent(
-            onStartJourney = onStartJourney,
-            onMyJourneysClick = onMyJourneysClick,
-            onDataClick = onDataClick,
-            onSettingsClick = onSettingsClick,
-            sharedTransitionScope = sharedTransitionScope,
-            animatedVisibilityScope = animatedVisibilityScope
-        )
+        // 抽屉后面的菜单原本就不可见，收起时直接移除，避免它在淡出途中露出一帧。
+        if (showMenu) {
+            HomeMenuContent(
+                onStartJourney = onStartJourney,
+                onMyJourneysClick = onMyJourneysClick,
+                onDataClick = onDataClick,
+                onSettingsClick = onSettingsClick,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope
+            )
+        }
     }
 }
 

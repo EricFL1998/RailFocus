@@ -83,8 +83,6 @@ import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
-import com.hsr.railfocus.ui.theme.Motion
-import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
@@ -170,16 +168,12 @@ fun DataBottomSheet(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val dailyGoal by viewModel.dailyGoalState.collectAsStateWithLifecycle()
 
-    // 底层地图入场时，让仍在独立窗口里的数据面板同步滑出。
+    // 地图开始拉远时同步收起，保留原生抽屉的手势和退出曲线。
     val reduceMotion = LocalReduceMotion.current
     LaunchedEffect(closing) {
         if (closing) {
             try {
-                if (!reduceMotion) {
-                    // 等新页面覆盖首页再收起，面板下沿不会露出首页按钮。
-                    delay(Motion.Instant.toLong())
-                    sheetState.hide()
-                }
+                if (!reduceMotion) sheetState.hide()
             } finally {
                 onDismiss()
             }

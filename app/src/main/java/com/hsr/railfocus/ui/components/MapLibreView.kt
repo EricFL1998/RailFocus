@@ -26,10 +26,13 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.data.graph.RailGraph
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.model.WeightedRouteSegment
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.util.ChinaBounds
 import com.hsr.railfocus.util.GeoPoint
 import com.hsr.railfocus.util.TrackPolyline
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.maplibre.android.MapLibre
@@ -48,7 +51,7 @@ import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 
-enum class MapViewport { Home, EnteringRoute, Route, LeavingRoute }
+enum class MapViewport { Home, Overview, LeavingOverview, EnteringRoute, Route, LeavingRoute }
 
 private fun baseMapColor(isDark: Boolean) = if (isDark) "#0B0F0C" else "#F3EEE4"
 
@@ -59,8 +62,6 @@ private fun isDarkMapTheme(background: Color): Boolean {
     val b = argb and 0xff
     return (r * 0.299 + g * 0.587 + b * 0.114) < 128
 }
-
-internal fun mapSurfaceColor(background: Color) = Color(baseMapColor(isDarkMapTheme(background)).toColorInt())
 
 /** MapLibre GL 地图组件 */
 @Composable
@@ -92,10 +93,9 @@ fun MapLibreView(
     cameraInsetTopDp: Int = 80,
     cameraInsetRightDp: Int = 80,
     cameraInsetBottomDp: Int = 80,
-    // 概览相机：非空时进入后一次性把相机落到指定的中心与缩放级别（总旅程视图：
-    // 缩到最小 + 居中到全部线路），落位后不再干预，交给手势自由缩放拖动。
-    // 与 cameraTargetBounds 互斥使用：传了框选目标时不要再用它。
+    // 概览只在首次拿到线路中心时取景，随后交给用户自由拖动。
     overviewCamera: Pair<LatLng, Double>? = null,
+    onOverviewReturned: () -> Unit = {},
     // 专注页：隐藏当前位置点（你在车上，不在街上）
     showLocationMarker: Boolean = true,
     // 专注页：限制途经站标签数量，只保留关键站点
@@ -115,6 +115,13 @@ fun MapLibreView(
     val colorScheme = MaterialTheme.colorScheme
 
     val isDarkMode = isDarkMapTheme(colorScheme.background)
+    val reduceMotion = LocalReduceMotion.current
+    val onOverviewReturnedRef = rememberUpdatedState(onOverviewReturned)
+    val overlayGeoJson by produceState<String?>(null, overlayRoutes, isDarkMode) {
+        value = if (overlayRoutes.isEmpty()) null else withContext(Dispatchers.Default) {
+            buildOverlayGeoJson(overlayRoutes, isDarkMode)
+        }
+    }
 
     val primaryContainerArgb = remember(colorScheme) { colorScheme.primaryContainer.toArgb() }
     val onPrimaryContainerArgb = remember(colorScheme) { colorScheme.onPrimaryContainer.toArgb() }
@@ -481,6 +488,8 @@ fun MapLibreView(
     }
 
     var hasPositionedInitialHomeCamera by remember { mutableStateOf(false) }
+    var overviewOrigin by remember(mapView) { mutableStateOf<CameraPosition?>(null) }
+    var returningFromOverview by remember(mapView) { mutableStateOf(false) }
 
     // 2. 核心相机指挥部：进入/退出路线或专注时各自只触发一次平滑动画
     LaunchedEffect(
@@ -488,6 +497,7 @@ fun MapLibreView(
         mapSizeReady,
         isInitialPositionReady,
         viewport,
+        overviewCamera,
         cameraTargetBounds,
         latchedBounds,
         targetCameraState,
@@ -496,11 +506,15 @@ fun MapLibreView(
         cameraInsetTopDp,
         cameraInsetRightDp,
         cameraInsetBottomDp,
-        enableGestures,
+        // 首页抽屉只接管触摸，不要因为手势开关变化就把用户拖过的地图重新居中。
+        viewport != MapViewport.Home && enableGestures,
         initialPosition
     ) {
-        val map = mapInstance ?: return@LaunchedEffect
-        if (!mapSizeReady) return@LaunchedEffect
+        val map = mapInstance
+        if (map == null || !mapSizeReady) {
+            if (viewport == MapViewport.LeavingOverview) onOverviewReturnedRef.value()
+            return@LaunchedEffect
+        }
         if (viewport == MapViewport.Home && !isInitialPositionReady) return@LaunchedEffect
 
         // 首页相机：尽量居中"我的位置"标点；可视范围不许越过 HOME_BOUNDS + MARGIN，
@@ -547,6 +561,56 @@ fun MapLibreView(
         if (appliedHomeMinZoom != desiredMinZoom) {
             appliedHomeMinZoom = desiredMinZoom
             map.setMinZoomPreference(desiredMinZoom)
+        }
+
+        // 抽屉、概览和首页共用此 MapView。缩放、中心和边距由同一个原生相机动画插值。
+        if (viewport == MapViewport.Overview) {
+            val target = overviewCamera ?: return@LaunchedEffect
+            if (overviewOrigin != null) return@LaunchedEffect
+            overviewOrigin = if (hasPositionedInitialHomeCamera) map.cameraPosition else homeCameraPosition
+            val position = CameraPosition.Builder()
+                .target(target.first)
+                .zoom(target.second)
+                .padding(0.0, 0.0, 0.0, 0.0)
+                .build()
+            val update = CameraUpdateFactory.newCameraPosition(position)
+            if (reduceMotion) map.moveCamera(update) else map.easeCamera(update, 850, true)
+            return@LaunchedEffect
+        }
+
+        if (viewport == MapViewport.LeavingOverview) {
+            if (returningFromOverview) return@LaunchedEffect
+            val origin = overviewOrigin
+            if (origin == null) {
+                // 数据还未就绪就返回，地图尚未离开首页。
+                onOverviewReturnedRef.value()
+                return@LaunchedEffect
+            }
+            returningFromOverview = true
+            fun finishReturn() {
+                if (viewportRef.value == MapViewport.LeavingOverview) onOverviewReturnedRef.value()
+            }
+            val update = CameraUpdateFactory.newCameraPosition(origin)
+            if (reduceMotion) {
+                map.moveCamera(update)
+                finishReturn()
+            } else {
+                map.easeCamera(update, 700, true, object : MapLibreMap.CancelableCallback {
+                    override fun onFinish() = finishReturn()
+                    override fun onCancel() = finishReturn()
+                })
+            }
+            return@LaunchedEffect
+        }
+
+        // 等回程结束再恢复首页的最小缩放，保留出发前用户手动拖动过的取景。
+        overviewOrigin = null
+        if (returningFromOverview) {
+            returningFromOverview = false
+            if (viewport == MapViewport.Home && lastCenteredHomeTarget == homeTarget) {
+                syncNativeCenterBounds(map, map.zoom)
+                return@LaunchedEffect
+            }
         }
 
         // 1. 初次进入主页（包括本地存储位置异步就绪）：直接居中"我的位置"，绝不播放任何移动动画
@@ -697,25 +761,6 @@ fun MapLibreView(
         }
     }
 
-    // 2.5 概览相机：一次性落位，不参与后续框选/跟随逻辑。
-    // 前提：处于路线视角且没有框选目标时，上面的相机指挥部不会改写相机，
-    // 所以这次落位之后用户可以自由缩放拖动。
-    var appliedOverviewCamera by remember { mutableStateOf<Pair<LatLng, Double>?>(null) }
-    LaunchedEffect(mapInstance, overviewCamera, mapSizeReady) {
-        val map = mapInstance ?: return@LaunchedEffect
-        val target = overviewCamera ?: return@LaunchedEffect
-        if (!mapSizeReady || appliedOverviewCamera == target) return@LaunchedEffect
-        // 复用首页地图时清除相机约束和旧边距，第一帧就对准线路中心。
-        map.setLatLngBoundsForCameraTarget(null)
-        val position = CameraPosition.Builder()
-            .target(target.first)
-            .zoom(target.second)
-            .padding(0.0, 0.0, 0.0, 0.0)
-            .build()
-        map.moveCamera(CameraUpdateFactory.newCameraPosition(position))
-        appliedOverviewCamera = target
-    }
-
     // 3. 专注阶段跟随列车，路线页淡入淡出不触发跟随。
     LaunchedEffect(
         mapInstance,
@@ -779,7 +824,7 @@ fun MapLibreView(
         mapInstance != null &&
         mapSizeReady &&
         lastNotifiedMapReady === mapInstance &&
-        (overviewCamera == null || appliedOverviewCamera == overviewCamera) &&
+        (viewport != MapViewport.Overview || overviewOrigin != null) &&
         styleLoaded == isDarkMode &&
         isInitialPositionReady &&
         (viewport != MapViewport.Home || hasPositionedInitialHomeCamera)
@@ -866,7 +911,7 @@ fun MapLibreView(
                             latchedStations = latchedStations,
                             latchedSegments = latchedSegments,
                             latchedSegmentTracks = latchedSegmentTracks,
-                            overlayRoutes = overlayRoutes,
+                            overlayGeoJson = overlayGeoJson,
                             trainProgress = trainProgress,
                             showTrainMarker = showTrainMarker,
                             primaryContainerArgb = primaryContainerArgb,
@@ -895,7 +940,7 @@ fun MapLibreView(
                         latchedStations = latchedStations,
                         latchedSegments = latchedSegments,
                         latchedSegmentTracks = latchedSegmentTracks,
-                        overlayRoutes = overlayRoutes,
+                        overlayGeoJson = overlayGeoJson,
                         trainProgress = trainProgress,
                         showTrainMarker = showTrainMarker,
                         primaryContainerArgb = primaryContainerArgb,
@@ -1026,7 +1071,7 @@ private class StyleLayerStateHolder {
     var markersOpacity: Float = -1f
     var currentLocation: LatLng? = null
     var currentLocationColor: Int = 0
-    var overlayRoutesRef: List<WeightedRouteSegment>? = null
+    var overlayGeoJson: String? = null
     var overlayDarkMode: Boolean? = null
     var overlayOpacity: Float = -1f
     var hasTrainLayer: Boolean = false
@@ -1041,6 +1086,18 @@ private val styleStateHolders = java.util.WeakHashMap<Style, StyleLayerStateHold
 
 /** 转场时只改已存在的路线图层，不重复整理站点、构造路线键或检查底图样式。 */
 private fun StyleLayerStateHolder.updateRouteOpacity(style: Style, opacity: Float) {
+    if (overlayGeoJson != null && overlayOpacity != opacity) {
+        overlayOpacity = opacity
+        style.getLayer("overlay-routes-layer")?.setProperties(PropertyFactory.lineOpacity(opacity * 0.90f))
+        style.getLayer("overlay-routes-glow")?.setProperties(
+            PropertyFactory.lineOpacity(opacity * if (overlayDarkMode == true) 0.34f else 0.24f)
+        )
+        style.getLayer("overlay-routes-core")?.setProperties(
+            PropertyFactory.lineOpacity(
+                Expression.product(Expression.get("coreOpacity"), Expression.literal(opacity))
+            )
+        )
+    }
     if (routeKey != null && routeOpacity != opacity) {
         routeOpacity = opacity
         style.getLayer("route-layer")?.setProperties(PropertyFactory.lineOpacity(opacity))
@@ -1085,7 +1142,7 @@ private fun updateMapLayers(
     isDarkMode: Boolean,
     maxStationLabels: Int = Int.MAX_VALUE,
     basemapLabelOpacity: Float = 1.0f,
-    overlayRoutes: List<WeightedRouteSegment> = emptyList(),
+    overlayGeoJson: String? = null,
     contentOpacity: Float = 1.0f,
 ) {
     val holder = styleStateHolders.getOrPut(style) { StyleLayerStateHolder() }
@@ -1120,36 +1177,23 @@ private fun updateMapLayers(
     }
 
     // 2. 多线路叠加层（总旅程视图）：按物理区间经过次数分级着色的三层轨道（外发光 + 彩轨主线 + 稀有炽芯）
-    if (overlayRoutes.isNotEmpty()) {
-        if (holder.overlayRoutesRef != overlayRoutes || holder.overlayDarkMode != isDarkMode) {
-            holder.overlayRoutesRef = overlayRoutes
+    if (overlayGeoJson != null) {
+        if (holder.overlayGeoJson !== overlayGeoJson || holder.overlayDarkMode != isDarkMode) {
+            holder.overlayGeoJson = overlayGeoJson
             holder.overlayDarkMode = isDarkMode
             holder.overlayOpacity = contentOpacity
-            addOverlayRoutes(style, overlayRoutes, isDarkMode, contentOpacity)
-        } else if (holder.overlayOpacity != contentOpacity) {
-            holder.overlayOpacity = contentOpacity
-            style.getLayer("overlay-routes-layer")?.setProperties(PropertyFactory.lineOpacity(contentOpacity * 0.90f))
-            style.getLayer("overlay-routes-glow")?.setProperties(
-                PropertyFactory.lineOpacity(if (isDarkMode) contentOpacity * 0.34f else contentOpacity * 0.24f)
-            )
-            style.getLayer("overlay-routes-core")?.setProperties(
-                PropertyFactory.lineOpacity(
-                    Expression.product(Expression.get("coreOpacity"), Expression.literal(contentOpacity))
-                )
-            )
+            addOverlayRoutes(style, overlayGeoJson, isDarkMode, contentOpacity)
         }
-    } else {
-        if (holder.overlayRoutesRef != null) {
-            holder.overlayRoutesRef = null
-            holder.overlayDarkMode = null
-            removeSourceAndLayer(
-                style,
-                "overlay-routes-source",
-                "overlay-routes-core",
-                "overlay-routes-layer",
-                "overlay-routes-glow",
-            )
-        }
+    } else if (holder.overlayGeoJson != null) {
+        holder.overlayGeoJson = null
+        holder.overlayDarkMode = null
+        removeSourceAndLayer(
+            style,
+            "overlay-routes-source",
+            "overlay-routes-core",
+            "overlay-routes-layer",
+            "overlay-routes-glow",
+        )
     }
 
     // 3. 当前位置标点：Material 3 Expressive 三层同心色调信标
@@ -1698,23 +1742,12 @@ private fun addRoutePolyline(
  * 多线路叠加层：按各物理铁路区间的累计经过次数（7 档热度阶梯）赋予不同颜色、线宽与外辉光，
  * 100 次以上的赤金 / 绯红 / 星穹幻彩线路自动激活高光炽芯与双色霓虹光晕。
  */
-private fun addOverlayRoutes(
-    style: Style,
+private fun buildOverlayGeoJson(
     routes: List<WeightedRouteSegment>,
     isDarkMode: Boolean,
-    opacity: Float = 1.0f,
-) {
+): String? {
     val validRoutes = routes.filter { it.points.size >= 2 }
-    if (validRoutes.isEmpty()) {
-        removeSourceAndLayer(
-            style,
-            "overlay-routes-source",
-            "overlay-routes-core",
-            "overlay-routes-layer",
-            "overlay-routes-glow",
-        )
-        return
-    }
+    if (validRoutes.isEmpty()) return null
     val features = JSONArray().apply {
         validRoutes.forEach { segment ->
             val tier = segment.tier
@@ -1741,11 +1774,13 @@ private fun addOverlayRoutes(
             })
         }
     }
-    val geoJson = JSONObject().apply {
+    return JSONObject().apply {
         put("type", "FeatureCollection")
         put("features", features)
     }.toString()
+}
 
+private fun addOverlayRoutes(style: Style, geoJson: String, isDarkMode: Boolean, opacity: Float) {
     val glowAlpha = if (isDarkMode) opacity * 0.34f else opacity * 0.24f
     val lineAlpha = opacity * 0.90f
     val coreOpacityExpr = Expression.product(Expression.get("coreOpacity"), Expression.literal(opacity))

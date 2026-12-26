@@ -1,15 +1,22 @@
 package com.hsr.railfocus.ui.journeys
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hsr.railfocus.R
@@ -17,7 +24,7 @@ import com.hsr.railfocus.domain.model.WeightedRouteSegment
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,18 +36,30 @@ class AllJourneysTransitionTest {
     val compose = createComposeRule()
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val title get() = compose.onNodeWithText(context.getString(R.string.all_journeys_title))
+    private val back get() = compose.onNodeWithContentDescription(context.getString(R.string.selection_back))
     private val emptyTitle get() = compose.onNodeWithText(context.getString(R.string.all_journeys_empty_title))
+    private val footprint get() = compose.onNodeWithText(context.getString(R.string.all_journeys_footprint_title))
     private var state by mutableStateOf(AllJourneysUiState())
-    private var reportFrame: (() -> Unit)? = null
+    private var visible by mutableStateOf(false)
     private var backClicks = 0
+    private var mapTaps = 0
 
     private fun show(reduceMotion: Boolean = false) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             RailFocusTheme {
                 CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
-                    AllJourneysContent(state, onBack = { backClicks++ }) { onRendered ->
-                        SideEffect { reportFrame = onRendered }
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().testTag("map").clickable { mapTaps++ })
+                        AllJourneysOverlay(
+                            uiState = state,
+                            onBack = {
+                                backClicks++
+                                visible = false
+                            },
+                            visible = visible,
+                        )
                     }
                 }
             }
@@ -49,56 +68,69 @@ class AllJourneysTransitionTest {
     }
 
     @Test
-    fun loadingDefersMapAndAllowsBackUntilFirstFrame() {
+    fun loadingLeavesTheMapInteractiveAndAllowsBackBeforeDataArrives() {
+        visible = true
         show()
-        val back = compose.onNodeWithContentDescription(context.getString(R.string.selection_back))
+        compose.mainClock.advanceTimeBy(600)
         compose.onNodeWithText(context.getString(R.string.all_journeys_summary, 0, "0")).assertDoesNotExist()
         emptyTitle.assertDoesNotExist()
+        // 真实触摸屏幕中心，避免语义点击绕过意外覆盖地图的控件。
+        compose.onNodeWithTag("map").performTouchInput { click(center) }
         back.performClick()
         compose.runOnIdle {
+            assertEquals(1, mapTaps)
             assertEquals(1, backClicks)
-            assertNull(reportFrame)
             state = state.copy(isLoading = false)
         }
-        compose.mainClock.advanceTimeBy(64)
+        compose.mainClock.advanceTimeBy(700)
+        title.assertDoesNotExist()
         emptyTitle.assertDoesNotExist()
-        back.performClick()
-        compose.runOnIdle {
-            assertEquals(2, backClicks)
-            checkNotNull(reportFrame).invoke()
-        }
-        compose.mainClock.advanceTimeBy(600)
-        emptyTitle.assertIsDisplayed()
     }
 
     @Test
-    fun reducedMotionShowsFootprintImmediatelyAfterFirstFrame() {
+    fun reducedMotionShowsAndHidesControlsWithoutWaitingForAnimations() {
+        show(reduceMotion = true)
+        title.assertDoesNotExist()
+        compose.runOnIdle { visible = true }
+        compose.mainClock.advanceTimeBy(32)
+        title.assertIsDisplayed()
+        emptyTitle.assertDoesNotExist()
+        compose.runOnIdle { state = state.copy(isLoading = false) }
+        compose.mainClock.advanceTimeBy(32)
+        emptyTitle.assertIsDisplayed()
+        footprint.assertDoesNotExist()
+        back.performClick()
+        compose.mainClock.advanceTimeBy(64)
+        title.assertDoesNotExist()
+        emptyTitle.assertDoesNotExist()
+    }
+
+    @Test
+    fun controlsEnterFromOppositeEdgesAndCanReverseMidTransition() {
         val points = listOf(LatLng(31.2, 121.3), LatLng(30.3, 120.2))
         state = AllJourneysUiState(
             isLoading = false,
             journeyCount = 1,
             routes = listOf(WeightedRouteSegment(points, passCount = 1)),
         )
-        show(reduceMotion = true)
-        val footprint = compose.onNodeWithText(context.getString(R.string.all_journeys_footprint_title))
-        footprint.assertDoesNotExist()
-        compose.runOnIdle { checkNotNull(reportFrame).invoke() }
-        compose.mainClock.advanceTimeBy(32)
-        footprint.assertIsDisplayed()
-        emptyTitle.assertDoesNotExist()
-        val initialTop = footprint.fetchSemanticsNode().boundsInRoot.top
+        show()
+        compose.runOnIdle { visible = true }
+        compose.mainClock.advanceTimeBy(160)
+        val enteringTitle = title.fetchSemanticsNode().boundsInRoot.top
+        val enteringCard = footprint.fetchSemanticsNode().boundsInRoot.top
         compose.mainClock.advanceTimeBy(600)
-        assertEquals(initialTop, footprint.fetchSemanticsNode().boundsInRoot.top, 4f)
-    }
-
-    @Test
-    fun missingFrameTimesOutAfterMapMountsEvenWhenLoadingWasSlow() {
-        show(reduceMotion = true)
-        compose.mainClock.advanceTimeBy(3_000)
-        compose.runOnIdle { state = state.copy(isLoading = false) }
-        compose.mainClock.advanceTimeBy(2_400)
-        emptyTitle.assertDoesNotExist()
-        compose.mainClock.advanceTimeBy(200)
-        emptyTitle.assertIsDisplayed()
+        assertTrue(enteringTitle < title.fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(enteringCard > footprint.fetchSemanticsNode().boundsInRoot.top)
+        back.performClick()
+        compose.mainClock.advanceTimeBy(96)
+        compose.runOnIdle { visible = true }
+        compose.mainClock.advanceTimeBy(700)
+        title.assertIsDisplayed()
+        footprint.assertIsDisplayed()
+        back.performClick()
+        compose.mainClock.advanceTimeBy(700)
+        compose.runOnIdle { assertEquals(2, backClicks) }
+        footprint.assertDoesNotExist()
+        title.assertDoesNotExist()
     }
 }

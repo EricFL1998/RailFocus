@@ -11,9 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,8 +32,6 @@ import androidx.navigation.toRoute
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
 import com.hsr.railfocus.ui.home.HomeScreen
 import com.hsr.railfocus.ui.onboarding.OnboardingScreen
-import com.hsr.railfocus.ui.theme.LocalReduceMotion
-import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.timeselection.TimeSelectionScreen
 
 /**
@@ -51,7 +47,6 @@ fun RailFocusNavGraph(
     val startDestination by startDestinationViewModel.startDestination.collectAsStateWithLifecycle()
     val initialSavedLocation by startDestinationViewModel.initialSavedLocation.collectAsStateWithLifecycle()
     val isSplashReady by startDestinationViewModel.isSplashReady.collectAsStateWithLifecycle()
-    val reduceMotion = LocalReduceMotion.current
 
     startDestination?.let { initialRoute ->
         NavHost(
@@ -75,23 +70,14 @@ fun RailFocusNavGraph(
             composable<Screen.Home>(
                 // 二级页面从右侧推进来时，首页轻微左移淡出；返回时再滑回来
                 exitTransition = {
-                    when {
-                        targetState.destination.hasRoute<Screen.AllJourneys>() -> ExitTransition.KeepUntilTransitionsFinished
-                        targetState.destination.isSlidePage() -> pagePushExit()
-                        else -> null
-                    }
+                    if (targetState.destination.isSlidePage()) pagePushExit() else null
                 },
                 popEnterTransition = {
-                    when {
-                        initialState.destination.hasRoute<Screen.AllJourneys>() -> EnterTransition.None
-                        initialState.destination.isSlidePage() -> pagePopEnter()
-                        else -> null
-                    }
+                    if (initialState.destination.isSlidePage()) pagePopEnter() else null
                 },
             ) {
                 HomeScreen(
                     onSettingsClick = { navController.navigate(Screen.Settings) },
-                    onAllJourneysClick = { navController.navigate(Screen.AllJourneys) { launchSingleTop = true } },
                     onFocusTypeSettingsClick = { navController.navigate(Screen.FocusTypeSettings) },
                     onAnnualSummaryClick = { navController.navigate(Screen.AnnualSummary) },
                     initialSavedLocation = initialSavedLocation,
@@ -145,23 +131,6 @@ fun RailFocusNavGraph(
                 com.hsr.railfocus.ui.settings.SettingsScreen(
                     onBack = { navController.popBackStack() },
                     onNavigateToFocusTypeSettings = { navController.navigate(Screen.FocusTypeSettings) },
-                )
-            }
-
-            // 总旅程视图（全部已完成线路）
-            composable<Screen.AllJourneys>(
-                // 保持首页不透明，避免两个地图图层同时半透明时露出窗口底色。
-                enterTransition = {
-                    if (reduceMotion) EnterTransition.None
-                    else fadeIn(tween(Motion.Instant)) + slideInVertically(tween(Motion.Base + Motion.Instant)) { it / 24 }
-                },
-                popExitTransition = {
-                    if (reduceMotion) ExitTransition.None
-                    else fadeOut(tween(Motion.Base)) + slideOutVertically(Motion.enter()) { it / 14 }
-                },
-            ) {
-                com.hsr.railfocus.ui.journeys.AllJourneysScreen(
-                    onBack = { navController.popBackStack() },
                 )
             }
 
