@@ -23,18 +23,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -42,12 +34,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.Station
@@ -56,12 +44,10 @@ import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
-import com.hsr.railfocus.ui.theme.RailColors
 import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.ui.timeselection.TimeSelectionUiState
 import kotlinx.coroutines.delay
 import org.maplibre.android.geometry.LatLng
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
@@ -323,7 +309,7 @@ fun JourneySelectionContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (onStartJustGo != null) {
-                    JustGoSlantedEdgeTab(
+                    JustGoFloatingPill(
                         onClick = onStartJustGo,
                         modifier = Modifier.align(Alignment.End),
                     )
@@ -413,30 +399,34 @@ fun JourneySelectionContent(
 }
 
 /**
- * 贴合屏幕右缘的复兴号斜角边缘弹出按钮（「说走就走」）
+ * 路线选择页右侧边缘悬浮的「说走就走」微倾圆角胶囊按钮
  *
- * - 左侧采用 18dp 前倾斜切角 + 信号金涂装斜线，右侧紧贴屏幕边缘并预留回弹溢出血边；
- * - 从首页进入路线选择时，以弹性过冲动画从屏幕右缘内部弹出。
+ * - 采用与全站一致的 M3E 铁路绿柔和色调圆角胶囊；
+ * - 带有轻微俏皮倾角（-4.5°），从首页进入路线选择时从屏幕右缘内部带弹性过冲弹出。
  */
 @Composable
-private fun JustGoSlantedEdgeTab(
+private fun JustGoFloatingPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val pressOffsetDp by animateDpAsState(
-        targetValue = if (isPressed) 6.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 560f),
-        label = "just_go_edge_press",
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isPressed) 16.dp else 26.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+        label = "just_go_pill_radius",
+    )
+    val pressTilt by animateFloatAsState(
+        targetValue = if (isPressed) -1.5f else -4.5f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 480f),
+        label = "just_go_pill_tilt",
     )
 
-    // 1f = 完整藏在右边缘内部，0f = 弹出停靠态（弹簧过冲时可微幅小于 0，由右侧 22dp 溢出血边无缝承接）
+    // 1f = 藏在屏幕右边缘内部，0f = 弹出停靠态
     val popProgress = remember { Animatable(if (reduceMotion) 0f else 1f) }
     var measuredWidthPx by remember { mutableIntStateOf(0) }
 
@@ -444,7 +434,7 @@ private fun JustGoSlantedEdgeTab(
         if (reduceMotion) {
             popProgress.snapTo(0f)
         } else {
-            delay(170L)
+            delay(160L)
             popProgress.animateTo(
                 targetValue = 0f,
                 animationSpec = spring(
@@ -455,120 +445,52 @@ private fun JustGoSlantedEdgeTab(
         }
     }
 
-    val slantDp = 18.dp
-    val cornerRadiusDp = 10.dp
-    val rightBleedDp = 22.dp
-    val tabShape = remember(slantDp, cornerRadiusDp) {
-        SlantedEdgeTabShape(slant = slantDp, cornerRadius = cornerRadiusDp)
-    }
-
-    val containerColor = if (isDark) Color(0xFF233227) else Color(0xFF1D2B22)
-    val accentGold = RailColors.SignalYellow
-    val titleColor = Color(0xFFFDFBF6)
-
     Surface(
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         },
         interactionSource = interactionSource,
-        shape = tabShape,
-        color = containerColor,
-        contentColor = titleColor,
-        shadowElevation = 8.dp,
-        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(cornerRadius),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.96f),
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+        tonalElevation = 4.dp,
+        shadowElevation = 6.dp,
         modifier = modifier
+            .padding(end = 14.dp, bottom = 4.dp)
             .onSizeChanged { measuredWidthPx = it.width }
             .offset {
-                val widthPx = if (measuredWidthPx > 0) measuredWidthPx.toFloat() else with(density) { 180.dp.toPx() }
-                val bleedPx = with(density) { rightBleedDp.toPx() }
-                val pressPx = with(density) { pressOffsetDp.toPx() }
-                // 正常停靠时把 22dp 右侧出血藏在屏外，确保弹簧左冲回弹时绝不与屏幕右缘脱节
-                val tx = bleedPx + popProgress.value * widthPx + pressPx
+                val widthPx = if (measuredWidthPx > 0) measuredWidthPx.toFloat() else with(density) { 140.dp.toPx() }
+                val marginPx = with(density) { 24.dp.toPx() }
+                val tx = popProgress.value * (widthPx + marginPx)
                 IntOffset(tx.roundToInt(), 0)
             }
             .graphicsLayer {
+                // 弹出过程中从顺时针微偏摆动到俏皮的 -4.5° 停靠倾角
+                rotationZ = pressTilt + popProgress.value * 10f
                 alpha = (1f - popProgress.value.coerceIn(0f, 1f) * 0.9f).coerceIn(0f, 1f)
             }
-            .height(48.dp),
+            .height(48.dp)
+            .pressScale(interactionSource),
     ) {
         Row(
-            modifier = Modifier
-                .drawWithContent {
-                    drawContent()
-                    // 沿左侧斜切边绘制一抹信号金高铁涂装斜线
-                    val slantPx = slantDp.toPx()
-                    val insetPx = 7.dp.toPx()
-                    val strokePx = 3.2.dp.toPx()
-                    val topY = 8.dp.toPx()
-                    val bottomY = size.height - 8.dp.toPx()
-                    val slopeXPerY = slantPx / size.height.coerceAtLeast(1f)
-                    val topX = slantPx - topY * slopeXPerY + insetPx
-                    val bottomX = slantPx - bottomY * slopeXPerY + insetPx
-                    drawLine(
-                        color = accentGold,
-                        start = Offset(topX, topY),
-                        end = Offset(bottomX, bottomY),
-                        strokeWidth = strokePx,
-                        cap = StrokeCap.Round,
-                    )
-                }
-                .padding(start = 28.dp, end = 16.dp + rightBleedDp),
+            modifier = Modifier.padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Icon(
                 imageVector = Icons.Default.Explore,
                 contentDescription = null,
-                tint = accentGold,
-                modifier = Modifier.size(19.dp),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
             )
             Text(
                 text = stringResource(R.string.selection_just_go),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.4.sp,
-                color = titleColor,
+                fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
             )
         }
-    }
-}
-
-/**
- * 右侧贴边、左侧前倾斜切角（带柔润圆角拐点）的高铁边签造型。
- */
-private class SlantedEdgeTabShape(
-    private val slant: Dp,
-    private val cornerRadius: Dp,
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density,
-    ): Outline {
-        val w = size.width
-        val h = size.height
-        val s = with(density) { slant.toPx() }.coerceIn(0f, w * 0.4f)
-        val r = with(density) { cornerRadius.toPx() }.coerceIn(0f, minOf(h * 0.35f, w * 0.2f))
-        val diagLen = hypot(s, h).coerceAtLeast(1f)
-        val ux = -s / diagLen
-        val uy = h / diagLen
-
-        val path = Path().apply {
-            // 顶部水平边 -> 右侧贴边直线 -> 底部水平边
-            moveTo(s + r, 0f)
-            lineTo(w, 0f)
-            lineTo(w, h)
-            lineTo(r, h)
-            // 左下柔和斜角拐点
-            quadraticTo(0f, h, -ux * r, h - uy * r)
-            // 左侧斜切主边
-            lineTo(s + ux * r, uy * r)
-            // 左上柔和斜角拐点
-            quadraticTo(s, 0f, s + r, 0f)
-            close()
-        }
-        return Outline.Generic(path)
     }
 }
