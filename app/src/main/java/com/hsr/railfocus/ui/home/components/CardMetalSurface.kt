@@ -68,6 +68,10 @@ private val brushedMetal by lazy {
     Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
+internal fun preloadBrushedMetal() {
+    brushedMetal.prepareToDraw()
+}
+
 private fun Size.railEngraving() = Path().apply {
     // 在右侧汇聚的细密刻线，避开左侧等级和下方说明。
     repeat(26) { index ->

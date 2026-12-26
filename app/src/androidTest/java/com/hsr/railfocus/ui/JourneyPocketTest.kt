@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -121,6 +122,7 @@ class JourneyPocketTest {
         reduceMotion: Boolean = false,
         filteredOut: Int = 0,
         destinations: List<Station> = emptyList(),
+        isSheetOpening: () -> Boolean = { false },
         collectionSize: () -> Int = { count },
     ) {
         val start = Station(id = "台州西", name = "台州西", province = "浙江省", city = "台州")
@@ -171,6 +173,7 @@ class JourneyPocketTest {
                         onStatusFilter = {},
                         onFocusTypeFilter = {},
                         onSortOrder = {},
+                        isSheetOpening = isSheetOpening(),
                         modifier = Modifier
                             .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                             .systemBarsPadding(),
@@ -178,7 +181,24 @@ class JourneyPocketTest {
                 }
             }
         }
-        compose.onNodeWithText("枚城市印章", substring = true).performScrollTo()
+        if (!isSheetOpening()) {
+            compose.onNodeWithText("枚城市印章", substring = true).performScrollTo()
+        }
+    }
+
+    @Test
+    fun openingShowsTheHeaderBeforePreparingTheTicketAndPassportPockets() {
+        val opening = mutableStateOf(true)
+        showJourneys(count = 3, dark = false, isSheetOpening = { opening.value })
+        compose.onNodeWithContentDescription("设置").assertIsDisplayed()
+        compose.onNodeWithText("专注场景管理").assertIsDisplayed()
+        compose.onNodeWithText("车票夹").assertDoesNotExist()
+        compose.onNodeWithText("枚城市印章", substring = true).assertDoesNotExist()
+
+        compose.runOnIdle { opening.value = false }
+        compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithText("D267").assertIsDisplayed()
     }
 
     private fun tapOutsideBook(y: Float = 0.08f) {

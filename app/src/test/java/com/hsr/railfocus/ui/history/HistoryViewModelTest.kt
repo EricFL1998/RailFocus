@@ -3,6 +3,7 @@ package com.hsr.railfocus.ui.history
 import android.content.Context
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.JourneyRecord
+import com.hsr.railfocus.domain.model.JourneyStatus
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.usecase.GetJourneyHistoryUseCase
@@ -11,9 +12,10 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -46,9 +48,7 @@ class HistoryViewModelTest {
         every { getJourneyHistoryUseCase.invoke() } returns flowOf(emptyList())
 
         val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
+        val state = viewModel.uiState.first { !it.isLoading }
         assertFalse(state.isLoading)
         assertTrue(state.isEmpty)
         assertEquals(0, state.tickets.size)
@@ -61,12 +61,12 @@ class HistoryViewModelTest {
         every { getJourneyHistoryUseCase.invoke() } returns flowOf(listOf(record))
 
         val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
+        val state = viewModel.uiState.first { !it.isLoading }
         assertFalse(state.isLoading)
         assertFalse(state.isEmpty)
         assertEquals(1, state.tickets.size)
+        assertEquals(setOf("江苏省", "北京市"), state.litProvinces)
+        assertEquals("北京", state.visitedCityStamps.single().city)
 
         val ticket = state.tickets.first()
         assertEquals(record, ticket.record)
@@ -82,59 +82,67 @@ class HistoryViewModelTest {
     @Test
     fun `cancelled journeys show as unfinished tickets`() = runTest {
         val cancelled = createCompletedJourney().copy(
-            status = com.hsr.railfocus.domain.model.JourneyStatus.CANCELLED
+            status = JourneyStatus.CANCELLED
         )
         getJourneyHistoryUseCase = mockk()
         every { getJourneyHistoryUseCase.invoke() } returns flowOf(listOf(cancelled))
 
         val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
+        val state = viewModel.uiState.first { !it.isLoading }
         assertFalse(state.isLoading)
         assertFalse(state.isEmpty)
         assertEquals(1, state.tickets.size)
+        assertTrue(state.litProvinces.isEmpty())
+        assertTrue(state.visitedCityStamps.isEmpty())
 
-       val ticket = state.tickets.first()
-       assertFalse(ticket.isCompleted)
+        val ticket = state.tickets.first()
+        assertFalse(ticket.isCompleted)
         assertEquals("已退票", ticket.completionStatus)
-       assertEquals("专注未达成", ticket.focusState)
-   }
+        assertEquals("专注未达成", ticket.focusState)
+    }
 
     @Test
     fun `active journeys are filtered out`() = runTest {
         val active = createCompletedJourney().copy(
             completedAt = null,
-            status = com.hsr.railfocus.domain.model.JourneyStatus.ACTIVE
+            status = JourneyStatus.ACTIVE
         )
         getJourneyHistoryUseCase = mockk()
         every { getJourneyHistoryUseCase.invoke() } returns flowOf(listOf(active))
 
         val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
+        val state = viewModel.uiState.first { !it.isLoading }
         assertFalse(state.isLoading)
         assertTrue(state.isEmpty)
         assertEquals(0, state.tickets.size)
     }
 
     @Test
-    fun `history updates when flow emits new records`() = runTest {
+    fun `history updates respect current filters while stamps include all completed trips`() = runTest {
         val flow = MutableStateFlow<List<JourneyRecord>>(emptyList())
         getJourneyHistoryUseCase = mockk()
-        every { getJourneyHistoryUseCase.invoke() } returns flow
+        every { getJourneyHistoryUseCase.invoke() } returns flow.take(2)
 
         val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.isEmpty)
+        assertTrue(viewModel.uiState.first { !it.isLoading }.isEmpty)
+        viewModel.setStatusFilter(JourneyStatus.COMPLETED)
+        viewModel.setFocusTypeFilter("阅读")
+        viewModel.setSortOrder(descending = false)
 
-        flow.value = listOf(createCompletedJourney())
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
+        val record = createCompletedJourney().copy(focusType = "阅读", createdAt = 0L, completedAt = 7_200_000L)
+        val firstArrival = 3_600_000L
+        flow.value = listOf(
+            record,
+            record.copy(id = "earlier", completedAt = firstArrival),
+            record.copy(id = "other", focusType = "学习"),
+            record.copy(id = "cancelled", status = JourneyStatus.CANCELLED),
+        )
+        val state = viewModel.uiState.first { it.tickets.isNotEmpty() || it.error != null }
         assertFalse(state.isEmpty)
-        assertEquals(1, state.tickets.size)
+        assertEquals(4, state.tickets.size)
+        assertEquals(listOf("earlier", record.id), state.filteredTickets.map { it.record.id })
+        assertEquals(3, state.visitedCityStamps.single().visitCount)
+        assertEquals(firstArrival, state.visitedCityStamps.single().firstArrivalTimeMillis)
     }
 
     private fun createContext(): Context {
@@ -155,6 +163,7 @@ class HistoryViewModelTest {
             id = "北京南",
             name = "北京南",
             displayName = "北京南站",
+            province = "北京",
             city = "北京",
         )
         return JourneyRecord(

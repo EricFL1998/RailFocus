@@ -78,6 +78,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -129,11 +130,9 @@ import com.hsr.railfocus.ui.history.components.TrainTicketHeader
 import com.hsr.railfocus.ui.passport.PassportPocketAnchor
 import com.hsr.railfocus.ui.passport.RailfanPassportOverlay
 import com.hsr.railfocus.ui.passport.RailfanPassportPocketCard
-import com.hsr.railfocus.ui.passport.VisitedCityStamp
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.pressScale
-import com.hsr.railfocus.util.ProvinceFormatter
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -152,36 +151,14 @@ fun MyJourneysContent(
     onFocusTypeFilter: (String?) -> Unit,
     onSortOrder: (Boolean) -> Unit,
     isFullyExpanded: Boolean = false,
+    isSheetOpening: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val haptic = LocalHapticFeedback.current
 
-    // 从已完成车票提取记录本所需的点亮省份与城市首到盖章清单
-    val (litProvinces, visitedCityStamps) = remember(uiState.tickets) {
-        val completed = uiState.tickets.filter { it.isCompleted }.map { it.record }
-        val provinces = completed
-            .asSequence()
-            .flatMap { it.path.path.asSequence() }
-            .map { ProvinceFormatter.format(it.province) }
-            .filter { it.isNotEmpty() }
-            .toSet()
-        val stamps = completed
-            .filter { it.endStation.city.isNotBlank() }
-            .groupBy { it.endStation.city.trim() }
-            .map { (city, cityRecords) ->
-                val firstRecord = cityRecords.minBy { it.completedAt ?: it.createdAt }
-                VisitedCityStamp(
-                    city = city,
-                    province = ProvinceFormatter.format(firstRecord.endStation.province, city),
-                    firstArrivalTimeMillis = firstRecord.completedAt ?: firstRecord.createdAt,
-                    visitCount = cityRecords.size,
-                    firstStationName = firstRecord.endStation.name,
-                )
-            }
-            .sortedWith(compareBy<VisitedCityStamp> { it.firstArrivalTimeMillis }.thenBy { it.city })
-        provinces to stamps
-    }
+    val litProvinces = uiState.litProvinces
+    val visitedCityStamps = uiState.visitedCityStamps
 
     // 护照记录本抽出状态
     var showPassport by remember { mutableStateOf(false) }
@@ -197,21 +174,28 @@ fun MyJourneysContent(
     val deckExpandAnim = remember { Animatable(0f) }
     val shelfScrollState = rememberScrollState()
 
-    // 面板首帧绘制后，趁主线程空闲排好筛选栏和首屏车票。收起时只停止放置，
-    // 不在手势与动画的交界处反复创建、销毁整组票面。
+    // 面板就位时先排车票夹，下一帧再准备更靠下的记录本，不把两个口袋挤在同一帧。
+    var passportReady by remember { mutableStateOf(!isSheetOpening) }
+    if (!isSheetOpening && !passportReady) {
+        LaunchedEffect(Unit) {
+            withFrameNanos { passportReady = true }
+        }
+    }
+
+    // 票证架就绪后趁主线程空闲预排隐藏的筛选栏和首屏车票。
     val hasTickets = uiState.tickets.isNotEmpty()
     // 票夹展示全部收藏；列表未筛掉车票时，预览也跟随当前排序。
     val stack = rememberTicketStack(
         if (uiState.filteredTickets.size == uiState.tickets.size) uiState.filteredTickets else uiState.tickets,
     )
     var deckReady by remember(hasTickets) { mutableStateOf(false) }
-    DisposableEffect(hasTickets) {
+    DisposableEffect(hasTickets, passportReady) {
         val queue = Looper.myQueue()
         val prepare = MessageQueue.IdleHandler {
             deckReady = true
             false
         }
-        if (hasTickets) queue.addIdleHandler(prepare)
+        if (hasTickets && passportReady) queue.addIdleHandler(prepare)
         onDispose { queue.removeIdleHandler(prepare) }
     }
 
@@ -370,7 +354,7 @@ fun MyJourneysContent(
                     .verticalScroll(shelfScrollState, enabled = !isDeckMounted)
                     .padding(horizontal = PocketSideInset),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
+            ) shelf@{
                 Spacer(modifier = Modifier.height(2.dp))
 
                 // 1) 专注场景管理：置顶最显眼入口
@@ -385,9 +369,12 @@ fun MyJourneysContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .zIndex(if (isClubCardInteracting) 10f else 0f),
-                    animateSheen = !isDeckMounted,
+                    animateSheen = !isSheetOpening && !isDeckMounted,
                     onInteractionActiveChanged = { isClubCardInteracting = it },
                 )
+
+                // 半屏入场时只需要会员卡以上的内容。等面板就位再排版下方的票夹和记录本。
+                if (isSheetOpening) return@shelf
 
                 // 3) 「车票夹」（位于记录本之前，点击一镜到底展开全部车票）
                 if (uiState.isLoading) {
@@ -422,6 +409,8 @@ fun MyJourneysContent(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+
+                if (!passportReady) return@shelf
 
                 // 4) 暖栗鞍革斜切「记录本」
                 RailfanPassportPocketCard(
@@ -1191,6 +1180,7 @@ fun MyJourneysBottomSheet(
                 onSettingsClick = onSettingsClick,
                 onFocusTypeSettingsClick = onFocusTypeSettingsClick,
                 isFullyExpanded = isSheetFullyExpanded,
+                isSheetOpening = sheetState.currentValue == SheetValue.Hidden,
                 onStatusFilter = viewModel::setStatusFilter,
                 onFocusTypeFilter = viewModel::setFocusTypeFilter,
                 onSortOrder = viewModel::setSortOrder,
