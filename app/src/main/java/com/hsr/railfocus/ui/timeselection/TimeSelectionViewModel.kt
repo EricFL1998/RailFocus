@@ -13,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,9 +50,6 @@ class TimeSelectionViewModel @Inject constructor(
     private var calculationJob: Job? = null
     private var geometryJob: Job? = null
 
-    // 全站列表缓存：车站数据是只读的，避免每次打开搜索/清空查询都重新查库排序
-    private var allStationsCache: List<Station>? = null
-
     init {
         // 延迟全站搜索列表的重载，仅在用户唤起搜索时按需加载，去除启动时全表排序的CPU阻塞
         _uiState.update { it.copy(selectedDuration = it.minDuration) }
@@ -68,18 +66,23 @@ class TimeSelectionViewModel @Inject constructor(
      * 设置出发站
      */
     fun setStartStation(station: Station) {
-        val currentDuration = _uiState.value.selectedDuration
+        replaceOrigin(station, _uiState.value.selectedDuration, showLoading = true)
+    }
+
+    private fun replaceOrigin(station: Station, duration: Int?, showLoading: Boolean) {
+        geometryJob?.cancel()
         _uiState.update {
             it.copy(
                 startStation = station,
+                selectedDuration = duration,
+                selectedDestination = null,
+                selectedDestinationIndex = 0,
+                selectedRouteSegments = emptyList(),
                 destinations = emptyList(),
-                isCalculating = (currentDuration != null),
+                isCalculating = showLoading && duration != null,
             )
         }
-
-        currentDuration?.let { duration ->
-            onDurationSelected(duration)
-        }
+        duration?.let(::onDurationSelected)
     }
 
     /**
@@ -87,24 +90,13 @@ class TimeSelectionViewModel @Inject constructor(
      * 重置时间到最小，清除旧目的地和路径，并重新计算
      */
     fun updateStartStation(station: Station) {
+        _searchQuery.value = ""
         // 如果是同一个车站且已经有数据，直接返回
         if (_uiState.value.startStation.id == station.id && _uiState.value.destinations.isNotEmpty()) {
             return
         }
 
-        _uiState.update {
-            it.copy(
-                startStation = station,
-                selectedDuration = it.minDuration,
-                selectedDestination = null,
-                selectedDestinationIndex = 0,
-                destinations = emptyList(),
-                isCalculating = false // 初始化为 false，由 onDurationSelected 决定是否显示
-            )
-        }
-        _searchQuery.value = ""
-
-        onDurationSelected(_uiState.value.minDuration)
+        replaceOrigin(station, _uiState.value.minDuration, showLoading = false)
     }
 
     /**
@@ -142,8 +134,8 @@ class TimeSelectionViewModel @Inject constructor(
                     startStation = startStation,
                     durationMinutes = duration
                 )
-                // 最前面的 15 分钟档位下，在目的地列表最前方插入「??? 说走就走」选项；其余时长保持常规站点
-                val destinations = if (duration == _uiState.value.minDuration) {
+                // 没有符合当前时长的目的地时仍可漫游，但没有任何区间的车站不能发车。
+                val destinations = if (duration == _uiState.value.minDuration && railGraph.canDepart(startStation.id)) {
                     listOf(DestinationOption.justGo(startStation)) + rawDestinations
                 } else {
                     rawDestinations
@@ -162,7 +154,9 @@ class TimeSelectionViewModel @Inject constructor(
                     emptyList()
                 }
 
+                ensureActive()
                 _uiState.update {
+                    if (it.startStation.id != startStation.id || it.selectedDuration != duration) return@update it
                     it.copy(
                         destinations = destinations,
                         selectedDestinationIndex = closestIndex,
@@ -213,13 +207,7 @@ class TimeSelectionViewModel @Inject constructor(
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             delay(300) // 防抖 300ms
-            if (query.isBlank()) {
-                // 空搜索时显示全部车站
-                _searchResults.value = cachedAllStations()
-            } else {
-                val results = stationRepository.searchStations(query)
-                _searchResults.value = results.sortedWith(compareBy({ it.tier }, { it.name }))
-            }
+            _searchResults.value = stationRepository.searchDepartures(query)
         }
     }
 
@@ -229,18 +217,13 @@ class TimeSelectionViewModel @Inject constructor(
     fun setShowStationSearch(show: Boolean) {
         _uiState.update { it.copy(showStationSearch = show) }
         if (show) {
-            // 打开时重置搜索，并加载全部车站
+            // 打开时重置搜索，只列出已接入路网的车站。
             _searchQuery.value = ""
-            viewModelScope.launch {
-                _searchResults.value = cachedAllStations()
+            searchJob?.cancel()
+            searchJob = viewModelScope.launch {
+                _searchResults.value = stationRepository.searchDepartures("")
             }
         }
-    }
-
-    private suspend fun cachedAllStations(): List<Station> {
-        return allStationsCache ?: stationRepository.getAllStations()
-            .sortedWith(compareBy({ it.tier }, { it.name }))
-            .also { allStationsCache = it }
     }
 
     /**
@@ -262,18 +245,8 @@ class TimeSelectionViewModel @Inject constructor(
      * 重置到指定车站（通常是 GPS 站）并重置所有选择状态
      */
     fun resetToStation(station: Station) {
-        _uiState.update {
-            it.copy(
-                startStation = station,
-                selectedDuration = it.minDuration,
-                destinations = emptyList(),
-                selectedDestination = null,
-                selectedDestinationIndex = 0,
-                isCalculating = true
-            )
-        }
         _searchQuery.value = ""
-        onDurationSelected(_uiState.value.minDuration)
+        replaceOrigin(station, _uiState.value.minDuration, showLoading = true)
     }
 
     /**

@@ -5,17 +5,21 @@ import com.hsr.railfocus.data.local.UserDatabase
 import com.hsr.railfocus.data.local.dataaccess.JourneyDataAccess
 import com.hsr.railfocus.data.local.dataaccess.StationDataAccess
 import com.hsr.railfocus.data.local.dataaccess.VisitedStationDataAccess
+import com.hsr.railfocus.data.local.dataaccess.currentStationId
+import com.hsr.railfocus.data.local.entity.JourneyRecordEntity
+import com.hsr.railfocus.data.local.entity.StationEntity
 import com.hsr.railfocus.data.local.entity.VisitedStationRecordEntity
 import com.hsr.railfocus.data.local.entity.toDomain
 import com.hsr.railfocus.data.local.entity.toEntity
 import com.hsr.railfocus.domain.model.JourneyRecord
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
+import com.hsr.railfocus.util.appJson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import com.hsr.railfocus.util.appJson
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import java.util.Collections
@@ -45,6 +49,36 @@ class JourneyRepository @Inject constructor(
         return decoded
     }
 
+    /** 优先使用现有站名和坐标。已从路网移除的车站，只按原 ID 从本趟旅程的快照恢复。 */
+    private suspend fun restore(
+        entity: JourneyRecordEntity,
+        lookup: suspend (String) -> StationEntity? = stationDataAccess::getById,
+    ): JourneyRecord? {
+        return try {
+            val path = decodeCachedPath(entity.id, entity.pathJson)
+            suspend fun station(id: String): Station? {
+                if (id.isBlank()) return null
+                val current = lookup(currentStationId(id))?.toDomain()
+                if (current != null) return if (current.id == id) current else current.copy(id = id)
+                return path.path.firstOrNull { it.id == id }
+                    ?: path.edges.firstNotNullOfOrNull { edge ->
+                        when (id) {
+                            edge.from.id -> edge.from
+                            edge.to.id -> edge.to
+                            else -> null
+                        }
+                    }
+            }
+            val start = station(entity.startStationId) ?: return null
+            val end = station(entity.endStationId) ?: return null
+            entity.toDomain(start, end, path)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun getJourneyHistoryFlow(): Flow<List<JourneyRecord>> {
         // 只查询已完成/已取消的历史，并将 JSON 解码与车站映射下沉到 IO 线程
         return journeyDataAccess.getCompletedHistoryFlow().map { entities ->
@@ -52,6 +86,7 @@ class JourneyRepository @Inject constructor(
 
             val stationIds = entities.asSequence()
                 .flatMap { sequenceOf(it.startStationId, it.endStationId) }
+                .map(::currentStationId)
                 .distinct()
                 .toList()
             // 分批查询避免 SQLite 999 绑定参数上限
@@ -59,16 +94,7 @@ class JourneyRepository @Inject constructor(
                 .flatMap { batch -> stationDataAccess.getStationsByIds(batch) }
                 .associateBy { it.id }
 
-            entities.mapNotNull { entity ->
-                try {
-                    val startStation = stationMap[entity.startStationId]?.toDomain() ?: return@mapNotNull null
-                    val endStation = stationMap[entity.endStationId]?.toDomain() ?: return@mapNotNull null
-                    val path = decodeCachedPath(entity.id, entity.pathJson)
-                    entity.toDomain(startStation, endStation, path)
-                } catch (_: Exception) {
-                    null
-                }
-            }
+            entities.mapNotNull { entity -> restore(entity) { stationMap[it] } }
         }.flowOn(Dispatchers.IO)
     }
 
@@ -96,16 +122,7 @@ class JourneyRepository @Inject constructor(
      */
     suspend fun getActiveJourney(): JourneyRecord? {
         val entity = journeyDataAccess.getActiveJourney() ?: return null
-        return try {
-            val startStation = stationDataAccess.getById(entity.startStationId)?.toDomain()
-                ?: return null
-            val endStation = stationDataAccess.getById(entity.endStationId)?.toDomain()
-                ?: return null
-            val path = decodeCachedPath(entity.id, entity.pathJson)
-            entity.toDomain(startStation, endStation, path)
-        } catch (_: Exception) {
-            null
-        }
+        return restore(entity)
     }
 
     /**
@@ -180,16 +197,7 @@ class JourneyRepository @Inject constructor(
      */
     suspend fun getJourneyById(id: String): JourneyRecord? {
         val entity = journeyDataAccess.getById(id) ?: return null
-        return try {
-            val startStation = stationDataAccess.getById(entity.startStationId)?.toDomain()
-                ?: return null
-            val endStation = stationDataAccess.getById(entity.endStationId)?.toDomain()
-                ?: return null
-            val path = decodeCachedPath(entity.id, entity.pathJson)
-            entity.toDomain(startStation, endStation, path)
-        } catch (_: Exception) {
-            null
-        }
+        return restore(entity)
     }
 
     /**
