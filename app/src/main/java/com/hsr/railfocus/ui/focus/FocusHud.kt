@@ -96,7 +96,7 @@ fun FocusTopStatusPill(
     onToggleRouteExpanded: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isApproaching = state.overallProgress > 0.9f && !state.isPaused && !state.isDwelling
+    val isApproaching = !state.isJustGo && state.overallProgress > 0.9f && !state.isPaused && !state.isDwelling
     val pillContainerColor by animateColorAsState(
         targetValue = when {
             state.isPaused -> MaterialTheme.colorScheme.tertiaryContainer
@@ -160,12 +160,21 @@ fun FocusTopStatusPill(
                 )
             }
 
+            val unknownMark = stringResource(R.string.just_go_unknown_mark)
             val statusText = when {
                 state.isPaused -> stringResource(R.string.focus_paused_badge)
+                state.isDwelling && state.canAlightAtStation -> stringResource(
+                    R.string.just_go_dwelling_can_alight,
+                    state.currentStation?.displayName ?: state.startStation.displayName,
+                )
                 state.isDwelling -> stringResource(
                     R.string.focus_dwelling_context,
                     state.currentStation?.displayName ?: state.startStation.displayName,
                 )
+                state.isJustGo -> {
+                    if (focusType != null) "${focusType.displayName} · $unknownMark"
+                    else "${state.startStation.displayName} → $unknownMark"
+                }
                 isApproaching -> stringResource(R.string.focus_approaching, state.endStation.displayName)
                 focusType != null -> "${focusType.displayName} · ${state.endStation.displayName}"
                 else -> "${state.startStation.displayName} → ${state.endStation.displayName}"
@@ -210,7 +219,11 @@ fun FocusHud(
     modifier: Modifier = Modifier,
 ) {
     val reduceMotion = LocalReduceMotion.current
-    val isApproaching = state.overallProgress > 0.9f && !state.isPaused
+    val isApproaching = if (state.isJustGo) {
+        state.isApproachingStation && !state.isPaused && !state.isDwelling
+    } else {
+        state.overallProgress > 0.9f && !state.isPaused
+    }
 
     val cardColor by animateColorAsState(
         targetValue = if (state.isPaused) {
@@ -250,9 +263,9 @@ fun FocusHud(
 
             Spacer(Modifier.height(10.dp))
 
-            // 2. 视觉主角：等宽数字大计时器（随暂停柔和降对比，支持减弱动效）
+            // 2. 视觉主角：等宽数字大计时器（常规模式倒计时 / Just Go 模式正计时）
             ExpressiveCountdownText(
-                remainingSeconds = state.remainingSeconds,
+                remainingSeconds = if (state.isJustGo) state.elapsedSeconds else state.remainingSeconds,
                 reduceMotion = reduceMotion,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.graphicsLayer { alpha = timerAlpha },
@@ -260,17 +273,21 @@ fun FocusHud(
 
             Spacer(Modifier.height(14.dp))
 
-            // 3. Material 3 Expressive 动态波浪铁轨进度条
+            // 3. Material 3 Expressive 动态波浪铁轨进度条（Just Go 按当前区间推进）
             ExpressiveWavyRailProgress(
-                progress = state.overallProgress,
+                progress = if (state.isJustGo) state.legProgress else state.overallProgress,
                 isAnimatingWave = !state.isPaused && !state.isDwelling && !reduceMotion,
                 isApproaching = isApproaching,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // 4. 副信息（仅在全量档、即将抵达或停靠时自然展开）
+            // 4. 副信息（仅在全量档、即将抵达、暂停或 Just Go 停靠/进站时自然展开）
             val totalKm = state.path?.totalDistanceKm?.roundToInt() ?: 0
-            val showSubRow = showFullMetrics && totalKm > 0 || isApproaching || state.isPaused
+            val showSubRow = if (state.isJustGo) {
+                state.isPaused || state.canAlightAtStation || showFullMetrics || isApproaching
+            } else {
+                showFullMetrics && totalKm > 0 || isApproaching || state.isPaused
+            }
             AnimatedVisibility(
                 visible = showSubRow,
                 enter = fadeIn(tween(Motion.Fast)) + expandVertically(tween(Motion.Base)),
@@ -283,48 +300,109 @@ fun FocusHud(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (showFullMetrics && totalKm > 0) {
-                        val doneKm = (totalKm * state.overallProgress.coerceIn(0f, 1f)).roundToInt()
-                        Text(
-                            text = stringResource(R.string.focus_km_done, doneKm, totalKm),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        Spacer(Modifier.width(1.dp))
-                    }
+                    if (state.isJustGo) {
+                        val leftLabel = when {
+                            state.canAlightAtStation -> stringResource(
+                                R.string.just_go_dwelling_cta,
+                                state.currentStation?.displayName ?: "",
+                            )
+                            showFullMetrics -> "${state.distanceTraveledKm.roundToInt()} ${stringResource(R.string.history_unit_km)}"
+                            else -> ""
+                        }
+                        if (leftLabel.isNotEmpty()) {
+                            Text(
+                                text = leftLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = if (state.canAlightAtStation) FontWeight.Bold else FontWeight.Normal,
+                                color = if (state.canAlightAtStation) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Spacer(Modifier.width(1.dp))
+                        }
 
-                    when {
-                        state.isPaused -> {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            ) {
+                        when {
+                            state.isPaused -> {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.focus_paused_badge),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                            isApproaching && state.nextStation != null -> {
                                 Text(
-                                    text = stringResource(R.string.focus_paused_badge),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = stringResource(R.string.focus_approaching, state.nextStation.displayName),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = RailColors.SignalYellow,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                )
+                            }
+                            state.reachedStations.isNotEmpty() -> {
+                                Text(
+                                    text = stringResource(R.string.just_go_reached_count, state.reachedStations.size),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            showFullMetrics && state.nextStation != null -> {
+                                Text(
+                                    text = stringResource(R.string.just_go_next_station, state.nextStation.displayName),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
-                        isApproaching -> {
+                    } else {
+                        if (showFullMetrics && totalKm > 0) {
+                            val doneKm = (totalKm * state.overallProgress.coerceIn(0f, 1f)).roundToInt()
                             Text(
-                                text = stringResource(R.string.focus_approaching, state.endStation.displayName),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = RailColors.SignalYellow,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        showFullMetrics -> {
-                            val pct = (state.overallProgress.coerceIn(0f, 1f) * 100f).roundToInt()
-                            Text(
-                                text = "$pct%",
+                                text = stringResource(R.string.focus_km_done, doneKm, totalKm),
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        } else {
+                            Spacer(Modifier.width(1.dp))
+                        }
+
+                        when {
+                            state.isPaused -> {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.focus_paused_badge),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                            isApproaching -> {
+                                Text(
+                                    text = stringResource(R.string.focus_approaching, state.endStation.displayName),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = RailColors.SignalYellow,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            showFullMetrics -> {
+                                val pct = (state.overallProgress.coerceIn(0f, 1f) * 100f).roundToInt()
+                                Text(
+                                    text = "$pct%",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
                 }
@@ -414,18 +492,24 @@ private fun ContextLineRow(
     state: FocusSessionUiState,
     showSpeedChip: Boolean,
 ) {
+    val unknownMark = stringResource(R.string.just_go_unknown_mark)
     val startTime = rememberClockLabel(
         baseEpochMs = state.sessionStartTimeMillis,
-        fallbackOffsetSec = -(state.totalSeconds - state.remainingSeconds),
+        fallbackOffsetSec = if (state.isJustGo) -state.elapsedSeconds else -(state.totalSeconds - state.remainingSeconds),
     )
-    val endTime = rememberClockLabel(
-        baseEpochMs = if (state.sessionStartTimeMillis > 0L) {
-            state.sessionStartTimeMillis + state.totalSeconds * 1000L
-        } else {
-            0L
-        },
-        fallbackOffsetSec = state.remainingSeconds,
-    )
+    val endTime = if (state.isJustGo) {
+        unknownMark
+    } else {
+        rememberClockLabel(
+            baseEpochMs = if (state.sessionStartTimeMillis > 0L) {
+                state.sessionStartTimeMillis + state.totalSeconds * 1000L
+            } else {
+                0L
+            },
+            fallbackOffsetSec = state.remainingSeconds,
+        )
+    }
+    val endStationDisplay = if (state.isJustGo) unknownMark else state.endStation.displayName
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -483,7 +567,7 @@ private fun ContextLineRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = state.endStation.displayName,
+                text = endStationDisplay,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,

@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,6 +56,7 @@ fun JourneySelectionContent(
     searchResults: List<Station>,
     onBack: () -> Unit,
     onStartFocus: (DestinationOption) -> Unit,
+    onStartJustGo: (() -> Unit)? = null,
     onShowStationSearch: () -> Unit,
     onSearchQueryChanged: (String) -> Unit,
     onStationSelected: (Station) -> Unit,
@@ -331,53 +333,104 @@ fun JourneySelectionContent(
                     label = "selection_start_radius",
                 )
 
-                Button(
-                    onClick = {
-                        val selected = uiState.selectedDestination
-                        if (selected != null) {
-                            onStartFocus(selected)
-                        }
-                    },
-                    interactionSource = startBtnSource,
+                val justGoBtnSource = remember { MutableInteractionSource() }
+                val justGoBtnPressed by justGoBtnSource.collectIsPressedAsState()
+                val justGoBtnRadius by animateDpAsState(
+                    targetValue = if (justGoBtnPressed) 18.dp else 30.dp,
+                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+                    label = "selection_just_go_radius",
+                )
+
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .height(60.dp)
-                        .then(
-                            if (sharedTransitionScope != null && animatedVisibilityScope != null) {
-                                with(sharedTransitionScope) {
-                                    Modifier.sharedBounds(
-                                        rememberSharedContentState(key = "start-journey-button"),
-                                        animatedVisibilityScope = animatedVisibilityScope,
-                                        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds()
-                                    )
-                                }
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .pressScale(startBtnSource),
-                    enabled = uiState.selectedDuration != null && uiState.selectedDestination != null,
-                    shape = RoundedCornerShape(startBtnRadius),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(
-                        defaultElevation = 4.dp,
-                        pressedElevation = 1.dp,
-                    )
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BulletTrainIcon(
-                        contentDescription = null,
-                        size = 24.dp,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.home_start_journey),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                    Button(
+                        onClick = {
+                            val selected = uiState.selectedDestination
+                            if (selected != null) {
+                                onStartFocus(selected)
+                            }
+                        },
+                        interactionSource = startBtnSource,
+                        modifier = Modifier
+                            .weight(if (onStartJustGo != null) 1.15f else 1f)
+                            .height(60.dp)
+                            .then(
+                                if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+                                    with(sharedTransitionScope) {
+                                        Modifier.sharedBounds(
+                                            rememberSharedContentState(key = "start-journey-button"),
+                                            animatedVisibilityScope = animatedVisibilityScope,
+                                            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds()
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .pressScale(startBtnSource),
+                        enabled = uiState.selectedDuration != null && uiState.selectedDestination != null,
+                        shape = RoundedCornerShape(startBtnRadius),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(
+                            defaultElevation = 4.dp,
+                            pressedElevation = 1.dp,
+                        )
+                    ) {
+                        BulletTrainIcon(
+                            contentDescription = null,
+                            size = 22.dp,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.home_start_journey),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                        )
+                    }
+
+                    if (onStartJustGo != null) {
+                        FilledTonalButton(
+                            onClick = onStartJustGo,
+                            interactionSource = justGoBtnSource,
+                            modifier = Modifier
+                                .weight(0.85f)
+                                .height(60.dp)
+                                .pressScale(justGoBtnSource),
+                            shape = RoundedCornerShape(justGoBtnRadius),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            ),
+                            elevation = ButtonDefaults.filledTonalButtonElevation(
+                                defaultElevation = 3.dp,
+                                pressedElevation = 1.dp,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Explore,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.selection_just_go),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
         }

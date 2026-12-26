@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.model.StationFactsProvider
+import com.hsr.railfocus.domain.service.DestinationCalculator
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.domain.service.JourneyTimerService
 import com.hsr.railfocus.domain.usecase.CancelJourneyUseCase
@@ -59,6 +60,7 @@ class FocusSessionViewModel @Inject constructor(
     private val getMemoryRecallUseCase: GetMemoryRecallUseCase,
     private val preferencesRepository: com.hsr.railfocus.data.preferences.UserPreferencesRepository,
     private val railGraph: RailGraph,
+    private val destinationCalculator: DestinationCalculator,
 ) : ViewModel() {
 
     companion object {
@@ -99,8 +101,9 @@ class FocusSessionViewModel @Inject constructor(
     /** 防止完成/取消被重复处理（StateFlow 重放、多次点击等） */
     private var hasFinished: Boolean = false
 
-    /** 上次写入检查点的剩余秒数 */
+    /** 上次写入检查点的剩余秒数（常规模式）或已行进秒数（Just Go 模式） */
     private var lastCheckpointRemaining: Int = -1
+    private var lastCheckpointStationCount: Int = 0
 
     init {
         viewModelScope.launch {
@@ -142,6 +145,16 @@ class FocusSessionViewModel @Inject constructor(
         seatNumber: String? = null,
         carriageNumber: String? = null,
     ) {
+        if (destination.isJustGo) {
+            startJustGoJourney(
+                startStation = destination.pathStations.firstOrNull() ?: destination.station,
+                focusType = focusType,
+                seatNumber = seatNumber,
+                carriageNumber = carriageNumber,
+            )
+            return
+        }
+
         val path = PathResult(
             path = destination.pathStations,
             totalDurationMin = destination.travelTimeMinutes,
@@ -164,6 +177,14 @@ class FocusSessionViewModel @Inject constructor(
                 routeSegments = emptyList(),
                 remainingSeconds = totalSeconds,
                 totalSeconds = totalSeconds,
+                elapsedSeconds = 0,
+                isJustGo = false,
+                legProgress = 0f,
+                reachedStations = emptyList(),
+                distanceTraveledKm = 0f,
+                isApproachingStation = false,
+                completedAtMillis = 0L,
+                showJustGoTicketReveal = false,
                 sessionStartTimeMillis = nowMillis,
                 isCompleted = false,
                 isStopped = false,
@@ -175,6 +196,7 @@ class FocusSessionViewModel @Inject constructor(
         }
         hasFinished = false
         lastCheckpointRemaining = -1
+        lastCheckpointStationCount = 0
 
         timerService.startWithProgress(path, totalSeconds, viewModelScope)
 
@@ -212,10 +234,125 @@ class FocusSessionViewModel @Inject constructor(
         }
     }
 
+    private fun startJustGoJourney(
+        startStation: Station,
+        focusType: FocusType?,
+        seatNumber: String?,
+        carriageNumber: String?,
+    ) {
+        val assignedCarriage = carriageNumber ?: (1..16).random().toString()
+        val nowMillis = System.currentTimeMillis()
+        val initialPath = PathResult(
+            path = listOf(startStation),
+            totalDurationMin = 0,
+            totalDistanceKm = 0.0,
+            edges = emptyList(),
+        )
+
+        _uiState.update {
+            it.copy(
+                journeyId = null,
+                isRestored = false,
+                restoredDestinationJson = "",
+                startStation = startStation,
+                endStation = startStation,
+                path = initialPath,
+                routeSegments = emptyList(),
+                remainingSeconds = 0,
+                totalSeconds = 0,
+                elapsedSeconds = 0,
+                isJustGo = true,
+                legProgress = 0f,
+                reachedStations = emptyList(),
+                distanceTraveledKm = 0f,
+                isApproachingStation = false,
+                completedAtMillis = 0L,
+                showJustGoTicketReveal = false,
+                sessionStartTimeMillis = nowMillis,
+                isCompleted = false,
+                isStopped = false,
+                isPaused = false,
+                isDwelling = false,
+                focusType = focusType,
+                seatNumber = seatNumber,
+                carriageNumber = assignedCarriage,
+                error = null,
+            )
+        }
+        hasFinished = false
+        lastCheckpointRemaining = -1
+        lastCheckpointStationCount = 0
+
+        timerService.startOpenEnded(startStation = startStation, scope = viewModelScope)
+
+        // plannedDurationMin = 0 标识 Just Go 开放式进行中旅程，便于进程被杀后恢复
+        viewModelScope.launch {
+            try {
+                val record = startJourneyUseCase(
+                    startStation = startStation,
+                    endStation = startStation,
+                    path = initialPath,
+                    plannedDurationMin = 0,
+                    actualDurationMin = 0,
+                    status = com.hsr.railfocus.domain.model.JourneyStatus.ACTIVE,
+                    focusType = focusType?.displayName,
+                    seatNumber = seatNumber,
+                    carriageNumber = assignedCarriage,
+                    completedAt = null,
+                )
+                _uiState.update { it.copy(journeyId = record.id) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
     /**
      * 从数据库记录恢复进行中的旅程。
      */
     private suspend fun restoreFromRecord(record: com.hsr.railfocus.domain.model.JourneyRecord) {
+        val restoredFocusType = resolveFocusTypeByName(record.focusType)
+        val restoredSegments = if (record.path.path.size >= 2) {
+            runCatching { railGraph.getRouteSegmentGeometries(record.path.path) }.getOrDefault(emptyList())
+        } else emptyList()
+
+        if (record.plannedDurationMin == 0) {
+            val elapsed = (record.remainingSec ?: 0).coerceAtLeast(0)
+            val destination = DestinationOption.justGo(record.startStation)
+            _uiState.update {
+                it.copy(
+                    journeyId = record.id,
+                    isRestored = true,
+                    restoredDestinationJson = destination.toJson(),
+                    startStation = record.startStation,
+                    endStation = record.endStation,
+                    path = record.path,
+                    routeSegments = restoredSegments,
+                    remainingSeconds = 0,
+                    totalSeconds = 0,
+                    elapsedSeconds = elapsed,
+                    isJustGo = true,
+                    legProgress = 0f,
+                    reachedStations = emptyList(),
+                    completedAtMillis = 0L,
+                    showJustGoTicketReveal = false,
+                    sessionStartTimeMillis = record.createdAt,
+                    isCompleted = false,
+                    isStopped = false,
+                    isPaused = false,
+                    focusType = restoredFocusType,
+                    seatNumber = record.seatNumber,
+                    carriageNumber = record.carriageNumber,
+                    error = null,
+                )
+            }
+            hasFinished = false
+            lastCheckpointRemaining = elapsed
+            lastCheckpointStationCount = record.path.path.size
+            timerService.restoreOpenEnded(record.path, elapsed, viewModelScope, restoredSegments)
+            return
+        }
+
         val totalSeconds = record.plannedDurationMin * 60
         val remaining = (record.remainingSec ?: totalSeconds).coerceIn(0, totalSeconds)
         val destination = DestinationOption(
@@ -228,11 +365,6 @@ class FocusSessionViewModel @Inject constructor(
             isVisited = false,
         )
 
-        val restoredFocusType = resolveFocusTypeByName(record.focusType)
-        val restoredSegments = if (record.path.path.size >= 2) {
-            runCatching { railGraph.getRouteSegmentGeometries(record.path.path) }.getOrDefault(emptyList())
-        } else emptyList()
-
         _uiState.update {
             it.copy(
                 journeyId = record.id,
@@ -244,6 +376,8 @@ class FocusSessionViewModel @Inject constructor(
                 routeSegments = restoredSegments,
                 remainingSeconds = remaining,
                 totalSeconds = totalSeconds,
+                elapsedSeconds = (totalSeconds - remaining).coerceAtLeast(0),
+                isJustGo = false,
                 sessionStartTimeMillis = record.createdAt,
                 isCompleted = false,
                 isStopped = false,
@@ -256,6 +390,7 @@ class FocusSessionViewModel @Inject constructor(
         }
         hasFinished = false
         lastCheckpointRemaining = remaining
+        lastCheckpointStationCount = record.path.path.size
 
         timerService.restoreProgress(record.path, totalSeconds, remaining, viewModelScope, restoredSegments)
     }
@@ -342,20 +477,40 @@ class FocusSessionViewModel @Inject constructor(
             .onEach { state ->
                 when (state) {
                     is JourneyTimerService.TimerState.Running -> {
-                        _uiState.update {
-                            it.copy(
-                                remainingSeconds = state.remainingSeconds,
-                                isPaused = false,
-                                isCompleted = false,
-                            )
+                        if (state.isOpenEnded) {
+                            _uiState.update {
+                                it.copy(
+                                    remainingSeconds = state.remainingSeconds,
+                                    elapsedSeconds = state.elapsedSeconds,
+                                    isJustGo = true,
+                                    isPaused = false,
+                                    isCompleted = false,
+                                )
+                            }
+                            checkpointOpenEnded(state.elapsedSeconds)
+                        } else {
+                            _uiState.update {
+                                it.copy(
+                                    remainingSeconds = state.remainingSeconds,
+                                    elapsedSeconds = state.elapsedSeconds,
+                                    isPaused = false,
+                                    isCompleted = false,
+                                )
+                            }
+                            checkpointRemaining(state.remainingSeconds)
                         }
-                        checkpointRemaining(state.remainingSeconds)
                     }
                     is JourneyTimerService.TimerState.Paused -> {
                         _uiState.update { it.copy(isPaused = true) }
-                        checkpointRemaining(_uiState.value.remainingSeconds)
+                        if (_uiState.value.isJustGo) {
+                            checkpointOpenEnded(_uiState.value.elapsedSeconds, force = true)
+                        } else {
+                            checkpointRemaining(_uiState.value.remainingSeconds)
+                        }
                     }
                     is JourneyTimerService.TimerState.Completed -> {
+                        // Just Go 模式由 completeJustGo() 显式结算并展示揭晓车票，不重复走倒计时自动完结流程
+                        if (_uiState.value.isJustGo) return@onEach
                         val currentDelay = timerService.delayMinutes
                         _uiState.update { it.copy(isCompleted = true, delayMinutes = currentDelay) }
                         loadStationFact()
@@ -379,15 +534,70 @@ class FocusSessionViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             overallProgress = progress.overallProgress,
+                            legProgress = if (progress.isDwelling) 1f else progress.progressInSegment,
                             currentStation = progress.currentSegmentStartStation,
                             nextStation = progress.nextStation,
                             currentSpeed = progress.currentSpeed,
+                            distanceTraveledKm = progress.distanceTraveled,
+                            isApproachingStation = progress.isApproachingStation,
                             isDwelling = progress.isDwelling
                         )
                     }
                 }
             }
             .launchIn(viewModelScope)
+
+        timerService.livePath
+            .onEach { path ->
+                if (path != null && _uiState.value.isJustGo && !_uiState.value.isCompleted) {
+                    _uiState.update { it.copy(path = path) }
+                }
+            }
+            .launchIn(viewModelScope)
+
+        timerService.liveSegmentGeometries
+            .onEach { segments ->
+                if (segments.isNotEmpty() && _uiState.value.isJustGo && !_uiState.value.isCompleted) {
+                    _uiState.update { it.copy(routeSegments = segments) }
+                }
+            }
+            .launchIn(viewModelScope)
+
+        timerService.reachedStations
+            .onEach { reached ->
+                if (_uiState.value.isJustGo && !_uiState.value.isCompleted) {
+                    _uiState.update { it.copy(reachedStations = reached) }
+                }
+            }
+            .launchIn(viewModelScope)
+    }
+
+    /**
+     * Just Go 模式检查点：每 10 秒或新延伸出站次时把动态路径与已专注秒数持久化。
+     */
+    private fun checkpointOpenEnded(elapsedSeconds: Int, force: Boolean = false) {
+        val state = _uiState.value
+        val journeyId = state.journeyId ?: return
+        val path = state.path ?: return
+        val stationCount = path.path.size
+        val enoughTime = lastCheckpointRemaining < 0 || (elapsedSeconds - lastCheckpointRemaining) >= 10
+        val routeGrew = stationCount != lastCheckpointStationCount
+        if (!force && !enoughTime && !routeGrew) return
+        lastCheckpointRemaining = elapsedSeconds
+        lastCheckpointStationCount = stationCount
+        val endId = path.path.lastOrNull()?.id ?: state.startStation.id
+        viewModelScope.launch {
+            try {
+                journeyRepository.updateActiveOpenEndedRoute(
+                    journeyId = journeyId,
+                    endStationId = endId,
+                    path = path,
+                    elapsedSec = elapsedSeconds,
+                )
+            } catch (_: Exception) {
+                // 检查点写入失败不影响计时
+            }
+        }
     }
 
     /**
@@ -415,9 +625,13 @@ class FocusSessionViewModel @Inject constructor(
     private fun finishJourney(status: com.hsr.railfocus.domain.model.JourneyStatus) {
         if (hasFinished) return
         hasFinished = true
-       val state = _uiState.value
-       val path = state.path ?: return
-        val actualDurationMin = ((state.totalSeconds - state.remainingSeconds) / 60).coerceAtLeast(0)
+        val state = _uiState.value
+        val path = state.path ?: return
+        val actualDurationMin = if (state.isJustGo) {
+            (state.elapsedSeconds / 60).coerceAtLeast(0)
+        } else {
+            ((state.totalSeconds - state.remainingSeconds) / 60).coerceAtLeast(0)
+        }
         val delayMinutes = timerService.delayMinutes
 
         viewModelScope.launch {
@@ -486,6 +700,90 @@ class FocusSessionViewModel @Inject constructor(
                 as android.app.NotificationManager
             manager.cancel(FocusTimerService.NOTIFICATION_ID_COMPLETED)
         } catch (_: Exception) {}
+    }
+
+    /**
+     * 「Just Go」在列车停靠车站时直接下车完成：
+     * 截断路径至停靠站，原子更新终点与实际到达时间，并先展示「??? -> 实际终点与时间」的车票揭晓动画。
+     */
+    fun completeJustGo() {
+        val state = _uiState.value
+        if (!state.isJustGo || hasFinished) return
+        val result = timerService.completeOpenEnded() ?: return
+        hasFinished = true
+
+        val completedAt = System.currentTimeMillis()
+        val actualDurationMin = (result.elapsedSeconds / 60).coerceAtLeast(1)
+
+        _uiState.update {
+            it.copy(
+                endStation = result.endStation,
+                path = result.completedPath,
+                routeSegments = result.completedSegments,
+                elapsedSeconds = result.elapsedSeconds,
+                totalSeconds = result.elapsedSeconds,
+                remainingSeconds = 0,
+                overallProgress = 1f,
+                legProgress = 1f,
+                isDwelling = false,
+                isPaused = false,
+                isCompleted = true,
+                delayMinutes = result.delayMinutes,
+                completedAtMillis = completedAt,
+                showJustGoTicketReveal = true,
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                val tierToRecord = preferencesRepository.frequentFlyerState.first().tier.name
+                val journeyId = state.journeyId
+                if (journeyId != null) {
+                    val completed = completeJourneyUseCase.completeJustGo(
+                        journeyId = journeyId,
+                        endStation = result.endStation,
+                        completedPath = result.completedPath,
+                        actualDurationMin = actualDurationMin,
+                        completedAt = completedAt,
+                        delayMinutes = result.delayMinutes,
+                        earnedTier = tierToRecord,
+                    )
+                    if (completed != null) {
+                        preferencesRepository.recordFocusMinutes(actualDurationMin)
+                    }
+                } else {
+                    val record = startJourneyUseCase(
+                        startStation = state.startStation,
+                        endStation = result.endStation,
+                        path = result.completedPath,
+                        plannedDurationMin = actualDurationMin,
+                        actualDurationMin = actualDurationMin,
+                        status = com.hsr.railfocus.domain.model.JourneyStatus.COMPLETED,
+                        focusType = state.focusType?.displayName,
+                        seatNumber = state.seatNumber,
+                        carriageNumber = state.carriageNumber,
+                        completedAt = completedAt,
+                        delayMinutes = result.delayMinutes,
+                        earnedTier = tierToRecord,
+                    )
+                    _uiState.update { it.copy(journeyId = record.id) }
+                    preferencesRepository.recordFocusMinutes(actualDurationMin)
+                }
+                destinationCalculator.clearCache()
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message) }
+            }
+        }
+
+        loadStationFact()
+        checkMemoryRecall(result.endStation.id, _uiState.value.journeyId)
+        saveLastLocation()
+        dismissCompletionNotification()
+        context.stopService(Intent(context, FocusTimerService::class.java))
+    }
+
+    fun dismissJustGoTicketReveal() {
+        _uiState.update { it.copy(showJustGoTicketReveal = false) }
     }
 
     fun pause() {
@@ -564,6 +862,7 @@ class FocusSessionViewModel @Inject constructor(
         _uiState.value = FocusSessionUiState()
         hasFinished = false
         lastCheckpointRemaining = -1
+        lastCheckpointStationCount = 0
         context.stopService(Intent(context, FocusTimerService::class.java))
     }
 

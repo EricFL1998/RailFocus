@@ -178,4 +178,73 @@ class JourneyTimerServiceTest {
             serviceWithTracker.stop()
         }
     }
+
+    @Test
+    fun testOpenEndedJustGo_extendsOnlyOneLegAheadAndCompletesAtDwellingStation() = runTest {
+        val s0 = Station(id = "S0", name = "南京南", displayName = "南京南站", province = "江苏", city = "南京", lat = 31.97, lng = 118.80)
+        val s1 = Station(id = "S1", name = "镇江南", displayName = "镇江南站", province = "江苏", city = "镇江", lat = 32.16, lng = 119.43)
+        val s2 = Station(id = "S2", name = "常州北", displayName = "常州北站", province = "江苏", city = "常州", lat = 31.86, lng = 119.95)
+
+        val edge0 = PathResult.PathEdge(from = s0, to = s1, durationMin = 10, lineName = "京沪高铁", distanceKm = 65.0, maxSpeedKmh = 350)
+        val edge1 = PathResult.PathEdge(from = s1, to = s2, durationMin = 12, lineName = "京沪高铁", distanceKm = 70.0, maxSpeedKmh = 350)
+        val leg0 = JustGoRoutePlanner.PlannedLeg(edge = edge0, geometry = emptyList())
+        val leg1 = JustGoRoutePlanner.PlannedLeg(edge = edge1, geometry = emptyList())
+
+        val planner = mockk<JustGoRoutePlanner>()
+        coEvery { planner.loadVisitedStationIds() } returns emptySet()
+        coEvery { planner.pickNextLeg(currentStation = s0, any(), any(), any(), any()) } returns leg0
+        coEvery { planner.pickNextLeg(currentStation = s1, any(), any(), any(), any()) } returns leg1
+
+        val service = JourneyTimerService(
+            progressTracker = JourneyProgressTracker(),
+            arrivalDetector = StationArrivalDetector(),
+            justGoRoutePlanner = planner,
+        ).apply {
+            timeProvider = { currentTime }
+        }
+
+        try {
+            service.startOpenEnded(startStation = s0, scope = this, initialLeg = leg0, historicallyVisitedIds = emptySet())
+
+            // 1. 刚出发：地图只包含走过的起点 + 下一站 S1，且尚未到达任何车站
+            assertEquals(listOf("S0", "S1"), service.livePath.value?.path?.map { it.id })
+            assertTrue(service.reachedStations.value.isEmpty())
+            assertNull(service.completeOpenEnded())
+
+            // 2. 推进 10 分钟（600s）：刚好抵达 S1 并进入停靠，仍不预先画 S2
+            currentTime += 600_000L
+            advanceTimeBy(1001)
+
+            val runningAtS1 = service.state.value as JourneyTimerService.TimerState.Running
+            assertTrue(runningAtS1.isOpenEnded)
+            assertEquals(600, runningAtS1.elapsedSeconds)
+            assertEquals(listOf("S1"), service.reachedStations.value.map { it.id })
+            assertTrue(service.progress.value?.isDwelling == true)
+            assertEquals(listOf("S0", "S1"), service.livePath.value?.path?.map { it.id })
+
+            // 3. 停靠结束后发车：地图动态延伸出下一站 S2（只显示走过的 S0->S1 + 下一个地点 S2）
+            val dwellSec = com.hsr.railfocus.domain.model.journey.TrainSpeedModel.dwellMinutesFor("S1") * 60
+            currentTime += (dwellSec + 5) * 1000L
+            advanceTimeBy(1001)
+
+            assertEquals(listOf("S0", "S1", "S2"), service.livePath.value?.path?.map { it.id })
+            assertTrue(service.progress.value?.isDwelling == false)
+            assertEquals("S2", service.progress.value?.nextStation?.id)
+
+            // 4. 在抵达 S2 后停靠下车：路径截断为 S0->S1->S2，终点为 S2
+            currentTime += 720_000L
+            advanceTimeBy(1001)
+            assertTrue(service.progress.value?.isDwelling == true)
+            assertEquals(listOf("S1", "S2"), service.reachedStations.value.map { it.id })
+
+            val result = service.completeOpenEnded()
+            assertNotNull(result)
+            assertEquals("S2", result!!.endStation.id)
+            assertEquals(listOf("S0", "S1", "S2"), result.completedPath.path.map { it.id })
+            assertEquals(135.0, result.completedPath.totalDistanceKm, 1e-3)
+            assertTrue(service.state.value is JourneyTimerService.TimerState.Completed)
+        } finally {
+            service.stop()
+        }
+    }
 }

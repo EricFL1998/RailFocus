@@ -53,8 +53,9 @@ class QuickDepartWidget : GlanceAppWidget() {
         val active = snapshot.activeJourney
         val isActive = active != null
 
+        val isJustGo = active?.plannedDurationMin == 0
         val primaryLine = if (active != null) {
-            "${active.startStation.name} → ${active.endStation.name}"
+            if (isJustGo) "${active.startStation.name} → ???" else "${active.startStation.name} → ${active.endStation.name}"
         } else if (snapshot.todayDurationMin > 0) {
             "今日已专注 ${WidgetSnapshotLoader.formatDurationCompact(snapshot.todayDurationMin)}"
         } else {
@@ -62,10 +63,16 @@ class QuickDepartWidget : GlanceAppWidget() {
         }
 
         val secondaryLine = if (active != null) {
-            val remSec = snapshot.remainingSec ?: active.remainingSec ?: (active.plannedDurationMin * 60)
-            val remMin = ((remSec + 59) / 60).coerceAtLeast(1)
             val stateLabel = if (snapshot.isPaused) "已暂停" else "行驶中"
-            "剩余 ${remMin} 分钟 · $stateLabel"
+            if (isJustGo) {
+                val elapsedSec = snapshot.remainingSec ?: active.remainingSec ?: 0
+                val elapsedMin = (elapsedSec / 60).coerceAtLeast(0)
+                "已专注 ${elapsedMin} 分钟 · $stateLabel"
+            } else {
+                val remSec = snapshot.remainingSec ?: active.remainingSec ?: (active.plannedDurationMin * 60)
+                val remMin = ((remSec + 59) / 60).coerceAtLeast(1)
+                "剩余 ${remMin} 分钟 · $stateLabel"
+            }
         } else {
             "累计 ${WidgetSnapshotLoader.formatKmCompact(snapshot.totalDistanceKm)} km · ${snapshot.visitedCities} 座城市"
         }

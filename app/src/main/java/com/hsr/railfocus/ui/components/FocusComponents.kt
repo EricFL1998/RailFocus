@@ -87,22 +87,41 @@ fun RouteProgressionStrip(
     nextStation: Station?,
     progressPercent: Int,
     isDwelling: Boolean,
+    isJustGo: Boolean = false,
+    reachedCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
     if (stations.size < 2) return
 
+    val unknownMark = stringResource(R.string.just_go_unknown_mark)
+    val displayStations = remember(stations, isJustGo, unknownMark) {
+        if (isJustGo) {
+            stations + Station(
+                id = "__just_go_unknown__",
+                name = unknownMark,
+                displayName = unknownMark,
+                province = "",
+                city = "",
+                lat = 0.0,
+                lng = 0.0,
+            )
+        } else {
+            stations
+        }
+    }
+
     val reduceMotion = LocalReduceMotion.current
-    val currentStationIndex = remember(stations, currentStation) {
-        val idx = stations.indexOfFirst { it.id == currentStation?.id }
+    val currentStationIndex = remember(displayStations, currentStation) {
+        val idx = displayStations.indexOfLast { it.id == currentStation?.id }
         if (idx >= 0) idx else 0
     }
     val clampedPercent = progressPercent.coerceIn(0, 100)
     val scrollState = rememberScrollState()
 
     // 当站点较多时，自动随进度平滑滚动居中当前车站
-    LaunchedEffect(currentStationIndex) {
-        if (stations.size > 5) {
-            val targetScroll = (scrollState.maxValue * (currentStationIndex.toFloat() / (stations.size - 1))).toInt()
+    LaunchedEffect(currentStationIndex, displayStations.size) {
+        if (displayStations.size > 5) {
+            val targetScroll = (scrollState.maxValue * (currentStationIndex.toFloat() / (displayStations.size - 1))).toInt()
             scrollState.animateScrollTo(targetScroll)
         }
     }
@@ -163,7 +182,12 @@ fun RouteProgressionStrip(
                         }
                     }
                     Text(
-                        text = "$clampedPercent%",
+                        text = if (isJustGo) {
+                            if (reachedCount > 0) stringResource(R.string.just_go_reached_count, reachedCount)
+                            else stringResource(R.string.selection_just_go)
+                        } else {
+                            "$clampedPercent%"
+                        },
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -171,7 +195,7 @@ fun RouteProgressionStrip(
                 }
             }
 
-            val isCompact = stations.size <= 5
+            val isCompact = displayStations.size <= 5
             val contentModifier = if (isCompact) {
                 Modifier.fillMaxWidth()
             } else {
@@ -185,8 +209,8 @@ fun RouteProgressionStrip(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (isCompact) Arrangement.SpaceBetween else Arrangement.spacedBy(0.dp)
             ) {
-                stations.forEachIndexed { index, station ->
-                    val isEnd = index == stations.size - 1
+                displayStations.forEachIndexed { index, station ->
+                    val isEnd = index == displayStations.size - 1
                     val isPassed = index < currentStationIndex
                     val isCurrent = index == currentStationIndex
 

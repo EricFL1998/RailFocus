@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Headphones
@@ -124,6 +125,7 @@ fun FocusInteractionObserver(
 fun FocusExpressiveToolbar(
     isPaused: Boolean,
     ambientEnabled: Boolean,
+    canAlightNow: Boolean = false,
     onPauseToggle: () -> Unit,
     onToggleAmbient: () -> Unit,
     onEnterPureMode: () -> Unit,
@@ -280,25 +282,54 @@ fun FocusExpressiveToolbar(
                 }
             }
 
-            // 4. 结束旅程（采用克制的色调按钮，不以红色破坏专注情绪）
+            // 4. 结束旅程 / 到站直接下车完成（Just Go 停靠车站时变形为主色下车按钮，轻触无提示直接完成）
+            val stopCorner by animateDpAsState(
+                targetValue = if (canAlightNow) 14.dp else 24.dp,
+                animationSpec = if (reduceMotion) tween(Motion.Instant) else {
+                    androidx.compose.animation.core.spring(dampingRatio = 0.68f, stiffness = 500f)
+                },
+                label = "stop_corner",
+            )
+            val stopBg by animateColorAsState(
+                targetValue = if (canAlightNow) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                animationSpec = tween(Motion.Base),
+                label = "stop_bg",
+            )
+            val stopFg by animateColorAsState(
+                targetValue = if (canAlightNow) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = tween(Motion.Base),
+                label = "stop_fg",
+            )
             val stopInteraction = remember { MutableInteractionSource() }
             Surface(
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    haptic.performHapticFeedback(
+                        if (canAlightNow) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress
+                    )
                     onStop()
                 },
                 interactionSource = stopInteraction,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                shape = RoundedCornerShape(stopCorner),
+                color = stopBg,
+                contentColor = stopFg,
                 modifier = Modifier
                     .size(48.dp)
                     .pressScale(stopInteraction),
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(
-                        imageVector = Icons.Default.Stop,
-                        contentDescription = stringResource(R.string.focus_stop),
+                        imageVector = if (canAlightNow) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.Stop,
+                        contentDescription = stringResource(
+                            if (canAlightNow) R.string.just_go_alight_action else R.string.focus_stop
+                        ),
                         modifier = Modifier.size(22.dp),
                     )
                 }

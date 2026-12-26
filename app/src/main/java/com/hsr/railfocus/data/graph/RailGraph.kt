@@ -668,6 +668,158 @@ class RailGraph @Inject constructor(
     }
 
     /**
+     * 为「Just Go」随心漫游模式选择从 [currentStationId] 出发的下一段相邻区间，
+     * 优先朝着用户未访问过的车站前进。
+     *
+     * 策略优先级：
+     * 1. 直接相邻且从未访问（不在 [historicallyVisitedIds] 与 [sessionVisitedIds] 中）的站点；
+     * 2. 若周围均已访问，通过全网 BFS 寻找跳数最近的未访问站点，沿通往该方向的第一跳前进；
+     * 3. 若连通分量内所有站点均已走遍，优先选择本次行程尚未经过的相邻站点继续漫游。
+     *
+     * 仅在尽头站（度为 1）或无其他可行分支时才允许折返 [previousStationId]。
+     */
+    suspend fun pickNextUnvisitedEdge(
+        currentStationId: String,
+        previousStationId: String?,
+        historicallyVisitedIds: Set<String>,
+        sessionVisitedIds: Set<String>,
+        random: kotlin.random.Random = kotlin.random.Random.Default,
+    ): PathResult.PathEdge? {
+        ensureAdjacencyList()
+        val adjList = adjacencyList ?: return null
+        val allStations = ensureStationCache()
+        val currentStation = allStations[currentStationId] ?: return null
+        val outgoing = adjList[currentStationId].orEmpty().filter { allStations.containsKey(it.toStationId) }
+        if (outgoing.isEmpty()) return null
+
+        val chosen = withContext(Dispatchers.Default) {
+            val allVisited = HashSet<String>(historicallyVisitedIds.size + sessionVisitedIds.size + 1).apply {
+                addAll(historicallyVisitedIds)
+                addAll(sessionVisitedIds)
+                add(currentStationId)
+            }
+
+            val nonBacktrack = outgoing.filter { it.toStationId != previousStationId }
+            val candidates = nonBacktrack.ifEmpty { outgoing }
+
+            // 1. 优先选择直接相邻的未访问站点（在其中优先偏向非尽头且后续未访问度更高的方向，并保留适度随机性）
+            val directUnvisited = candidates.filter { it.toStationId !in allVisited }
+            if (directUnvisited.isNotEmpty()) {
+                val scored = directUnvisited.map { edge ->
+                    val nextNeighbors = adjList[edge.toStationId].orEmpty()
+                    val unvisitedAhead = nextNeighbors.count {
+                        it.toStationId != currentStationId && it.toStationId !in allVisited
+                    }
+                    // 非尽头 + 有继续探索空间得分更高；若多个方向得分接近，在第一梯队中随机择一
+                    val score = if (nextNeighbors.size <= 1) 0 else (1 + unvisitedAhead.coerceAtMost(3))
+                    edge to score
+                }
+                val bestScore = scored.maxOf { it.second }
+                val topTier = scored.filter { it.second >= (bestScore - 1).coerceAtLeast(0) }.map { it.first }
+                return@withContext topTier[random.nextInt(topTier.size)]
+            }
+
+            // 2. 周围均已访问：从候选第一跳做多源 BFS，找最近未访问站点的前进方向
+            val bfsCandidateEdge = findFirstEdgeTowardNearestUnvisited(
+                adjList = adjList,
+                startId = currentStationId,
+                firstEdges = candidates,
+                allVisited = allVisited,
+                sessionVisitedIds = sessionVisitedIds,
+                random = random,
+            )
+            if (bfsCandidateEdge != null) return@withContext bfsCandidateEdge
+
+            // 若避开折返后未找到未访问站，但原路方向另有分支通往未访问站，再允许全量 outgoing 搜索
+            if (candidates.size < outgoing.size) {
+                val fallbackBfs = findFirstEdgeTowardNearestUnvisited(
+                    adjList = adjList,
+                    startId = currentStationId,
+                    firstEdges = outgoing,
+                    allVisited = allVisited,
+                    sessionVisitedIds = sessionVisitedIds,
+                    random = random,
+                )
+                if (fallbackBfs != null) return@withContext fallbackBfs
+            }
+
+            // 3. 连通分量已全部访问过：优先走本次旅程未经过的站，避免来回打转
+            val freshInSession = candidates.filter { it.toStationId !in sessionVisitedIds }
+            val pool = freshInSession.ifEmpty { candidates }
+            pool[random.nextInt(pool.size)]
+        }
+
+        val targetStation = allStations[chosen.toStationId] ?: return null
+        return PathResult.PathEdge(
+            from = currentStation,
+            to = targetStation,
+            durationMin = chosen.durationMin,
+            lineName = chosen.lineName,
+            distanceKm = chosen.distanceKm,
+            maxSpeedKmh = chosen.maxSpeedKmh,
+        )
+    }
+
+    private fun findFirstEdgeTowardNearestUnvisited(
+        adjList: Map<String, List<Edge>>,
+        startId: String,
+        firstEdges: List<Edge>,
+        allVisited: Set<String>,
+        sessionVisitedIds: Set<String>,
+        random: kotlin.random.Random,
+    ): Edge? {
+        if (firstEdges.isEmpty()) return null
+        // 优先不穿越本次已走站点；若找不到再放开穿越限制
+        return bfsToUnvisited(adjList, startId, firstEdges, allVisited, avoidSet = sessionVisitedIds, random = random)
+            ?: bfsToUnvisited(adjList, startId, firstEdges, allVisited, avoidSet = emptySet(), random = random)
+    }
+
+    private fun bfsToUnvisited(
+        adjList: Map<String, List<Edge>>,
+        startId: String,
+        firstEdges: List<Edge>,
+        allVisited: Set<String>,
+        avoidSet: Set<String>,
+        random: kotlin.random.Random,
+    ): Edge? {
+        val seen = HashSet<String>(64).apply { add(startId) }
+        val queue = ArrayDeque<Pair<String, Edge>>()
+        val orderedFirst = firstEdges.shuffled(random)
+        for (edge in orderedFirst) {
+            if (edge.toStationId in avoidSet && edge.toStationId in allVisited) continue
+            if (seen.add(edge.toStationId)) {
+                if (edge.toStationId !in allVisited) return edge
+                queue.addLast(edge.toStationId to edge)
+            }
+        }
+
+        while (queue.isNotEmpty()) {
+            val levelSize = queue.size
+            val winningFirstEdges = LinkedHashSet<Edge>()
+            repeat(levelSize) {
+                val (nodeId, originEdge) = queue.removeFirst()
+                val neighbors = adjList[nodeId] ?: return@repeat
+                for (next in neighbors) {
+                    val nextId = next.toStationId
+                    if (nextId !in allVisited) {
+                        winningFirstEdges.add(originEdge)
+                        continue
+                    }
+                    if (nextId in avoidSet) continue
+                    if (seen.add(nextId)) {
+                        queue.addLast(nextId to originEdge)
+                    }
+                }
+            }
+            if (winningFirstEdges.isNotEmpty()) {
+                val list = winningFirstEdges.toList()
+                return list[random.nextInt(list.size)]
+            }
+        }
+        return null
+    }
+
+    /**
      * 将旅程站序展开为带无向区间键的逐段物理铁路折线列表：`List<Pair<edgeKey, List<GeoPoint>>>`。
      * 供总旅程视图按物理区间累计经过次数（A->B 与 B->A 合并计次）并按热度阶梯着不同颜色。
      */

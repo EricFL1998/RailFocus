@@ -2,6 +2,8 @@ package com.hsr.railfocus.domain.usecase
 
 import com.hsr.railfocus.data.repository.JourneyRepository
 import com.hsr.railfocus.domain.model.JourneyRecord
+import com.hsr.railfocus.domain.model.PathResult
+import com.hsr.railfocus.domain.model.Station
 import javax.inject.Inject
 
 /**
@@ -29,6 +31,38 @@ class CompleteJourneyUseCase @Inject constructor(
             val success = journeyRepository.completeJourney(
                 journeyId = journeyId,
                 actualDurationMin = actualDurationMin,
+                delayMinutes = delayMinutes,
+                earnedTier = earnedTier,
+            )
+            if (success) {
+                journeyRepository.getJourneyById(journeyId)
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * 完成「Just Go」未知漫游旅程：将实际下车站、实际路径与到达时刻原子落库。
+     */
+    suspend fun completeJustGo(
+        journeyId: String,
+        endStation: Station,
+        completedPath: PathResult,
+        actualDurationMin: Int,
+        completedAt: Long,
+        delayMinutes: Int = 0,
+        earnedTier: String? = null,
+    ): JourneyRecord? {
+        return try {
+            val success = journeyRepository.completeJustGoJourney(
+                journeyId = journeyId,
+                endStation = endStation,
+                completedPath = completedPath,
+                actualDurationMin = actualDurationMin,
+                completedAt = completedAt,
                 delayMinutes = delayMinutes,
                 earnedTier = earnedTier,
             )

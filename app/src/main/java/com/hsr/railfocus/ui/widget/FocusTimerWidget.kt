@@ -69,10 +69,11 @@ class FocusTimerWidget : GlanceAppWidget() {
         currentRemaining: Int?,
         isPaused: Boolean,
     ) {
+        val isJustGo = journey.plannedDurationMin == 0
         val remainingSec = currentRemaining ?: journey.remainingSec ?: (journey.plannedDurationMin * 60)
         val totalSec = (journey.plannedDurationMin * 60).coerceAtLeast(1)
-        val progress = (1f - remainingSec.toFloat() / totalSec).coerceIn(0f, 1f)
-        val remainingMin = ((remainingSec + 59) / 60).coerceAtLeast(1)
+        val progress = if (isJustGo) 0.5f else (1f - remainingSec.toFloat() / totalSec).coerceIn(0f, 1f)
+        val displayMin = if (isJustGo) (remainingSec / 60).coerceAtLeast(0) else ((remainingSec + 59) / 60).coerceAtLeast(1)
         val percent = (progress * 100f).roundToInt()
 
         val statusBg = if (isPaused) GlanceTheme.colors.tertiaryContainer else GlanceTheme.colors.primaryContainer
@@ -150,7 +151,7 @@ class FocusTimerWidget : GlanceAppWidget() {
             ) {
                 Column(modifier = GlanceModifier.defaultWeight()) {
                     Text(
-                        text = "${journey.startStation.name} → ${journey.endStation.name}",
+                        text = if (isJustGo) "${journey.startStation.name} → ???" else "${journey.startStation.name} → ${journey.endStation.name}",
                         style = TextStyle(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
@@ -160,7 +161,7 @@ class FocusTimerWidget : GlanceAppWidget() {
                     )
                     Spacer(modifier = GlanceModifier.height(2.dp))
                     Text(
-                        text = "${LocalContext.current.getString(R.string.widget_heading_to, journey.endStation.city)} · $percent%",
+                        text = if (isJustGo) "Just Go · 已专注 $displayMin 分钟" else "${LocalContext.current.getString(R.string.widget_heading_to, journey.endStation.city)} · $percent%",
                         style = TextStyle(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -172,7 +173,7 @@ class FocusTimerWidget : GlanceAppWidget() {
 
                 Spacer(modifier = GlanceModifier.width(10.dp))
 
-                // M3E 醒目剩余时间胶囊块
+                // M3E 醒目时间胶囊块
                 Column(
                     modifier = GlanceModifier
                         .background(GlanceTheme.colors.primaryContainer)
@@ -181,7 +182,7 @@ class FocusTimerWidget : GlanceAppWidget() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "$remainingMin",
+                        text = "$displayMin",
                         style = TextStyle(
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,

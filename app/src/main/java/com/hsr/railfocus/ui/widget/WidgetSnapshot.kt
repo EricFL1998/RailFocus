@@ -55,7 +55,9 @@ object WidgetSnapshotLoader {
         val isPaused = timer.state.value is JourneyTimerService.TimerState.Paused
         val remaining = when (timer.state.value) {
             is JourneyTimerService.TimerState.Running,
-            is JourneyTimerService.TimerState.Paused -> timer.getRemainingSeconds()
+            is JourneyTimerService.TimerState.Paused -> {
+                if (timer.isOpenEnded) timer.getElapsedSeconds() else timer.getRemainingSeconds()
+            }
             else -> active?.remainingSec
         }
 

@@ -17,6 +17,22 @@ data class FocusSessionUiState(
     val routeSegments: List<List<GeoPoint>> = emptyList(),
     val remainingSeconds: Int = 0,
     val totalSeconds: Int = 0,
+    /** 已专注秒数（Just Go 正计时展示） */
+    val elapsedSeconds: Int = 0,
+    /** 是否为「Just Go」未知终点漫游模式 */
+    val isJustGo: Boolean = false,
+    /** 当前区间内的行驶进度（0~1，供 Just Go 波浪进度条按单段展示） */
+    val legProgress: Float = 0f,
+    /** Just Go 模式下已抵达过的车站列表（不含出发站） */
+    val reachedStations: List<Station> = emptyList(),
+    /** 已行驶里程 (km) */
+    val distanceTraveledKm: Float = 0f,
+    /** 是否正在减速进站（距离下一站 < 10km） */
+    val isApproachingStation: Boolean = false,
+    /** 旅程实际完成时间戳（毫秒），用于 Just Go 揭晓车票精确展示实际到达时刻 */
+    val completedAtMillis: Long = 0L,
+    /** Just Go 完成后是否先展示车票「??? -> 实际终点与时间」揭晓动效 */
+    val showJustGoTicketReveal: Boolean = false,
     /** 旅程出发时间戳（毫秒），用于稳定渲染出发/预计到达时刻，避免每秒重建 Calendar */
     val sessionStartTimeMillis: Long = 0L,
     val overallProgress: Float = 0f,
@@ -47,4 +63,8 @@ data class FocusSessionUiState(
 ) {
     val isRunning: Boolean
         get() = !isPaused && !isCompleted && !isStopped
+
+    /** Just Go 模式下列车正停靠在已抵达车站，可直接下车完成且不弹作废提示 */
+    val canAlightAtStation: Boolean
+        get() = isJustGo && isDwelling && reachedStations.isNotEmpty()
 }
