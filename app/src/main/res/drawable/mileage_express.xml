@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="220dp"
+    android:height="64dp"
+    android:viewportWidth="220"
+    android:viewportHeight="64">
+
+    <!-- 车底投影与转向架 -->
+    <path android:fillColor="#1A0A3938"
+        android:pathData="M5,56 Q19,49 217,31 L216,39 Q68,66 14,59 Q5,58 5,56Z" />
+    <path android:fillColor="#263D49"
+        android:pathData="M22,46 L220,23 L220,32 L87,52 Q38,63 17,55Z" />
+    <path android:fillColor="#172C38"
+        android:pathData="M82,47 L110,44 L107,51 L89,54Z M148,38 L164,36 L162,41 L151,43Z" />
+
+    <!-- 迎面驶来的银白色车身 -->
+    <path android:pathData="M3,43 C5,37 14,33 24,24 Q41,1 64,3 L222,13 L222,30 L87,50 Q40,60 13,54 Q1,51 3,43Z"
+        android:strokeColor="#738E96" android:strokeWidth=".85">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="63" android:startY="4" android:endX="65" android:endY="53">
+                <item android:offset="0" android:color="#FFFFFF" />
+                <item android:offset=".22" android:color="#E0EBEB" />
+                <item android:offset=".46" android:color="#FAFFFD" />
+                <item android:offset=".76" android:color="#E2ECEE" />
+                <item android:offset="1" android:color="#9BAFB9" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#8EA7B8"
+        android:pathData="M76,5 L218,14 L217,16 L94,11 Q83,8 76,5Z" />
+    <path android:fillColor="#F6FCFB"
+        android:pathData="M3,44 Q6,36 31,20 L67,22 C43,25 34,49 12,51 Q4,50 3,44Z" />
+
+    <!-- 驾驶室风挡与舷窗 -->
+    <path android:pathData="M23,25 Q42,2 66,6 Q81,7 88,16 Q79,27 43,29 Q26,29 23,25Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="60" android:startY="5" android:endX="62" android:endY="27"
+                android:startColor="#102835" android:centerColor="#2D5363" android:endColor="#0B2430" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#7599A6"
+        android:pathData="M28,24 Q42,8 60,8 Q67,8 70,10 Q47,11 34,25Z" />
+    <path android:fillColor="#4B7784"
+        android:pathData="M44,25 L59,11 Q69,10 75,13 L60,22Z" />
+    <path android:fillColor="#172E3A"
+        android:pathData="M70,8 L73,9 L67,26 L65,26Z" />
+    <path android:fillColor="#112D38"
+        android:pathData="M85,17 Q87,12 95,13 L222,16 L222,22 L89,26 Q80,26 85,17Z" />
+    <path android:fillColor="#5E8B99"
+        android:pathData="M89,17 Q90,15 97,15 L96,23 L86,24Z M105,15 L111,15 L110,23 L104,23Z M119,15 L128,15 L127,23 L118,23Z M131,15 L139,15 L138,22.6 L130,23Z M142,15.3 L150,15.5 L149,22.5 L141,22.7Z M153,15.5 L160,15.6 L159,22 L152,22.3Z M163,16 L169,16 L168,22 L162,22Z M172,16 L178,16 L177,21.6 L171,22Z M181,16 L187,16 L186,21.5 L180,21.5Z M190,16 L195,16 L194,21.5 L189,21.5Z M198,16 L203,16 L202,21 L197,21Z M206,16 L211,16 L210,21 L205,21Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#718F94" android:strokeWidth=".7"
+        android:pathData="M100,43 L102,13 Q102,10 105,10 L112,10 Q115,10 115,13 L113,42Z" />
+
+    <!-- 铁道绿涂装与金色腰线 -->
+    <path android:fillColor="#116554"
+        android:pathData="M4,46 C14,58 39,50 60,42 Q78,35 112,33 L222,24 L222,28 L103,41 Q83,43 59,50 Q11,63 4,46Z" />
+    <path android:fillColor="#EFA139"
+        android:pathData="M30,51 Q68,32 101,32 L221,23 L221,24.5 L100,35 Q76,35 30,51Z" />
+    <path android:fillColor="#14564D"
+        android:pathData="M5,41 C12,33 15,32 23,29 Q13,35 5,45Z" />
+    <path android:fillColor="#3A5260"
+        android:pathData="M8,40 L20,34 L14,40Z M32,39 Q43,33 64,32 L54,38 L37,41Z" />
+    <path android:fillColor="#FFF0B8"
+        android:pathData="M10,39 L17,36 L14,39Z M38,39 L45,35 L58,34 L52,37Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M17,31 L33,27 L54,30 Q31,30 20,36Z" />
+    <path android:fillColor="#335E67"
+        android:pathData="M17,43 Q23,41 29,43 L27,47 L18,47Z" />
+    <path android:fillColor="#A0BEC5"
+        android:pathData="M10,51 Q24,56 51,50 Q23,60 10,51Z" />
+</vector>
