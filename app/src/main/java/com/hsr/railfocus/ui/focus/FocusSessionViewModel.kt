@@ -183,8 +183,6 @@ class FocusSessionViewModel @Inject constructor(
                 reachedStations = emptyList(),
                 distanceTraveledKm = 0f,
                 isApproachingStation = false,
-                completedAtMillis = 0L,
-                showJustGoTicketReveal = false,
                 sessionStartTimeMillis = nowMillis,
                 isCompleted = false,
                 isStopped = false,
@@ -266,8 +264,6 @@ class FocusSessionViewModel @Inject constructor(
                 reachedStations = emptyList(),
                 distanceTraveledKm = 0f,
                 isApproachingStation = false,
-                completedAtMillis = 0L,
-                showJustGoTicketReveal = false,
                 sessionStartTimeMillis = nowMillis,
                 isCompleted = false,
                 isStopped = false,
@@ -334,8 +330,6 @@ class FocusSessionViewModel @Inject constructor(
                     isJustGo = true,
                     legProgress = 0f,
                     reachedStations = emptyList(),
-                    completedAtMillis = 0L,
-                    showJustGoTicketReveal = false,
                     sessionStartTimeMillis = record.createdAt,
                     isCompleted = false,
                     isStopped = false,
@@ -729,8 +723,6 @@ class FocusSessionViewModel @Inject constructor(
                 isPaused = false,
                 isCompleted = true,
                 delayMinutes = result.delayMinutes,
-                completedAtMillis = completedAt,
-                showJustGoTicketReveal = true,
             )
         }
 
@@ -780,10 +772,6 @@ class FocusSessionViewModel @Inject constructor(
         saveLastLocation()
         dismissCompletionNotification()
         context.stopService(Intent(context, FocusTimerService::class.java))
-    }
-
-    fun dismissJustGoTicketReveal() {
-        _uiState.update { it.copy(showJustGoTicketReveal = false) }
     }
 
     fun pause() {

@@ -37,8 +37,6 @@
     <string name="just_go_midway_stop_text">列车仍在行驶途中，现在下车本次旅程将作废；等列车停靠车站后再点击结束，即可直接下车完成。</string>
     <string name="just_go_midway_stop_confirm">中途下车</string>
     <string name="just_go_keep_riding_btn">继续乘坐</string>
-    <string name="just_go_reveal_title">抵达揭晓</string>
-    <string name="just_go_reveal_continue">收好车票</string>
 
     <!-- Focus Session -->
     <string name="focus_heading">正在前往</string>
