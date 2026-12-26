@@ -88,6 +88,10 @@ import kotlin.math.sin
 
 private val CLOCK_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
+// 短区间发车时也可能已在下一站十公里内。站牌出现时按本区间的前后半程区分进出站。
+private val FocusSessionUiState.approachingPlatform: Boolean
+    get() = !isPaused && !isDwelling && legProgress >= 0.5f
+
 /**
  * 专注页顶部 Material 3 Expressive 语境胶囊
  *
@@ -102,8 +106,13 @@ fun FocusTopStatusPill(
     onToggleRouteExpanded: () -> Unit,
     companionAvatarSeeds: List<Int> = emptyList(),
     modifier: Modifier = Modifier,
+    platformSignVisible: Boolean = false,
 ) {
-    val isApproaching = !state.isJustGo && state.overallProgress > 0.9f && !state.isPaused && !state.isDwelling
+    val isApproaching = if (platformSignVisible) {
+        state.approachingPlatform
+    } else {
+        !state.isJustGo && state.overallProgress > 0.9f && !state.isPaused && !state.isDwelling
+    }
     val pillContainerColor by animateColorAsState(
         targetValue = when {
             state.isPaused -> MaterialTheme.colorScheme.tertiaryContainer
@@ -170,6 +179,12 @@ fun FocusTopStatusPill(
             val unknownMark = stringResource(R.string.just_go_unknown_mark)
             val statusText = when {
                 state.isPaused -> stringResource(R.string.focus_paused_badge)
+                platformSignVisible -> when {
+                    state.canAlightAtStation -> stringResource(R.string.just_go_platform_can_alight)
+                    state.isDwelling -> stringResource(R.string.focus_dwelling_label)
+                    isApproaching -> stringResource(R.string.focus_approaching_label)
+                    else -> focusType?.displayName ?: stringResource(R.string.focus_departing_label)
+                }
                 state.isDwelling && state.canAlightAtStation -> stringResource(
                     R.string.just_go_dwelling_can_alight,
                     state.currentStation?.displayName ?: state.startStation.displayName,
@@ -229,10 +244,13 @@ fun FocusHud(
     showFullMetrics: Boolean = false,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    platformSignVisible: Boolean = false,
     controls: @Composable () -> Unit = {},
 ) {
     val reduceMotion = LocalReduceMotion.current
-    val isApproaching = if (state.isJustGo) {
+    val isApproaching = if (platformSignVisible) {
+        state.approachingPlatform
+    } else if (state.isJustGo) {
         state.isApproachingStation && !state.isPaused && !state.isDwelling
     } else {
         state.overallProgress > 0.9f && !state.isPaused
@@ -286,6 +304,7 @@ fun FocusHud(
             ContextLineRow(
                 state = state,
                 showSpeedChip = showSpeed,
+                platformSignVisible = platformSignVisible,
                 centerTimer = if (compact) compactTimer else null,
             )
 
@@ -347,8 +366,9 @@ fun FocusHud(
             } else {
                 (showFullMetrics && totalKm > 0) || isApproaching
             }
+            val showDwelling = platformSignVisible && state.isDwelling
             AnimatedVisibility(
-                visible = showSubRow || (compact && showSpeed) || showPausedBadge,
+                visible = showSubRow || (compact && showSpeed) || showPausedBadge || showDwelling,
                 enter = fadeIn(tween(Motion.Fast)) + expandVertically(tween(Motion.Base)),
                 exit = fadeOut(tween(Motion.Fast)) + shrinkVertically(tween(Motion.Base)),
             ) {
@@ -361,6 +381,8 @@ fun FocusHud(
                 ) {
                     if (state.isJustGo) {
                         val leftLabel = when {
+                            showDwelling && state.canAlightAtStation -> stringResource(R.string.just_go_alight_action)
+                            showDwelling -> stringResource(R.string.focus_dwelling_label)
                             state.canAlightAtStation -> stringResource(
                                 R.string.just_go_dwelling_cta,
                                 state.currentStation?.displayName ?: "",
@@ -384,7 +406,11 @@ fun FocusHud(
                             showPausedBadge -> CompactPauseBadge()
                             isApproaching && state.nextStation != null -> {
                                 Text(
-                                    text = stringResource(R.string.focus_approaching, state.nextStation.displayName),
+                                    text = if (platformSignVisible) {
+                                        stringResource(R.string.focus_approaching_label)
+                                    } else {
+                                        stringResource(R.string.focus_approaching, state.nextStation.displayName)
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = RailColors.SignalYellow,
                                     fontWeight = FontWeight.Bold,
@@ -398,7 +424,7 @@ fun FocusHud(
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
-                            showFullMetrics && state.nextStation != null -> {
+                            showFullMetrics && !platformSignVisible && state.nextStation != null -> {
                                 Text(
                                     text = stringResource(R.string.just_go_next_station, state.nextStation.displayName),
                                     style = MaterialTheme.typography.labelMedium,
@@ -421,9 +447,21 @@ fun FocusHud(
                         if (compact && showSpeed) SpeedChip(state.currentSpeed)
                         when {
                             showPausedBadge -> CompactPauseBadge()
+                            showDwelling -> {
+                                Text(
+                                    text = stringResource(R.string.focus_dwelling_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                             isApproaching -> {
                                 Text(
-                                    text = stringResource(R.string.focus_approaching, state.endStation.displayName),
+                                    text = if (platformSignVisible) {
+                                        stringResource(R.string.focus_approaching_label)
+                                    } else {
+                                        stringResource(R.string.focus_approaching, state.endStation.displayName)
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = RailColors.SignalYellow,
                                     fontWeight = FontWeight.Bold,
@@ -526,6 +564,7 @@ private fun AnimatedDigit(
 private fun ContextLineRow(
     state: FocusSessionUiState,
     showSpeedChip: Boolean,
+    platformSignVisible: Boolean,
     centerTimer: (@Composable () -> Unit)? = null,
 ) {
     val unknownMark = stringResource(R.string.just_go_unknown_mark)
@@ -545,8 +584,13 @@ private fun ContextLineRow(
             fallbackOffsetSec = state.remainingSeconds,
         )
     }
-    val endStationDisplay = if (state.isJustGo) unknownMark else state.endStation.displayName
-    val longestName = maxOf(state.startStation.displayName.length, endStationDisplay.length)
+    val startLabel = if (platformSignVisible) stringResource(R.string.history_departure) else state.startStation.displayName
+    val endLabel = when {
+        platformSignVisible -> stringResource(R.string.history_arrival)
+        state.isJustGo -> unknownMark
+        else -> state.endStation.displayName
+    }
+    val longestName = maxOf(startLabel.length, endLabel.length)
 
     if (centerTimer != null) {
         Row(
@@ -554,9 +598,9 @@ private fun ContextLineRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CompactStation(state.startStation.displayName, startTime, Modifier.weight(1f), Alignment.Start)
+            CompactStation(startLabel, startTime, Modifier.weight(1f), Alignment.Start)
             centerTimer()
-            CompactStation(endStationDisplay, endTime, Modifier.weight(1f), Alignment.End)
+            CompactStation(endLabel, endTime, Modifier.weight(1f), Alignment.End)
         }
         return
     }
@@ -567,7 +611,7 @@ private fun ContextLineRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StationAndTime(
-            station = state.startStation.displayName,
+            station = startLabel,
             time = startTime,
             longestName = longestName,
             isStart = true,
@@ -588,7 +632,7 @@ private fun ContextLineRow(
         }
 
         StationAndTime(
-            station = endStationDisplay,
+            station = endLabel,
             time = endTime,
             longestName = longestName,
             isStart = false,

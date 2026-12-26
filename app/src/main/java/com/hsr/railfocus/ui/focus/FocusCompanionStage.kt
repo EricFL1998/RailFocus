@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -82,6 +83,8 @@ data class BoardingTimingPlan(
     val totalWindowMs: Long,
 )
 
+private const val DOOR_TRAVEL_MS = 300
+
 object CarriageBoardingScheduler {
     const val MAX_TOTAL_BOARDING_MS: Long = 4_200L
     const val SINGLE_WALK_MS: Long = 1_800L
@@ -101,7 +104,8 @@ object CarriageBoardingScheduler {
         val walkMs = (SINGLE_WALK_MS / sqrt(passengerCount.toFloat()))
             .toLong()
             .coerceIn(MIN_WALK_MS, 1_450L)
-        val remainingBudget = (MAX_TOTAL_BOARDING_MS - walkMs).coerceAtLeast(0L)
+        // 人数多时也先让门完全打开，避免第一位乘客穿过门板。
+        val remainingBudget = (MAX_TOTAL_BOARDING_MS - DOOR_TRAVEL_MS - walkMs).coerceAtLeast(0L)
         val staggerMs = (remainingBudget / (passengerCount - 1)).coerceIn(0L, 480L)
         val totalMs = staggerMs * (passengerCount - 1) + walkMs
         return BoardingTimingPlan(
@@ -133,7 +137,7 @@ internal class CarriageStrollTimer(private val random: Random = Random.Default) 
     }
 }
 
-private data class DoorTransitAnimation(
+internal data class DoorTransitAnimation(
     val peer: PassengerPeer,
     val seatSlot: CarriageSeatSlot,
     val isBoarding: Boolean,
@@ -154,7 +158,7 @@ private data class AisleStrollAnimation(
     val endMs: Long get() = startMs + walkOutMs + pauseMs + walkBackMs
 }
 
-/** 从侧面看向同车旅客和窗外。停站或有旅客上下车时开启左侧移门。 */
+/** 停站时两端开门，单独上下车时只打开对应的移门。车内补位不触发开门。 */
 @Composable
 internal fun FocusCarriageDiorama(
     syncState: PassengerSyncState,
@@ -167,6 +171,7 @@ internal fun FocusCarriageDiorama(
     modifier: Modifier = Modifier,
     previewDoorOpen: Float? = null,
     previewWalkerSessionId: String? = null,
+    platform: CarriagePlatform? = null,
     leftward: Boolean = false,
     coach: HsrCoachClass = HsrCoachClass.SECOND,
     seatNumber: String? = null,
@@ -246,7 +251,6 @@ internal fun FocusCarriageDiorama(
         val passengers = leaving + arriving
         if (passengers.isEmpty()) return@LaunchedEffect
         val plan = CarriageBoardingScheduler.computePlan(passengers.size)
-        val doorLeadMs = minOf(260L, CarriageBoardingScheduler.MAX_TOTAL_BOARDING_MS - plan.totalWindowMs)
         val newItems = passengers.mapIndexed { idx, peer ->
             val boarding = idx >= leaving.size
             val assignments = if (boarding) seatAssignments else before
@@ -254,7 +258,7 @@ internal fun FocusCarriageDiorama(
                 peer = peer,
                 seatSlot = CarriageSeatSlot(assignments.getValue(peer.sessionId), seating.lanes),
                 isBoarding = boarding,
-                startMs = clockMs + doorLeadMs + idx * plan.staggerMs,
+                startMs = clockMs + DOOR_TRAVEL_MS + idx * plan.staggerMs,
                 durationMs = plan.walkDurationMs,
             )
         }
@@ -282,6 +286,7 @@ internal fun FocusCarriageDiorama(
 
     // 帧循环（仅在车厢面板展开且未开启减弱动效时运行）
     var sceneryScroll by remember { mutableFloatStateOf(0f) }
+    val scenerySpeed by rememberUpdatedState(abs(platform?.phase ?: 1f))
     LaunchedEffect(reduceMotion, isRunning, isDwelling, activePeers, baseCabin, previewWalkerSessionId, strollTimer) {
         if (reduceMotion) return@LaunchedEffect
         var prevFrame = -1L
@@ -293,7 +298,7 @@ internal fun FocusCarriageDiorama(
                 headClockMs = frameMs
 
                 if (isRunning && !isDwelling) {
-                    sceneryScroll = (sceneryScroll + dt * 0.000024f) % 1f
+                    sceneryScroll = (sceneryScroll + dt * 0.000024f * scenerySpeed) % 1f
                 }
 
                 // 清理已完成的车门进出动画
@@ -334,11 +339,24 @@ internal fun FocusCarriageDiorama(
         }
     }
 
-    val doorShouldBeOpen = isDwelling || doorTransits.isNotEmpty()
-    val animatedDoorOpen by animateFloatAsState(
-        targetValue = if (doorShouldBeOpen) 1f else 0f,
-        animationSpec = tween(durationMillis = 480),
-        label = "carriage_door_open",
+    val frontOpen = isDwelling || doorTransits.any { it.isBoarding }
+    val rearOpen = isDwelling || doorTransits.any { !it.isBoarding && it.fromSeat == null }
+    val doorMotion = tween<Float>(durationMillis = if (reduceMotion) 0 else DOOR_TRAVEL_MS)
+    val frontDoorOpen by animateFloatAsState(
+        targetValue = if (frontOpen) 1f else 0f,
+        animationSpec = doorMotion,
+        label = "carriage_front_door",
+    )
+    val rearDoorOpen by animateFloatAsState(
+        targetValue = if (rearOpen) 1f else 0f,
+        animationSpec = doorMotion,
+        label = "carriage_rear_door",
+    )
+    // 侧视时第三层气泡略微压住站牌下沿，俯视时仍可看全每位乘客的状态。
+    val platformReveal by animateFloatAsState(
+        targetValue = if (platform?.signVisible == true) 1f else 0f,
+        animationSpec = tween(if (reduceMotion) 0 else Motion.Base),
+        label = "carriage_platform_labels",
     )
     // 日落或使用深色主题时开启车内照明，窗外的昼夜仍由当地日照决定。
     val colors = if (isNight) RailDarkColorScheme else MaterialTheme.colorScheme
@@ -383,10 +401,7 @@ internal fun FocusCarriageDiorama(
                 // 松手后稍等再安排散步，避免观察中的乘客突然离座。
                 if (!held) strollTimer.deferAfterInspection()
             },
-        ) { orbit, travel, viewWidth ->
-            val cabin = remember(baseCabin, viewWidth) {
-                if (viewWidth > baseCabin.width) CarriageLayout(rowCount, coach, viewWidth) else baseCabin
-            }
+        ) { orbit, travel, viewWidth, cabin ->
             val slots = remember(cabin) {
                 List(cabin.seatCount) { index ->
                     val x = cabin.sceneX(seatCenter(index / cabin.lanes.size))
@@ -415,15 +430,15 @@ internal fun FocusCarriageDiorama(
                     cabin, weather, isNight, palette.dark, { orbit().tilt }, travel,
                     scroll = { sceneryScroll },
                     clock = { if (reduceMotion) 0L else clockMs },
+                    platform = platform,
+                    isRunning = isRunning,
+                    leftward = leftward,
                 )
                 CarriageCanvas(cabin) { drawCabinShell(palette, cabin) }
                 CarriageCanvas(cabin) {
-                    val open = previewDoorOpen ?: if (reduceMotion) {
-                        if (doorShouldBeOpen) 1f else 0f
-                    } else {
-                        animatedDoorOpen
-                    }
-                    drawCabinDoor(open.coerceIn(0f, 1f), palette)
+                    val preview = previewDoorOpen?.coerceIn(0f, 1f)
+                    drawCabinDoor(cabin.rearDoorX, preview ?: rearDoorOpen, palette)
+                    drawCabinDoor(cabin.frontDoorX, preview ?: frontDoorOpen, palette)
                 }
             }
 
@@ -450,9 +465,14 @@ internal fun FocusCarriageDiorama(
                             view, slot.x, 0f, row.z, row.scale * view.figureScale,
                             depthScale = row.depthScale,
                         )
-                        onPlane(view.horizontal(0f)) {
+                        // 侧视时只保留最近座位的落影，拉高视角后再逐渐分开。
+                        val shadowAlpha = if (laneIndex == cabin.lanes.lastIndex) 0.65f else view.reveal
+                        if (shadowAlpha > 0f) onPlane(view.horizontal(0f)) {
                             val radius = 24f * view.figureScale
-                            drawOval(palette.shadow, Offset(slot.x - radius, row.z - radius), Size(radius * 2f, radius * 2f))
+                            drawOval(
+                                palette.shadow, Offset(slot.x - radius, row.z - radius),
+                                Size(radius * 2f, radius * 2f), alpha = shadowAlpha,
+                            )
                         }
                         chair.drawSeat(palette, row.rear, peer?.isSelf == true, outerEdge)
                         if (peer != null) {
@@ -475,9 +495,8 @@ internal fun FocusCarriageDiorama(
                     }
 
                     if (doorTransits.isEmpty() && walkingId == null) return@CarriageCanvas
-                    fun drawWalker(peer: PassengerPeer, original: CarriagePosition) {
-                        if ((laneIndex > 0 && original.z < row.z) || original.z >= nextZ) return
-                        val position = if (cabin === baseCabin) original else original.copy(x = cabin.sceneX(original.x))
+                    fun drawWalker(peer: PassengerPeer, position: CarriagePosition) {
+                        if ((laneIndex > 0 && position.z < row.z) || position.z >= nextZ) return
                         drawPassenger(view, peer, position, now, reduceMotion, headClockMs, isNight = palette.dark)
                         if (position.pose == SpiritPose.SEATED) {
                             model(
@@ -487,12 +506,12 @@ internal fun FocusCarriageDiorama(
                         }
                     }
                     for (transit in doorTransits) {
-                        drawWalker(transit.peer, transit.position(now) ?: continue)
+                        drawWalker(transit.peer, transit.position(now, cabin) ?: continue)
                     }
                     activePeers.firstOrNull { it.sessionId == walkingId }?.let { walker ->
                         val position = activeStroll?.let { evaluateStrollPosition(it, now) }
                             ?: CarriagePosition(204f, AISLE_Z, WALKER_SCALE, SpiritPose.WALKING, 0.22f)
-                        drawWalker(walker, position)
+                        drawWalker(walker, position.inScene(cabin))
                     }
                 }
             }
@@ -532,7 +551,7 @@ internal fun FocusCarriageDiorama(
                                 val rise = when (depth) {
                                     0 -> 0f
                                     1 -> 16f
-                                    2 -> 28f
+                                    2 -> 28f + 5f * platformReveal
                                     3 -> 39.5f
                                     else -> 50.5f
                                 }
@@ -554,7 +573,8 @@ internal fun FocusCarriageDiorama(
                                 val top = 2f
                                 translationX = (x - slot.x) * unit.toPx()
                                 translationY = (tip.coerceAtLeast(top + 24f * shrink) - 12f * shrink - 112f) * unit.toPx()
-                                alpha = 1f - depth * 0.07f * (1f - lift)
+                                val visibility = if (depth < 3) 1f else 1f - platformReveal * (1f - lift)
+                                alpha = visibility * (1f - depth * 0.07f * (1f - lift))
                             },
                     )
                 }
@@ -742,10 +762,13 @@ private fun CarriageSeatSlot.approach(fraction: Float, phase: Float): CarriagePo
     )
 }
 
-private fun DoorTransitAnimation.position(now: Long): CarriagePosition? {
+private fun CarriagePosition.inScene(cabin: CarriageLayout): CarriagePosition =
+    if (cabin.pitch == SEAT_PITCH) this else copy(x = cabin.sceneX(x))
+
+internal fun DoorTransitAnimation.position(now: Long, cabin: CarriageLayout): CarriagePosition? {
     val elapsed = now - startMs
     if (fromSeat != null) {
-        if (elapsed <= 0L) return fromSeat.seated
+        if (elapsed <= 0L) return fromSeat.seated.inScene(cabin)
         val fraction = (elapsed.toFloat() / durationMs).coerceIn(0f, 1f)
         val phase = fraction * 4f
         return when {
@@ -755,26 +778,29 @@ private fun DoorTransitAnimation.position(now: Long): CarriagePosition? {
                 lerp(fromSeat.x, seatSlot.x, (fraction - 0.23f) / 0.54f),
                 AISLE_Z, WALKER_SCALE, SpiritPose.WALKING, phase, leftward = seatSlot.x < fromSeat.x,
             )
-        }
+        }.inScene(cabin)
     }
-    if (elapsed < 0L) return if (isBoarding) null else seatSlot.seated
-    if (elapsed >= durationMs) return if (isBoarding) seatSlot.seated else null
+    if (elapsed < 0L) return if (isBoarding) null else seatSlot.seated.inScene(cabin)
+    if (elapsed >= durationMs) return if (isBoarding) seatSlot.seated.inScene(cabin) else null
     val progress = elapsed.toFloat() / durationMs
     val t = if (isBoarding) progress else 1f - progress
-    val phase = t * 4.5f
+    val phase = progress * 4.5f
+    // 前门到座位、座位到后门都沿 -x 走。车门不随座距拉伸，先把座位映射到实景再插值。
+    val doorX = if (isBoarding) cabin.frontDoorX else cabin.rearDoorX
+    val aisleX = doorX + if (isBoarding) -19f else 19f
     return when {
         t < 0.16f -> {
             val step = t / 0.16f
             CarriagePosition(
-                lerp(DOOR_X, DOOR_X + 19f, step), lerp(seatSlot.lanes.first().let { it.z - it.width / 2f - 8f }, AISLE_Z, step),
-                lerp(0.82f, WALKER_SCALE, step), SpiritPose.WALKING, phase, leftward = !isBoarding,
+                lerp(doorX, aisleX, step), lerp(cabin.wallZ, AISLE_Z, step),
+                lerp(0.82f, WALKER_SCALE, step), SpiritPose.WALKING, phase, leftward = true,
             )
         }
         t < 0.8f -> CarriagePosition(
-            lerp(DOOR_X + 19f, seatSlot.x, (t - 0.16f) / 0.64f), AISLE_Z, WALKER_SCALE,
-            SpiritPose.WALKING, phase, leftward = !isBoarding,
+            lerp(aisleX, cabin.sceneX(seatSlot.x), (t - 0.16f) / 0.64f), AISLE_Z, WALKER_SCALE,
+            SpiritPose.WALKING, phase, leftward = true,
         )
-        else -> seatSlot.approach((t - 0.8f) / 0.2f, phase)
+        else -> seatSlot.approach((t - 0.8f) / 0.2f, phase).inScene(cabin)
     }
 }
 

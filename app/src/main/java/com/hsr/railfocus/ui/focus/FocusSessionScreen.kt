@@ -217,6 +217,9 @@ internal fun FocusSessionScreen(
     val weather = hiltViewModel<MapWeatherViewModel>()
     val coordinates by weather.coordinates.collectAsStateWithLifecycle()
     val isNight = rememberNightAt(coordinates)
+    val platform = uiState.carriagePlatform()
+    val platformSignVisible = platform?.signVisible == true &&
+        (mode.landscape || (carriageExpanded && !isCarriageSyncDisabled))
     val carriage: @Composable () -> Unit = {
         if (!isCarriageSyncDisabled) {
             LaunchedEffect(viewModel, lifecycleOwner) {
@@ -230,6 +233,7 @@ internal fun FocusSessionScreen(
             seating = seating,
             seatNumber = uiState.seatNumber,
             leftward = uiState.isCarriageLeftward,
+            platform = platform,
             isDwelling = uiState.isDwelling,
             isRunning = uiState.isRunning,
             weather = condition,
@@ -239,7 +243,12 @@ internal fun FocusSessionScreen(
             landscape = mode.landscape,
             onRotate = mode.onRotate,
             journeyPanel = {
-                FocusHud(state = uiState, showFullMetrics = isFullDensity, compact = true)
+                FocusHud(
+                    state = uiState,
+                    showFullMetrics = isFullDensity,
+                    compact = true,
+                    platformSignVisible = platformSignVisible,
+                )
             },
             modifier = Modifier.fillMaxWidth(),
         )
@@ -341,6 +350,7 @@ internal fun FocusSessionScreen(
                     val centerPill = companionAvatarSeeds.isEmpty() && maxWidth >= 320.dp && density.fontScale <= 1.15f
                     FocusTopStatusPill(
                         state = uiState,
+                        platformSignVisible = platformSignVisible,
                         showRouteToggle = canToggleTopPanel,
                         isRouteExpanded = carriageExpanded,
                         onToggleRouteExpanded = {
@@ -432,6 +442,7 @@ internal fun FocusSessionScreen(
         ) {
             FocusHud(
                 state = uiState,
+                platformSignVisible = platformSignVisible,
                 showFullMetrics = isFullDensity,
                 modifier = Modifier.graphicsLayer {
                     val t = hudEnter.value

@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import com.hsr.railfocus.domain.model.WeatherCondition
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailColors
@@ -38,9 +40,10 @@ import kotlin.random.Random
 private const val SCENERY_WIDTH = 384f
 
 /** 天色由行程所在地决定。深色主题只降低白天窗景的亮度。 */
-private class WindowScenery(weather: WeatherCondition, val night: Boolean, private val darkTheme: Boolean) {
+internal class WindowScenery(weather: WeatherCondition, val night: Boolean, private val darkTheme: Boolean) {
     val clear = weather == WeatherCondition.CLEAR
     val cloudy = weather == WeatherCondition.CLOUDY
+    val thunder = weather == WeatherCondition.THUNDER_SHOWER
     val rain = when (weather) {
         WeatherCondition.SLEET, WeatherCondition.LIGHT_RAIN -> 1
         WeatherCondition.MODERATE_RAIN -> 2
@@ -55,33 +58,43 @@ private class WindowScenery(weather: WeatherCondition, val night: Boolean, priva
         WeatherCondition.STORM_SNOW -> 4
         else -> 0
     }
-    private val mist = when (weather) {
+    val mist = when (weather) {
         WeatherCondition.LIGHT_FOG, WeatherCondition.LIGHT_HAZE -> 0.38f
         WeatherCondition.MODERATE_FOG, WeatherCondition.MODERATE_HAZE, WeatherCondition.DUST -> 0.62f
         WeatherCondition.HEAVY_FOG, WeatherCondition.HEAVY_HAZE, WeatherCondition.SAND -> 0.85f
         else -> 0f
     }
     val lowClouds = weather == WeatherCondition.OVERCAST || rain > 0 || snow > 0
-    private fun tone(day: Color, dusk: Color) = when {
+    fun tone(day: Color, dusk: Color) = when {
         night -> dusk
-        darkTheme -> lerp(day, dusk, 0.40f)
+        darkTheme -> lerp(day, dusk, 0.30f)
         else -> day
     }
 
     val sky = when {
-        rain > 0 -> tone(Color(0xFF90ADC0), Color(0xFF182E40))
-        snow > 0 -> tone(Color(0xFFA6BFCE), Color(0xFF24384D))
+        thunder -> tone(Color(0xFF687C99), Color(0xFF22253E))
+        rain > 0 -> lerp(
+            tone(Color(0xFFA5BFCC), Color(0xFF21394C)),
+            tone(Color(0xFF6D899D), Color(0xFF102234)), (rain - 1) / 3f,
+        )
+        snow > 0 -> lerp(
+            tone(Color(0xFFABC5D4), Color(0xFF22364B)),
+            tone(Color(0xFF879FB1), Color(0xFF32475A)), (snow - 1) / 3f,
+        )
         lowClouds -> tone(Color(0xFFB6C6CB), Color(0xFF26343C))
-        weather == WeatherCondition.SAND || weather == WeatherCondition.DUST ->
-            tone(Color(0xFFD9BB91), Color(0xFF493B31))
+        weather == WeatherCondition.SAND -> tone(Color(0xFFD3AB74), Color(0xFF634933))
+        weather == WeatherCondition.DUST -> tone(Color(0xFFDAC6A5), Color(0xFF493E33))
         mist > 0f -> when (weather) {
             WeatherCondition.LIGHT_FOG, WeatherCondition.MODERATE_FOG, WeatherCondition.HEAVY_FOG ->
-                tone(Color(0xFFC8D8DF), Color(0xFF31424B))
-            else -> tone(Color(0xFFD4CABB), Color(0xFF433F3C))
+                lerp(tone(Color(0xFFA6BFCB), Color(0xFF20363F)), tone(Color(0xFFDCE5E6), Color(0xFF50616B)), mist)
+            else -> lerp(tone(Color(0xFFC7CBC8), Color(0xFF302F32)), tone(Color(0xFFC3B198), Color(0xFF625648)), mist)
         }
         else -> tone(if (clear) RailColors.MapWaterDeep else RailColors.MapWater, RailColors.MapNightWater)
     }
-    val horizon = lerp(sky, tone(RailColors.MapPark, RailColors.DarkSecondaryContainer), if (lowClouds) 0.32f else 0.54f)
+    val horizon = lerp(
+        sky, tone(RailColors.MapPark, RailColors.DarkSecondaryContainer),
+        if (lowClouds) 0.30f else 0.54f * (1f - mist),
+    )
     private val mountains = if (night) RailColors.DarkSecondary else RailColors.Secondary
     private val distance = when {
         snow > 0 -> 0.12f
@@ -95,7 +108,8 @@ private class WindowScenery(weather: WeatherCondition, val night: Boolean, priva
         (if (night && snow == 0) 0.37f else 0.23f) * (1f - mist * 0.72f),
     )
     val light = tone(Color.White, RailColors.MapNightLabel)
-    val rainInk = if (night || darkTheme) Color(0xFFDAF2FF) else Color(0xFFE7F7FF)
+    val lightBackground = sky.luminance() > 0.27f
+    val rainInk = if (lightBackground) Color(0xFF375971) else Color(0xFFDAF2FF)
 }
 
 @Composable
@@ -108,18 +122,24 @@ internal fun CarriageWindows(
     travel: () -> Float,
     scroll: () -> Float,
     clock: () -> Long,
+    platform: CarriagePlatform?,
+    isRunning: Boolean,
+    leftward: Boolean,
 ) {
     val scene = remember(weather, isNight, darkTheme) {
         WindowScenery(weather ?: WeatherCondition.UNKNOWN, isNight, darkTheme)
     }
     val reduceMotion = LocalReduceMotion.current
+    // 切换天气只改变窗外光色，两个过渡图层共用同一个停车位置。
+    val phase = platform?.let { rememberPlatformPhase(it, isRunning, reduceMotion) }
     // 门玻璃、车窗和打开的门共用一幅全景。降水只在玻璃内，前景的乘客和气泡不受影响。
     Box(
         Modifier.fillMaxSize().drawWithCache {
             val sx = size.width / cabin.width
             val sy = size.height / CABIN_HEIGHT
             val windows = Path().apply {
-                addRoundRect(doorOpening)
+                addRoundRect(doorOpening(cabin.rearDoorX))
+                addRoundRect(doorOpening(cabin.frontDoorX))
                 for (x in cabin.windowStarts) {
                     addRoundRect(RoundRect(Rect(x, WINDOW_TOP, x + cabin.windowWidth(x), WINDOW_BOTTOM), CornerRadius(18f)))
                 }
@@ -154,8 +174,26 @@ internal fun CarriageWindows(
                     }
                 }
             }
-            if (sky.rain > 0 || sky.snow > 0) {
-                Precipitation(sky, cabin, clock)
+            if (sky.thunder && !reduceMotion) {
+                CarriageCanvas(cabin) {
+                    // 低频的云层漫反射，亮度平缓升降。
+                    val pulse = ((clock() % 9_000L) - 1_200L) / 700f
+                    if (pulse in -1f..1f) {
+                        val glow = 1f - pulse * pulse
+                        drawRect(
+                            Color(0xFFE4E6FF), Offset(0f, WINDOW_TOP),
+                            Size(cabin.width, WINDOW_BOTTOM - WINDOW_TOP), alpha = 0.22f * glow * glow,
+                        )
+                    }
+                }
+            }
+            val precipitation: @Composable () -> Unit = {
+                if (sky.rain > 0 || sky.snow > 0) Precipitation(sky, cabin, clock)
+            }
+            if (platform != null && phase != null) {
+                PlatformScenery(cabin, platform, phase, leftward, sky, precipitation)
+            } else {
+                precipitation()
             }
         }
     }
@@ -166,8 +204,17 @@ private fun DrawScope.drawSky(cabin: CarriageLayout, sky: WindowScenery) {
         Brush.verticalGradient(listOf(sky.sky, sky.horizon), startY = WINDOW_TOP, endY = 94f),
         Offset(0f, WINDOW_TOP), Size(cabin.width, WINDOW_BOTTOM - WINDOW_TOP),
     )
+    val window = cabin.windowStarts[1]
+    val lightX = window + minOf(79f, cabin.windowWidth(window) * 0.3f)
+    if (sky.clear && !sky.night) {
+        val center = Offset(lightX, WINDOW_TOP)
+        drawCircle(
+            Brush.radialGradient(listOf(Color(0x91FFF0BF), Color.Transparent), center, 115f),
+            115f, center,
+        )
+    }
     if (sky.night && sky.clear) {
-        translate(cabin.windowStarts[1] + 79f, 45f) {
+        translate(lightX, 45f) {
             drawPath(
                 Path().apply {
                     moveTo(0f, 0f)
@@ -186,20 +233,19 @@ private fun DrawScope.drawSky(cabin: CarriageLayout, sky: WindowScenery) {
             }
         }
     }
-    if (sky.cloudy || sky.lowClouds || sky.clear && !sky.night) {
+    if (sky.cloudy || sky.lowClouds) {
         val cloud = sky.light.copy(alpha = when {
             sky.night -> 0.16f
             sky.lowClouds -> 0.30f
             else -> 0.70f
         })
         val random = Random(145)
-        for ((index, x) in cabin.windowStarts.withIndex()) {
-            if (sky.clear && index % 3 == 1) continue
+        for (x in cabin.windowStarts) {
             val left = x + 12f + random.nextFloat() * 32f
             val top = 43f + random.nextFloat() * 11f
-            val width = (if (sky.clear) 18f else 40f) + random.nextFloat() * 24f
-            panel(cloud, left, top, width, if (sky.clear) 3f else 5f, 2.5f)
-            if (!sky.clear) panel(cloud, left + width * 0.6f, top - 7f, width * 0.5f, 3f, 1.5f)
+            val width = 40f + random.nextFloat() * 24f
+            panel(cloud, left, top, width, 5f, 2.5f)
+            panel(cloud, left + width * 0.6f, top - 7f, width * 0.5f, 3f, 1.5f)
         }
     }
 }
@@ -226,9 +272,11 @@ private fun DrawScope.drawHills(sky: WindowScenery, near: Boolean) {
     }
     val color = if (near) sky.hill else sky.ridge
     if (sky.snow > 0 && sky.rain == 0) {
-        translate(top = -sky.snow * if (near) 1.35f else 0.8f) {
-            drawPath(path, lerp(color, sky.light, if (sky.night) 0.32f else 0.65f))
-        }
+        // 只画山脊上的积雪，平铺时两段山坡的交界处不会露出竖直白线。
+        val depth = sky.snow * if (near) 1.35f else 0.8f
+        val raised = Path().apply { addPath(path, Offset(0f, -depth)) }
+        val cap = Path.combine(PathOperation.Difference, raised, path)
+        drawPath(cap, lerp(color, sky.light, if (sky.night) 0.32f else 0.65f))
     }
     drawPath(path, color)
 }
@@ -267,7 +315,11 @@ private fun Precipitation(sky: WindowScenery, cabin: CarriageLayout, clock: () -
                     strokeWidth = 0.55f + 0.45f * z, cap = StrokeCap.Round, alpha = 0.30f + z * 0.40f,
                 )
             } else {
-                drawCircle(Color.White, 0.55f + z * 1.0f, Offset(x, y), alpha = 0.48f + 0.46f * z)
+                val radius = 0.65f + z
+                if (sky.lightBackground) {
+                    drawCircle(Color(0xFF506C80), radius + 0.5f, Offset(x, y), alpha = 0.20f)
+                }
+                drawCircle(Color.White, radius, Offset(x, y), alpha = 0.56f + 0.40f * z)
             }
         }
     }

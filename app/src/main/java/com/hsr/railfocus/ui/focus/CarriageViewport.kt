@@ -99,7 +99,12 @@ internal fun CarriageViewport(
     landscape: Boolean = false,
     journeyPanel: (@Composable () -> Unit)? = null,
     rotateButton: @Composable () -> Unit = {},
-    content: @Composable BoxWithConstraintsScope.(orbit: () -> CarriageOrbit, travel: () -> Float, viewWidth: Float) -> Unit,
+    content: @Composable BoxWithConstraintsScope.(
+        orbit: () -> CarriageOrbit,
+        travel: () -> Float,
+        viewWidth: Float,
+        scene: CarriageLayout,
+    ) -> Unit,
 ) {
     val scroll = rememberScrollState()
     var orbit by remember(leftward) { mutableStateOf(CarriageOrbit()) }
@@ -152,16 +157,23 @@ internal fun CarriageViewport(
     CarriageFrame(modifier, journeyPanel, counter, rotateButton) {
         val columns = ((maxWidth.value - SEATS_START) / SEAT_PITCH).roundToInt().coerceIn(4, cabin.columnCount)
         val naturalWidth = if (columns == cabin.columnCount) cabin.width else SEATS_START + columns * SEAT_PITCH
-        // 横屏高度不足时扩大取景范围。整节车厢已入镜时，额外的宽度交给窗户和座距。
+        // 取景范围由屏幕比例决定。横屏时两端各留一段门厅可以滑入，不让短车厢恰好卡在一屏。
         if (constraints.maxHeight == 0) return@CarriageFrame
         val viewWidth = if (landscape) maxOf(naturalWidth, maxWidth / maxHeight * CABIN_HEIGHT) else naturalWidth
-        val sceneWidth = maxOf(cabin.width, viewWidth)
+        val panInset = if (landscape) SEATS_START else 0f
+        val minWidth = viewWidth + 2f * panInset
+        val scene = remember(cabin, minWidth) {
+            if (cabin.width >= minWidth) cabin else CarriageLayout(cabin.columnCount, cabin.coach, minWidth)
+        }
         val unit = if (landscape) maxWidth / viewWidth else minOf(maxWidth / viewWidth, 1.2.dp)
         val currentOrbit = { orbit }
         val unitPx = with(LocalDensity.current) { unit.toPx() }
-        val ownX = seatCenter(ownColumn)
-        val target = if (ownColumn < columns) 0 else ((ownX - viewWidth / 2f) * unitPx).roundToInt()
-        LaunchedEffect(ownColumn, leftward, unitPx) { scroll.scrollTo(target) }
+        // 只在切换视口或本人座位时定位。旅客增减、车厢扩编不应打断横滑。
+        LaunchedEffect(ownColumn, leftward, landscape, viewWidth, unitPx) {
+            val ownX = scene.sceneX(seatCenter(ownColumn))
+            val start = if (ownColumn < columns || scene.width == minWidth) panInset else ownX - viewWidth / 2f
+            scroll.scrollTo((start * unitPx).roundToInt())
+        }
         Surface(
             modifier = Modifier.size(unit * viewWidth, unit * CABIN_HEIGHT),
             shape = if (landscape) RectangleShape else RoundedCornerShape(28.dp),
@@ -177,12 +189,12 @@ internal fun CarriageViewport(
                         .horizontalScroll(scroll, reverseScrolling = leftward, overscrollEffect = null),
                 ) {
                     BoxWithConstraints(
-                        Modifier.size(unit * sceneWidth, unit * CABIN_HEIGHT).graphicsLayer { scaleX = direction },
+                        Modifier.size(unit * scene.width, unit * CABIN_HEIGHT).graphicsLayer { scaleX = direction },
                     ) {
                         val travel = {
-                            scroll.value * sceneWidth / constraints.maxWidth.coerceAtLeast(1)
+                            scroll.value * scene.width / constraints.maxWidth.coerceAtLeast(1)
                         }
-                        content(currentOrbit, travel, viewWidth)
+                        content(currentOrbit, travel, viewWidth, scene)
                     }
                 }
                 if (journeyPanel == null) {
@@ -205,10 +217,10 @@ internal fun CarriageViewport(
                         rotateButton()
                     }
                 }
-                if (viewWidth < cabin.width) {
+                if (viewWidth < scene.width) {
                     Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.22f).height(6.dp)) {
                         val fraction = scroll.value.toFloat() / scroll.maxValue.coerceAtLeast(1)
-                        val thumb = size.width * viewWidth / cabin.width
+                        val thumb = size.width * viewWidth / scene.width
                         val radius = CornerRadius(1.dp.toPx())
                         drawRoundRect(palette.edge.copy(alpha = 0.28f), size = Size(size.width, radius.x * 2), cornerRadius = radius)
                         drawRoundRect(

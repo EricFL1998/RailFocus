@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.model.StationFactsProvider
+import com.hsr.railfocus.domain.model.journey.JourneyProgress
 import com.hsr.railfocus.domain.service.DestinationCalculator
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.domain.service.JourneyTimerService
@@ -42,6 +43,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
+
+// 恢复旅程和计时器更新沿用同一份区间信息，保证站名、位置和行驶状态同步。
+private fun FocusSessionUiState.withJourneyProgress(progress: JourneyProgress?) = copy(
+    overallProgress = progress?.overallProgress ?: 0f,
+    // 停站时计时器可能已切到下一区间，界面仍显示刚走完的进度。
+    legProgress = if (progress?.isDwelling == true) 1f else progress?.progressInSegment ?: 0f,
+    legDistanceKm = progress?.currentSegmentTotalDistance ?: 0f,
+    lastStationIndex = progress?.completedStations?.lastIndex?.coerceAtLeast(0) ?: 0,
+    currentStation = progress?.currentSegmentStartStation,
+    nextStation = progress?.nextStation,
+    currentSpeed = progress?.currentSpeed ?: 0f,
+    distanceTraveledKm = progress?.distanceTraveled ?: 0f,
+    isApproachingStation = progress?.isApproachingStation == true,
+    isDwelling = progress?.isDwelling == true,
+)
 
 /**
  * 专注页面 ViewModel
@@ -197,6 +213,9 @@ class FocusSessionViewModel @Inject constructor(
                 elapsedSeconds = 0,
                 isJustGo = false,
                 legProgress = 0f,
+                legDistanceKm = 0f,
+                lastStationIndex = 0,
+                isDwelling = false,
                 reachedStations = emptyList(),
                 distanceTraveledKm = 0f,
                 isApproachingStation = false,
@@ -293,6 +312,8 @@ class FocusSessionViewModel @Inject constructor(
                 elapsedSeconds = 0,
                 isJustGo = true,
                 legProgress = 0f,
+                legDistanceKm = 0f,
+                lastStationIndex = 0,
                 reachedStations = emptyList(),
                 distanceTraveledKm = 0f,
                 isApproachingStation = false,
@@ -357,6 +378,8 @@ class FocusSessionViewModel @Inject constructor(
         val restoredSegments = if (record.path.path.size >= 2) {
             runCatching { railGraph.getRouteSegmentGeometries(record.path.path) }.getOrDefault(emptyList())
         } else emptyList()
+        // 进程仍在运行时，重复恢复相同进度不会触发 StateFlow 再次发送。
+        val progress = timerService.progress.value?.takeIf { timerService.getCurrentPath() == record.path }
 
         if (record.plannedDurationMin == 0) {
             val elapsed = (record.remainingSec ?: 0).coerceAtLeast(0)
@@ -374,8 +397,7 @@ class FocusSessionViewModel @Inject constructor(
                     totalSeconds = 0,
                     elapsedSeconds = elapsed,
                     isJustGo = true,
-                    legProgress = 0f,
-                    reachedStations = emptyList(),
+                    reachedStations = progress?.completedStations?.drop(1).orEmpty(),
                     sessionStartTimeMillis = record.createdAt,
                     isCompleted = false,
                     isStopped = false,
@@ -384,7 +406,7 @@ class FocusSessionViewModel @Inject constructor(
                     seatNumber = record.seatNumber,
                     carriageNumber = record.carriageNumber,
                     error = null,
-                )
+                ).withJourneyProgress(progress)
             }
             hasFinished = false
             lastCheckpointRemaining = elapsed
@@ -436,7 +458,7 @@ class FocusSessionViewModel @Inject constructor(
                 seatNumber = record.seatNumber,
                 carriageNumber = record.carriageNumber,
                 error = null,
-            )
+            ).withJourneyProgress(progress)
         }
         hasFinished = false
         lastCheckpointRemaining = remaining
@@ -467,13 +489,8 @@ class FocusSessionViewModel @Inject constructor(
                 path = null, // Path might be missing if we don't persist it
                 remainingSeconds = remaining,
                 totalSeconds = remaining, // Approximation
-                overallProgress = progress.overallProgress,
-                currentStation = progress.currentSegmentStartStation,
-                nextStation = progress.nextStation,
-                currentSpeed = progress.currentSpeed,
-                isDwelling = progress.isDwelling,
                 isRestored = true
-            )
+            ).withJourneyProgress(progress)
         }
         val curName = progress.currentSegmentStartStation?.name.orEmpty()
         val nextName = progress.nextStation?.name.orEmpty()
@@ -610,18 +627,7 @@ class FocusSessionViewModel @Inject constructor(
         timerService.progress
             .onEach { progress ->
                 if (progress != null) {
-                    _uiState.update {
-                        it.copy(
-                            overallProgress = progress.overallProgress,
-                            legProgress = if (progress.isDwelling) 1f else progress.progressInSegment,
-                            currentStation = progress.currentSegmentStartStation,
-                            nextStation = progress.nextStation,
-                            currentSpeed = progress.currentSpeed,
-                            distanceTraveledKm = progress.distanceTraveled,
-                            isApproachingStation = progress.isApproachingStation,
-                            isDwelling = progress.isDwelling
-                        )
-                    }
+                    _uiState.update { it.withJourneyProgress(progress) }
                     val curStation = progress.currentSegmentStartStation
                     val nextStation = progress.nextStation
                     val currentLine = _uiState.value.path?.edges?.firstOrNull { edge ->
@@ -634,6 +640,8 @@ class FocusSessionViewModel @Inject constructor(
                         lineKey = currentLine,
                         isPaused = _uiState.value.isPaused,
                     )
+                } else {
+                    _uiState.update { it.copy(legDistanceKm = 0f) }
                 }
             }
             .launchIn(viewModelScope)
@@ -902,7 +910,7 @@ class FocusSessionViewModel @Inject constructor(
         passengerSyncCoordinator.stopSession()
         val currentDelay = timerService.delayMinutes
        timerService.stop()
-        _uiState.update { it.copy(isStopped = true, delayMinutes = currentDelay) }
+        _uiState.update { it.copy(isStopped = true, delayMinutes = currentDelay, legDistanceKm = 0f) }
        finishJourney(com.hsr.railfocus.domain.model.JourneyStatus.CANCELLED)
 
         // Stop the foreground service to dismiss notification

@@ -2,6 +2,7 @@ package com.hsr.railfocus.ui.focus
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -263,30 +265,94 @@ class FocusCarriageDioramaTest {
     }
 
     @Test
-    fun shortLandscapeCabinUsesTheFullWidthInBothDirections() {
+    fun shortLandscapeCabinFillsTheScreenAndPansBothWaysEvenAfterLiftingTheCamera() {
         val cabin = CarriageLayout(4, HsrCoachClass.BUSINESS)
         val palette = CarriagePalette(androidx.compose.material3.darkColorScheme())
         val leftward = mutableStateOf(false)
         var worldWidth = 0f
+        lateinit var readTravel: () -> Float
+        lateinit var readAngle: () -> CarriageOrbit
         compose.setContent {
             CarriageViewport(
                 cabin, palette, reduceMotion = true, leftward = leftward.value, landscape = true,
                 modifier = Modifier.width(320.dp).height(120.dp).testTag("viewport"),
                 onInspecting = {}, ownColumn = 0, counter = {},
-            ) { _, _, width ->
+            ) { angle, travel, width, _ ->
                 worldWidth = width
+                readTravel = travel
+                readAngle = angle
                 Box(Modifier.fillMaxSize().testTag("interior"))
             }
         }
-        for (reversed in listOf(false, true)) {
-            compose.runOnIdle { leftward.value = reversed }
-            val frame = compose.onNodeWithTag("viewport").fetchSemanticsNode().boundsInRoot
+        val viewport = compose.onNodeWithTag("viewport")
+        fun checkFilled() {
+            val frame = viewport.fetchSemanticsNode().boundsInRoot
             val interior = compose.onNodeWithTag("interior").fetchSemanticsNode().boundsInRoot
             assertEquals(frame.left, interior.left, 1f)
             assertEquals(frame.right, interior.right, 1f)
             assertEquals(interior.width / interior.height, worldWidth / CABIN_HEIGHT, 0.01f)
-            assertTrue(worldWidth > cabin.width)
         }
+        for (reversed in listOf(false, true)) {
+            compose.runOnIdle { leftward.value = reversed }
+            checkFilled()
+            assertTrue(worldWidth > cabin.width)
+            val initial = compose.runOnIdle { readTravel() }
+            val direction = if (reversed) -1f else 1f
+            viewport.performTouchInput { swipeLeft() }
+            val left = compose.runOnIdle { readTravel() }
+            assertTrue((left - initial) * direction > 40f)
+            assertEquals(CarriageOrbit(), compose.runOnIdle { readAngle() })
+            checkFilled()
+            viewport.performTouchInput {
+                down(center)
+                moveTo(center + Offset(0f, height * 0.28f))
+                up()
+            }
+            val raised = compose.runOnIdle { readAngle() }
+            assertTrue(raised.lift > 0.5f)
+            viewport.performTouchInput { swipeRight() }
+            val right = compose.runOnIdle { readTravel() }
+            assertTrue((initial - right) * direction > 40f)
+            assertEquals(raised, compose.runOnIdle { readAngle() })
+            checkFilled()
+        }
+    }
+
+    @Test
+    fun rotatingInPlaceLetsTheCabinPanUnderTheFixedJourneyHeader() {
+        val sync = PassengerSyncState.Active(snapshot(peers))
+        val mode = CarriageMode(landscape = true, rotateInPlace = true)
+        compose.setContent {
+            RailFocusTheme(darkTheme = false) {
+                CompositionLocalProvider(LocalReduceMotion provides true) {
+                    LandscapeCarriage(mode, isNight = false) {
+                        FocusCarriageDiorama(
+                            syncState = sync, isDwelling = false, isRunning = true,
+                            weather = WeatherCondition.CLEAR, isNight = false, onNavigateToAuth = {}, onRetry = {},
+                            landscape = true, modifier = Modifier.fillMaxSize(),
+                            journeyPanel = { Box(Modifier.width(150.dp).height(60.dp).testTag("header")) },
+                        )
+                    }
+                }
+            }
+        }
+        val header = compose.onNodeWithTag("header")
+        val before = header.fetchSemanticsNode().boundsInRoot
+        val middle = compose.onNodeWithText(ordered(peers)[4].activity.bubblePhrase)
+        fun passengerY() = middle.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
+        // 窗口未旋转、内容顺时针旋转 90° 时，屏幕的 y 轴就是车厢的 x 轴。
+        fun pan(fraction: Float) = compose.onRoot().performTouchInput {
+            down(center)
+            moveTo(center + Offset(0f, height * fraction))
+            up()
+        }
+        val start = passengerY()
+        pan(-0.25f)
+        assertTrue(passengerY() < start - 10f)
+        assertEquals(before, header.fetchSemanticsNode().boundsInRoot)
+        pan(0.35f)
+        assertTrue(passengerY() > start + 10f)
+        assertEquals(before, header.fetchSemanticsNode().boundsInRoot)
     }
 
     @Test
@@ -300,7 +366,7 @@ class FocusCarriageDioramaTest {
                 cabin, palette, reduceMotion = true, leftward = false, landscape = true,
                 modifier = Modifier.width(320.dp).height(120.dp).testTag("viewport"),
                 onInspecting = {}, ownColumn = 0, counter = {},
-            ) { angle, travel, _ ->
+            ) { angle, travel, _, _ ->
                 readAngle = angle
                 readTravel = travel
                 Box(Modifier.fillMaxSize().testTag("interior"))
@@ -427,6 +493,81 @@ class FocusCarriageDioramaTest {
         compose.runOnIdle { night.value = false }
         assertEquals(clear.third, sample().third)
         compose.onNodeWithText(peers.first().activity.bubblePhrase).assertIsDisplayed()
+    }
+
+    @Test
+    fun bothDoorsOpenAtStopsAndOnlyTheCorrectEndOpensForPassengerChanges() {
+        compose.mainClock.autoAdvance = false
+        val alone = snapshot(peers.take(1))
+        val guest = listOf(peers[1])
+        val state = mutableStateOf(PassengerSyncState.Active(alone))
+        val dwelling = mutableStateOf(false)
+        val reversed = mutableStateOf(false)
+        compose.setContent {
+            RailFocusTheme(darkTheme = false) {
+                CompositionLocalProvider(LocalReduceMotion provides false) {
+                    BoxWithConstraints {
+                        FocusCarriageDiorama(
+                            syncState = state.value, isDwelling = dwelling.value, isRunning = false,
+                            weather = WeatherCondition.CLEAR, isNight = false, leftward = reversed.value,
+                            landscape = true, onNavigateToAuth = {}, onRetry = {},
+                            modifier = Modifier.width(maxWidth).height(maxWidth * 0.36f).testTag("doors"),
+                        )
+                    }
+                }
+            }
+        }
+        // 滑至两端分别取移门玻璃下方门板的颜色。开门时该处应露出窗外风景。
+        val viewport = compose.onNodeWithTag("doors")
+        fun sampleDoor(left: Boolean): androidx.compose.ui.graphics.Color {
+            viewport.performTouchInput { if (left) swipeRight() else swipeLeft() }
+            compose.mainClock.advanceTimeBy(32)
+            val pixels = viewport.captureToImage().toPixelMap()
+            val scale = pixels.height / CABIN_HEIGHT
+            val cabin = CarriageLayout(HsrCoachClass.SECOND.rows, HsrCoachClass.SECOND)
+            val inset = carriageTopInset(with(compose.density) { scale.toDp() })
+            val wall = CarriageCamera(0f, Offset.Zero, wallZ = cabin.wallZ, topInset = inset).wall(scale)
+            val point = wall.map(Offset(cabin.rearDoorX + 16f, 122f) * scale)
+            val x = if (left) point.x.toInt() else pixels.width - 1 - point.x.toInt()
+            return pixels[x, point.y.toInt()]
+        }
+        fun sample() = sampleDoor(left = true) to sampleDoor(left = false)
+        compose.mainClock.advanceTimeBy(400)
+        val closed = sample()
+        assertEquals(closed.first, closed.second)
+        for (mirrored in listOf(false, true)) {
+            compose.runOnIdle {
+                reversed.value = mirrored
+                dwelling.value = true
+            }
+            compose.mainClock.advanceTimeBy(500)
+            val stopped = sample()
+            assertNotEquals(closed.first, stopped.first)
+            assertNotEquals(closed.second, stopped.second)
+            compose.runOnIdle {
+                dwelling.value = false
+                state.value = PassengerSyncState.Active(
+                    snapshot(peers.take(2)), PassengerDeltaEvent.Boarded(guest, if (mirrored) 3L else 1L),
+                )
+            }
+            compose.mainClock.advanceTimeBy(950)
+            val entry = sample()
+            assertEquals(closed.first, if (mirrored) entry.second else entry.first)
+            assertNotEquals(closed.first, if (mirrored) entry.first else entry.second)
+            compose.mainClock.advanceTimeBy(1800)
+            assertEquals(closed, sample())
+            compose.runOnIdle {
+                state.value = PassengerSyncState.Active(
+                    alone, PassengerDeltaEvent.Alighted(guest, if (mirrored) 4L else 2L),
+                )
+            }
+            compose.mainClock.advanceTimeBy(950)
+            val exit = sample()
+            assertNotEquals(closed.first, if (mirrored) exit.second else exit.first)
+            assertEquals(closed.first, if (mirrored) exit.first else exit.second)
+            compose.mainClock.advanceTimeBy(1800)
+            assertEquals(closed, sample())
+        }
     }
 
     @Test
@@ -648,7 +789,7 @@ class FocusCarriageDioramaTest {
                 cabin, palette, reduceMotion = true, leftward = false,
                 modifier = Modifier.width(350.dp).testTag("viewport"),
                 onInspecting = {}, ownColumn = 0, counter = {},
-            ) { angle, travel, _ ->
+            ) { angle, travel, _, _ ->
                 readAngle = angle
                 readTravel = travel
             }

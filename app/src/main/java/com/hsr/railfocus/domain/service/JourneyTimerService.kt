@@ -702,7 +702,8 @@ class JourneyTimerService @Inject constructor(
                             isApproachingStation = false,
                             currentSegmentStartStation = arrivedStation,
                             currentSegmentEndStation = openEndedStations.getOrNull(segIndex + 2) ?: arrivedStation,
-                            distanceInCurrentSegment = 0f,
+                            // 未规划下一段时仍沿用来向轨迹，天气和日照应定位在该段末端。
+                            distanceInCurrentSegment = if (isLastPlanned) segDist else 0f,
                             currentSegmentTotalDistance = openEndedEdges.getOrNull(segIndex + 1)?.distanceKm?.toFloat() ?: segDist,
                             isDwelling = true,
                         )

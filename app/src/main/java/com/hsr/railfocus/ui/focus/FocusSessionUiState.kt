@@ -24,6 +24,10 @@ data class FocusSessionUiState(
     val isJustGo: Boolean = false,
     /** 当前区间内的行驶进度（0~1，供 Just Go 波浪进度条按单段展示） */
     val legProgress: Float = 0f,
+    /** 当前站间区间的总里程（公里），尚未确定区间时为 0。 */
+    val legDistanceKm: Float = 0f,
+    /** 最近抵达的站点在本次行程中的序号，出发站为 0。 */
+    val lastStationIndex: Int = 0,
     /** Just Go 模式下已抵达过的车站列表（不含出发站） */
     val reachedStations: List<Station> = emptyList(),
     /** 已行驶里程 (km) */
@@ -69,8 +73,17 @@ data class FocusSessionUiState(
     // 以全程起终点定向，途中弯道不改变车头。Just Go 模式按当前驶向站定向；正南北线路用纬度区分往返。
     val isCarriageLeftward: Boolean
         get() {
-            val target = if (isJustGo) (nextStation ?: currentStation ?: endStation) else endStation
-            val origin = if (isJustGo) (currentStation ?: startStation) else startStation
+            // 漫游停靠时按进站区间定向，避免下一站生成或变更时整节车厢突然翻转。
+            val target = when {
+                !isJustGo -> endStation
+                isDwelling -> currentStation ?: reachedStations.lastOrNull() ?: endStation
+                else -> nextStation ?: currentStation ?: endStation
+            }
+            val origin = when {
+                !isJustGo -> startStation
+                isDwelling -> reachedStations.lastOrNull { it.id != target.id } ?: startStation
+                else -> currentStation ?: startStation
+            }
             return target.lng < origin.lng ||
                 (target.lng == origin.lng && target.lat > origin.lat)
         }

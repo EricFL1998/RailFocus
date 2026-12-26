@@ -7,11 +7,13 @@ import com.hsr.railfocus.domain.model.journey.StationArrivalDetector
 import com.hsr.railfocus.domain.model.WeatherInfo
 import com.hsr.railfocus.data.repository.WeatherRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Before
@@ -176,6 +178,41 @@ class JourneyTimerServiceTest {
         } finally {
             collectJob.cancel()
             serviceWithTracker.stop()
+        }
+    }
+
+    @Test
+    fun justGoDwellKeepsWeatherAtArrivalAndLooksAheadOnlyWhenNextLegIsKnown() = runTest {
+        val start = Station(id = "A", lat = 31.0, lng = 118.9)
+        val stop = Station(id = "B", lat = 31.0, lng = 119.0)
+        // 下一站位于另一个天气网格，且在 10 km 前瞻距离内。
+        val next = Station(id = "C", lat = 31.0, lng = 119.1)
+        for (stations in listOf(listOf(start, stop), listOf(start, stop, next))) {
+            val path = PathResult(
+                path = stations,
+                totalDurationMin = stations.lastIndex,
+                totalDistanceKm = stations.lastIndex * 9.5,
+                edges = stations.zipWithNext { from, to -> PathResult.PathEdge(from, to, 1, "测试线", 9.5) },
+            )
+            val repo = mockk<WeatherRepository>()
+            coEvery { repo.getWeather(any(), any()) } returns null
+            val weather = WeatherManager()
+            val service = JourneyTimerService(
+                progressTracker = JourneyProgressTracker(),
+                arrivalDetector = StationArrivalDetector(),
+                cityTransitionTracker = CityTransitionTracker(repo),
+                weatherManager = weather,
+            ).apply { timeProvider = { currentTime } }
+
+            // 恢复后每段都有轨迹。B 站停靠时可能还在 A→B 段末，也可能已切到 B→C 段首。
+            service.restoreOpenEnded(path, elapsedSeconds = 61, scope = backgroundScope)
+            runCurrent()
+            assertTrue(service.progress.value?.isDwelling == true)
+            assertEquals(stop.lat to stop.lng, weather.activeCoordinates.value)
+            coVerify(exactly = 0) { repo.getWeather(start.lat, start.lng) }
+            coVerify { repo.getWeather(stop.lat, stop.lng) }
+            coVerify(exactly = if (next in stations) 1 else 0) { repo.getWeather(next.lat, next.lng) }
+            service.stop()
         }
     }
 

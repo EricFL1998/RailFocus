@@ -26,8 +26,10 @@ import androidx.compose.ui.graphics.luminance
 // 斜看时，前一座的近侧头枕和这一座远侧的电脑屏幕之间仍需留出空隙。
 internal const val SEAT_PITCH = 86f
 internal const val CABIN_HEIGHT = 288f
-internal const val SEATS_START = 94f
-internal const val DOOR_X = 48f
+private const val VESTIBULE_WIDTH = 94f
+private const val LUGGAGE_WIDTH = 48f
+private const val DOOR_INSET = 48f
+internal const val SEATS_START = VESTIBULE_WIDTH
 internal const val DOOR_BOTTOM = 194f
 internal const val WINDOW_TOP = 32f
 internal const val WINDOW_BOTTOM = 137f
@@ -50,12 +52,17 @@ internal class CarriageLayout(val columnCount: Int, val coach: HsrCoachClass, mi
     val wallZ = lanes.first().let { it.z - it.width / 2f - 8f }
     val seatCount = columnCount * lanes.size
     private val windowCount = (columnCount + 1) / 2
-    val width = maxOf(SEATS_START + columnCount * SEAT_PITCH + 48f, minWidth)
-    val pitch = (width - SEATS_START - 48f) / columnCount
+    // 乘客面朝车头（+x）。返程时视口整体镜像，两端门厅和行李区都保持原宽。
+    val width = maxOf(2f * VESTIBULE_WIDTH + columnCount * SEAT_PITCH + LUGGAGE_WIDTH, minWidth)
+    val rearDoorX = DOOR_INSET
+    val frontDoorX = width - DOOR_INSET
+    private val luggageEnd = width - VESTIBULE_WIDTH
+    private val seatsEnd = luggageEnd - LUGGAGE_WIDTH
+    val pitch = (seatsEnd - SEATS_START) / columnCount
     val windowStarts = FloatArray(windowCount) { SEATS_START + 4f + it * pitch * 2 }
-    fun windowWidth(x: Float) = minOf(pitch * 2f - 12f, width - 56f - x)
+    fun windowWidth(x: Float) = minOf(pitch * 2f - 12f, seatsEnd - 8f - x)
 
-    // 行走动画保留原始坐标，绘制时仅延长座位区，车门和站立点不动。
+    // 仅把座位区内的座位和散步目标映射到加宽后的场景，门的位置直接取两端门厅中心。
     fun sceneX(x: Float): Float {
         val start = SEATS_START - 6f
         return if (x <= start || pitch == SEAT_PITCH) x else start + (x - start) * pitch / SEAT_PITCH
@@ -65,11 +72,11 @@ internal class CarriageLayout(val columnCount: Int, val coach: HsrCoachClass, mi
 
     // 靠墙的大箱子常驻，随后在前排两侧添箱，商务座的窗侧只有两排箱子的空间。
     val suitcases = buildList {
-        add(SuitcaseSlot(0, width - 30f, wallZ + 22f, 1f, 0.27f))
-        add(SuitcaseSlot(2, width - 47f, wallZ + 50f, 0.86f, -0.18f, bagColors[0]))
-        add(SuitcaseSlot(9, width - 16f, wallZ + 50f, 0.78f, 0.19f, bagColors[1]))
+        add(SuitcaseSlot(0, luggageEnd - 30f, wallZ + 22f, 1f, 0.27f))
+        add(SuitcaseSlot(2, luggageEnd - 47f, wallZ + 50f, 0.86f, -0.18f, bagColors[0]))
+        add(SuitcaseSlot(9, luggageEnd - 16f, wallZ + 50f, 0.78f, 0.19f, bagColors[1]))
         if (coach != HsrCoachClass.BUSINESS) {
-            add(SuitcaseSlot(17, width - 32f, wallZ + 80f, 0.72f, -0.12f, bagColors[3]))
+            add(SuitcaseSlot(17, luggageEnd - 32f, wallZ + 80f, 0.72f, -0.12f, bagColors[3]))
         }
     }
 
@@ -83,8 +90,8 @@ internal class CarriageLayout(val columnCount: Int, val coach: HsrCoachClass, mi
 }
 
 private const val DOOR_HALF = 38f
-internal val doorOpening = RoundRect(
-    left = DOOR_X - DOOR_HALF, top = 46f, right = DOOR_X + DOOR_HALF, bottom = DOOR_BOTTOM,
+internal fun doorOpening(centerX: Float) = RoundRect(
+    left = centerX - DOOR_HALF, top = 46f, right = centerX + DOOR_HALF, bottom = DOOR_BOTTOM,
     topLeftCornerRadius = CornerRadius(12f), topRightCornerRadius = CornerRadius(12f),
     bottomLeftCornerRadius = CornerRadius(4f), bottomRightCornerRadius = CornerRadius(4f),
 )
@@ -275,15 +282,16 @@ private fun CarriageModel.drawSuitcase(p: CarriagePalette, shell: Color) {
     block(-6f, -48.5f, 6f, -45.5f, 2f, 6f, trim, 1.2f)
 }
 
-internal fun DrawScope.drawCabinDoor(open: Float, p: CarriagePalette) {
+internal fun DrawScope.drawCabinDoor(centerX: Float, open: Float, p: CarriagePalette) {
     // 同车视图跨车厢，门上方只保留开门灯。门玻璃和座位旁的车窗透出同一片风景。
-    panel(lerp(p.headrest, p.accent, open), DOOR_X - 17f, 15f, 34f, 3f, 1.5f)
+    val doorOpening = doorOpening(centerX)
+    panel(lerp(p.headrest, p.accent, open), centerX - 17f, 15f, 34f, 3f, 1.5f)
     clipPath(Path().apply { addRoundRect(doorOpening) }) {
         panel(p.floor, doorOpening.left, WINDOW_BOTTOM, doorOpening.width, DOOR_BOTTOM - WINDOW_BOTTOM)
         panel(p.headrest, doorOpening.left, 153f, doorOpening.width, 3f)
-        if (open == 0f) panel(p.handle, DOOR_X - 1f, doorOpening.top, 2f, doorOpening.height)
+        if (open == 0f) panel(p.handle, centerX - 1f, doorOpening.top, 2f, doorOpening.height)
         for (side in intArrayOf(-1, 1)) {
-            val x = (if (side < 0) doorOpening.left else DOOR_X + 0.75f) + side * DOOR_HALF * open
+            val x = (if (side < 0) doorOpening.left else centerX + 0.75f) + side * DOOR_HALF * open
             val glass = RoundRect(Rect(x + 6f, 61f, x + 31f, 115f), CornerRadius(8f))
             drawPath(
                 Path().apply {
