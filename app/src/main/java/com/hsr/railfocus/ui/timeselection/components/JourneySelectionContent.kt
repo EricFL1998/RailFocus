@@ -303,6 +303,50 @@ fun JourneySelectionContent(
                     .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (onStartJustGo != null) {
+                    val justGoBtnSource = remember { MutableInteractionSource() }
+                    val justGoBtnPressed by justGoBtnSource.collectIsPressedAsState()
+                    val justGoBtnRadius by animateDpAsState(
+                        targetValue = if (justGoBtnPressed) 16.dp else 26.dp,
+                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+                        label = "selection_just_go_radius",
+                    )
+
+                    Surface(
+                        onClick = onStartJustGo,
+                        interactionSource = justGoBtnSource,
+                        shape = RoundedCornerShape(justGoBtnRadius),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.96f),
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                        tonalElevation = 4.dp,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .padding(end = 16.dp)
+                            .height(48.dp)
+                            .pressScale(justGoBtnSource),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Explore,
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.selection_just_go),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+
                 WeatherPanel {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         TimeDurationPicker(
@@ -333,104 +377,53 @@ fun JourneySelectionContent(
                     label = "selection_start_radius",
                 )
 
-                val justGoBtnSource = remember { MutableInteractionSource() }
-                val justGoBtnPressed by justGoBtnSource.collectIsPressedAsState()
-                val justGoBtnRadius by animateDpAsState(
-                    targetValue = if (justGoBtnPressed) 18.dp else 30.dp,
-                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
-                    label = "selection_just_go_radius",
-                )
-
-                Row(
+                Button(
+                    onClick = {
+                        val selected = uiState.selectedDestination
+                        if (selected != null) {
+                            onStartFocus(selected)
+                        }
+                    },
+                    interactionSource = startBtnSource,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(
-                        onClick = {
-                            val selected = uiState.selectedDestination
-                            if (selected != null) {
-                                onStartFocus(selected)
-                            }
-                        },
-                        interactionSource = startBtnSource,
-                        modifier = Modifier
-                            .weight(if (onStartJustGo != null) 1.15f else 1f)
-                            .height(60.dp)
-                            .then(
-                                if (sharedTransitionScope != null && animatedVisibilityScope != null) {
-                                    with(sharedTransitionScope) {
-                                        Modifier.sharedBounds(
-                                            rememberSharedContentState(key = "start-journey-button"),
-                                            animatedVisibilityScope = animatedVisibilityScope,
-                                            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds()
-                                        )
-                                    }
-                                } else {
-                                    Modifier
+                        .padding(horizontal = 16.dp)
+                        .height(60.dp)
+                        .then(
+                            if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+                                with(sharedTransitionScope) {
+                                    Modifier.sharedBounds(
+                                        rememberSharedContentState(key = "start-journey-button"),
+                                        animatedVisibilityScope = animatedVisibilityScope,
+                                        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds()
+                                    )
                                 }
-                            )
-                            .pressScale(startBtnSource),
-                        enabled = uiState.selectedDuration != null && uiState.selectedDestination != null,
-                        shape = RoundedCornerShape(startBtnRadius),
-                        contentPadding = PaddingValues(horizontal = 14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(
-                            defaultElevation = 4.dp,
-                            pressedElevation = 1.dp,
+                            } else {
+                                Modifier
+                            }
                         )
-                    ) {
-                        BulletTrainIcon(
-                            contentDescription = null,
-                            size = 22.dp,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.home_start_journey),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                        )
-                    }
-
-                    if (onStartJustGo != null) {
-                        FilledTonalButton(
-                            onClick = onStartJustGo,
-                            interactionSource = justGoBtnSource,
-                            modifier = Modifier
-                                .weight(0.85f)
-                                .height(60.dp)
-                                .pressScale(justGoBtnSource),
-                            shape = RoundedCornerShape(justGoBtnRadius),
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            ),
-                            elevation = ButtonDefaults.filledTonalButtonElevation(
-                                defaultElevation = 3.dp,
-                                pressedElevation = 1.dp,
-                            ),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Explore,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.selection_just_go),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                            )
-                        }
-                    }
+                        .pressScale(startBtnSource),
+                    enabled = uiState.selectedDuration != null && uiState.selectedDestination != null,
+                    shape = RoundedCornerShape(startBtnRadius),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(
+                        defaultElevation = 4.dp,
+                        pressedElevation = 1.dp,
+                    )
+                ) {
+                    BulletTrainIcon(
+                        contentDescription = null,
+                        size = 24.dp,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.home_start_journey),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold
+                    )
                 }
             }
         }
