@@ -1,6 +1,7 @@
 package com.hsr.railfocus.ui.focus
 
-internal const val RESTING_HEAD_YAW = 0.42f
+// 默认主要朝向列车前进方向（约 60° 偏向前方，既明显目视前方又保留侧脸风挡细节）
+internal const val RESTING_HEAD_YAW = 1.05f
 private const val MINUTE_MS = 60_000L
 private const val HOUR_MS = 60 * MINUTE_MS
 private const val MAX_GLANCE_MS = 3_000L
@@ -38,13 +39,14 @@ internal fun passengerHeadYaw(seed: Int, clockMs: Long): Float {
 
 private fun glanceYaw(seed: Int, index: Int, elapsed: Float): Float {
     val event = seed * 31 + index * 7
-    // 每两次各看一边，先后顺序随机，有时会连续朝同一边看两次。
-    val lookBack = (variation(seed * 17 + index / 2) < 0.5f) != (index % 2 == 0)
+    // 每两次各朝过道侧与车窗侧看一眼，先后顺序随机，偶尔也会连续朝同一侧看两次。
+    val lookAisle = (variation(seed * 17 + index / 2) < 0.5f) != (index % 2 == 0)
     val angle = variation(event + 1)
-    val target = if (lookBack) -0.22f - angle * 0.37f else 0.68f + angle * 0.23f
-    val turn = (if (lookBack) 530f else 350f) + variation(event + 2) * 270f
+    // 过道侧回眸（0.25~0.53 rad）或车窗侧张望（1.28~1.44 rad），其余时间稳稳目视前方
+    val target = if (lookAisle) 0.25f + angle * 0.28f else 1.28f + angle * 0.16f
+    val turn = (if (lookAisle) 560f else 360f) + variation(event + 2) * 260f
     val hold = 430f + variation(event + 3) * 650f
-    val settle = 520f + variation(event + 4) * 390f
+    val settle = (if (lookAisle) 560f else 480f) + variation(event + 4) * 360f
     val t = when {
         elapsed < turn -> elapsed / turn
         elapsed < turn + hold -> 1f

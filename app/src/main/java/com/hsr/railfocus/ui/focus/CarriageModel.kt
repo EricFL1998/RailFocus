@@ -48,6 +48,11 @@ internal class CarriageModel(
     )
 
     fun front(z: Float, draw: DrawScope.() -> Unit) {
+        val a = point(0f, 0f, z)
+        val b = point(1f, 0f, z)
+        val c = point(1f, 1f, z)
+        val cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+        if ((cross < 0f) != mirrored || cross == 0f) return
         scope.onPlane(camera.plane(origin + zAxis * z, xAxis, yAxis), draw)
     }
 

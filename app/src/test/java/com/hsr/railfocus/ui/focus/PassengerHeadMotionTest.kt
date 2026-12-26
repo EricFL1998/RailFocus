@@ -57,10 +57,10 @@ class PassengerHeadMotionTest {
                 var previous = RESTING_HEAD_YAW
                 for (ms in start - 100L..start + 3_000L step 16L) {
                     val yaw = passengerHeadYaw(seed, ms)
-                    assertTrue(yaw in -0.6f..0.92f)
+                    assertTrue(yaw in 0.2f..1.48f)
                     assertTrue(abs(yaw - previous) < 0.05f)
-                    if (yaw < -0.2f) back = true
-                    if (yaw > 0.65f) ahead = true
+                    if (yaw < 0.55f) back = true
+                    if (yaw > 1.25f) ahead = true
                     previous = yaw
                 }
                 assertEquals(RESTING_HEAD_YAW, previous)

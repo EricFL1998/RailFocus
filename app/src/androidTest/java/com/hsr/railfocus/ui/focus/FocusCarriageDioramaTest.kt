@@ -600,8 +600,8 @@ class FocusCarriageDioramaTest {
         val seed = peer.sessionId.hashCode() and Int.MAX_VALUE
         val times = 0L until 7_200_000L step 100L
         val rest = times.first { passengerHeadYaw(seed, it) == RESTING_HEAD_YAW }
-        val left = times.first { passengerHeadYaw(seed, it) < -0.2f }
-        val right = times.first { passengerHeadYaw(seed, it) > 0.65f }
+        val left = times.first { passengerHeadYaw(seed, it) < 0.55f }
+        val right = times.first { passengerHeadYaw(seed, it) > 1.25f }
         val camera = CarriageCamera(64f, Offset.Zero)
         fun frame(time: Long, pose: SpiritPose = SpiritPose.SEATED, reduced: Boolean = false): android.graphics.Bitmap {
             val image = ImageBitmap(128, 128)
