@@ -215,7 +215,17 @@ class SettingsViewModel @Inject constructor(
             val result = importUserDataUseCase.importFromStream(inputStream)
             val summary = result.getOrNull()
             if (result.isSuccess && summary != null) {
-                onResult(true, context.getString(R.string.import_success_detail, summary.journeys, summary.journals, summary.visitedStations))
+                destinationCalculator.clearCache()
+                onResult(
+                    true,
+                    context.getString(
+                        R.string.import_success_detail,
+                        summary.journeys,
+                        summary.focusTypes,
+                        summary.journals,
+                        summary.visitedStations,
+                    ),
+                )
             } else {
                 onResult(false, result.exceptionOrNull()?.message ?: context.getString(R.string.settings_import_failed_short))
             }

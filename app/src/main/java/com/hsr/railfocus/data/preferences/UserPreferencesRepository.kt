@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.hsr.railfocus.domain.model.BackupPreferences
+import com.hsr.railfocus.domain.model.BackupSavedLocation
 import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.MembershipTier
 import java.time.LocalDate
@@ -121,12 +123,18 @@ class UserPreferencesRepository @Inject constructor(
     }
 
     /**
-     * 从备份恢复累计统计（总里程、会员等级）
+     * 从备份恢复累计统计（总里程、会员等级、上次活跃时间）
      */
-    suspend fun restoreStatistics(lifetimeMin: Int, tierName: String, streakDays: Int = 0) {
+    suspend fun restoreStatistics(
+        lifetimeMin: Int,
+        tierName: String,
+        streakDays: Int = 0,
+        lastFocusTimestamp: Long = 0L,
+    ) {
         context.dataStore.edit { preferences ->
-            preferences[Keys.TOTAL_LIFETIME_FOCUS_MIN] = lifetimeMin
-            preferences[Keys.LAST_FOCUS_TIMESTAMP] = System.currentTimeMillis()
+            preferences[Keys.TOTAL_LIFETIME_FOCUS_MIN] = lifetimeMin.coerceAtLeast(0)
+            preferences[Keys.LAST_FOCUS_TIMESTAMP] =
+                if (lastFocusTimestamp > 0L) lastFocusTimestamp else System.currentTimeMillis()
             val tier = try {
                 MembershipTier.valueOf(tierName)
             } catch (_: Exception) {
@@ -134,6 +142,109 @@ class UserPreferencesRepository @Inject constructor(
             }
             if (tier != null) {
                 preferences[Keys.MEMBERSHIP_TIER] = tier.name
+            }
+        }
+    }
+
+    /**
+     * 读取用于数据备份的全部用户偏好与常客统计快照
+     */
+    suspend fun readBackupSnapshot(): BackupPreferencesSnapshot {
+        val preferences = context.dataStore.data.first()
+        val pausedApps = buildMap<String, List<String>> {
+            for (key in preferences.asMap().keys) {
+                if (!key.name.startsWith(Keys.PAUSED_APPS_PREFIX)) continue
+                val sceneId = key.name.removePrefix(Keys.PAUSED_APPS_PREFIX)
+                val packages = preferences[stringSetPreferencesKey(key.name)].orEmpty().sorted()
+                if (packages.isNotEmpty()) put(sceneId, packages)
+            }
+        }
+
+        val lat = preferences[Keys.LAST_LATITUDE]
+        val lng = preferences[Keys.LAST_LONGITUDE]
+        val stationId = preferences[Keys.LAST_STATION_ID]
+        val lastLocation = if (lat != null && lng != null && stationId != null) {
+            BackupSavedLocation(
+                latitude = lat,
+                longitude = lng,
+                stationId = stationId,
+                stationName = preferences[Keys.LAST_STATION_NAME] ?: "",
+                city = preferences[Keys.LAST_CITY] ?: "",
+            )
+        } else {
+            null
+        }
+
+        val backupPrefs = BackupPreferences(
+            themeMode = preferences[Keys.THEME_MODE] ?: "auto",
+            preferredLocationProvider = preferences[Keys.PREFERRED_LOCATION_PROVIDER] ?: "auto",
+            dailyGoalMin = preferences[Keys.DAILY_GOAL_MIN] ?: DEFAULT_DAILY_GOAL_MIN,
+            todayFocusMin = preferences[Keys.TODAY_FOCUS_MIN] ?: 0,
+            todayFocusDate = preferences[Keys.TODAY_DATE],
+            ambientSoundEnabled = preferences[Keys.AMBIENT_SOUND_ENABLED] ?: true,
+            ambientSoundVolume = preferences[Keys.AMBIENT_SOUND_VOLUME] ?: 30,
+            stationAnnouncementEnabled = preferences[Keys.STATION_ANNOUNCEMENT_ENABLED] ?: true,
+            keepScreenOnEnabled = preferences[Keys.KEEP_SCREEN_ON_ENABLED] ?: true,
+            focusDensity = preferences[Keys.FOCUS_DENSITY] ?: "standard",
+            unlockedCityFacts = (preferences[Keys.UNLOCKED_CITY_FACTS] ?: emptySet()).sorted(),
+            pausedAppsByScene = pausedApps,
+            lastLocation = lastLocation,
+        )
+
+        return BackupPreferencesSnapshot(
+            preferences = backupPrefs,
+            lifetimeFocusMin = preferences[Keys.TOTAL_LIFETIME_FOCUS_MIN] ?: 0,
+            membershipTier = preferences[Keys.MEMBERSHIP_TIER] ?: MembershipTier.CLASSIC.name,
+            lastFocusTimestamp = preferences[Keys.LAST_FOCUS_TIMESTAMP] ?: 0L,
+        )
+    }
+
+    /**
+     * 从备份一次性原子恢复全部用户偏好设置、城市图鉴知识与分场景暂停应用名单
+     */
+    suspend fun restoreBackupPreferences(
+        backupPrefs: BackupPreferences,
+        pausedAppsOverride: Map<String, Set<String>>? = null,
+    ) {
+        context.dataStore.edit { preferences ->
+            preferences[Keys.THEME_MODE] = backupPrefs.themeMode
+            preferences[Keys.PREFERRED_LOCATION_PROVIDER] = backupPrefs.preferredLocationProvider
+            preferences[Keys.DAILY_GOAL_MIN] = backupPrefs.dailyGoalMin.coerceAtLeast(1)
+            if (!backupPrefs.todayFocusDate.isNullOrBlank()) {
+                preferences[Keys.TODAY_DATE] = backupPrefs.todayFocusDate
+                preferences[Keys.TODAY_FOCUS_MIN] = backupPrefs.todayFocusMin.coerceAtLeast(0)
+            } else {
+                preferences.remove(Keys.TODAY_DATE)
+                preferences.remove(Keys.TODAY_FOCUS_MIN)
+            }
+            preferences[Keys.AMBIENT_SOUND_ENABLED] = backupPrefs.ambientSoundEnabled
+            preferences[Keys.AMBIENT_SOUND_VOLUME] = backupPrefs.ambientSoundVolume.coerceIn(0, 100)
+            preferences[Keys.STATION_ANNOUNCEMENT_ENABLED] = backupPrefs.stationAnnouncementEnabled
+            preferences[Keys.KEEP_SCREEN_ON_ENABLED] = backupPrefs.keepScreenOnEnabled
+            preferences[Keys.FOCUS_DENSITY] = backupPrefs.focusDensity
+            preferences[Keys.UNLOCKED_CITY_FACTS] = backupPrefs.unlockedCityFacts
+                .filter { it.isNotBlank() }
+                .toSet()
+
+            // 先清理旧的分场景暂停应用键，再写入备份中的配置
+            for (key in preferences.asMap().keys.filter { it.name.startsWith(Keys.PAUSED_APPS_PREFIX) }) {
+                preferences.remove(key)
+            }
+            val effectivePausedApps = pausedAppsOverride
+                ?: backupPrefs.pausedAppsByScene.mapValues { (_, pkgs) -> pkgs.toSet() }
+            for ((sceneId, pkgs) in effectivePausedApps) {
+                val cleaned = pkgs.filter { it.isNotBlank() }.toSet()
+                if (cleaned.isNotEmpty()) {
+                    preferences[stringSetPreferencesKey(Keys.PAUSED_APPS_PREFIX + sceneId)] = cleaned
+                }
+            }
+
+            backupPrefs.lastLocation?.let { loc ->
+                preferences[Keys.LAST_LATITUDE] = loc.latitude
+                preferences[Keys.LAST_LONGITUDE] = loc.longitude
+                preferences[Keys.LAST_STATION_ID] = loc.stationId
+                preferences[Keys.LAST_STATION_NAME] = loc.stationName
+                preferences[Keys.LAST_CITY] = loc.city
             }
         }
     }
@@ -486,4 +597,14 @@ data class StartupPreferencesSnapshot(
     val themeMode: String,
     val onboardingCompleted: Boolean,
     val lastLocation: SavedLocation?,
+)
+
+/**
+ * 供数据导出一次性读取的偏好与常客统计快照
+ */
+data class BackupPreferencesSnapshot(
+    val preferences: BackupPreferences,
+    val lifetimeFocusMin: Int,
+    val membershipTier: String,
+    val lastFocusTimestamp: Long,
 )

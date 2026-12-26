@@ -17,6 +17,9 @@ interface VisitedStationDataAccess {
     @Query("SELECT DISTINCT stationId FROM visited_station_records")
     suspend fun getAllVisitedStationIds(): List<String>
 
+    @Query("SELECT * FROM visited_station_records ORDER BY visitedAt ASC, id ASC")
+    suspend fun getAllRecords(): List<VisitedStationRecordEntity>
+
     @Query("DELETE FROM visited_station_records")
     suspend fun deleteAll()
 }

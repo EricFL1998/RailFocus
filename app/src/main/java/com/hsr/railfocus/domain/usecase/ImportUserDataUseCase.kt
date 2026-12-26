@@ -30,6 +30,9 @@ import javax.inject.Inject
 
 /**
  * 导入全量用户数据 UseCase - 支持流式 ZIP 容器与旧版 JSON 格式自适应
+ *
+ * 完整恢复旅程、打卡车站明细、全部专注模式（含勿扰/通知/来电/常亮/放行应用/暂停应用策略）、
+ * 旅行手账与图片/语音媒体、常客统计、已解锁城市知识以及应用偏好设置。
  */
 class ImportUserDataUseCase @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -88,17 +91,21 @@ class ImportUserDataUseCase @Inject constructor(
                     zipIn.copyTo(out, bufferSize = 8192)
                     val jsonString = out.toString("UTF-8")
                     backupData = appJson.decodeFromString<AppBackupData>(jsonString)
-                } else if (name.startsWith("media/journals/")) {
+                } else if (name.startsWith("media/journals/") && !entry.isDirectory) {
                     val parts = name.split('/')
                     if (parts.size >= 4) {
-                        val journeyId = parts[2]
-                        val fileName = File(parts.last()).name
-                        val dir = File(tempRoot, journeyId).apply { mkdirs() }
-                        val targetFile = File(dir, fileName)
-                        FileOutputStream(targetFile).use { fileOut ->
-                            zipIn.copyTo(fileOut, bufferSize = 8192)
+                        val safeJourneyId = File(parts[2]).name
+                        val safeFileName = File(parts.last()).name
+                        if (safeJourneyId.isNotBlank() && safeJourneyId != "." && safeJourneyId != ".." &&
+                            safeFileName.isNotBlank() && safeFileName != "." && safeFileName != ".."
+                        ) {
+                            val dir = File(tempRoot, safeJourneyId).apply { mkdirs() }
+                            val targetFile = File(dir, safeFileName)
+                            FileOutputStream(targetFile).use { fileOut ->
+                                zipIn.copyTo(fileOut, bufferSize = 8192)
+                            }
+                            restoredMediaMap["$safeJourneyId/$safeFileName"] = targetFile.absolutePath
                         }
-                        restoredMediaMap["$journeyId/$fileName"] = targetFile.absolutePath
                     }
                 }
                 zipIn.closeEntry()
@@ -140,15 +147,16 @@ class ImportUserDataUseCase @Inject constructor(
         val restoredMediaMap = mutableMapOf<String, String>()
 
         for (journal in backup.journals) {
-            val dir = File(context.filesDir, "journals/${journal.journeyId}").apply { mkdirs() }
+            val safeJourneyId = File(journal.journeyId).name
+            val dir = File(context.filesDir, "journals/$safeJourneyId").apply { mkdirs() }
             for (media in journal.imageFiles) {
                 writeMediaFile(dir, media)?.let { path ->
-                    restoredMediaMap["${journal.journeyId}/${media.fileName}"] = path
+                    restoredMediaMap["$safeJourneyId/${media.fileName}"] = path
                 }
             }
             journal.audioFile?.let { media ->
                 writeMediaFile(dir, media)?.let { path ->
-                    restoredMediaMap["${journal.journeyId}/${media.fileName}"] = path
+                    restoredMediaMap["$safeJourneyId/${media.fileName}"] = path
                 }
             }
         }
@@ -159,6 +167,7 @@ class ImportUserDataUseCase @Inject constructor(
         backup: AppBackupData,
         restoredMediaMap: Map<String, String>,
     ): Result<ImportSummary> {
+        var restoredVisitedCount = 0
         userDatabase.withTransaction {
             // 0. 清空旧数据：导入为还原语义，避免与已有数据合并产生重复记录
             journeyDataAccess.deleteAll()
@@ -185,21 +194,35 @@ class ImportUserDataUseCase @Inject constructor(
                         carriageNumber = record.carriageNumber,
                         delayMinutes = record.delayMinutes,
                         earnedTier = record.earnedTier,
-                    )
+                    ),
                 )
             }
 
-            // 2. 打卡车站
-            for (stationId in backup.visitedStationIds) {
-                visitedStationDataAccess.insert(
-                    VisitedStationRecordEntity(
-                        stationId = stationId,
-                        journeyId = "",
-                    )
+            // 2. 打卡车站（优先恢复完整明细，旧版备份回退到 visitedStationIds）
+            if (backup.visitedStationRecords.isNotEmpty()) {
+                visitedStationDataAccess.insertAll(
+                    backup.visitedStationRecords.map { rec ->
+                        VisitedStationRecordEntity(
+                            stationId = rec.stationId,
+                            journeyId = rec.journeyId,
+                            visitedAt = if (rec.visitedAt > 0L) rec.visitedAt else System.currentTimeMillis(),
+                        )
+                    },
                 )
+                restoredVisitedCount = backup.visitedStationRecords.map { it.stationId }.distinct().size
+            } else {
+                for (stationId in backup.visitedStationIds) {
+                    visitedStationDataAccess.insert(
+                        VisitedStationRecordEntity(
+                            stationId = stationId,
+                            journeyId = "",
+                        ),
+                    )
+                }
+                restoredVisitedCount = backup.visitedStationIds.distinct().size
             }
 
-            // 3. 专注类型
+            // 3. 专注模式（完整恢复全部场景策略字段）
             for (focusType in backup.focusTypes) {
                 focusTypeDataAccess.insert(
                     FocusTypeEntity(
@@ -210,13 +233,22 @@ class ImportUserDataUseCase @Inject constructor(
                         containerColorHex = focusType.containerColorHex,
                         isRemovable = focusType.isRemovable,
                         order = focusType.order,
-                    )
+                        allowNotifications = focusType.allowNotifications,
+                        allowedNotificationCategories = focusType.allowedNotificationCategories,
+                        muteNotificationPreview = focusType.muteNotificationPreview,
+                        dndMode = focusType.dndMode,
+                        callFilter = focusType.callFilter,
+                        allowRepeatedCalls = focusType.allowRepeatedCalls,
+                        autoReplySms = focusType.autoReplySms,
+                        keepScreenOn = focusType.keepScreenOn,
+                        allowedAppPackages = focusType.allowedAppPackages,
+                    ),
                 )
             }
 
             // 4. 手账记录
             for (journal in backup.journals) {
-                val jId = journal.journeyId
+                val jId = File(journal.journeyId).name
                 val targetDir = File(context.filesDir, "journals/$jId").apply { mkdirs() }
 
                 val originalPaths = try {
@@ -247,46 +279,75 @@ class ImportUserDataUseCase @Inject constructor(
                         audioDurationSec = journal.audioDurationSec,
                         createdAt = journal.createdAt,
                         updatedAt = journal.updatedAt,
-                    )
+                    ),
                 )
             }
         }
 
-        // 5. 统计信息
+        // 5. 统计信息（常客里程、等级与活跃时间戳）
         backup.statistics?.let { stats ->
             preferencesRepository.restoreStatistics(
                 lifetimeMin = stats.lifetimeFocusMin,
                 tierName = stats.membershipTier,
                 streakDays = stats.focusStreak,
+                lastFocusTimestamp = stats.lastFocusTimestamp,
             )
         }
 
-        // 6. 主页位置：恢复至最近一次旅程的终点
-        try {
-            val lastJourney = backup.journeys.maxByOrNull { it.completedAt ?: it.createdAt }
-            val path = lastJourney?.let {
-                appJson.decodeFromString<com.hsr.railfocus.domain.model.PathResult>(it.pathJson)
+        // 6. 合并各专注模式附带的“暂停应用”配置 + 应用偏好设置（含城市图鉴知识、主题、声音、目标等）
+        val mergedPausedApps = linkedMapOf<String, MutableSet<String>>()
+        backup.preferences?.pausedAppsByScene?.forEach { (sceneId, pkgs) ->
+            if (pkgs.isNotEmpty()) {
+                mergedPausedApps.getOrPut(sceneId) { linkedSetOf() }.addAll(pkgs)
             }
-            path?.path?.lastOrNull()?.let { endStation ->
-                preferencesRepository.saveLastLocation(
-                    com.hsr.railfocus.data.preferences.SavedLocation(
-                        latitude = endStation.lat,
-                        longitude = endStation.lng,
-                        stationId = endStation.id,
-                        stationName = endStation.name,
-                        city = endStation.city,
+        }
+        for (ft in backup.focusTypes) {
+            if (ft.pausedAppPackages.isNotEmpty()) {
+                mergedPausedApps.getOrPut(ft.id) { linkedSetOf() }.addAll(ft.pausedAppPackages)
+            }
+        }
+
+        val backupPrefs = backup.preferences
+        if (backupPrefs != null) {
+            preferencesRepository.restoreBackupPreferences(
+                backupPrefs = backupPrefs,
+                pausedAppsOverride = mergedPausedApps.mapValues { (_, pkgs) -> pkgs.toSet() },
+            )
+        } else {
+            preferencesRepository.clearPausedApps()
+            for ((sceneId, pkgs) in mergedPausedApps) {
+                preferencesRepository.setPausedApps(sceneId, pkgs)
+            }
+        }
+
+        // 7. 主页位置：若备份偏好中未包含 lastLocation（如旧版备份），则回退至最近一次旅程的终点
+        if (backupPrefs?.lastLocation == null) {
+            try {
+                val lastJourney = backup.journeys.maxByOrNull { it.completedAt ?: it.createdAt }
+                val path = lastJourney?.let {
+                    appJson.decodeFromString<com.hsr.railfocus.domain.model.PathResult>(it.pathJson)
+                }
+                path?.path?.lastOrNull()?.let { endStation ->
+                    preferencesRepository.saveLastLocation(
+                        com.hsr.railfocus.data.preferences.SavedLocation(
+                            latitude = endStation.lat,
+                            longitude = endStation.lng,
+                            stationId = endStation.id,
+                            stationName = endStation.name,
+                            city = endStation.city,
+                        ),
                     )
-                )
-            }
-        } catch (_: Exception) {}
+                }
+            } catch (_: Exception) {}
+        }
 
         return Result.success(
             ImportSummary(
                 journeys = backup.journeys.size,
-                visitedStations = backup.visitedStationIds.size,
+                visitedStations = restoredVisitedCount,
                 focusTypes = backup.focusTypes.size,
                 journals = backup.journals.size,
-            )
+            ),
         )
     }
 
