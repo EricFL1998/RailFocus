@@ -30,10 +30,6 @@ data class FocusSessionUiState(
     val distanceTraveledKm: Float = 0f,
     /** 是否正在减速进站（距离下一站 < 10km） */
     val isApproachingStation: Boolean = false,
-    /** 旅程实际完成时间戳（毫秒），用于 Just Go 揭晓车票精确展示实际到达时刻 */
-    val completedAtMillis: Long = 0L,
-    /** Just Go 完成后是否先展示车票「??? -> 实际终点与时间」揭晓动效 */
-    val showJustGoTicketReveal: Boolean = false,
     /** 旅程出发时间戳（毫秒），用于稳定渲染出发/预计到达时刻，避免每秒重建 Calendar */
     val sessionStartTimeMillis: Long = 0L,
     val overallProgress: Float = 0f,

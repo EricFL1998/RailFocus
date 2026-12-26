@@ -399,48 +399,31 @@ fun FocusSessionScreen(
             }
         }
 
-        // 完成覆盖层（Just Go 先展示车票 ??? -> 实际终点与时间 揭晓动画，再进入总结卡）
+        // 完成覆盖层
         if (uiState.isCompleted) {
-            val completedPath = uiState.path
-            if (uiState.showJustGoTicketReveal && completedPath != null) {
-                JustGoTicketRevealOverlay(
-                    startStation = uiState.startStation,
-                    endStation = uiState.endStation,
-                    path = completedPath,
-                    sessionStartTimeMillis = uiState.sessionStartTimeMillis,
-                    completedAtMillis = uiState.completedAtMillis,
-                    actualDurationMin = (uiState.elapsedSeconds / 60).coerceAtLeast(1),
-                    delayMinutes = uiState.delayMinutes,
-                    focusType = uiState.focusType,
-                    seatNumber = uiState.seatNumber,
-                    carriageNumber = uiState.carriageNumber,
-                    onContinue = viewModel::dismissJustGoTicketReveal,
-                )
-            } else {
-                CompletionOverlay(
-                    startStation = uiState.startStation.name,
-                    endStation = uiState.endStation.name,
-                    city = uiState.endStation.city,
-                    duration = if (uiState.isJustGo) {
-                        (uiState.elapsedSeconds / 60).coerceAtLeast(1)
-                    } else {
-                        uiState.totalSeconds / 60
-                    },
-                    focusType = uiState.focusType,
-                    stationFact = uiState.stationFact,
-                    companions = uiState.companions,
-                    journeyStartMs = uiState.sessionStartTimeMillis,
-                    delayMinutes = uiState.delayMinutes,
-                    journal = uiState.journal,
-                    hasJournalEntries = hasJournalEntries,
-                    memoryRecall = uiState.memoryRecall,
-                    seatNumber = uiState.seatNumber,
-                    carriageNumber = uiState.carriageNumber,
-                    isSavingJournal = uiState.isSavingJournal,
-                    onSaveJournal = viewModel::saveJournal,
-                    onBackHome = onBackHome,
-                )
-            }
+            CompletionOverlay(
+                startStation = uiState.startStation.name,
+                endStation = uiState.endStation.name,
+                city = uiState.endStation.city,
+                duration = if (uiState.isJustGo) {
+                    (uiState.elapsedSeconds / 60).coerceAtLeast(1)
+                } else {
+                    uiState.totalSeconds / 60
+                },
+                focusType = uiState.focusType,
+                stationFact = uiState.stationFact,
+                companions = uiState.companions,
+                journeyStartMs = uiState.sessionStartTimeMillis,
+                delayMinutes = uiState.delayMinutes,
+                journal = uiState.journal,
+                hasJournalEntries = hasJournalEntries,
+                memoryRecall = uiState.memoryRecall,
+                seatNumber = uiState.seatNumber,
+                carriageNumber = uiState.carriageNumber,
+                isSavingJournal = uiState.isSavingJournal,
+                onSaveJournal = viewModel::saveJournal,
+                onBackHome = onBackHome,
+            )
         }
 
 

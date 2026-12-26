@@ -1,13 +1,5 @@
 package com.hsr.railfocus.ui.history.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -83,7 +75,6 @@ fun TrainTicketCard(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     detailsModifier: Modifier = Modifier,
     pocketInset: Dp = 0.dp,
-    animateRevealFields: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -129,7 +120,6 @@ fun TrainTicketCard(
         interactions = interactions,
         detailsModifier = detailsModifier,
         pocketInset = pocketInset,
-        animateRevealFields = animateRevealFields,
     )
 }
 
@@ -149,7 +139,6 @@ private fun TrainTicketFace(
     detailsModifier: Modifier = Modifier,
     pocketInset: Dp = 0.dp,
     headerOnly: Boolean = false,
-    animateRevealFields: Boolean = false,
 ) {
 
     // 自动适配深色模式（根据主题背景明度），也可通过 forceDarkTheme 显式指定
@@ -501,77 +490,31 @@ private fun TrainTicketFace(
                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                        modifier = Modifier.padding(top = 2.dp)
                    ) {
-                       if (animateRevealFields) {
-                           AnimatedContent(
-                               targetState = ticket.trainNumber,
-                               transitionSpec = {
-                                   (slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(260))) togetherWith
-                                       (slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { -it / 2 } + fadeOut(tween(180)))
-                               },
-                               label = "ticket_reveal_train_number",
-                           ) { number ->
-                               Text(
-                                   text = number,
-                                   style = MaterialTheme.typography.labelSmall,
-                                   fontWeight = FontWeight.Bold,
-                                   color = primaryTextColor
-                               )
-                           }
-                       } else {
-                           Text(
-                               text = ticket.trainNumber,
-                               style = MaterialTheme.typography.labelSmall,
-                               fontWeight = FontWeight.Bold,
-                               color = primaryTextColor
-                           )
-                       }
+                       Text(
+                           text = ticket.trainNumber,
+                           style = MaterialTheme.typography.labelSmall,
+                           fontWeight = FontWeight.Bold,
+                           color = primaryTextColor
+                       )
                    }
                 }
 
                 // 右侧车站
                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    if (animateRevealFields) {
-                        AnimatedContent(
-                            targetState = ticket.record.endStation.name to ticket.record.endStation.city,
-                            transitionSpec = {
-                                (slideInVertically(tween(420, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(320))) togetherWith
-                                    (slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { -it / 2 } + fadeOut(tween(180)))
-                            },
-                            label = "ticket_reveal_destination",
-                        ) { (stationName, stationCity) ->
-                            Column(horizontalAlignment = Alignment.End) {
-                                BasicText(
-                                    text = stationName,
-                                    style = MaterialTheme.typography.headlineLarge.copy(
-                                        color = primaryTextColor,
-                                        fontWeight = FontWeight.Black,
-                                    ),
-                                    maxLines = 1,
-                                    autoSize = TextAutoSize.StepBased(12.sp, 32.sp, 2.sp),
-                                )
-                                Text(
-                                    text = stationCity,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = secondaryTextColor
-                                )
-                            }
-                        }
-                    } else {
-                        BasicText(
-                            text = ticket.record.endStation.name,
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                color = primaryTextColor,
-                                fontWeight = FontWeight.Black,
-                            ),
-                            maxLines = 1,
-                            autoSize = TextAutoSize.StepBased(12.sp, 32.sp, 2.sp),
-                        )
-                        Text(
-                            text = ticket.record.endStation.city,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = secondaryTextColor
-                        )
-                    }
+                    BasicText(
+                        text = ticket.record.endStation.name,
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            color = primaryTextColor,
+                            fontWeight = FontWeight.Black,
+                        ),
+                        maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(12.sp, 32.sp, 2.sp),
+                    )
+                    Text(
+                        text = ticket.record.endStation.city,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = secondaryTextColor
+                    )
                 }
             }
 
@@ -669,48 +612,17 @@ private fun TrainTicketFace(
                     ?: ("${ticket.record.path.totalDistanceKm.toInt()} " + stringResource(R.string.history_unit_km))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.history_distance), style = MaterialTheme.typography.labelSmall, color = labelTextColor)
-                    if (animateRevealFields) {
-                        AnimatedContent(
-                            targetState = distanceText,
-                            transitionSpec = {
-                                (slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(280))) togetherWith
-                                    (slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { -it / 2 } + fadeOut(tween(180)))
-                            },
-                            label = "ticket_reveal_distance",
-                        ) { text ->
-                            Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = primaryTextColor)
-                        }
-                    } else {
-                        Text(distanceText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = primaryTextColor)
-                    }
+                    Text(distanceText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = primaryTextColor)
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(stringResource(R.string.history_arrival), style = MaterialTheme.typography.labelSmall, color = labelTextColor)
-                    if (animateRevealFields) {
-                        AnimatedContent(
-                            targetState = ticket.arrivalTime,
-                            transitionSpec = {
-                                (slideInVertically(tween(420, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(320))) togetherWith
-                                    (slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { -it / 2 } + fadeOut(tween(180)))
-                            },
-                            label = "ticket_reveal_arrival",
-                        ) { time ->
-                            Text(
-                                time,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = arrivalTextColor
-                            )
-                        }
-                    } else {
-                        Text(
-                            ticket.arrivalTime,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = arrivalTextColor
-                        )
-                    }
+                    Text(
+                        ticket.arrivalTime,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = arrivalTextColor
+                    )
                 }
             }
         }
