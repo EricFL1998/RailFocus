@@ -299,9 +299,9 @@
     <string name="completion_write_new_journal">记录本次旅行手账</string>
     <string name="completion_journal_sealed">手账已封存进时间胶囊</string>
     <string name="settings_export_data">导出数据备份</string>
-    <string name="settings_export_data_summary">导出全部旅程、手账图片与打卡记录为 ZIP 压缩包，防止数据丢失</string>
+    <string name="settings_export_data_summary">导出全部旅程、专注模式、手账媒体、打卡记录与偏好设置为 ZIP 压缩包</string>
     <string name="settings_import_data">导入数据备份</string>
-    <string name="settings_import_data_summary">从 ZIP 备份文件恢复旅程、手账图片与打卡记录，同 id 的记录会被覆盖</string>
+    <string name="settings_import_data_summary">从 ZIP 备份文件恢复旅程、专注模式、手账媒体、打卡记录与偏好设置</string>
     <string name="settings_export_success">数据导出成功</string>
     <string name="settings_export_failed">数据导出失败：%1$s</string>
     <string name="perm_title_notifications">通知权限</string>
@@ -415,7 +415,7 @@
     <string name="settings_import_failed_short">导入失败</string>
     <string name="settings_import_failed_with_reason">导入失败：%1$s</string>
     <string name="export_success_detail">已成功导出全部数据（共 %1$d 条旅程）</string>
-    <string name="import_success_detail">导入成功：%1$d 条旅程、%2$d 篇手账、%3$d 个打卡车站</string>
+    <string name="import_success_detail">导入成功：%1$d 条旅程、%2$d 个专注模式、%3$d 篇手账、%4$d 个打卡车站</string>
     <string name="fts_dialog_add">添加</string>
     <string name="action_done">完成</string>
     <string name="action_import">导入</string>

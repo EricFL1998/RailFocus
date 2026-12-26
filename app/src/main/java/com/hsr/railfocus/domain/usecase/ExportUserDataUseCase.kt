@@ -8,7 +8,6 @@ import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.domain.model.*
 import com.hsr.railfocus.util.appJson
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import java.io.File
@@ -19,6 +18,9 @@ import javax.inject.Inject
 
 /**
  * 导出全部用户数据 UseCase - 流式 ZIP 容器实现
+ *
+ * 完整备份旅程、打卡车站明细、全部专注模式（含勿扰/通知/来电/常亮/放行应用/暂停应用策略）、
+ * 旅行手账与图片/语音媒体、常客统计、已解锁城市知识以及应用偏好设置。
  */
 class ExportUserDataUseCase @Inject constructor(
     private val journeyDataAccess: JourneyDataAccess,
@@ -27,7 +29,7 @@ class ExportUserDataUseCase @Inject constructor(
     private val journalDataAccess: JournalDataAccess,
     private val preferencesRepository: UserPreferencesRepository,
 ) {
-    suspend fun generateBackupData(appVersion: String = "1.8"): AppBackupData = withContext(Dispatchers.IO) {
+    suspend fun generateBackupData(appVersion: String = "3.3"): AppBackupData = withContext(Dispatchers.IO) {
         val journeys = journeyDataAccess.getAllRecords().map { entity ->
             BackupJourneyRecord(
                 id = entity.id,
@@ -47,7 +49,18 @@ class ExportUserDataUseCase @Inject constructor(
             )
         }
 
-        val visitedStationIds = visitedStationDataAccess.getAllVisitedStationIds()
+        val visitedRecords = visitedStationDataAccess.getAllRecords()
+        val visitedStationIds = visitedRecords.map { it.stationId }.distinct()
+        val backupVisitedRecords = visitedRecords.map { entity ->
+            BackupVisitedStationRecord(
+                stationId = entity.stationId,
+                journeyId = entity.journeyId,
+                visitedAt = entity.visitedAt,
+            )
+        }
+
+        val prefSnapshot = preferencesRepository.readBackupSnapshot()
+        val pausedAppsByScene = prefSnapshot.preferences.pausedAppsByScene
 
         val focusTypes = focusTypeDataAccess.getAllList().map { entity ->
             BackupFocusType(
@@ -58,6 +71,16 @@ class ExportUserDataUseCase @Inject constructor(
                 containerColorHex = entity.containerColorHex,
                 isRemovable = entity.isRemovable,
                 order = entity.order,
+                allowNotifications = entity.allowNotifications,
+                allowedNotificationCategories = entity.allowedNotificationCategories,
+                muteNotificationPreview = entity.muteNotificationPreview,
+                dndMode = entity.dndMode,
+                callFilter = entity.callFilter,
+                allowRepeatedCalls = entity.allowRepeatedCalls,
+                autoReplySms = entity.autoReplySms,
+                keepScreenOn = entity.keepScreenOn,
+                allowedAppPackages = entity.allowedAppPackages,
+                pausedAppPackages = pausedAppsByScene[entity.id].orEmpty(),
             )
         }
 
@@ -78,26 +101,28 @@ class ExportUserDataUseCase @Inject constructor(
             )
         }
 
-        val flyerState = preferencesRepository.frequentFlyerState.first()
         val stats = BackupStatistics(
-            lifetimeFocusMin = flyerState.totalFocusMinutes,
+            lifetimeFocusMin = prefSnapshot.lifetimeFocusMin,
             focusStreak = 0,
-            membershipTier = flyerState.tier.name,
+            membershipTier = prefSnapshot.membershipTier,
+            lastFocusTimestamp = prefSnapshot.lastFocusTimestamp,
         )
 
         AppBackupData(
-            exportVersion = 2,
+            exportVersion = 3,
             exportedAt = System.currentTimeMillis(),
             appVersion = appVersion,
             journeys = journeys,
             visitedStationIds = visitedStationIds,
+            visitedStationRecords = backupVisitedRecords,
             focusTypes = focusTypes,
             journals = journals,
             statistics = stats,
+            preferences = prefSnapshot.preferences,
         )
     }
 
-    suspend fun exportToStream(outputStream: OutputStream, appVersion: String = "1.8"): Result<Int> = withContext(Dispatchers.IO) {
+    suspend fun exportToStream(outputStream: OutputStream, appVersion: String = "3.3"): Result<Int> = withContext(Dispatchers.IO) {
         try {
             val data = generateBackupData(appVersion)
             val jsonString = appJson.encodeToString(data)
