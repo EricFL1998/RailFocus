@@ -129,8 +129,8 @@ class TimeSelectionViewModel @Inject constructor(
         // 阻塞滑动手势的帧渲染，造成改变时长时明显卡顿。
         calculationJob = viewModelScope.launch(Dispatchers.Default) {
             try {
-                val startId = _uiState.value.startStation.id
-                val isCached = destinationCalculator.hasCache(startId, duration)
+                val startStation = _uiState.value.startStation
+                val isCached = destinationCalculator.hasCache(startStation.id, duration)
 
                 if (!isCached) {
                     // 如果没缓存，稍微等一下再显示 Loading，防止闪烁
@@ -138,17 +138,25 @@ class TimeSelectionViewModel @Inject constructor(
                     _uiState.update { it.copy(isCalculating = true) }
                 }
 
-                val destinations = destinationCalculator.calculateDestinations(
-                    startStation = _uiState.value.startStation,
+                val rawDestinations = destinationCalculator.calculateDestinations(
+                    startStation = startStation,
                     durationMinutes = duration
                 )
+                // 最前面的 15 分钟档位下，在目的地列表最前方插入「??? 说走就走」选项；其余时长保持常规站点
+                val destinations = if (duration == _uiState.value.minDuration) {
+                    listOf(DestinationOption.justGo(startStation)) + rawDestinations
+                } else {
+                    rawDestinations
+                }
 
-                // 默认选中旅行时长最接近所选时间的目的地（并列时取列表中较早的一个）
-                val closestIndex = destinations.indices.minByOrNull { index ->
-                    kotlin.math.abs(destinations[index].travelTimeMinutes - duration)
-                } ?: 0
+                // 默认选中旅行时长最接近所选时间的常规目的地（并列时取较早的一个；无常规站点时回落到 ???）
+                val closestIndex = destinations.indices
+                    .filter { !destinations[it].isJustGo }
+                    .minByOrNull { index ->
+                        kotlin.math.abs(destinations[index].travelTimeMinutes - duration)
+                    } ?: 0
                 val chosen = destinations.getOrNull(closestIndex)
-                val chosenSegments = if (chosen != null && chosen.pathStations.size >= 2) {
+                val chosenSegments = if (chosen != null && !chosen.isJustGo && chosen.pathStations.size >= 2) {
                     railGraph.getRouteSegmentGeometries(chosen.pathStations)
                 } else {
                     emptyList()
@@ -183,12 +191,13 @@ class TimeSelectionViewModel @Inject constructor(
             )
         }
         geometryJob?.cancel()
-        if (chosen != null && chosen.pathStations.size >= 2) {
+        if (chosen != null && !chosen.isJustGo && chosen.pathStations.size >= 2) {
             val targetId = chosen.station.id
             geometryJob = viewModelScope.launch(Dispatchers.Default) {
                 val segments = railGraph.getRouteSegmentGeometries(chosen.pathStations)
                 _uiState.update { state ->
-                    if (state.selectedDestination?.station?.id == targetId) {
+                    val current = state.selectedDestination
+                    if (current != null && !current.isJustGo && current.station.id == targetId) {
                         state.copy(selectedRouteSegments = segments)
                     } else state
                 }

@@ -17,7 +17,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,15 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.hsr.railfocus.R
@@ -43,12 +38,9 @@ import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
-import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.ui.timeselection.TimeSelectionUiState
-import kotlinx.coroutines.delay
 import org.maplibre.android.geometry.LatLng
-import kotlin.math.roundToInt
 
 /**
  * 旅程选择内容
@@ -61,7 +53,6 @@ fun JourneySelectionContent(
     searchResults: List<Station>,
     onBack: () -> Unit,
     onStartFocus: (DestinationOption) -> Unit,
-    onStartJustGo: (() -> Unit)? = null,
     onShowStationSearch: () -> Unit,
     onSearchQueryChanged: (String) -> Unit,
     onStationSelected: (Station) -> Unit,
@@ -308,13 +299,6 @@ fun JourneySelectionContent(
                     .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (onStartJustGo != null) {
-                    JustGoFloatingPill(
-                        onClick = onStartJustGo,
-                        modifier = Modifier.align(Alignment.End),
-                    )
-                }
-
                 WeatherPanel {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         TimeDurationPicker(
@@ -394,103 +378,6 @@ fun JourneySelectionContent(
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * 路线选择页右侧边缘悬浮的「说走就走」微倾圆角胶囊按钮
- *
- * - 采用与全站一致的 M3E 铁路绿柔和色调圆角胶囊；
- * - 带有轻微俏皮倾角（-4.5°），从首页进入路线选择时从屏幕右缘内部带弹性过冲弹出。
- */
-@Composable
-private fun JustGoFloatingPill(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val reduceMotion = LocalReduceMotion.current
-    val haptic = LocalHapticFeedback.current
-    val density = LocalDensity.current
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val cornerRadius by animateDpAsState(
-        targetValue = if (isPressed) 16.dp else 26.dp,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
-        label = "just_go_pill_radius",
-    )
-    val pressTilt by animateFloatAsState(
-        targetValue = if (isPressed) -1.5f else -4.5f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 480f),
-        label = "just_go_pill_tilt",
-    )
-
-    // 1f = 藏在屏幕右边缘内部，0f = 弹出停靠态
-    val popProgress = remember { Animatable(if (reduceMotion) 0f else 1f) }
-    var measuredWidthPx by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(reduceMotion) {
-        if (reduceMotion) {
-            popProgress.snapTo(0f)
-        } else {
-            delay(160L)
-            popProgress.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = 0.56f,
-                    stiffness = 320f,
-                ),
-            )
-        }
-    }
-
-    Surface(
-        onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onClick()
-        },
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(cornerRadius),
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.96f),
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-        tonalElevation = 4.dp,
-        shadowElevation = 6.dp,
-        modifier = modifier
-            .padding(end = 14.dp, bottom = 4.dp)
-            .onSizeChanged { measuredWidthPx = it.width }
-            .offset {
-                val widthPx = if (measuredWidthPx > 0) measuredWidthPx.toFloat() else with(density) { 140.dp.toPx() }
-                val marginPx = with(density) { 24.dp.toPx() }
-                val tx = popProgress.value * (widthPx + marginPx)
-                IntOffset(tx.roundToInt(), 0)
-            }
-            .graphicsLayer {
-                // 弹出过程中从顺时针微偏摆动到俏皮的 -4.5° 停靠倾角
-                rotationZ = pressTilt + popProgress.value * 10f
-                alpha = (1f - popProgress.value.coerceIn(0f, 1f) * 0.9f).coerceIn(0f, 1f)
-            }
-            .height(48.dp)
-            .pressScale(interactionSource),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Explore,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                text = stringResource(R.string.selection_just_go),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-            )
         }
     }
 }
