@@ -89,7 +89,9 @@ def station(db, sid, name, province, city, lat, lon):
 
 
 def put(db, names, a, b, line, speed, points):
-    drop_edges(db, [(a, b)])
+    # A reviewed line correction should not allocate a new Room edge ID.
+    db.execute("UPDATE edges SET line=? WHERE from_id=? AND to_id=? AND line IS NOT ?",
+               (line, *sorted((a, b)), line))
     write_edge(db, names, a, b, line, speed, points)
 
 
@@ -207,8 +209,9 @@ def rebuild(db, members, ways, coords):
     # Unbind legacy automatic matches on the wrong railway before relocating
     # pins. Never drag a track endpoint across a city to reach a new site.
     misplaced = set(PINS) | {"双城北", "榆社西"}
+    reviewed = {tuple(sorted(pair)) for _, _, _, path in LINES for pair in pairwise(path.split())}
     drop_edges(db, [(a, b) for a, b in db.execute("SELECT from_id,to_id FROM edges")
-                    if a in misplaced or b in misplaced])
+                    if (a in misplaced or b in misplaced) and (a, b) not in reviewed])
     drop_edges(db, [("沈阳北", "长白山"), ("西安北", "鄠邑"), ("兰州西", "乐都南"),
                     ("南曹", "郑州东"), ("合肥西", "明光西")])
     for sid, (name, province, city, node) in PINS.items():
