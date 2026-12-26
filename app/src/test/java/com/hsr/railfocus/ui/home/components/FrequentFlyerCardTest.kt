@@ -102,6 +102,17 @@ class FrequentFlyerCardTest {
     }
 
     @Test
+    fun reflectionsConcentrateAtObliqueAnglesAndClampAtTheLimit() {
+        val flat = computeCardReflection(0f, 0f, 1f)
+        val shallow = computeCardReflection(0f, MaxCardTiltYDeg / 2, 1f)
+        val oblique = computeCardReflection(MaxCardTiltXDeg, MaxCardTiltYDeg, 1f)
+        assertEquals(0f, flat.grazing, 0.0001f)
+        assertTrue(shallow.grazing > flat.grazing && shallow.grazing < oblique.grazing)
+        assertEquals(1f, oblique.grazing, 0.0001f)
+        assertEquals(oblique, computeCardReflection(120f, 120f, 1.4f))
+    }
+
+    @Test
     fun reflectedLightMovesContinuouslyThroughFlatAndShallowTilts() {
         for (angle in listOf(0f, MaxCardTiltXDeg * 0.03f, MaxCardTiltYDeg * 0.03f)) {
             val before = computeCardReflection(angle - 0.01f, angle - 0.01f, 1f)
