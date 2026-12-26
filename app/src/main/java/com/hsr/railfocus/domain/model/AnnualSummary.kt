@@ -40,9 +40,24 @@ object AnnualSummaryWindow {
     }
 }
 
-/**
- * 年度最远/最长单次旅程亮点
- */
+/** 发车时段按统计时区的本地时钟划分，顺序与 [AnnualSummary.departureCounts] 一致。 */
+enum class AnnualDeparturePeriod(val label: String, val timeRange: String) {
+    MORNING("清晨", "05:00–08:59"),
+    DAYTIME("日间", "09:00–17:59"),
+    EVENING("傍晚", "18:00–21:59"),
+    NIGHT("深夜", "22:00–04:59");
+
+    companion object {
+        fun forHour(hour: Int): AnnualDeparturePeriod = when (hour) {
+            in 5..8 -> MORNING
+            in 9..17 -> DAYTIME
+            in 18..21 -> EVENING
+            else -> NIGHT
+        }
+    }
+}
+
+/** 代表旅程。日期为完成日期，和年度、月度统计口径一致。 */
 data class AnnualHighlightJourney(
     val startStationName: String,
     val endStationName: String,
@@ -52,7 +67,7 @@ data class AnnualHighlightJourney(
 )
 
 /**
- * 年度趣味彩蛋数据（100% 由真实旅程记录推导）
+ * 年度旅程见闻。距离和时间换算仅作类比，不能视作真实出行或减排记录。
  */
 data class AnnualFunFacts(
     /** 累计途经停靠站次（含全部中途站） */
@@ -61,8 +76,8 @@ data class AnnualFunFacts(
     val favoriteSeat: String? = null,
     val favoriteSeatCount: Int = 0,
     /** 选座人格（如 "靠窗看风景派" / "自由过道派"） */
-    val seatPersonality: String = "随缘选座家",
-    val seatPersonalityDetail: String = "每一扇车窗外都有不一样的风景",
+    val seatPersonality: String = "随缘入座",
+    val seatPersonalityDetail: String = "今年还没有选座记录",
     /** 靠窗座（A/F）占比 0..100 */
     val windowSeatPercent: Int = 0,
     /** 今年最早发车记录（如 "06:18 · 3月12日"） */
@@ -76,12 +91,12 @@ data class AnnualFunFacts(
     val busiestDayMinutes: Int = 0,
     val busiestDayTrips: Int = 0,
     /** 全年准点率（0..100） */
-    val onTimeRatePercent: Int = 100,
-    /** 环保趣味账单：高铁替代自驾相当于减少 CO₂ (kg) */
+    val onTimeRatePercent: Int = 0,
+    /** 按等距离高铁替代自驾估算的 CO₂ 差值 (kg) */
     val co2SavedKg: Int = 0,
     /** 等效种植成年树木数 */
     val equivalentTrees: Int = 0,
-    /** 专注时长趣味换算（电影场次 / 书本数 / 咖啡杯数） */
+    /** 专注时长趣味换算（电影场次 / 咖啡杯数） */
     val equivalentMovies: Int = 0,
     val equivalentCoffees: Int = 0,
     /** 奔向月球进度百分比（384,400 km） */
@@ -96,33 +111,39 @@ data class AnnualFunFacts(
 data class AnnualSummary(
     val year: Int,
     val daysRemaining: Int,
-    val totalJourneys: Int,
-    val totalDistanceKm: Double,
-    val totalDurationMin: Int,
-    val activeDaysCount: Int,
-    val longestStreakDays: Int,
-    val visitedCitiesCount: Int,
-    val visitedProvincesCount: Int,
-    val visitedProvinces: List<String>,
-    val topDestinationStation: String?,
-    val topDestinationCity: String?,
-    val topDestinationCount: Int,
-    val longestJourney: AnnualHighlightJourney?,
-    val topFocusType: String?,
-    val topFocusTypeCount: Int,
-    val focusTypeBreakdown: List<Pair<String, Int>>,
+    val totalJourneys: Int = 0,
+    val totalDistanceKm: Double = 0.0,
+    val totalDurationMin: Int = 0,
+    val activeDaysCount: Int = 0,
+    val longestStreakDays: Int = 0,
+    val visitedCitiesCount: Int = 0,
+    val visitedProvincesCount: Int = 0,
+    val visitedProvinces: List<String> = emptyList(),
+    val topDestinationStation: String? = null,
+    val topDestinationCity: String? = null,
+    val topDestinationCount: Int = 0,
+    val longestJourney: AnnualHighlightJourney? = null,
+    val topFocusType: String? = null,
+    val topFocusTypeCount: Int = 0,
+    val focusTypeBreakdown: List<Pair<String, Int>> = emptyList(),
     /** 1~12 月每月专注分钟数（固定长度 12） */
-    val monthlyMinutes: List<Int>,
+    val monthlyMinutes: List<Int> = List(12) { 0 },
     /** 专注时长最多的月份（1~12），无数据时为 null */
-    val peakMonth: Int?,
-    val peakMonthMinutes: Int,
-    val favoriteTimePeriodTitle: String,
-    val favoriteTimePeriodDesc: String,
-    val journalCount: Int,
-    val voiceJournalCount: Int,
-    val travelerTitle: String,
-    val travelerTagline: String,
+    val peakMonth: Int? = null,
+    val peakMonthMinutes: Int = 0,
+    val favoriteTimePeriodTitle: String = "等一班车",
+    val favoriteTimePeriodDesc: String = "第一次出发，就有了自己的时刻表。",
+    val journalCount: Int = 0,
+    val voiceJournalCount: Int = 0,
+    val travelerTitle: String = "初程旅人",
+    val travelerTagline: String = "下一趟车，等你出发。",
     val funFacts: AnnualFunFacts = AnnualFunFacts(),
+    val firstJourney: AnnualHighlightJourney? = null,
+    /** 1~12 月完成的旅程数和里程，与 [monthlyMinutes] 一一对应。 */
+    val monthlyJourneys: List<Int> = List(12) { 0 },
+    val monthlyDistancesKm: List<Double> = List(12) { 0.0 },
+    /** 清晨、日间、傍晚、深夜的发车次数，按 [AnnualDeparturePeriod] 声明顺序排列。 */
+    val departureCounts: List<Int> = List(AnnualDeparturePeriod.entries.size) { 0 },
 ) {
     val hasJourneys: Boolean get() = totalJourneys > 0
 }

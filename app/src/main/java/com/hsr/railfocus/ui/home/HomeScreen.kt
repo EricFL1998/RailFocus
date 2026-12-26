@@ -23,7 +23,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -51,6 +50,7 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.service.FocusTimerService
+import com.hsr.railfocus.ui.annual.AnnualSummaryEntry
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.MapLibreView
 import com.hsr.railfocus.ui.components.MapViewport
@@ -304,20 +304,6 @@ fun HomeScreen(
             // 只剩一张空地图，路线面板随后才淡入，观感上就是闪现。
             // 包进 AnimatedVisibility 后它会全程参与布局并同步淡出，
             // 共享元素才能像退出时那样从首页位置连续形变到路线面板位置。
-            // 生命周期感知的年度总结开放窗口判定（每年 12/21 ~ 12/31 限时解锁，1/1 00:00 自动隐藏）
-            val homeLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-            val annualAvailability by produceState(
-                initialValue = com.hsr.railfocus.domain.model.AnnualSummaryWindow.evaluate(),
-                key1 = homeLifecycleOwner,
-            ) {
-                homeLifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                    while (true) {
-                        value = com.hsr.railfocus.domain.model.AnnualSummaryWindow.evaluate()
-                        kotlinx.coroutines.delay(60_000L)
-                    }
-                }
-            }
-
             AnimatedVisibility(
                 visible = phase == HomePhase.None || isPanelActive,
                 enter = EnterTransition.None, // 退出方向保持原样：首页立即完整出现
@@ -331,8 +317,7 @@ fun HomeScreen(
                     // 按钮叠在一起，看起来是重影。
                     animatedVisibilityScope = this,
                     uiState = effectiveUiState,
-                    annualAvailability = annualAvailability,
-                    showAnnualBanner = phase == HomePhase.None && annualAvailability.isUnlocked,
+                    showAnnualBanner = phase == HomePhase.None,
                     onAnnualSummaryClick = onAnnualSummaryClick,
                     onStartJourney = { phase = HomePhase.JourneySelection },
                     onMyJourneysClick = { phase = HomePhase.MyJourneys },
@@ -611,7 +596,6 @@ private fun HomeState(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope?,
     uiState: HomeUiState,
-    annualAvailability: com.hsr.railfocus.domain.model.AnnualSummaryAvailability,
     showAnnualBanner: Boolean,
     onAnnualSummaryClick: () -> Unit,
     onStartJourney: () -> Unit,
@@ -670,18 +654,7 @@ private fun HomeState(
                 )
             }
 
-            // 年度总结限时入口胶囊（每年 12/21 ~ 12/31 开放，1/1 00:00 自动收起）
-            AnimatedVisibility(
-                visible = showAnnualBanner,
-                enter = fadeIn(tween(320)) + expandVertically(),
-                exit = fadeOut(tween(220)) + shrinkVertically(),
-            ) {
-                AnnualSummaryEntryPill(
-                    year = annualAvailability.targetYear,
-                    daysRemaining = annualAvailability.daysRemaining,
-                    onClick = onAnnualSummaryClick,
-                )
-            }
+            AnnualSummaryEntry(visible = showAnnualBanner, onClick = onAnnualSummaryClick)
         }
 
         HomeMenuContent(
@@ -692,85 +665,6 @@ private fun HomeState(
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope
         )
-    }
-}
-
-/**
- * 主页年度总结限时解锁胶囊按钮（Material 3 Expressive）
- */
-@Composable
-private fun AnnualSummaryEntryPill(
-    year: Int,
-    daysRemaining: Int,
-    onClick: () -> Unit,
-) {
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val interactionSource = remember { MutableInteractionSource() }
-
-    Surface(
-        onClick = {
-            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-            onClick()
-        },
-        interactionSource = interactionSource,
-        shape = androidx.compose.foundation.shape.CircleShape,
-        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.94f),
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        border = androidx.compose.foundation.BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f),
-        ),
-        tonalElevation = 4.dp,
-        shadowElevation = 6.dp,
-        modifier = Modifier.pressScale(interactionSource),
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Surface(
-                modifier = Modifier.size(28.dp),
-                shape = androidx.compose.foundation.shape.CircleShape,
-                color = MaterialTheme.colorScheme.tertiary,
-                contentColor = MaterialTheme.colorScheme.onTertiary,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-
-            Text(
-                text = "${year} 年度总结",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-            )
-
-            Surface(
-                shape = androidx.compose.foundation.shape.CircleShape,
-                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
-            ) {
-                Text(
-                    text = if (daysRemaining <= 1) "最后 1 天" else "余 $daysRemaining 天",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                )
-            }
-
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.78f),
-                modifier = Modifier.size(16.dp),
-            )
-        }
     }
 }
 
