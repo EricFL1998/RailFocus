@@ -1,7 +1,6 @@
 package com.hsr.railfocus.ui.focus
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -27,20 +26,22 @@ private fun DrawScope.mirrored(draw: DrawScope.() -> Unit) =
 /** 城市总在画稿左侧，外海总在右侧。反向经过时翻转整幅地形，桥头和河口也一起翻转。 */
 internal fun DrawScope.drawLandscapeJunction(
     from: WindowLandscape, to: WindowLandscape, sky: WindowScenery, depth: SceneryDepth,
+    reversed: Boolean = false,
 ) {
     if (from == TUNNEL || to == TUNNEL) return
     if (junctionOrder.indexOf(from) > junctionOrder.indexOf(to)) {
-        mirrored { drawLandscapeJunction(to, from, sky, depth) }
+        mirrored { drawLandscapeJunction(to, from, sky, depth, reversed = true) }
         return
     }
     when (depth) {
         SceneryDepth.FAR -> {
-            if (to == COAST) openBay(sky) else mirrored { headland(to, sky) }
+            if (to == COAST) offshoreIsland(sky) else mirrored { headland(to, sky) }
             headland(from, sky)
         }
         SceneryDepth.MIDDLE -> {
             // 郊外高架钻入坡后，码头则压在水面上，露出最外端的桩脚。
             val waterfront = to == COAST || to == WATERSIDE
+            if (to == COAST) openBay(sky)
             if (from == CITY && !waterfront) viaduct(sky, quay = false)
             mirrored { foothills(to, sky) }
             foothills(from, sky)
@@ -48,7 +49,7 @@ internal fun DrawScope.drawLandscapeJunction(
                 if (from == CITY) viaduct(sky, quay = true)
                 fishingBoat(sky, if (to == COAST) 96f else 103f)
             } else if (to == FIELDS || from == CITY) {
-                farmstead(sky)
+                farmstead(sky, reversed)
             }
         }
         SceneryDepth.NEAR -> {
@@ -136,20 +137,29 @@ private fun DrawScope.headland(scene: WindowLandscape, sky: WindowScenery) {
     }
 }
 
-private fun DrawScope.openBay(sky: WindowScenery) {
+private fun DrawScope.offshoreIsland(sky: WindowScenery) {
     shape(sky.ink(0xFF588D9C, 0xFF365165, 0.29f)) {
         moveTo(185f, 78f)
         cubicTo(237f, 73f, 251f, 51f, 276f, 69f)
         lineTo(307f, 78f)
     }
-    // 与海岸段相同的海水深浅。左端藏在岬角下，露出的海平线保持水平。
-    drawRect(
-        Brush.verticalGradient(
-            listOf(sky.ink(0xFF74BECA, 0xFF28536B), sky.ink(0xFF388596, 0xFF0E283D)),
-            startY = 77f, endY = 127f,
-        ),
-        Offset(112f, 77f), Size(JUNCTION_WIDTH - 112f - EDGE, BASE - 77f),
+}
+
+private fun DrawScope.openBay(sky: WindowScenery) {
+    // 与渔船同在中景，过岸时水面始终托住船底。
+    val water = Brush.verticalGradient(
+        listOf(sky.ink(0xFF74BECA, 0xFF28536B), sky.ink(0xFF388596, 0xFF0E283D)),
+        startY = 77f, endY = 127f,
     )
+    drawPath(Path().apply {
+        moveTo(199f, 77f)
+        lineTo(JUNCTION_WIDTH - EDGE, 77f)
+        lineTo(JUNCTION_WIDTH - EDGE, BASE)
+        lineTo(96f, BASE)
+        cubicTo(83f, 110f, 161f, 116f, 130f, 96f)
+        cubicTo(101f, 80f, 170f, 77f, 199f, 77f)
+        close()
+    }, water)
     val glint = sky.ink(0xFFB4E1DE, 0xFF527586)
     repeat(13) { i -> panel(glint, 204f + (i * 53) % 86, 82f + (i * 17) % 39, 6f + i, 1f) }
 }
@@ -234,6 +244,7 @@ private fun DrawScope.viaduct(sky: WindowScenery, quay: Boolean) {
     panel(steel, 22f, 76f, 1.3f, 11f)
     panel(sky.ink(0xFFE8F3EB, 0xFFFFDC9B), 22f, 75f, 8f, 1.6f, 0.8f)
     if (quay) {
+        if (sky.springFestival) festivalLantern(27.5f, 76f, 5.2f, sky)
         val crane = sky.ink(0xFFBA704B, 0xFF854E44)
         panel(crane, 119f, 61f, 4f, 26f)
         panel(crane, 109f, 65f, 47f, 3f)
@@ -258,7 +269,7 @@ private fun DrawScope.fishingBoat(sky: WindowScenery, y: Float) {
     panel(paint, 211f, y + 2f, 32f, 1f)
 }
 
-private fun DrawScope.farmstead(sky: WindowScenery) {
+private fun DrawScope.farmstead(sky: WindowScenery, reversed: Boolean) {
     val tile = sky.ink(0xFFA45F43, 0xFF5D4044)
     poplar(sky, 152f, 91f, 24f)
     for (x in listOf(161f, 191f)) {
@@ -271,6 +282,11 @@ private fun DrawScope.farmstead(sky: WindowScenery) {
         }
         panel(sky.ink(0xFF4F6871, 0xFFFFCE86), x + 5f, 83f, 6f, 5f)
         panel(tile, x + 15f, 82f, 6f, 9f)
+        if (x == 161f && sky.zodiac != null) {
+            panel(sky.ink(0xFF704634, 0xFF342631), x + 13f, 82f, 8f, 9f)
+            drawZodiacSeal(x + 17f, 86f, 7f, sky.zodiac, sky.night, sky.leftward != reversed)
+        }
+        if (sky.springFestival) festivalLantern(x + 24f, 79.5f, 6f, sky)
     }
 }
 

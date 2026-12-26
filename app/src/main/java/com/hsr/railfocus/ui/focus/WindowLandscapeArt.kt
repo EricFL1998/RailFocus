@@ -22,7 +22,7 @@ internal enum class SceneryDepth(val speed: Int) { FAR(1), MIDDLE(2), NEAR(4) }
 
 // 远景多留天色，近景保留本色。雨雾降低对比度，雪只停在屋顶、山脊和地面上。
 internal fun WindowScenery.ink(day: Long, night: Long, haze: Float = 0f): Color {
-    val air = maxOf(mist * 0.82f, if (lowClouds) 0.18f else 0f)
+    val air = maxOf(mist * (0.67f + 0.15f * haze), if (lowClouds) 0.18f else 0f)
     return lerp(tone(Color(day), Color(night)), horizon, haze + (1f - haze) * air)
 }
 
@@ -34,7 +34,7 @@ internal fun DrawScope.drawLandscapeTile(
     scene: WindowLandscape, sky: WindowScenery, depth: SceneryDepth, landmark: Boolean,
 ) {
     when (scene) {
-        WindowLandscape.CITY -> city(sky, depth)
+        WindowLandscape.CITY -> city(sky, depth, landmark)
         WindowLandscape.FIELDS -> fields(sky, depth)
         WindowLandscape.WATERSIDE -> waterside(sky, depth, landmark)
         WindowLandscape.MOUNTAINS -> mountains(sky, depth)
@@ -76,7 +76,7 @@ internal fun DrawScope.poplar(sky: WindowScenery, x: Float, y: Float, height: Fl
     drawOval(sky.snowOn(sky.ink(0xFF83A95D, 0xFF214445)), Offset(x - w, y - height), Size(w * 1.55f, height * 0.63f))
 }
 
-private fun DrawScope.city(sky: WindowScenery, depth: SceneryDepth) {
+private fun DrawScope.city(sky: WindowScenery, depth: SceneryDepth, landmark: Boolean) {
     when (depth) {
         SceneryDepth.FAR -> {
             val far = sky.ink(0xFF789AB4, 0xFF436283, 0.44f)
@@ -113,6 +113,9 @@ private fun DrawScope.city(sky: WindowScenery, depth: SceneryDepth) {
                 panel(rim, x, 91f, 3f, 26f)
                 panel(steel, x + 2f, 76f, 1.3f, 13f)
                 panel(sky.ink(0xFFE8F3EB, 0xFFFFDC9B), x + 2f, 75f, 8f, 1.6f, 0.8f)
+                if (sky.springFestival && i % 3 == (if (landmark) 2 else 1)) {
+                    festivalLantern(x + 7.5f, 76f, 6f, sky)
+                }
             }
             band(87f, sky.snowOn(rim), 91f)
             band(91f, steel, 94f)
@@ -200,6 +203,7 @@ private fun DrawScope.waterside(sky: WindowScenery, depth: SceneryDepth, landmar
             band(86f, sky.hill)
             band(91f, sky.ink(0xFF85BFB8, 0xFF21434F))
             for (x in listOf(26f, 136f, 174f, 298f, 427f)) poplar(sky, x, 89f, 28f)
+            val litHouse = if (landmark) 0 else 2
             for ((i, x) in listOf(34f, 63f, 91f, 184f, 220f, 252f, 321f, 354f, 385f).withIndex()) {
                 val y = 66f + (i * 7) % 13
                 panel(wall, x, y, 29f, 90f - y)
@@ -216,8 +220,19 @@ private fun DrawScope.waterside(sky: WindowScenery, depth: SceneryDepth, landmar
                     panel(wall, x + dx + 2f, y + 6f, 1f, 5f)
                     panel(glow.copy(alpha = 0.45f), x + dx, 94f, 5f, 2f)
                 }
-                panel(roof, x + 11f, 82f, 6f, 8f)
+                val seal = sky.zodiac?.takeIf { i == 1 || i == 7 }
+                val doorWidth = if (seal != null) 8f else 6f
+                panel(roof, x + 14f - doorWidth / 2f, 82f, doorWidth, 8f)
+                if (seal != null) drawZodiacSeal(x + 14f, 86f, 7f, seal, sky.night, sky.leftward)
                 panel(wall.copy(alpha = 0.33f), x, 91f, 29f, 9f + i % 4)
+                if (sky.springFestival && i % 3 == litHouse) {
+                    // 灯挂在门楣上方，夜色中的倒影被水纹打散。
+                    festivalLantern(x + 14f, y + 3.5f, 6.2f, sky)
+                    if (sky.night) {
+                        panel(Color(0x80FF8455), x + 11f, 96f, 6f, 1.5f)
+                        panel(Color(0x52FF8455), x + 13f, 100f, 4f, 1f)
+                    }
+                }
             }
             ripples(sky, 94f, 59)
         }
@@ -298,6 +313,9 @@ private fun DrawScope.coast(sky: WindowScenery, depth: SceneryDepth, landmark: B
                     lineTo(x + 99f, 78f)
                 }
             }
+        }
+        // 海面、倒影与帆船同速移动，远处岛屿留在天际线层。
+        SceneryDepth.MIDDLE -> {
             drawRect(
                 Brush.verticalGradient(
                     listOf(sky.ink(0xFF74BECA, 0xFF28536B), sky.ink(0xFF388596, 0xFF0E283D)),
@@ -306,8 +324,6 @@ private fun DrawScope.coast(sky: WindowScenery, depth: SceneryDepth, landmark: B
                 Offset(-0.5f, 77f), Size(SCENERY_WIDTH + 1f, 70f),
             )
             ripples(sky, 78f, 129)
-        }
-        SceneryDepth.MIDDLE -> {
             val sail = sky.ink(0xFFFFF9E8, 0xFF95AEC0)
             val hull = sky.ink(0xFF4B7084, 0xFF142C43)
             for ((i, x) in listOf(85f, 170f, 274f, 414f).withIndex()) {

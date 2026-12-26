@@ -228,6 +228,7 @@ internal fun FocusSessionScreen(
         }
         val condition by weather.condition.collectAsStateWithLifecycle()
         val scenery by viewModel.windowScenery.collectAsStateWithLifecycle()
+        val zodiac = rememberSpringFestival()
         FocusCarriageDiorama(
             syncState = passengerSyncState,
             coach = uiState.coach,
@@ -236,6 +237,8 @@ internal fun FocusSessionScreen(
             leftward = uiState.isCarriageLeftward,
             platform = platform,
             windowPosition = scenery,
+            zodiac = zodiac,
+            firework = rememberFirework(uiState, zodiac != null),
             speedKmh = uiState.currentSpeed,
             isDwelling = uiState.isDwelling,
             isRunning = uiState.isRunning,

@@ -92,6 +92,7 @@ dependencies {
 
     // AndroidX Core
     implementation(libs.androidx.core.ktx)
+    implementation(libs.lunar)
     implementation(libs.androidx.activity.compose)
 
     // Lifecycle

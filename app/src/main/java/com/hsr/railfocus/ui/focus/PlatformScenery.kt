@@ -47,6 +47,15 @@ internal fun PlatformScenery(
     }
     StationLayer(cabin, phase, reach = 1f) {
         onPlatformGrid(cabin) { width -> drawWaitingHall(width, colors) }
+        sky.zodiac?.let { zodiac ->
+            // 固定在候车厅玻璃上，不跟着雨棚走。横屏只拉开间距，菱形和字面保持原比例。
+            val stretch = cabin.pitch / SEAT_PITCH
+            val width = SEATS_START + (cabin.width - SEATS_START) / stretch
+            for (pane in 1 until (width / 36f).toInt() step 5) {
+                val center = SEATS_START + (pane * 36f + 18f - SEATS_START) * stretch
+                drawZodiacSeal(center, 89f, 24f, zodiac, sky.night, leftward)
+            }
+        }
     }
     // 雨雪落在站厅和雨棚之间，不扫过站名。
     precipitation()
@@ -80,8 +89,9 @@ private fun StationLayer(
     }
 }
 
-private class PlatformColors(private val sky: WindowScenery) {
+private class PlatformColors(val sky: WindowScenery) {
     val night = sky.night
+    val springFestival = sky.springFestival
     private val tint = when {
         sky.rain > 0 -> 0.18f + sky.rain * 0.055f
         sky.snow > 0 -> 0.21f
@@ -184,12 +194,28 @@ private fun DrawScope.drawStationSigns(
     lettering.textSize = 15.5f
     val measured = lettering.measureText(platform.name).coerceAtLeast(1f)
     for ((i, x) in cabin.windowStarts.withIndex()) {
-        if (i % 2 != 0) continue
         val window = cabin.windowWidth(x)
+        if (i % 2 != 0) {
+            if (c.springFestival) {
+                val hook = x + window * 0.7f
+                festivalLantern(hook, 43f, 14f, c.sky)
+                festivalLantern(hook + 14f, 43f, 9f, c.sky)
+            }
+            continue
+        }
         val signWidth = (measured + 26f).coerceIn(76f, 140f).coerceAtMost(window - 8f)
         val textWidth = minOf(measured, signWidth - 10f)
         lettering.textSize = 15.5f * textWidth / measured
         val center = x + signCenter(window, textWidth, platform.signSeed, i)
+        if (c.springFestival) {
+            // 挂在雨棚下，选站牌留白较宽的一侧。窄窗放不下时留给站名。
+            val lantern = if (center > x + window / 2f) x + 28f else x + window - 28f
+            if (abs(lantern - center) > signWidth / 2f + 11f) {
+                festivalLantern(lantern, 43f, 14f, c.sky)
+                val small = if (lantern < center) lantern - 14f else lantern + 14f
+                festivalLantern(small, 43f, 9f, c.sky)
+            }
+        }
         drawStationSign(center, signWidth, platform.name, lettering, leftward, c)
     }
 }

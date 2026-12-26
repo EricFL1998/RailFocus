@@ -23,8 +23,10 @@ vico = "3.2.3"
 mockk = "1.14.11"
 googleFonts = "1.7.8"
 glance = "1.1.0"
+lunar = "1.7.8"
 
 [libraries]
+lunar = { group = "cn.6tail", name = "lunar", version.ref = "lunar" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 # Testing
 junit = { group = "junit", name = "junit", version.ref = "junit" }

@@ -17,8 +17,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import com.hsr.railfocus.domain.model.WindowLandscape.CITY
 import com.hsr.railfocus.domain.model.WindowLandscape.TUNNEL
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /** 整段风景固定在沿线坐标中。每跨过一块画布才更新可见列表，其余帧只平移已绘制的图层。 */
 @Composable
@@ -83,8 +85,22 @@ internal fun WindowStrip(
     }
 }
 
-private fun DrawScope.drawPiece(piece: WindowPiece, sky: WindowScenery, depth: SceneryDepth) {
+private fun DrawScope.drawPiece(piece: WindowPiece, palette: WindowScenery, depth: SceneryDepth) {
+    // 狭窄的山谷和水乡只保留建筑，避免把门上的福字和檐下灯笼挤成细线。
+    val artWidth = if (piece.from == piece.to) SCENERY_WIDTH else JUNCTION_WIDTH
+    val sky = if (depth == SceneryDepth.MIDDLE && palette.springFestival && piece.width < artWidth * 0.7f) {
+        palette.copy(zodiac = null)
+    } else palette
     when {
+        // 短城市段按实际宽度选取整栋楼，避免把整片天际线挤成一串细线。
+        piece.from == CITY && piece.to == CITY && depth == SceneryDepth.FAR && piece.width < SCENERY_WIDTH -> {
+            val buildings = (piece.width / 32f).roundToInt().coerceAtLeast(1)
+            clipRect(left = -0.5f, right = piece.width + 0.5f) {
+                scale(piece.width / (32f * buildings), 1f, Offset.Zero) {
+                    drawLandscapeTile(CITY, sky, depth, piece.landmark)
+                }
+            }
+        }
         piece.from == piece.to -> scale(piece.width / SCENERY_WIDTH, 1f, Offset.Zero) {
             drawLandscapeTile(piece.from, sky, depth, piece.landmark)
         }

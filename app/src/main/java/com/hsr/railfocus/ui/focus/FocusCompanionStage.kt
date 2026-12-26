@@ -183,6 +183,8 @@ internal fun FocusCarriageDiorama(
     previewWalkerSessionId: String? = null,
     platform: CarriagePlatform? = null,
     windowPosition: WindowPosition? = null,
+    zodiac: SpringZodiac? = null,
+    firework: Int? = null,
     speedKmh: Float = 0f,
     leftward: Boolean = false,
     coach: HsrCoachClass = HsrCoachClass.SECOND,
@@ -459,12 +461,17 @@ internal fun FocusCarriageDiorama(
                     scroll = { stillPhase ?: sceneryScroll },
                     clock = { if (reduceMotion) 0L else clockMs },
                     track = windowPosition?.track,
+                    zodiac = zodiac,
+                    firework = firework,
                     anchor = cabin.sceneX(seatCenter(seating.ownColumn)),
                     platform = platform,
                     isRunning = isRunning,
                     leftward = leftward,
                 )
-                CarriageCanvas(cabin) { drawCabinShell(palette, cabin) }
+                CarriageCanvas(cabin) {
+                    drawCabinShell(palette, cabin)
+                    if (zodiac != null) drawFestivalKnots(cabin, palette.dark)
+                }
                 CarriageCanvas(cabin) {
                     val preview = previewDoorOpen?.coerceIn(0f, 1f)
                     drawCabinDoor(cabin.rearDoorX, preview ?: rearDoorOpen, palette)

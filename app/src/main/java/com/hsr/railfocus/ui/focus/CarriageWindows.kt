@@ -34,7 +34,14 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** 天色由行程所在地决定。深色主题只降低白天窗景的亮度。 */
-internal data class WindowScenery(val weather: WeatherCondition, val night: Boolean, private val darkTheme: Boolean) {
+internal data class WindowScenery(
+    val weather: WeatherCondition,
+    val night: Boolean,
+    private val darkTheme: Boolean,
+    val zodiac: SpringZodiac? = null,
+    val leftward: Boolean = false,
+) {
+    val springFestival get() = zodiac != null
     val clear = weather == WeatherCondition.CLEAR
     val cloudy = weather == WeatherCondition.CLOUDY
     val thunder = weather == WeatherCondition.THUNDER_SHOWER
@@ -121,6 +128,8 @@ internal fun CarriageWindows(
     leftward: Boolean,
     track: WindowTrack? = remember { WindowTrack(listOf(WindowLandscape.MOUNTAINS)) },
     anchor: Float = 0f,
+    zodiac: SpringZodiac? = null,
+    firework: Int? = null,
 ) {
     val weatherPalette = remember(weather, isNight, darkTheme) {
         WindowScenery(weather ?: WeatherCondition.UNKNOWN, isNight, darkTheme)
@@ -145,8 +154,16 @@ internal fun CarriageWindows(
         },
     ) {
         // 天气只负责天色与降水，沿途各段地形都在同一卷轴上。
-        Crossfade(weatherPalette, animationSpec = tween(if (reduceMotion) 0 else 680), label = "carriage_weather") { sky ->
+        Crossfade(weatherPalette, animationSpec = tween(if (reduceMotion) 0 else 680), label = "carriage_weather") { palette ->
+            val sky = remember(palette, zodiac, leftward) {
+                if (zodiac == null) palette else palette.copy(zodiac = zodiac, leftward = leftward)
+            }
             CarriageCanvas(cabin) { drawSky(cabin, sky) }
+            if (firework != null && sky.springFestival && !reduceMotion && sky.night &&
+                sky.mist == 0f && sky.rain == 0 && sky.snow <= 1
+            ) {
+                FestivalFirework(firework, cabin, anchor, scroll, clock)
+            }
             if (track != null) {
                 for (depth in SceneryDepth.entries) {
                     WindowStrip(track.strip(depth), sky, cabin, anchor, tilt, travel, scroll, depth)
