@@ -1,11 +1,18 @@
 package com.hsr.railfocus.ui.home.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -13,9 +20,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,8 +39,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Insights
@@ -73,7 +85,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -91,9 +107,12 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.HistoryViewModel
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.pressScale
 import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 
 /**
@@ -146,9 +165,9 @@ fun DataContent(
             onAllJourneysClick = onAllJourneysClick,
         )
 
-        // 2. 近期专注趋势图
-        WeeklyFocusChart(
-            data = stats.weeklyFocus,
+        // 2. 月度旅程热力图（GitHub 风格，按月展示、颜色深浅随旅行时长变化，新到省份在方块内标简称）
+        MonthlyJourneyHeatmapCard(
+            heatmapByMonth = stats.monthlyHeatmap,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -509,11 +528,36 @@ private fun DailyGoalCard(
     }
 }
 
+private val HEATMAP_WEEKDAYS = listOf("一", "二", "三", "四", "五", "六", "日")
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WeeklyFocusChart(
-    data: List<Pair<String, Int>>,
+private fun MonthlyJourneyHeatmapCard(
+    heatmapByMonth: Map<YearMonth, MonthlyHeatmapMonth>,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
+    val reduceMotion = LocalReduceMotion.current
+    val today = remember { LocalDate.now() }
+    val currentMonth = remember(today) { YearMonth.from(today) }
+    var selectedMonth by remember { mutableStateOf(currentMonth) }
+    var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
+
+    val monthData = heatmapByMonth[selectedMonth]
+    val canGoNext = selectedMonth < currentMonth
+
+    val emptyColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val levelColors = remember(emptyColor, primaryColor) {
+        listOf(
+            emptyColor,
+            lerp(emptyColor, primaryColor, 0.24f),
+            lerp(emptyColor, primaryColor, 0.48f),
+            lerp(emptyColor, primaryColor, 0.74f),
+            primaryColor,
+        )
+    }
+
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
@@ -524,206 +568,392 @@ private fun WeeklyFocusChart(
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            // 标题栏 + 月份切换胶囊
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Surface(
-                    modifier = Modifier.size(34.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Insights,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                    Surface(
+                        modifier = Modifier.size(34.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.data_recent_focus),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+
+                // 月份切换器：< 2026年12月 >
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedMonth = selectedMonth.minusMonths(1)
+                                    selectedDate = null
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = stringResource(R.string.data_heatmap_prev_month),
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        Text(
+                            text = stringResource(
+                                R.string.data_heatmap_month_label,
+                                selectedMonth.year,
+                                selectedMonth.monthValue,
+                            ),
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(enabled = selectedMonth != currentMonth) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedMonth = currentMonth
+                                    selectedDate = null
+                                }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = canGoNext) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedMonth = selectedMonth.plusMonths(1)
+                                    selectedDate = null
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = stringResource(R.string.data_heatmap_next_month),
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                    alpha = if (canGoNext) 1f else 0.3f,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 星期表头（周一 ~ 周日）
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                HEATMAP_WEEKDAYS.forEach { dayName ->
+                    Text(
+                        text = dayName,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+
+            // 月度 GitHub 风格热力方块网格（含 1.35s 逐格落入弹性动画）
+            AnimatedContent(
+                targetState = selectedMonth,
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    val enterSlide = slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) {
+                        if (forward) it / 4 else -it / 4
+                    } + fadeIn(tween(200))
+                    val exitSlide = slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) {
+                        if (forward) -it / 4 else it / 4
+                    } + fadeOut(tween(150))
+                    enterSlide togetherWith exitSlide
+                },
+                label = "monthly_heatmap_switch",
+            ) { displayMonth ->
+                val displayData = heatmapByMonth[displayMonth]
+                val daysInMonth = displayMonth.lengthOfMonth()
+                val leadingEmpty = displayMonth.atDay(1).dayOfWeek.value - 1
+                val totalSlots = ((leadingEmpty + daysInMonth + 6) / 7) * 7
+                val rowCount = totalSlots / 7
+
+                // 单个线性驱动进度，在绘制阶段按日序错峰弹出全部方块（总时长 1.35s，无每帧重组开销）
+                val revealProgress = remember(displayMonth, reduceMotion) {
+                    Animatable(if (reduceMotion) 1f else 0f)
+                }
+                LaunchedEffect(displayMonth, reduceMotion) {
+                    if (reduceMotion) {
+                        revealProgress.snapTo(1f)
+                    } else {
+                        revealProgress.snapTo(0f)
+                        revealProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 1350, easing = LinearEasing),
                         )
                     }
                 }
-                Text(
-                    text = stringResource(R.string.data_recent_focus),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
-
-            if (data.isEmpty()) {
-                EmptyHint(
-                    text = stringResource(R.string.data_no_data),
-                    icon = Icons.Default.Insights,
-                    hint = stringResource(R.string.data_recent_focus_empty),
-                )
-            } else {
-                val maxMinutes = (data.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
-                val barColor = MaterialTheme.colorScheme.primary
-                val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                val animRatio = remember(data) { Animatable(0f) }
-                LaunchedEffect(data) {
-                    animRatio.animateTo(1f, animationSpec = tween(650, easing = FastOutSlowInEasing))
-                }
 
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(144.dp),
-                    ) {
-                        val width = size.width
-                        val height = size.height
-                        val spacing = width / data.size
-                        // 上下预留安全边距，数据点与光晕不会贴边裁切
-                        val topPad = 14.dp.toPx()
-                        val baseline = height - 6.dp.toPx()
-                        val usableHeight = (baseline - topPad).coerceAtLeast(1f)
-                        val currentRatio = animRatio.value
+                    for (row in 0 until rowCount) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            for (col in 0 until 7) {
+                                val slot = row * 7 + col
+                                val dayOfMonth = slot - leadingEmpty + 1
+                                if (dayOfMonth in 1..daysInMonth) {
+                                    val dayIndex = dayOfMonth - 1
+                                    val date = displayMonth.atDay(dayOfMonth)
+                                    val dayInfo = displayData?.days?.get(date)
+                                    val level = (dayInfo?.intensityLevel ?: 0).coerceIn(0, 4)
+                                    val tileColor = levelColors[level]
+                                    val isToday = date == today
+                                    val isSelected = date == selectedDate
+                                    val newProvinces = dayInfo?.newlyArrivedProvinces.orEmpty()
+                                    val provinceBadgeText = newProvinces.firstOrNull()?.shortCode
+                                    val badgeContentColor = if (tileColor.luminance() > 0.48f) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    }
+                                    val tileShape = RoundedCornerShape(9.dp)
 
-                        // 柔和水平参考线，让单点与多点趋势都有清晰视觉基准
-                        for (step in 0..2) {
-                            val gy = topPad + usableHeight * (step / 2f)
-                            drawLine(
-                                color = guideColor,
-                                start = Offset(0f, gy),
-                                end = Offset(width, gy),
-                                strokeWidth = 1.dp.toPx(),
-                            )
-                        }
-
-                        val points = data.mapIndexed { index, (_, value) ->
-                            val x = index * spacing + spacing / 2f
-                            val ratio = (value.toFloat() / maxMinutes).coerceIn(0f, 1f)
-                            val y = baseline - (ratio * usableHeight * currentRatio)
-                            Offset(x, y)
-                        }
-
-                        if (points.size >= 2) {
-                            // 多点：平滑三次贝塞尔曲线 + 渐变面积填充
-                            val curvePath = Path().apply {
-                                moveTo(points.first().x, points.first().y)
-                                for (i in 0 until points.lastIndex) {
-                                    val p0 = points[i]
-                                    val p1 = points[i + 1]
-                                    val midX = (p0.x + p1.x) * 0.5f
-                                    cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .graphicsLayer {
+                                                val progress = revealProgress.value
+                                                if (progress < 1f) {
+                                                    val tileWindow = 0.24f
+                                                    val maxIndex = (daysInMonth - 1).coerceAtLeast(1)
+                                                    val start = (dayIndex.toFloat() / maxIndex) * (1f - tileWindow)
+                                                    val localT = ((progress - start) / tileWindow).coerceIn(0f, 1f)
+                                                    val u = localT - 1f
+                                                    val tension = 1.6f
+                                                    val pop = u * u * ((tension + 1f) * u + tension) + 1f
+                                                    val tileScale = 0.58f + 0.42f * pop
+                                                    scaleX = tileScale
+                                                    scaleY = tileScale
+                                                    translationY = (1f - pop.coerceAtMost(1.06f)) * -8.dp.toPx()
+                                                    alpha = (localT * 1.6f).coerceIn(0f, 1f)
+                                                }
+                                            }
+                                            .clip(tileShape)
+                                            .background(tileColor, tileShape)
+                                            .then(
+                                                when {
+                                                    isSelected -> Modifier.border(
+                                                        width = 2.dp,
+                                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                                        shape = tileShape,
+                                                    )
+                                                    isToday -> Modifier.border(
+                                                        width = 1.5.dp,
+                                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                                        shape = tileShape,
+                                                    )
+                                                    else -> Modifier
+                                                },
+                                            )
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                selectedDate = if (selectedDate == date) null else date
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (provinceBadgeText != null) {
+                                            Text(
+                                                text = provinceBadgeText,
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontSize = 14.sp,
+                                                    lineHeight = 16.sp,
+                                                ),
+                                                fontWeight = FontWeight.Black,
+                                                color = badgeContentColor,
+                                                maxLines = 1,
+                                            )
+                                            if (newProvinces.size > 1) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(3.5.dp)
+                                                        .size(4.dp)
+                                                        .background(badgeContentColor.copy(alpha = 0.85f), CircleShape),
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Spacer(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f),
+                                    )
                                 }
                             }
-                            val areaPath = Path().apply {
-                                addPath(curvePath)
-                                lineTo(points.last().x, baseline)
-                                lineTo(points.first().x, baseline)
-                                close()
-                            }
-
-                            drawPath(
-                                path = areaPath,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        barColor.copy(alpha = 0.28f),
-                                        barColor.copy(alpha = 0.02f)
-                                    ),
-                                    startY = topPad,
-                                    endY = baseline
-                                )
-                            )
-
-                            drawPath(
-                                path = curvePath,
-                                color = barColor,
-                                style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
-                                alpha = 0.92f
-                            )
-
-                            points.forEach { point ->
-                                drawCircle(
-                                    color = Color.White,
-                                    radius = 4.5.dp.toPx(),
-                                    center = point
-                                )
-                                drawCircle(
-                                    color = barColor,
-                                    radius = 4.5.dp.toPx(),
-                                    center = point,
-                                    style = Stroke(width = 2.2.dp.toPx())
-                                )
-                            }
-                        } else if (points.size == 1) {
-                            // 单次旅程态：绘制 Material 3 Expressive 渐变圆角立柱 + 柔光高亮点，避免画布空白
-                            val pt = points.first()
-                            val barWidth = 34.dp.toPx()
-                            val barHeight = (baseline - pt.y).coerceAtLeast(8.dp.toPx())
-                            drawRoundRect(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        barColor.copy(alpha = 0.34f),
-                                        barColor.copy(alpha = 0.06f),
-                                    ),
-                                    startY = pt.y,
-                                    endY = baseline,
-                                ),
-                                topLeft = Offset(pt.x - barWidth / 2f, pt.y),
-                                size = androidx.compose.ui.geometry.Size(barWidth, barHeight),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f, barWidth / 2f),
-                            )
-                            drawLine(
-                                color = barColor.copy(alpha = 0.55f),
-                                start = Offset(pt.x, pt.y),
-                                end = Offset(pt.x, baseline),
-                                strokeWidth = 3.dp.toPx(),
-                                cap = StrokeCap.Round,
-                            )
-                            drawCircle(
-                                color = barColor.copy(alpha = 0.22f),
-                                radius = 12.dp.toPx(),
-                                center = pt,
-                            )
-                            drawCircle(
-                                color = Color.White,
-                                radius = 5.5.dp.toPx(),
-                                center = pt,
-                            )
-                            drawCircle(
-                                color = barColor,
-                                radius = 5.5.dp.toPx(),
-                                center = pt,
-                                style = Stroke(width = 2.5.dp.toPx()),
-                            )
                         }
                     }
+                }
+            }
 
-                    // X 轴标签：日期 + 时长（等宽数字），单点与多点均直观可读
-                    Row(
+            // 点选日期详情条（点击任意方块展开/收起）
+            val activeSelectedDate = selectedDate?.takeIf { YearMonth.from(it) == selectedMonth }
+            AnimatedVisibility(visible = activeSelectedDate != null) {
+                activeSelectedDate?.let { date ->
+                    val dayInfo = monthData?.days?.get(date)
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceAround,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
-                        data.forEach { (label, minutes) ->
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = "${minutes}m",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    maxLines = 1,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                                )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = if (dayInfo == null || dayInfo.journeyCount == 0) {
+                                    stringResource(
+                                        R.string.data_heatmap_day_empty,
+                                        date.monthValue,
+                                        date.dayOfMonth,
+                                    )
+                                } else {
+                                    stringResource(
+                                        R.string.data_heatmap_day_summary,
+                                        date.monthValue,
+                                        date.dayOfMonth,
+                                        dayInfo.journeyCount,
+                                        dayInfo.totalMinutes,
+                                        dayInfo.totalDistanceKm.toInt(),
+                                    )
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+
+                            val unlocked = dayInfo?.newlyArrivedProvinces.orEmpty()
+                            if (unlocked.isNotEmpty()) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    unlocked.forEach { province ->
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        ) {
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.data_heatmap_day_new_province,
+                                                    province.fullName,
+                                                ),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
+                }
+            }
+
+            // 底部：本月汇总 + GitHub 风格色阶图例
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    val monthJourneys = monthData?.totalJourneys ?: 0
+                    val monthMinutes = monthData?.totalMinutes ?: 0
+                    val monthNewProvinces = monthData?.newlyUnlockedCount ?: 0
+                    Text(
+                        text = if (monthJourneys == 0) {
+                            stringResource(R.string.data_recent_focus_empty)
+                        } else {
+                            val base = stringResource(
+                                R.string.data_heatmap_month_summary,
+                                monthJourneys,
+                                monthMinutes,
+                            )
+                            if (monthNewProvinces > 0) {
+                                base + stringResource(R.string.data_heatmap_month_new_provinces, monthNewProvinces)
+                            } else {
+                                base
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.data_heatmap_legend_less),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    )
+                    levelColors.forEach { color ->
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(color),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.data_heatmap_legend_more),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    )
                 }
             }
         }
@@ -1118,7 +1348,7 @@ data class DataStats(
     val chinaCrossings: Double,
     val averageFocusMinutes: Int,
     val streakDays: Int,
-    val weeklyFocus: List<Pair<String, Int>>,
+    val monthlyHeatmap: Map<YearMonth, MonthlyHeatmapMonth>,
     val topDestinations: List<Pair<String, Int>>,
 )
 
@@ -1133,17 +1363,7 @@ private fun calculateDataStats(records: List<com.hsr.railfocus.domain.model.Jour
     val equatorLoops = if (totalDistanceKm > 0) totalDistanceKm / 40075.0 else 0.0
     val chinaCrossings = if (totalDistanceKm > 0) totalDistanceKm / 5500.0 else 0.0
 
-    val weeklyFocus = records
-        .asSequence()
-        .sortedByDescending { it.completedAt ?: it.createdAt }
-        .take(7)
-        .toList()
-        .reversed()
-        .map { record ->
-            val date = java.text.SimpleDateFormat("MM/dd", Locale.CHINA)
-                .format(java.util.Date(record.completedAt ?: record.createdAt))
-            date to record.actualDurationMin
-        }
+    val monthlyHeatmap = buildHeatmapByMonth(records)
 
     val topDestinations = records
         .groupingBy { it.endStation.city }
@@ -1181,7 +1401,7 @@ private fun calculateDataStats(records: List<com.hsr.railfocus.domain.model.Jour
         chinaCrossings = chinaCrossings,
         averageFocusMinutes = averageFocusMinutes,
         streakDays = streakDays,
-        weeklyFocus = weeklyFocus,
+        monthlyHeatmap = monthlyHeatmap,
         topDestinations = topDestinations,
     )
 }
