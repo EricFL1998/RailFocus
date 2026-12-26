@@ -182,8 +182,11 @@ fun HomeScreen(
     var lastRouteSegments by remember { mutableStateOf<List<List<com.hsr.railfocus.util.GeoPoint>>>(emptyList()) }
     LaunchedEffect(phase, timeSelectionUiState.selectedDestination, timeSelectionUiState.selectedRouteSegments) {
         if (phase == HomePhase.JourneySelection) {
-            timeSelectionUiState.selectedDestination?.pathStations?.let { lastRouteStations = it }
-            if (timeSelectionUiState.selectedRouteSegments.isNotEmpty()) {
+            val dest = timeSelectionUiState.selectedDestination
+            dest?.pathStations?.let { lastRouteStations = it }
+            if (dest?.isJustGo == true) {
+                lastRouteSegments = emptyList()
+            } else if (timeSelectionUiState.selectedRouteSegments.isNotEmpty()) {
                 lastRouteSegments = timeSelectionUiState.selectedRouteSegments
             }
         }
@@ -958,9 +961,6 @@ private fun RouteSelectionState(
         searchResults = searchResults,
         onBack = onDismiss,
         onStartFocus = onStartJourney,
-        onStartJustGo = {
-            onStartJourney(DestinationOption.justGo(timeSelectionUiState.startStation))
-        },
         onShowStationSearch = { },
         onSearchQueryChanged = timeSelectionViewModel::onSearchQueryChanged,
         onStationSelected = { station -> timeSelectionViewModel.updateStartStation(station) },

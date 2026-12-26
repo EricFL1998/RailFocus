@@ -157,7 +157,7 @@ private fun DestinationSnapPicker(
         state = pagerState,
         pageSize = PageSize.Fixed(pageWidth),
         contentPadding = PaddingValues(horizontal = centerPadding),
-        beyondViewportPageCount = 1,
+        beyondViewportPageCount = 2,
         flingBehavior = PagerDefaults.flingBehavior(
             state = pagerState,
             snapPositionalThreshold = 0.5f,
@@ -275,6 +275,19 @@ fun DestinationBox(
         ),
         shape = cardShape,
     ) {
+        val unknownMark = stringResource(R.string.just_go_unknown_mark)
+        val stationLabel = if (destination.isJustGo) unknownMark else destination.station.name
+        val durationLabel = if (destination.isJustGo) {
+            stringResource(R.string.selection_just_go)
+        } else {
+            formatDurationFull(destination.travelTimeMinutes)
+        }
+        val distanceLabel = if (destination.isJustGo) {
+            unknownMark + stringResource(R.string.history_unit_km)
+        } else {
+            String.format(java.util.Locale.CHINA, "%.0f", destination.distance) + stringResource(R.string.history_unit_km)
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -284,7 +297,7 @@ fun DestinationBox(
         ) {
             // 车站名称
             Text(
-                text = destination.station.name,
+                text = stationLabel,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
                 color = contentColor,
@@ -298,7 +311,7 @@ fun DestinationBox(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = formatDurationFull(destination.travelTimeMinutes),
+                    text = durationLabel,
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = if (isSelected) {
                         MaterialTheme.colorScheme.onPrimary
@@ -309,7 +322,7 @@ fun DestinationBox(
                     maxLines = 1
                 )
                 Text(
-                    text = String.format(java.util.Locale.CHINA, "%.0f", destination.distance) + stringResource(R.string.history_unit_km),
+                    text = distanceLabel,
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = secondaryContentColor,
                     maxLines = 1,
