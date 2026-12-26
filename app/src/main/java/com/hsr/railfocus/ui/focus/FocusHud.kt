@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -222,6 +223,7 @@ fun FocusHud(
     state: FocusSessionUiState,
     showFullMetrics: Boolean = false,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val isApproaching = if (state.isJustGo) {
@@ -246,37 +248,45 @@ fun FocusHud(
         label = "timer_alpha",
     )
 
+    val showSpeed = showFullMetrics && !state.isDwelling && !state.isPaused
+    val timer: @Composable () -> Unit = {
+        ExpressiveCountdownText(
+            remainingSeconds = if (state.isJustGo) state.elapsedSeconds else state.remainingSeconds,
+            reduceMotion = reduceMotion,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSizeSp = if (compact) 32f else 66f,
+            modifier = Modifier.graphicsLayer { alpha = timerAlpha },
+        )
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(if (compact) 22.dp else 32.dp),
         color = cardColor,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 6.dp,
+        shadowElevation = if (compact) 2.dp else 6.dp,
         tonalElevation = 2.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(
+                    horizontal = if (compact) 16.dp else 24.dp,
+                    vertical = if (compact) 8.dp else 20.dp,
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // 1. 顶部起终点与发到时刻语境行
+            // 横屏将计时器放在站名之间，保留同一套发到时刻、进度和停靠状态。
             ContextLineRow(
                 state = state,
-                showSpeedChip = showFullMetrics && !state.isDwelling && !state.isPaused,
+                showSpeedChip = showSpeed,
+                centerTimer = if (compact) timer else null,
             )
 
-            Spacer(Modifier.height(10.dp))
-
-            // 2. 视觉主角：等宽数字大计时器（常规模式倒计时 / Just Go 模式正计时）
-            ExpressiveCountdownText(
-                remainingSeconds = if (state.isJustGo) state.elapsedSeconds else state.remainingSeconds,
-                reduceMotion = reduceMotion,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.graphicsLayer { alpha = timerAlpha },
-            )
-
-            Spacer(Modifier.height(14.dp))
+            if (!compact) {
+                Spacer(Modifier.height(10.dp))
+                timer()
+                Spacer(Modifier.height(14.dp))
+            }
 
             // 3. Material 3 Expressive 动态波浪铁轨进度条（Just Go 按当前区间推进）
             ExpressiveWavyRailProgress(
@@ -294,14 +304,14 @@ fun FocusHud(
                 showFullMetrics && totalKm > 0 || isApproaching || state.isPaused
             }
             AnimatedVisibility(
-                visible = showSubRow,
+                visible = showSubRow || (compact && showSpeed),
                 enter = fadeIn(tween(Motion.Fast)) + expandVertically(tween(Motion.Base)),
                 exit = fadeOut(tween(Motion.Fast)) + shrinkVertically(tween(Motion.Base)),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp),
+                        .padding(top = if (compact) 2.dp else 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -325,6 +335,7 @@ fun FocusHud(
                             Spacer(Modifier.width(1.dp))
                         }
 
+                        if (compact && showSpeed) SpeedChip(state.currentSpeed)
                         when {
                             state.isPaused -> {
                                 Surface(
@@ -376,6 +387,7 @@ fun FocusHud(
                             Spacer(Modifier.width(1.dp))
                         }
 
+                        if (compact && showSpeed) SpeedChip(state.currentSpeed)
                         when {
                             state.isPaused -> {
                                 Surface(
@@ -496,6 +508,7 @@ private fun AnimatedDigit(
 private fun ContextLineRow(
     state: FocusSessionUiState,
     showSpeedChip: Boolean,
+    centerTimer: (@Composable () -> Unit)? = null,
 ) {
     val unknownMark = stringResource(R.string.just_go_unknown_mark)
     val startTime = rememberClockLabel(
@@ -515,6 +528,19 @@ private fun ContextLineRow(
         )
     }
     val endStationDisplay = if (state.isJustGo) unknownMark else state.endStation.displayName
+
+    if (centerTimer != null) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CompactStation(state.startStation.displayName, startTime, Modifier.weight(1f), Alignment.Start)
+            centerTimer()
+            CompactStation(endStationDisplay, endTime, Modifier.weight(1f), Alignment.End)
+        }
+        return
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -542,19 +568,7 @@ private fun ContextLineRow(
         }
 
         if (showSpeedChip) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            ) {
-                Text(
-                    text = "${state.currentSpeed.roundToInt()} ${stringResource(R.string.focus_speed_unit)}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                )
-            }
+            SpeedChip(state.currentSpeed)
         } else {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -586,6 +600,38 @@ private fun ContextLineRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun CompactStation(name: String, time: String, modifier: Modifier, alignment: Alignment.Horizontal) {
+    Column(modifier, horizontalAlignment = alignment) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            autoSize = TextAutoSize.StepBased(10.sp, 14.sp, 0.5.sp),
+            textAlign = if (alignment == Alignment.End) TextAlign.End else TextAlign.Start,
+        )
+        Text(text = time, style = ContextLine, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SpeedChip(speed: Float) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.padding(horizontal = 8.dp),
+    ) {
+        Text(
+            text = "${speed.roundToInt()} ${stringResource(R.string.focus_speed_unit)}",
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+        )
     }
 }
 

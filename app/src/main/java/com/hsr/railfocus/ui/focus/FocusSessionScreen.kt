@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.hsr.railfocus.R
+import com.hsr.railfocus.domain.model.PassengerSyncState
 import com.hsr.railfocus.service.FocusTimerService
 import com.hsr.railfocus.ui.components.CompletionOverlay
 import com.hsr.railfocus.ui.components.MapLibreView
@@ -73,7 +75,7 @@ import kotlin.math.roundToInt
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun FocusSessionScreen(
+internal fun FocusSessionScreen(
     onBackHome: () -> Unit,
     destinationJson: String,
     sharedTransitionScope: SharedTransitionScope,
@@ -81,6 +83,7 @@ fun FocusSessionScreen(
     showMap: Boolean = true,
     onNavigateToAuth: () -> Unit = {},
     viewModel: FocusSessionViewModel = hiltViewModel(),
+    carriageMode: CarriageMode? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val passengerSyncState by viewModel.passengerSyncState.collectAsStateWithLifecycle()
@@ -91,9 +94,9 @@ fun FocusSessionScreen(
     val context = LocalContext.current
     val view = LocalView.current
 
-    var showStopConfirm by remember { mutableStateOf(false) }
-    var pureModeOverride by remember { mutableStateOf<Boolean?>(null) }
-    var carriageExpanded by remember { mutableStateOf(false) }
+    var showStopConfirm by rememberSaveable { mutableStateOf(false) }
+    var pureModeOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var carriageExpanded by rememberSaveable { mutableStateOf(false) }
     var chromeAlpha by remember { mutableFloatStateOf(1f) }
 
     val reduceMotion = LocalReduceMotion.current
@@ -126,8 +129,8 @@ fun FocusSessionScreen(
 
     val isPureMode = pureModeOverride ?: (focusDensity == "pure")
     val isFullDensity = focusDensity == "full"
-    val isCarriageSyncDisabled = passengerSyncState is com.hsr.railfocus.domain.model.PassengerSyncState.Disabled
-    val isTopPanelExpanded = carriageExpanded
+    val isCarriageSyncDisabled = passengerSyncState is PassengerSyncState.Disabled
+    val mode = carriageMode ?: rememberCarriageMode(uiState)
 
     // 屏幕常亮（同时尊重全局设置与专注场景配置）
     val shouldKeepScreenOn = (keepScreenOnEnabled && (uiState.focusType?.keepScreenOn ?: true)) && uiState.isRunning
@@ -163,7 +166,9 @@ fun FocusSessionScreen(
     PredictiveBackHandler { progressFlow ->
         try {
             progressFlow.collect { _ -> }
-            if (uiState.isCompleted || uiState.isStopped) {
+            if (mode.landscape) {
+                mode.onRotate()
+            } else if (uiState.isCompleted || uiState.isStopped) {
                 onBackHome()
             } else if (uiState.canAlightAtStation) {
                 viewModel.completeJustGo()
@@ -176,8 +181,47 @@ fun FocusSessionScreen(
     }
 
     val routeStations = uiState.path?.path ?: emptyList()
+    val seating = remember(uiState.journeyId, uiState.coach, uiState.seatNumber) {
+        CarriageSeating(uiState.coach, uiState.seatNumber)
+    }
+    val weather = hiltViewModel<MapWeatherViewModel>()
+    val coordinates by weather.coordinates.collectAsStateWithLifecycle()
+    val isNight = rememberNightAt(coordinates)
+    val carriage: @Composable () -> Unit = {
+        if (!isCarriageSyncDisabled) {
+            LaunchedEffect(viewModel, lifecycleOwner) {
+                lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.watchCarriage() }
+            }
+        }
+        val condition by weather.condition.collectAsStateWithLifecycle()
+        FocusCarriageDiorama(
+            syncState = passengerSyncState,
+            coach = uiState.coach,
+            seating = seating,
+            seatNumber = uiState.seatNumber,
+            leftward = uiState.isCarriageLeftward,
+            isDwelling = uiState.isDwelling,
+            isRunning = uiState.isRunning,
+            weather = condition,
+            isNight = isNight,
+            onNavigateToAuth = onNavigateToAuth,
+            onRetry = viewModel::refreshCompanionRoom,
+            landscape = mode.landscape,
+            onRotate = mode.onRotate,
+            journeyPanel = {
+                FocusHud(state = uiState, showFullMetrics = isFullDensity, compact = true)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // 横放时直接进入车厢，不改变竖屏的面板展开状态和纯净模式。
+        if (mode.landscape) {
+            LandscapeCarriage(mode, isNight, carriage)
+            return@Box
+        }
+
         // 1. 独立路由模式才挂载地图；HomeScreen 托管时直接复用外层单一 MapLibreView
         if (showMap) {
             val startLatLng = remember(uiState.startStation.id) {
@@ -247,13 +291,10 @@ fun FocusSessionScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val seating = remember(uiState.journeyId, uiState.coach, uiState.seatNumber) {
-                    CarriageSeating(uiState.coach, uiState.seatNumber)
-                }
                 val companionAvatarSeeds = when (val s = passengerSyncState) {
-                    is com.hsr.railfocus.domain.model.PassengerSyncState.Active ->
+                    is PassengerSyncState.Active ->
                         s.snapshot.peers.sortedByDescending { it.isSelf }.take(3).map { it.avatarSeed }
-                    is com.hsr.railfocus.domain.model.PassengerSyncState.Offline ->
+                    is PassengerSyncState.Offline ->
                         s.lastSnapshot?.peers?.sortedByDescending { it.isSelf }?.take(3)?.map { it.avatarSeed }.orEmpty()
                     else -> emptyList()
                 }
@@ -262,7 +303,7 @@ fun FocusSessionScreen(
                 FocusTopStatusPill(
                     state = uiState,
                     showRouteToggle = canToggleTopPanel,
-                    isRouteExpanded = isTopPanelExpanded,
+                    isRouteExpanded = carriageExpanded,
                     onToggleRouteExpanded = {
                         val next = !carriageExpanded
                         carriageExpanded = next
@@ -277,7 +318,7 @@ fun FocusSessionScreen(
                 // 关闭同车同步时，顶部胶囊降级展开站序条；开启时直接展开纯净高铁车厢视图
                 if (isCarriageSyncDisabled) {
                     AnimatedVisibility(
-                        visible = isTopPanelExpanded && routeStations.size >= 2,
+                        visible = carriageExpanded && routeStations.size >= 2,
                         enter = fadeIn(tween(Motion.Base)) + expandVertically(tween(Motion.Base)),
                         exit = fadeOut(tween(Motion.Fast)) + shrinkVertically(tween(Motion.Fast)),
                     ) {
@@ -294,31 +335,11 @@ fun FocusSessionScreen(
                     }
                 } else {
                     AnimatedVisibility(
-                        visible = isTopPanelExpanded,
+                        visible = carriageExpanded,
                         enter = fadeIn(tween(Motion.Base)) + expandVertically(tween(Motion.Base)),
                         exit = fadeOut(tween(Motion.Fast)) + shrinkVertically(tween(Motion.Fast)),
                     ) {
-                        val lifecycle = LocalLifecycleOwner.current.lifecycle
-                        LaunchedEffect(viewModel, lifecycle) {
-                            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.watchCarriage() }
-                        }
-                        val weather = hiltViewModel<MapWeatherViewModel>()
-                        val condition by weather.condition.collectAsStateWithLifecycle()
-                        val coordinates by weather.coordinates.collectAsStateWithLifecycle()
-                        FocusCarriageDiorama(
-                            syncState = passengerSyncState,
-                            coach = uiState.coach,
-                            seating = seating,
-                            seatNumber = uiState.seatNumber,
-                            leftward = uiState.isCarriageLeftward,
-                            isDwelling = uiState.isDwelling,
-                            isRunning = uiState.isRunning,
-                            weather = condition,
-                            isNight = rememberNightAt(coordinates),
-                            onNavigateToAuth = onNavigateToAuth,
-                            onRetry = viewModel::refreshCompanionRoom,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        carriage()
                     }
                 }
             }
@@ -451,67 +472,67 @@ fun FocusSessionScreen(
                 onBackHome = onBackHome,
             )
         }
+    }
 
-        // 错误提示
-        uiState.error?.let { error ->
-            AlertDialog(
-                onDismissRequest = viewModel::dismissError,
-                confirmButton = {
-                    TextButton(onClick = viewModel::dismissError) {
-                        Text(stringResource(R.string.focus_ok))
-                    }
-                },
-                title = { Text(stringResource(R.string.focus_error_title)) },
-                text = { Text(error) },
-            )
-        }
+    // 错误提示
+    uiState.error?.let { error ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissError,
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissError) {
+                    Text(stringResource(R.string.focus_ok))
+                }
+            },
+            title = { Text(stringResource(R.string.focus_error_title)) },
+            text = { Text(error) },
+        )
+    }
 
-        // 取消旅程确认弹窗（Just Go 在中途下车提示作废；停靠车站时不会进入此弹窗）
-        if (showStopConfirm) {
-            val isJustGo = uiState.isJustGo
-            AlertDialog(
-                onDismissRequest = { showStopConfirm = false },
-                title = {
+    // 取消旅程确认弹窗（Just Go 在中途下车提示作废；停靠车站时不会进入此弹窗）
+    if (showStopConfirm) {
+        val isJustGo = uiState.isJustGo
+        AlertDialog(
+            onDismissRequest = { showStopConfirm = false },
+            title = {
+                Text(
+                    stringResource(
+                        if (isJustGo) R.string.just_go_midway_stop_title else R.string.focus_stop_confirm_title
+                    )
+                )
+            },
+            text = {
+                Text(
+                    stringResource(
+                        if (isJustGo) R.string.just_go_midway_stop_text else R.string.focus_stop_confirm_text
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showStopConfirm = false
+                        viewModel.stop()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
                     Text(
                         stringResource(
-                            if (isJustGo) R.string.just_go_midway_stop_title else R.string.focus_stop_confirm_title
+                            if (isJustGo) R.string.just_go_midway_stop_confirm else R.string.focus_stop_confirm
                         )
                     )
-                },
-                text = {
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStopConfirm = false }) {
                     Text(
                         stringResource(
-                            if (isJustGo) R.string.just_go_midway_stop_text else R.string.focus_stop_confirm_text
+                            if (isJustGo) R.string.just_go_keep_riding_btn else R.string.focus_stop_keep
                         )
                     )
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            showStopConfirm = false
-                            viewModel.stop()
-                        },
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                    ) {
-                        Text(
-                            stringResource(
-                                if (isJustGo) R.string.just_go_midway_stop_confirm else R.string.focus_stop_confirm
-                            )
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showStopConfirm = false }) {
-                        Text(
-                            stringResource(
-                                if (isJustGo) R.string.just_go_keep_riding_btn else R.string.focus_stop_keep
-                            )
-                        )
-                    }
-                },
-            )
-        }
+                }
+            },
+        )
     }
 }

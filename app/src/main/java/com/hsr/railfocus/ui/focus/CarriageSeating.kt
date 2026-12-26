@@ -33,10 +33,13 @@ internal fun HsrCoachClass.seatLanes(): List<SeatLane> {
 
 internal fun seatCenter(column: Int) = SEATS_START + (column + 0.5f) * SEAT_PITCH - 6f
 
-internal data class CarriageSeatSlot(val index: Int, val lanes: List<SeatLane>) {
+internal data class CarriageSeatSlot(
+    val index: Int,
+    val lanes: List<SeatLane>,
+    val x: Float = seatCenter(index / lanes.size),
+) {
     val column = index / lanes.size
     val row = lanes[index % lanes.size]
-    val x = seatCenter(column)
     val seated = CarriagePosition(x, row.z, row.scale, SpiritPose.SEATED)
 }
 

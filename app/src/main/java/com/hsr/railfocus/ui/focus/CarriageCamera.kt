@@ -4,6 +4,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -13,6 +15,9 @@ internal const val AISLE_HALF = 24f
 internal const val REAR_Z = -134f
 internal const val NEAR_Z = 90f
 internal const val AISLE_Z = 0f
+
+// 行李架上沿距画面顶部约 24 个车厢单位。侧视时为固定尺寸的控件留白。
+internal fun carriageTopInset(unit: Dp) = (42.dp / unit - 24f).coerceIn(0f, 40f)
 
 /** 局部坐标轴也保留齐次坐标 w，最后一步才做透视除法。 */
 internal class Projection(val u: Float, val v: Float, val w: Float) {
@@ -30,8 +35,10 @@ internal class CarriageCamera(
     val reveal: Float = CarriageOrbit(tilt).lift,
     private val viewWidth: Float = 424f,
     val wallZ: Float = REAR_Z - 30f,
+    topInset: Float = 0f,
 ) {
-    private val yaw = tilt.x * reveal * 0.34f
+    // 宽屏在斜俯视时缩小水平转角，避免两端座位被上下边缘裁掉。
+    private val yaw = tilt.x * reveal * 0.34f * minOf(1f, 572f / viewWidth)
     private val pitch = 0.066f + (0.97f + tilt.y * 0.12f) * reveal
     private val sy = sin(yaw)
     private val cy = cos(yaw)
@@ -42,7 +49,7 @@ internal class CarriageCamera(
     private val depth = ((-wallZ - 88f) / 76f).coerceIn(0f, 1f)
     val zoom = 1f - (0.13f + 0.065f * depth + 0.095f * abs(tilt.x)) * reveal
     val figureScale = 1f - 0.145f * reveal
-    private val pivotY = 161f - reveal * (44f - 38f * depth) + tilt.y * 3f
+    private val pivotY = 161f + topInset * (1f - reveal) - reveal * (44f - 38f * depth) + tilt.y * 3f
 
     val along = Projection(zoom * cy, -zoom * sp * sy, inverseDistance * cp * sy)
     val vertical = Projection(0f, zoom * cp, inverseDistance * sp)

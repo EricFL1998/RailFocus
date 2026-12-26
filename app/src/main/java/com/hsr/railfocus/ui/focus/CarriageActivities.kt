@@ -1,6 +1,7 @@
 package com.hsr.railfocus.ui.focus
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -19,15 +20,35 @@ private val ink = Color(0xFF202C3C)
 private val paper = Color(0xFFFFFAE8)
 private val cyan = Color(0xFF9FEAF6)
 
+private fun Long.videoBrightness() = 0.78f + 0.2f * wave(1430)
+
+internal fun PassengerActivity.screenLight(time: Long): Float = when (this) {
+    PassengerActivity.CODE, PassengerActivity.WORK -> 1f
+    PassengerActivity.VIDEO -> time.videoBrightness()
+    PassengerActivity.GAME -> 0.62f
+    else -> 0f
+}
+
+// 以屏幕中心为原点，光晕随开合角度和手腕一起转动。
+private val screenBloom = Brush.radialGradient(
+    0f to Color(0xA0B7F6FF), 0.5f to Color(0x4957CFFF), 1f to Color.Transparent,
+    center = Offset.Zero, radius = 5.8f,
+)
+
+private fun DrawScope.screenGlow(x: Float, y: Float, intensity: Float) {
+    if (intensity <= 0f) return
+    translate(x, y) { drawCircle(screenBloom, 5.8f, Offset.Zero, alpha = intensity) }
+}
+
 /** 与机身共用像素坐标，手掌跟随道具运动，起身后收起。 */
-internal fun CarriageModel.drawActivity(activity: PassengerActivity, body: SpiritBody, time: Long) {
+internal fun CarriageModel.drawActivity(activity: PassengerActivity, body: SpiritBody, time: Long, light: Float = 0f) {
     when (activity) {
-        PassengerActivity.CODE, PassengerActivity.WORK -> drawLaptop(body, time)
+        PassengerActivity.CODE, PassengerActivity.WORK -> drawLaptop(body, time, light)
         PassengerActivity.READ -> drawBook(body, time)
         PassengerActivity.LEARN, PassengerActivity.WRITE, PassengerActivity.OTHER -> drawNotebook(body, time)
         PassengerActivity.RESEARCH -> drawMagnifier(body, time)
-        PassengerActivity.VIDEO -> drawPlayer(body, time)
-        PassengerActivity.GAME -> drawHandheld(body, time)
+        PassengerActivity.VIDEO -> drawPlayer(body, time, light)
+        PassengerActivity.GAME -> drawHandheld(body, time, light)
         PassengerActivity.MUSIC -> front(8f) { drawMusicNote(time) }
     }
 }
@@ -39,7 +60,7 @@ private fun CarriageModel.hand(body: SpiritBody, x: Float, y: Float) {
     block(x - 1.3f, y - 1.25f, x + 1.3f, y + 1.25f, 4.4f, 7.5f, body.bodyRamp[3], 0.65f)
 }
 
-private fun CarriageModel.drawLaptop(body: SpiritBody, time: Long) {
+private fun CarriageModel.drawLaptop(body: SpiritBody, time: Long, light: Float) {
     block(16f, 26f, 25.6f, 27.3f, -5.8f, 5.8f, Color(0xFFA3B6C9), 0.4f, Color(0xFFEAF1F8))
     top(26f) { panel(Color(0xFF627892), 18.7f, -5.3f, 4.3f, 10.6f, 0.45f) }
     with(turned(24.5f, 26f, 0.17f)) {
@@ -48,7 +69,10 @@ private fun CarriageModel.drawLaptop(body: SpiritBody, time: Long) {
             panel(ink, -5.6f, 18f, 11.2f, 8.3f, 0.5f)
             for (i in 0..3) panel(cyan, -5.2f + i % 2, 19.4f + i * 1.4f, 7f - i, 0.55f)
         }
-        front(5.8f) { panel(cyan, 23f, 18.7f, 0.7f, 7.3f) }
+        front(5.8f) {
+            screenGlow(23.35f, 22.35f, light)
+            panel(cyan, 23f, 18.7f, 0.7f, 7.3f)
+        }
     }
     val tap = if (time.phase(2800) < 0.68f) time.wave(340) else 0f
     block(18.8f, 23.4f + tap, 21.5f, 25.4f + tap, -4.8f, -2.3f, body.extrude, 0.65f)
@@ -104,26 +128,30 @@ private fun CarriageModel.drawMagnifier(body: SpiritBody, time: Long) {
     hand(body, grip.x, grip.y)
 }
 
-private fun CarriageModel.drawPlayer(body: SpiritBody, time: Long) {
+private fun CarriageModel.drawPlayer(body: SpiritBody, time: Long, light: Float) {
     val wrist = time.wave(3900)
     val grip = Offset(20.1f, 25.3f + 0.4f * wrist)
     with(turned(grip.x, grip.y, 0.56f + 0.07f * wrist)) {
-        val glow = cyan.copy(alpha = 0.78f + 0.2f * time.wave(1430))
+        val glow = cyan.copy(alpha = time.videoBrightness())
         block(19.5f, 17.6f, 21.6f, 26.8f, -3.6f, 4.6f, Color(0xFF627892), 0.6f, ink, ink)
         inside(19.5f) {
             panel(Color(0xFF447DA2), -3.1f, 18.2f, 7.2f, 7.9f, 0.6f)
             panel(glow, -3f, 23.3f + wrist, 7f, 1.5f, 0.4f)
         }
-        front(4.6f) { panel(glow, 19.35f, 18.2f, 0.7f, 7.3f, 0.3f) }
+        front(4.6f) {
+            screenGlow(19.7f, 21.85f, light)
+            panel(glow, 19.35f, 18.2f, 0.7f, 7.3f, 0.3f)
+        }
     }
     hand(body, grip.x, grip.y)
 }
 
-private fun CarriageModel.drawHandheld(body: SpiritBody, time: Long) {
+private fun CarriageModel.drawHandheld(body: SpiritBody, time: Long, light: Float) {
     val y = 22.1f + 0.42f * time.wave(530)
     block(16.7f, y, 25.7f, y + 5f, -4.4f, 4.4f, ink, 0.7f)
     front(4.4f) {
         panel(Color(0xFF366883), 18.3f, y + 0.6f, 5.8f, 3.8f)
+        screenGlow(21.2f, y + 2.5f, light)
         panel(Color(0xFFFFD47A), 20.4f, y + 2.7f - time.wave(1050).coerceAtLeast(0f) * 1.7f, 1.4f, 1.4f)
         panel(cyan, 16.7f, y + 0.2f, 1.5f, 4.6f, 0.6f)
         panel(Color(0xFFFE7768), 24.3f, y + 0.2f, 1.6f, 4.6f, 0.6f)

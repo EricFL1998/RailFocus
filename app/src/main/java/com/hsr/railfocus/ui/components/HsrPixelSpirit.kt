@@ -817,84 +817,87 @@ internal fun DrawScope.drawPixelVisorFace(
     blush: Color,
     isBlinking: Boolean,
     unit: Float,
+    eyeOffset: Offset = Offset.Zero,
 ) {
     val cx = (vx0 + vx1) * 0.5f
+    val eyeX = cx + eyeOffset.x
+    val eyeY = vy0 + eyeOffset.y
     // Cheek LED blush bars
     drawPxU(cx - 4.7f, vy0 + 5.1f, 1.4f, 0.75f, blush.copy(alpha = 0.86f), unit)
     drawPxU(cx + 3.3f, vy0 + 5.1f, 1.4f, 0.75f, blush.copy(alpha = 0.86f), unit)
 
     if (isBlinking) {
-        drawPxU(cx - 3.6f, vy0 + 3.4f, 2.1f, 0.75f, led, unit)
-        drawPxU(cx + 1.5f, vy0 + 3.4f, 2.1f, 0.75f, led, unit)
+        drawPxU(eyeX - 3.6f, eyeY + 3.4f, 2.1f, 0.75f, led, unit)
+        drawPxU(eyeX + 1.5f, eyeY + 3.4f, 2.1f, 0.75f, led, unit)
         drawPxU(cx - 0.8f, vy0 + 5.3f, 1.6f, 0.7f, led, unit)
         return
     }
 
     when (mood) {
         SpiritMood.HAPPY_ARC -> {
-            for (ex in floatArrayOf(cx - 3.7f, cx + 1.5f)) {
-                drawPxU(ex, vy0 + 3.5f, 0.75f, 0.85f, led, unit)
-                drawPxU(ex + 0.65f, vy0 + 2.6f, 0.9f, 0.9f, led, unit)
-                drawPxU(ex + 1.45f, vy0 + 3.5f, 0.75f, 0.85f, led, unit)
+            for (ex in floatArrayOf(eyeX - 3.7f, eyeX + 1.5f)) {
+                drawPxU(ex, eyeY + 3.5f, 0.75f, 0.85f, led, unit)
+                drawPxU(ex + 0.65f, eyeY + 2.6f, 0.9f, 0.9f, led, unit)
+                drawPxU(ex + 1.45f, eyeY + 3.5f, 0.75f, 0.85f, led, unit)
             }
             drawPxU(cx - 0.8f, vy0 + 5.2f, 1.6f, 0.75f, led, unit)
         }
         SpiritMood.SPARKLE_DOT -> {
-            for (ex in floatArrayOf(cx - 3.5f, cx + 1.5f)) {
-                drawPxU(ex, vy0 + 2.3f, 2.0f, 2.5f, led, unit)
-                drawPxU(ex, vy0 + 2.3f, 0.85f, 0.85f, Color.White, unit)
+            for (ex in floatArrayOf(eyeX - 3.5f, eyeX + 1.5f)) {
+                drawPxU(ex, eyeY + 2.3f, 2.0f, 2.5f, led, unit)
+                drawPxU(ex, eyeY + 2.3f, 0.85f, 0.85f, Color.White, unit)
             }
             drawPxU(cx - 0.9f, vy0 + 5.4f, 1.8f, 0.7f, led, unit)
         }
         SpiritMood.CHILL_CAT -> {
-            for (ex in floatArrayOf(cx - 3.7f, cx + 1.5f)) {
-                drawPxU(ex, vy0 + 3.1f, 2.2f, 0.85f, led, unit)
-                drawPxU(ex + 0.5f, vy0 + 3.95f, 1.2f, 0.65f, led, unit)
+            for (ex in floatArrayOf(eyeX - 3.7f, eyeX + 1.5f)) {
+                drawPxU(ex, eyeY + 3.1f, 2.2f, 0.85f, led, unit)
+                drawPxU(ex + 0.5f, eyeY + 3.95f, 1.2f, 0.65f, led, unit)
             }
             drawPxU(cx - 1.1f, vy0 + 5.3f, 0.75f, 0.65f, led, unit)
             drawPxU(cx - 0.35f, vy0 + 4.8f, 0.7f, 0.65f, led, unit)
             drawPxU(cx + 0.35f, vy0 + 5.3f, 0.75f, 0.65f, led, unit)
         }
         SpiritMood.WINK_PROUD -> {
-            drawPxU(cx - 3.5f, vy0 + 2.4f, 2.0f, 2.3f, led, unit)
-            drawPxU(cx - 3.5f, vy0 + 2.4f, 0.8f, 0.8f, Color.White, unit)
-            drawPxU(cx + 1.5f, vy0 + 2.5f, 0.85f, 0.75f, led, unit)
-            drawPxU(cx + 2.35f, vy0 + 3.2f, 0.85f, 0.75f, led, unit)
-            drawPxU(cx + 1.5f, vy0 + 3.9f, 0.85f, 0.75f, led, unit)
+            drawPxU(eyeX - 3.5f, eyeY + 2.4f, 2.0f, 2.3f, led, unit)
+            drawPxU(eyeX - 3.5f, eyeY + 2.4f, 0.8f, 0.8f, Color.White, unit)
+            drawPxU(eyeX + 1.5f, eyeY + 2.5f, 0.85f, 0.75f, led, unit)
+            drawPxU(eyeX + 2.35f, eyeY + 3.2f, 0.85f, 0.75f, led, unit)
+            drawPxU(eyeX + 1.5f, eyeY + 3.9f, 0.85f, 0.75f, led, unit)
             drawPxU(cx - 0.9f, vy0 + 5.3f, 1.8f, 0.75f, led, unit)
         }
         SpiritMood.CHEERFUL_OPEN -> {
-            for (ex in floatArrayOf(cx - 3.5f, cx + 1.6f)) {
-                drawPxU(ex, vy0 + 2.4f, 1.9f, 2.2f, led, unit)
-                drawPxU(ex + 0.2f, vy0 + 2.5f, 0.7f, 0.7f, Color.White, unit)
+            for (ex in floatArrayOf(eyeX - 3.5f, eyeX + 1.6f)) {
+                drawPxU(ex, eyeY + 2.4f, 1.9f, 2.2f, led, unit)
+                drawPxU(ex + 0.2f, eyeY + 2.5f, 0.7f, 0.7f, Color.White, unit)
             }
             drawPxU(cx - 1.0f, vy0 + 5.0f, 2.0f, 0.65f, led, unit)
             drawPxU(cx - 0.65f, vy0 + 5.65f, 1.3f, 0.6f, led, unit)
         }
         SpiritMood.STAR_EYES -> {
-            for (ex in floatArrayOf(cx - 3.6f, cx + 1.4f)) {
-                drawPxU(ex + 0.75f, vy0 + 2.0f, 0.8f, 2.7f, led, unit)
-                drawPxU(ex, vy0 + 2.9f, 2.3f, 0.9f, led, unit)
-                drawPxU(ex + 0.75f, vy0 + 2.9f, 0.8f, 0.9f, Color.White, unit)
+            for (ex in floatArrayOf(eyeX - 3.6f, eyeX + 1.4f)) {
+                drawPxU(ex + 0.75f, eyeY + 2.0f, 0.8f, 2.7f, led, unit)
+                drawPxU(ex, eyeY + 2.9f, 2.3f, 0.9f, led, unit)
+                drawPxU(ex + 0.75f, eyeY + 2.9f, 0.8f, 0.9f, Color.White, unit)
             }
             drawPxU(cx - 0.7f, vy0 + 5.4f, 1.4f, 0.65f, led, unit)
         }
         SpiritMood.MONOCLE_CALM -> {
-            drawPxU(cx - 3.5f, vy0 + 2.6f, 1.9f, 2.1f, led, unit)
-            drawPxU(cx - 3.5f, vy0 + 2.6f, 0.75f, 0.75f, Color.White, unit)
+            drawPxU(eyeX - 3.5f, eyeY + 2.6f, 1.9f, 2.1f, led, unit)
+            drawPxU(eyeX - 3.5f, eyeY + 2.6f, 0.75f, 0.75f, Color.White, unit)
             val gold = Color(0xFFF2C14E)
-            drawPxU(cx + 1.1f, vy0 + 2.0f, 2.8f, 0.6f, gold, unit)
-            drawPxU(cx + 1.1f, vy0 + 4.6f, 2.8f, 0.6f, gold, unit)
-            drawPxU(cx + 1.1f, vy0 + 2.0f, 0.6f, 3.2f, gold, unit)
-            drawPxU(cx + 3.3f, vy0 + 2.0f, 0.6f, 3.2f, gold, unit)
-            drawPxU(cx + 2.0f, vy0 + 3.0f, 1.0f, 1.2f, led, unit)
+            drawPxU(eyeX + 1.1f, eyeY + 2.0f, 2.8f, 0.6f, gold, unit)
+            drawPxU(eyeX + 1.1f, eyeY + 4.6f, 2.8f, 0.6f, gold, unit)
+            drawPxU(eyeX + 1.1f, eyeY + 2.0f, 0.6f, 3.2f, gold, unit)
+            drawPxU(eyeX + 3.3f, eyeY + 2.0f, 0.6f, 3.2f, gold, unit)
+            drawPxU(eyeX + 2.0f, eyeY + 3.0f, 1.0f, 1.2f, led, unit)
             drawPxU(cx - 0.8f, vy0 + 5.4f, 1.6f, 0.65f, led, unit)
         }
         SpiritMood.WIDE_SPARKLE -> {
-            for (ex in floatArrayOf(cx - 3.7f, cx + 1.5f)) {
-                drawPxU(ex, vy0 + 2.1f, 2.2f, 2.7f, led, unit)
-                drawPxU(ex, vy0 + 2.1f, 0.9f, 0.9f, Color.White, unit)
-                drawPxU(ex + 1.4f, vy0 + 4.0f, 0.65f, 0.65f, Color.White, unit)
+            for (ex in floatArrayOf(eyeX - 3.7f, eyeX + 1.5f)) {
+                drawPxU(ex, eyeY + 2.1f, 2.2f, 2.7f, led, unit)
+                drawPxU(ex, eyeY + 2.1f, 0.9f, 0.9f, Color.White, unit)
+                drawPxU(ex + 1.4f, eyeY + 4.0f, 0.65f, 0.65f, Color.White, unit)
             }
             drawPxU(cx - 0.8f, vy0 + 5.3f, 1.6f, 0.7f, led, unit)
         }

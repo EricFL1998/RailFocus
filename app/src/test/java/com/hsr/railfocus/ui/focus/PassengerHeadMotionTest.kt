@@ -1,11 +1,48 @@
 package com.hsr.railfocus.ui.focus
 
+import com.hsr.railfocus.domain.model.PassengerActivity
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PassengerHeadMotionTest {
+    @Test
+    fun gazeFollowsTheHeightOfTheActivity() {
+        assertEquals(0f, PassengerActivity.MUSIC.focusPitch)
+        assertTrue(PassengerActivity.CODE.focusPitch > 0f)
+        assertEquals(PassengerActivity.CODE.focusPitch, PassengerActivity.WORK.focusPitch)
+        assertTrue(PassengerActivity.VIDEO.focusPitch > PassengerActivity.CODE.focusPitch)
+        assertTrue(PassengerActivity.READ.focusPitch > PassengerActivity.VIDEO.focusPitch)
+        assertTrue(PassengerActivity.WRITE.focusPitch > PassengerActivity.READ.focusPitch)
+    }
+
+    @Test
+    fun briefSwaysGoBothWaysWithSmoothReturnsAndMostlyQuietTime() {
+        val starts = mutableSetOf<Long>()
+        for (seed in (0..16) + Int.MAX_VALUE) {
+            var previous = passengerHeadSway(seed, 0L)
+            var still = 0
+            var left = false
+            var right = false
+            var firstStart = 0L
+            for (ms in 16L..120_000L step 16L) {
+                val sway = passengerHeadSway(seed, ms)
+                assertTrue(abs(sway - previous) < 0.06f)
+                if (sway == 0f) still++
+                if (previous == 0f && sway != 0f && firstStart == 0L) firstStart = ms
+                if (sway < -0.6f) left = true
+                if (sway > 0.6f) right = true
+                previous = sway
+            }
+            assertTrue(still > 6_000)
+            assertTrue(left && right)
+            assertTrue(firstStart > 0L)
+            starts += firstStart
+        }
+        assertTrue(starts.size >= 16)
+    }
+
     private fun glanceTimes(seed: Int, hours: Int): List<Long> {
         val times = mutableListOf<Long>()
         var active = false

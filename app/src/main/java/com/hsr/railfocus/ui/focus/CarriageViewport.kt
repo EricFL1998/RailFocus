@@ -8,9 +8,17 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -25,10 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.ui.theme.Motion
 import kotlin.math.abs
@@ -86,6 +96,9 @@ internal fun CarriageViewport(
     onInspecting: (Boolean) -> Unit,
     ownColumn: Int,
     counter: @Composable () -> Unit,
+    landscape: Boolean = false,
+    journeyPanel: (@Composable () -> Unit)? = null,
+    rotateButton: @Composable () -> Unit = {},
     content: @Composable BoxWithConstraintsScope.(orbit: () -> CarriageOrbit, travel: () -> Float, viewWidth: Float) -> Unit,
 ) {
     val scroll = rememberScrollState()
@@ -136,10 +149,14 @@ internal fun CarriageViewport(
             }
         }
     }
-    BoxWithConstraints(modifier, contentAlignment = Alignment.TopCenter) {
+    CarriageFrame(modifier, journeyPanel, counter, rotateButton) {
         val columns = ((maxWidth.value - SEATS_START) / SEAT_PITCH).roundToInt().coerceIn(4, cabin.columnCount)
-        val viewWidth = if (columns == cabin.columnCount) cabin.width else SEATS_START + columns * SEAT_PITCH
-        val unit = minOf(maxWidth / viewWidth, 1.2.dp)
+        val naturalWidth = if (columns == cabin.columnCount) cabin.width else SEATS_START + columns * SEAT_PITCH
+        // 横屏高度不足时扩大取景范围。整节车厢已入镜时，额外的宽度交给窗户和座距。
+        if (constraints.maxHeight == 0) return@CarriageFrame
+        val viewWidth = if (landscape) maxOf(naturalWidth, maxWidth / maxHeight * CABIN_HEIGHT) else naturalWidth
+        val sceneWidth = maxOf(cabin.width, viewWidth)
+        val unit = if (landscape) maxWidth / viewWidth else minOf(maxWidth / viewWidth, 1.2.dp)
         val currentOrbit = { orbit }
         val unitPx = with(LocalDensity.current) { unit.toPx() }
         val ownX = seatCenter(ownColumn)
@@ -147,9 +164,9 @@ internal fun CarriageViewport(
         LaunchedEffect(ownColumn, leftward, unitPx) { scroll.scrollTo(target) }
         Surface(
             modifier = Modifier.size(unit * viewWidth, unit * CABIN_HEIGHT),
-            shape = RoundedCornerShape(28.dp),
+            shape = if (landscape) RectangleShape else RoundedCornerShape(28.dp),
             color = palette.floor,
-            shadowElevation = 3.dp,
+            shadowElevation = if (landscape) 0.dp else 3.dp,
         ) {
             // 只翻转车厢场景，手势和无障碍滚动在屏幕坐标下处理。
             Box {
@@ -160,21 +177,33 @@ internal fun CarriageViewport(
                         .horizontalScroll(scroll, reverseScrolling = leftward, overscrollEffect = null),
                 ) {
                     BoxWithConstraints(
-                        Modifier.size(unit * cabin.width, unit * CABIN_HEIGHT).graphicsLayer { scaleX = direction },
+                        Modifier.size(unit * sceneWidth, unit * CABIN_HEIGHT).graphicsLayer { scaleX = direction },
                     ) {
                         val travel = {
-                            scroll.value * cabin.width / constraints.maxWidth.coerceAtLeast(1)
+                            scroll.value * sceneWidth / constraints.maxWidth.coerceAtLeast(1)
                         }
                         content(currentOrbit, travel, viewWidth)
                     }
                 }
-                // 俯视时取景两角会进入座位，把人数移至中央留白，保持正向阅读。
-                Box(
-                    Modifier.align(Alignment.TopEnd).graphicsLayer {
-                        translationX = -(unit.toPx() * viewWidth - size.width) * 0.5f * orbit.lift
-                    },
-                ) {
-                    counter()
+                if (journeyPanel == null) {
+                    // 内嵌车厢的控件叠在画布里，俯视时人数滑向中央留白。
+                    val buttonSize = 48.dp
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .height(buttonSize)
+                            .graphicsLayer {
+                                val center = (unit.toPx() * viewWidth - size.width) * 0.5f
+                                val inset = (buttonSize + 4.dp).toPx()
+                                translationX = -inset - (center - inset).coerceAtLeast(0f) * orbit.lift
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        counter()
+                    }
+                    Box(Modifier.align(Alignment.TopEnd).size(buttonSize), contentAlignment = Alignment.Center) {
+                        rotateButton()
+                    }
                 }
                 if (viewWidth < cabin.width) {
                     Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.22f).height(6.dp)) {
@@ -190,5 +219,40 @@ internal fun CarriageViewport(
                 }
             }
         }
+    }
+}
+
+/** 横屏先为行程卡和右侧控件留出实际高度，拖动或镜像车厢都不改变这一行。 */
+@Composable
+private fun CarriageFrame(
+    modifier: Modifier,
+    journeyPanel: (@Composable () -> Unit)?,
+    counter: @Composable () -> Unit,
+    rotateButton: @Composable () -> Unit,
+    scene: @Composable BoxWithConstraintsScope.() -> Unit,
+) {
+    if (journeyPanel == null) {
+        BoxWithConstraints(modifier, contentAlignment = Alignment.TopCenter, content = scene)
+        return
+    }
+    // 仅顶部控件避让屏幕开孔，车厢本身一直画到左右屏幕边缘。
+    val cutout = WindowInsets.displayCutout.asPaddingValues()
+    val direction = LocalLayoutDirection.current
+    val side = maxOf(
+        cutout.calculateLeftPadding(direction), cutout.calculateRightPadding(direction),
+        cutout.calculateTopPadding(), cutout.calculateBottomPadding(),
+    )
+    Column(modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = side + 8.dp).padding(top = 8.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f).padding(end = 8.dp)) {
+                Box(Modifier.widthIn(max = 356.dp)) { journeyPanel() }
+            }
+            counter()
+            rotateButton()
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center, content = scene)
     }
 }

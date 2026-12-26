@@ -543,8 +543,6 @@ private fun BoardingHeader(
     }
 }
 
-private val CabinLight = Color(0xFFFFDB99)
-private val AisleLight = Color(0xFFFFF1D3)
 private val WindowWidth = 16.dp
 
 @Composable

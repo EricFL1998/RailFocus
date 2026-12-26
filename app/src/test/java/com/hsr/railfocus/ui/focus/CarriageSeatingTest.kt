@@ -5,11 +5,57 @@ import com.hsr.railfocus.domain.model.PassengerPeer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 class CarriageSeatingTest {
     private fun passenger(id: Int) = PassengerPeer(
         "passenger-$id", PassengerActivity.READ, id, "南京南", "上海虹桥", id == 0,
     )
+
+    @Test
+    fun luggageTracksOccupancyAsTheCoachFillsAndEmpties() {
+        for (coach in HsrCoachClass.entries) {
+            val width = coach.seatLanes().size
+            fun bags(passengers: Int): Int {
+                val rows = maxOf(coach.rows, (passengers + width - 1) / width)
+                val count = CarriageLayout(rows, coach).rackBagCount(passengers)
+                assertTrue(count in 0..rows * 2)
+                return count
+            }
+
+            assertEquals(0, bags(0))
+            assertEquals(0, bags(1))
+            assertEquals(1, bags(2))
+            assertTrue(bags(8) > bags(2))
+            assertTrue(bags(30) > bags(8))
+            for (passengers in 60 downTo 2) {
+                assertTrue(bags(passengers - 1) <= bags(passengers))
+            }
+        }
+    }
+
+    @Test
+    fun floorSuitcasesFollowBoardingAndStayOutOfTheAisle() {
+        for (coach in HsrCoachClass.entries) {
+            val cabin = CarriageLayout(coach.rows, coach)
+            val capacity = if (coach == HsrCoachClass.BUSINESS) 3 else 4
+            assertEquals(
+                listOf(1, 2, 3, capacity, 2, 1),
+                listOf(1, 8, 12, 30, 8, 1).map(cabin::suitcaseCount),
+            )
+            for (slot in cabin.suitcases) {
+                // 箱壳宽 32、深 20，正面压纹额外凸出 1。
+                val halfDepth = (16f * abs(sin(slot.yaw)) + 11f * cos(slot.yaw)) * slot.scale
+                val halfWidth = (16f * cos(slot.yaw) + 11f * abs(sin(slot.yaw))) * slot.scale
+                assertTrue(slot.z - halfDepth >= cabin.wallZ)
+                assertTrue(slot.z + halfDepth <= -AISLE_HALF)
+                assertTrue(slot.x + halfWidth <= cabin.width)
+                assertTrue(slot.x - halfWidth > seatCenter(cabin.columnCount - 1) + 30f)
+            }
+        }
+    }
 
     @Test
     fun seatsTouchAcrossEachBankWithOnlyOneOpenAisle() {

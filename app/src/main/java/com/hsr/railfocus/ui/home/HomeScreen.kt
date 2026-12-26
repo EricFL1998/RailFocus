@@ -56,10 +56,12 @@ import com.hsr.railfocus.ui.components.MapLibreView
 import com.hsr.railfocus.ui.components.MapViewport
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
+import com.hsr.railfocus.ui.focus.CarriageMode
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
 import com.hsr.railfocus.ui.focus.FocusSessionViewModel
 import com.hsr.railfocus.ui.focus.FocusTypeSelectionPopup
 import com.hsr.railfocus.ui.focus.TicketCheckInScreen
+import com.hsr.railfocus.ui.focus.rememberCarriageMode
 import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.util.TicketFeedbackHelper
 import com.hsr.railfocus.ui.home.components.DataBottomSheet
@@ -227,6 +229,11 @@ fun HomeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val inFocus = phase == HomePhase.FocusSession
+        val carriageMode = if (inFocus) rememberCarriageMode(focusUiState) else CarriageMode()
+        val phaseTransition = updateTransition(phase, label = "home_phase_content")
+        // 全屏车厢用自己的窗景，跳过背后的地图取景和天气动画。
+        if (!carriageMode.landscape) {
             val cameraState = computeCameraState(
                 isExiting = viewport == MapViewport.LeavingRoute,
                 homeTarget = homeTarget,
@@ -287,10 +294,6 @@ fun HomeScreen(
                 )
             }
 
-            val isPanelActive = phase == HomePhase.MyJourneys || phase == HomePhase.Data
-            // 天气随同一张地图持续播放，位置卡、路线选择和专注控件始终在前景。
-            val phaseTransition = updateTransition(phase, label = "home_phase_content")
-            val inFocus = phase == HomePhase.FocusSession
             // 返回首页时会先重置旅程状态，待车票退出动画结束再恢复天气。
             val leavingFocus = phaseTransition.currentState == HomePhase.FocusSession && !inFocus
             MapWeatherLayer(
@@ -300,6 +303,9 @@ fun HomeScreen(
                     !(inFocus && (focusUiState.isCompleted || focusUiState.isStopped)),
                 boundedToMap = inFocus,
             )
+        }
+
+        val isPanelActive = phase == HomePhase.MyJourneys || phase == HomePhase.Data
             // 首页层不能一离开 HomePhase.None 就退出组合：那样 location-header /
             // start-journey-button / menu-panel 的 sharedBounds 会瞬间失去形变起点，
             // 只剩一张空地图，路线面板随后才淡入，观感上就是闪现。
@@ -424,6 +430,7 @@ fun HomeScreen(
                             showMap = false,
                             onNavigateToAuth = { onAccountClick(false) },
                             viewModel = focusSessionViewModel,
+                            carriageMode = carriageMode,
                         )
                     }
                     else -> Box(Modifier.fillMaxSize())

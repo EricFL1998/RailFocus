@@ -1,5 +1,9 @@
 package com.hsr.railfocus.ui.focus
 
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -15,10 +19,14 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -36,6 +44,7 @@ import com.hsr.railfocus.domain.model.PassengerBubble
 import com.hsr.railfocus.domain.model.PassengerDeltaEvent
 import com.hsr.railfocus.domain.model.PassengerPeer
 import com.hsr.railfocus.domain.model.PassengerSyncState
+import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.model.TrainRoomSnapshot
 import com.hsr.railfocus.domain.model.WeatherCondition
 import com.hsr.railfocus.ui.components.SpiritBody
@@ -82,6 +91,12 @@ class FocusCarriageDioramaTest {
         )
     }
 
+    private fun snapshot(passengers: List<PassengerPeer>) = TrainRoomSnapshot(
+        serverTimeMs = 1L, nextPollSec = 30, scope = MatchScope.SEGMENT, scopeLabel = "",
+        totalCount = passengers.size, peerCount = passengers.size - 1, segmentCount = passengers.size,
+        nationwideCount = passengers.size, activityCounts = emptyMap(), peers = passengers,
+    )
+
     private fun showCarriage(
         passengers: List<PassengerPeer>,
         width: Dp = 394.dp,
@@ -93,12 +108,10 @@ class FocusCarriageDioramaTest {
         delta: PassengerDeltaEvent? = null,
         weather: () -> WeatherCondition? = { WeatherCondition.CLEAR },
         isNight: () -> Boolean = { dark },
+        landscape: () -> Boolean = { false },
+        onRotate: () -> Unit = {},
     ) {
-        val snapshot = TrainRoomSnapshot(
-            serverTimeMs = 1L, nextPollSec = 30, scope = MatchScope.SEGMENT, scopeLabel = "",
-            totalCount = passengers.size, peerCount = passengers.size - 1, segmentCount = passengers.size,
-            nationwideCount = passengers.size, activityCounts = emptyMap(), peers = passengers,
-        )
+        val snapshot = snapshot(passengers)
         compose.setContent {
             RailFocusTheme(darkTheme = dark) {
                 CompositionLocalProvider(LocalReduceMotion provides reduced) {
@@ -107,6 +120,8 @@ class FocusCarriageDioramaTest {
                         isDwelling = walker() != null,
                         isRunning = true,
                         leftward = leftward,
+                        landscape = landscape(),
+                        onRotate = onRotate,
                         onNavigateToAuth = {},
                         onRetry = {},
                         weather = weather(),
@@ -122,10 +137,196 @@ class FocusCarriageDioramaTest {
     }
 
     @Test
+    fun landscapeJourneyPanelTracksTheSessionAndStaysClearOfTheCounter() {
+        val session = mutableStateOf(
+            FocusSessionUiState(
+                startStation = Station(displayName = "南京南站"),
+                endStation = Station(displayName = "上海虹桥站"),
+                remainingSeconds = 1512, totalSeconds = 3600, overallProgress = 0.58f,
+                currentSpeed = 285f,
+            ),
+        )
+        val sync = PassengerSyncState.Active(snapshot(peers))
+        compose.setContent {
+            RailFocusTheme(darkTheme = true) {
+                CompositionLocalProvider(LocalDensity provides Density(1f), LocalReduceMotion provides true) {
+                    FocusCarriageDiorama(
+                        syncState = sync, isDwelling = false, isRunning = session.value.isRunning,
+                        weather = WeatherCondition.CLEAR, isNight = true, onNavigateToAuth = {}, onRetry = {},
+                        modifier = Modifier.width(540.dp).height(270.dp).testTag("landscape"),
+                        landscape = true, leftward = true,
+                        journeyPanel = {
+                            FocusHud(
+                                session.value, showFullMetrics = true, compact = true,
+                                modifier = Modifier.testTag("journey"),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        val frame = compose.onNodeWithTag("landscape").fetchSemanticsNode().boundsInRoot
+        val panel = compose.onNodeWithTag("journey").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val counter = compose.onNodeWithText("全车 8 人").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val exit = compose.onNodeWithContentDescription("返回竖屏专注页").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(frame.top + 8f, panel.top, 1f)
+        assertTrue(panel.left in frame.left..(frame.left + frame.width * 0.25f))
+        assertTrue(panel.right < counter.left && counter.right <= exit.left)
+        listOf("南京南站", "上海虹桥站", "25:12", "285 km/h").forEach {
+            compose.onNodeWithText(it).assertIsDisplayed()
+        }
+        compose.onNodeWithContentDescription("58%").assertIsDisplayed()
+        compose.runOnIdle {
+            session.value = session.value.copy(
+                isPaused = true, remainingSeconds = 1511,
+                endStation = Station(displayName = "上海浦东国际机场站"),
+            )
+        }
+        compose.onNodeWithText("25:11").assertIsDisplayed()
+        compose.onNodeWithText("已暂停").assertIsDisplayed()
+        compose.onNodeWithText("上海浦东国际机场站").assertIsDisplayed()
+        compose.runOnIdle {
+            session.value = session.value.copy(isJustGo = true, isPaused = false, elapsedSeconds = 159, legProgress = 0.23f)
+        }
+        compose.onNodeWithText("02:39").assertIsDisplayed()
+        compose.onNodeWithContentDescription("23%").assertIsDisplayed()
+        compose.onNodeWithText("上海浦东国际机场站").assertDoesNotExist()
+    }
+
+    @Test
+    fun rotationButtonStaysBesideTheCounterAndRespondsInBothOrientations() {
+        val landscape = mutableStateOf(false)
+        showCarriage(
+            peers, width = 288.dp, leftward = true,
+            landscape = { landscape.value }, onRotate = { landscape.value = !landscape.value },
+        )
+        val enter = "横屏查看车厢"
+        val exit = "返回竖屏专注页"
+        fun checkControls(description: String): Float {
+            val counter = compose.onNodeWithText("全车 8 人").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val button = compose.onNodeWithContentDescription(description)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val chipPadding = with(compose.density) { 10.dp.roundToPx() }
+            assertTrue(counter.right + chipPadding <= button.left)
+            return counter.center.x
+        }
+        checkControls(enter)
+        compose.onNodeWithContentDescription(enter).performTouchInput { click(center) }
+        val sideViewX = checkControls(exit)
+        compose.onNodeWithTag("carriage").performTouchInput {
+            down(center)
+            moveTo(center + Offset(0f, height * 0.38f))
+            up()
+        }
+        assertTrue(checkControls(exit) < sideViewX)
+        compose.onNodeWithContentDescription(exit).performTouchInput { click(center) }
+        checkControls(enter)
+    }
+
+    @Test
+    fun landscapeWindowCanExitWithoutRotationAndNeverCoversTheArrivalTicket() {
+        val windowOrientation = mutableStateOf(Configuration.ORIENTATION_LANDSCAPE)
+        val state = mutableStateOf(FocusSessionUiState(isPaused = true))
+        lateinit var mode: CarriageMode
+        compose.setContent {
+            val config = Configuration(LocalConfiguration.current).apply {
+                smallestScreenWidthDp = 700
+                orientation = windowOrientation.value
+            }
+            CompositionLocalProvider(LocalConfiguration provides config) {
+                mode = rememberCarriageMode(state.value)
+            }
+        }
+        compose.runOnIdle {
+            assertTrue(mode.landscape)
+            mode.onRotate()
+        }
+        compose.runOnIdle {
+            assertFalse(mode.landscape)
+            windowOrientation.value = Configuration.ORIENTATION_PORTRAIT
+        }
+        compose.runOnIdle { mode.onRotate() }
+        compose.runOnIdle {
+            assertTrue(mode.rotateInPlace)
+            windowOrientation.value = Configuration.ORIENTATION_LANDSCAPE
+        }
+        compose.runOnIdle {
+            assertTrue(mode.landscape)
+            assertFalse(mode.rotateInPlace)
+            state.value = FocusSessionUiState(isCompleted = true)
+        }
+        compose.runOnIdle {
+            assertFalse(mode.landscape)
+            state.value = FocusSessionUiState(isStopped = true)
+        }
+        compose.runOnIdle { assertFalse(mode.landscape) }
+    }
+
+    @Test
+    fun shortLandscapeCabinUsesTheFullWidthInBothDirections() {
+        val cabin = CarriageLayout(4, HsrCoachClass.BUSINESS)
+        val palette = CarriagePalette(androidx.compose.material3.darkColorScheme())
+        val leftward = mutableStateOf(false)
+        var worldWidth = 0f
+        compose.setContent {
+            CarriageViewport(
+                cabin, palette, reduceMotion = true, leftward = leftward.value, landscape = true,
+                modifier = Modifier.width(320.dp).height(120.dp).testTag("viewport"),
+                onInspecting = {}, ownColumn = 0, counter = {},
+            ) { _, _, width ->
+                worldWidth = width
+                Box(Modifier.fillMaxSize().testTag("interior"))
+            }
+        }
+        for (reversed in listOf(false, true)) {
+            compose.runOnIdle { leftward.value = reversed }
+            val frame = compose.onNodeWithTag("viewport").fetchSemanticsNode().boundsInRoot
+            val interior = compose.onNodeWithTag("interior").fetchSemanticsNode().boundsInRoot
+            assertEquals(frame.left, interior.left, 1f)
+            assertEquals(frame.right, interior.right, 1f)
+            assertEquals(interior.width / interior.height, worldWidth / CABIN_HEIGHT, 0.01f)
+            assertTrue(worldWidth > cabin.width)
+        }
+    }
+
+    @Test
+    fun shallowLandscapeViewportKeepsTheCabinProportionalAndDraggable() {
+        val cabin = CarriageLayout(12, HsrCoachClass.SECOND)
+        val palette = CarriagePalette(androidx.compose.material3.darkColorScheme())
+        lateinit var readAngle: () -> CarriageOrbit
+        lateinit var readTravel: () -> Float
+        compose.setContent {
+            CarriageViewport(
+                cabin, palette, reduceMotion = true, leftward = false, landscape = true,
+                modifier = Modifier.width(320.dp).height(120.dp).testTag("viewport"),
+                onInspecting = {}, ownColumn = 0, counter = {},
+            ) { angle, travel, _ ->
+                readAngle = angle
+                readTravel = travel
+                Box(Modifier.fillMaxSize().testTag("interior"))
+            }
+        }
+        // size 包含滚动区域外的座位，能检查整幅画布是否被横屏的高度约束压扁。
+        val size = compose.onNodeWithTag("interior").fetchSemanticsNode().size
+        assertEquals(cabin.width / CABIN_HEIGHT, size.width.toFloat() / size.height, 0.03f)
+        val visible = compose.onNodeWithTag("interior").fetchSemanticsNode().boundsInRoot
+        assertEquals(compose.onNodeWithTag("viewport").fetchSemanticsNode().boundsInRoot.width, visible.width, 1f)
+        compose.onNodeWithTag("viewport").performTouchInput {
+            down(center)
+            moveTo(center + Offset(-width * 0.2f, height * 0.36f))
+            up()
+        }
+        assertTrue(compose.runOnIdle { readTravel() } > 0f)
+        assertTrue(compose.runOnIdle { readAngle().lift } > 0.5f)
+    }
+
+    @Test
     fun labelsFitWhenFullOnCompactScreen() {
         showCarriage(peers, width = 288.dp)
 
         val cabin = compose.onNodeWithTag("carriage").fetchSemanticsNode().boundsInRoot
+        val unit = cabin.height / CABIN_HEIGHT
+        val topInset = carriageTopInset(with(compose.density) { unit.toDp() }) * unit
         val labels = ordered(peers).map {
             compose.onNodeWithText(it.activity.bubblePhrase).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         }
@@ -136,7 +337,7 @@ class FocusCarriageDioramaTest {
         labels.chunked(2).forEach { (front, back) ->
             assertTrue(back.center.y < front.center.y)
             assertTrue(back.center.x > front.center.x)
-            assertTrue(front.bottom < cabin.top + cabin.height * 0.53f)
+            assertTrue(front.bottom < cabin.top + topInset + cabin.height * 0.53f)
         }
     }
 
@@ -198,14 +399,19 @@ class FocusCarriageDioramaTest {
     }
 
     @Test
-    fun changingWeatherAndLocalNightOnlyAffectsTheViewOutside() {
+    fun weatherStaysOutsideAndSunsetLightsTheReadingLamps() {
         val weather = mutableStateOf<WeatherCondition?>(WeatherCondition.CLEAR)
         val night = mutableStateOf(false)
         showCarriage(peers, dark = false, weather = { weather.value }, isNight = { night.value })
         fun sample() = compose.onNodeWithTag("carriage").captureToImage().toPixelMap().let { pixels ->
-            // 第一扇窗的天空和上方墙面，避开灯条、云和气泡。
-            val x = (pixels.width * 0.32f).toInt()
-            pixels[x, (pixels.height * 0.21f).toInt()] to pixels[x, (pixels.height * 0.08f).toInt()]
+            // 在车厢坐标中分别取第一扇窗、车顶和第一排阅读灯的颜色。
+            val scale = pixels.height / CABIN_HEIGHT
+            val inset = carriageTopInset(with(compose.density) { scale.toDp() })
+            val wall = CarriageCamera(0f, Offset.Zero, topInset = inset).wall(scale)
+            fun at(y: Float) = wall.map(Offset(seatCenter(0) + 7f, y) * scale).let {
+                pixels[it.x.toInt(), it.y.toInt()]
+            }
+            Triple(at(41f), at(5f), at(16.5f))
         }
         val clear = sample()
         compose.runOnIdle { weather.value = WeatherCondition.HEAVY_RAIN }
@@ -215,7 +421,11 @@ class FocusCarriageDioramaTest {
         compose.runOnIdle { night.value = true }
         val dark = sample()
         assertTrue(dark.first.luminance() < rain.first.luminance())
-        assertEquals(clear.second, dark.second)
+        assertTrue(dark.second.luminance() < clear.second.luminance())
+        assertTrue(dark.third.luminance() > dark.second.luminance())
+        assertTrue(dark.third.red > dark.third.blue + 0.1f)
+        compose.runOnIdle { night.value = false }
+        assertEquals(clear.third, sample().third)
         compose.onNodeWithText(peers.first().activity.bubblePhrase).assertIsDisplayed()
     }
 
@@ -331,8 +541,8 @@ class FocusCarriageDioramaTest {
         compose.runOnIdle { walking.value = null }
         compose.onNodeWithText(self.activity.bubblePhrase).assertIsDisplayed()
         val seated = cabin.captureToImage().toPixelMap()
-        val view = CarriageCamera(0f, Offset.Zero)
         val scale = seated.height / CABIN_HEIGHT
+        val view = CarriageCamera(0f, Offset.Zero, topInset = carriageTopInset(with(compose.density) { scale.toDp() }))
         // 检查靠近镜头的 F 座底座和支架。本人坐在同一列远端的 A 座。
         for (y in listOf(-2f, -7f)) {
             val point = view.point(seatCenter(0) - 4f, y, NEAR_Z) * scale
@@ -599,7 +809,8 @@ class FocusCarriageDioramaTest {
         val peer = peers.first { it.activity == PassengerActivity.MUSIC }
         val seed = peer.sessionId.hashCode() and Int.MAX_VALUE
         val times = 0L until 7_200_000L step 100L
-        val rest = times.first { passengerHeadYaw(seed, it) == RESTING_HEAD_YAW }
+        val rest = times.first { passengerHeadYaw(seed, it) == RESTING_HEAD_YAW && passengerHeadSway(seed, it) == 0f }
+        val sway = times.first { passengerHeadYaw(seed, it) == RESTING_HEAD_YAW && passengerHeadSway(seed, it) > 0.6f }
         val left = times.first { passengerHeadYaw(seed, it) < 0.55f }
         val right = times.first { passengerHeadYaw(seed, it) > 1.25f }
         val camera = CarriageCamera(64f, Offset.Zero)
@@ -614,6 +825,9 @@ class FocusCarriageDioramaTest {
             return image.asAndroidBitmap()
         }
         val still = frame(rest)
+        assertFalse(still.sameAs(frame(sway)))
+        assertTrue(frame(rest, reduced = true).sameAs(frame(sway, reduced = true)))
+        assertTrue(frame(rest, SpiritPose.WALKING).sameAs(frame(sway, SpiritPose.WALKING)))
         assertFalse(still.sameAs(frame(left)))
         assertFalse(still.sameAs(frame(right)))
         assertFalse(frame(left).sameAs(frame(right)))

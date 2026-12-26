@@ -1,10 +1,39 @@
 package com.hsr.railfocus.ui.focus
 
-// 默认主要朝向列车前进方向（约 60° 偏向前方，既明显目视前方又保留侧脸风挡细节）
-internal const val RESTING_HEAD_YAW = 1.05f
+import com.hsr.railfocus.domain.model.PassengerActivity
+import kotlin.math.PI
+import kotlin.math.sin
+
+// 朝向座位正前方，留出能从侧面看见眼睛的角度。
+internal const val RESTING_HEAD_YAW = 1.15f
 private const val MINUTE_MS = 60_000L
 private const val HOUR_MS = 60 * MINUTE_MS
 private const val MAX_GLANCE_MS = 3_000L
+private const val SWAY_INTERVAL_MS = 28_000L
+
+// 以颈部为支点向下看。立起的笔记本屏幕最高，平放在膝上的纸张最低。
+internal val PassengerActivity.focusPitch: Float
+    get() = when (this) {
+        PassengerActivity.MUSIC -> 0f
+        PassengerActivity.CODE, PassengerActivity.WORK -> 0.12f
+        PassengerActivity.RESEARCH -> 0.10f
+        PassengerActivity.VIDEO -> 0.17f
+        PassengerActivity.READ, PassengerActivity.GAME -> 0.20f
+        PassengerActivity.LEARN, PassengerActivity.WRITE, PassengerActivity.OTHER -> 0.23f
+    }
+
+/** 偶尔轻晃一次。两端速度为零，方向、时长和间隔按乘客错开。 */
+internal fun passengerHeadSway(seed: Int, clockMs: Long): Float {
+    val time = clockMs + (variation(seed + 109) * SWAY_INTERVAL_MS).toLong()
+    val key = seed * 31 + (time / SWAY_INTERVAL_MS).toInt() * 7
+    val elapsed = time % SWAY_INTERVAL_MS - (variation(key) * 12_000L).toLong()
+    if (elapsed !in 0L..3_200L) return 0f
+    val duration = 2_200f + variation(key + 1) * 1_000f
+    if (elapsed >= duration) return 0f
+    val phase = PI.toFloat() * elapsed / duration
+    val direction = if (variation(key + 2) < 0.5f) -1f else 1f
+    return direction * sin(phase) * sin(2f * phase)
+}
 
 /**
  * 每位乘客有独立的小时周期。滚出屏幕后再回来仍接着原来的动作，

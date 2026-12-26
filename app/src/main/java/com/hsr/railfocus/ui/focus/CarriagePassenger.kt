@@ -1,5 +1,9 @@
 package com.hsr.railfocus.ui.focus
 
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.hsr.railfocus.domain.model.PassengerActivity
@@ -20,6 +24,7 @@ internal fun DrawScope.drawPassenger(
     clockMs: Long,
     reduceMotion: Boolean,
     headClockMs: Long = clockMs,
+    isNight: Boolean = false,
 ) {
     if (!camera.visible(position.x, position.z)) return
     val appearance = SpiritAppearance.fromSeed(peer.avatarSeed)
@@ -28,7 +33,6 @@ internal fun DrawScope.drawPassenger(
     val step = if (position.pose == SpiritPose.WALKING) sin(position.walkPhase * 2f * PI.toFloat()) else 0f
     val blink = !reduceMotion && (clockMs + (seed and 15) * 310L) % (3600L + (seed and 7) * 410L) < 130L
     val breath = if (reduceMotion) 0f else 0.32f * sin((clockMs % 2400L) * PI.toFloat() / 1200f + seed % 16)
-    val yaw = if (seated && !reduceMotion) passengerHeadYaw(seed, headClockMs) else RESTING_HEAD_YAW
     // 复用车厢时钟，每位乘客错开动作节奏，减弱动效时固定为第一帧。
     val activityMs = if (reduceMotion || !seated) 0L else clockMs + (seed % 97) * 379L
     val unit = 1.92f * position.scale * camera.figureScale
@@ -68,20 +72,49 @@ internal fun DrawScope.drawPassenger(
         block(9f, 21f, 13f, 27f, 5f, 8f, paint[1], 0.9f, paint[2], dark)
         block(minOf(9f, handX), 25f, maxOf(12f, handX + 2.5f), 27.6f, 5f, 8f, paint[2], 0.8f, paint[3])
         block(handX, 25f, handX + 2.6f, 27.5f, 5f, 8.1f, paint[3], 0.7f)
+        // 看向道具时眼睛先动，头部稍后跟上。真正转头张望时抬起视线，避免两套动作叠加。
+        val animated = seated && !reduceMotion
+        val glance = if (animated) passengerHeadYaw(seed, headClockMs) else RESTING_HEAD_YAW
+        val focus = (1f - abs(glance - RESTING_HEAD_YAW) / 0.26f).coerceAtLeast(0f)
+        val sway = if (animated) passengerHeadSway(seed, headClockMs) * focus else 0f
+        val eyeSway = if (animated) passengerHeadSway(seed, headClockMs + 120L) * focus else 0f
+        val yaw = glance + sway * 0.18f
+        val pitch = if (seated) peer.activity.focusPitch * focus else 0f
         val nod = when {
             listening -> beat * 0.105f
-            seated && peer.activity == PassengerActivity.RESEARCH ->
-                0.052f * (1f + sin(activityMs.phase(3100) * 2f * PI.toFloat()))
+            animated && peer.activity == PassengerActivity.RESEARCH ->
+                0.042f * sin(activityMs.phase(3100) * 2f * PI.toFloat())
             else -> 0f
         }
-        if (seated) drawActivity(peer.activity, body, activityMs)
+        // 俯视时收小低头角度，留出风挡上的表情和屏幕反光。
+        val tilt = (pitch + nod * focus + sway * 0.075f) * (1f - 0.58f * camera.reveal)
+        val gaze = if (seated) Offset(
+            x = (0.7f * focus + eyeSway * 0.75f + (glance - RESTING_HEAD_YAW) * 2f).coerceIn(-1.1f, 1.1f),
+            y = pitch * 4f,
+        ) else Offset.Zero
+        val light = if (isNight && seated) peer.activity.screenLight(activityMs) else 0f
+        if (seated) drawActivity(peer.activity, body, activityMs, light)
         if (appearance.headwear == SpiritHeadwear.SCARF) drawScarf()
-        turned(13f, 19f, nod, yaw).drawHead(appearance, blink, listening)
+        // 屏幕在乘客正前方，扭头望向过道时落在风挡上的光随之减弱。
+        val reflected = if (light > 0f) light * sin(yaw) else 0f
+        turned(13f, 19f, tilt, yaw).drawHead(appearance, blink, listening, reflected, gaze)
     }
 }
 
+private val visorReflection = Brush.radialGradient(
+    0f to Color(0xD9B4F4FF), 0.4f to Color(0x945CD7FF),
+    0.75f to Color(0x344F9EFF), 1f to Color.Transparent,
+    center = Offset(15.5f, 20f), radius = 11.5f,
+)
+
 /** 头壳随身体转动，LED 表情贴在风挡上，耳机卡在侧边，头饰落在顶面。 */
-private fun CarriageModel.drawHead(appearance: SpiritAppearance, blink: Boolean, listening: Boolean) {
+private fun CarriageModel.drawHead(
+    appearance: SpiritAppearance,
+    blink: Boolean,
+    listening: Boolean,
+    reflected: Float,
+    gaze: Offset,
+) {
     val body = appearance.body
     val paint = body.headRamp
     val trim = body.extrude
@@ -119,8 +152,18 @@ private fun CarriageModel.drawHead(appearance: SpiritAppearance, blink: Boolean,
         panel(paint[3], 9.7f, 18.8f, 1f, 0.8f)
         panel(trim, 7.15f, 8.75f, 13.5f, 9.5f, 2f)
         panel(Color(0xFF131920), 7.65f, 9.25f, 12.6f, 8.5f, 1.75f)
+        if (reflected > 0f) {
+            // 绘在头部局部平面，照亮下沿与玻璃，像素表情仍留在最上层。
+            drawRoundRect(
+                visorReflection, Offset(6.8f, 8.5f), Size(14f, 11.5f),
+                CornerRadius(2f), alpha = reflected,
+            )
+        }
         panel(Color(0x48FFFFFF), 8.85f, 10f, 3.1f, 0.55f)
-        drawPixelVisorFace(7.65f, 9.25f, 20.25f, body.mood, body.led, body.blush, blink, 1f)
+        drawPixelVisorFace(
+            7.65f, 9.25f + gaze.y * 0.75f, 20.25f, body.mood, body.led, body.blush, blink, 1f,
+            eyeOffset = Offset(gaze.x, gaze.y * 0.25f),
+        )
     }
     if (headphones) {
         block(6.4f, 5.5f, 9f, 7f, -6f, 6f, ink, 0.45f)

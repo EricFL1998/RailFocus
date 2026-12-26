@@ -640,6 +640,8 @@
     <string name="companion_solo_format">%1$s · 独享静谧车厢</string>
     <string name="companion_stage_title">车厢同乘实况</string>
     <string name="companion_train_total">全车 %1$d 人</string>
+    <string name="companion_rotate_landscape">横屏查看车厢</string>
+    <string name="companion_rotate_portrait">返回竖屏专注页</string>
     <string name="companion_return_seat">回到我的座位</string>
     <string name="companion_stage_subtitle_peers">共 %1$d 位真实旅客在线专注</string>
     <string name="companion_stage_subtitle_solo">目前这节车厢只有你，安静享受旅程吧</string>
