@@ -12,11 +12,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,18 +49,14 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Train
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -82,7 +76,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -92,7 +85,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -111,8 +103,6 @@ import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
-import com.hsr.railfocus.ui.theme.pressScale
-import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
@@ -162,8 +152,6 @@ fun DataContent(
         // 1. 总里程与总旅程地图主卡
         TotalDistanceCard(
             totalDistanceKm = stats.totalDistanceKm,
-            totalJourneys = stats.totalJourneys,
-            averageFocusMinutes = stats.averageFocusMinutes,
             onAllJourneysClick = onAllJourneysClick,
         )
 
@@ -228,155 +216,6 @@ fun DataBottomSheet(
                 onAllJourneysClick = onAllJourneysClick,
                 modifier = Modifier.fillMaxWidth(),
             )
-        }
-    }
-}
-
-/** 比例尺阶梯：总里程越大，可解锁的参考尺度越大 */
-private data class DistanceScale(val thresholdKm: Double, val formatRes: Int)
-
-/** 解锁提前量：达到下一级门槛的 0.75 倍即开始显示下一级，数值落在 0.75~1.3 的顺眼区间 */
-private const val UNLOCK_RATIO = 0.75
-
-private val DISTANCE_SCALES = listOf(
-    DistanceScale(1318.0, R.string.data_distance_equiv),   // 京沪高铁 N 趟
-    DistanceScale(2298.0, R.string.scale_jingguang),       // 京广高铁 N 趟
-    DistanceScale(6300.0, R.string.scale_yangtze),         // 长江 N 倍
-    DistanceScale(21196.0, R.string.scale_greatwall),      // 长城 N 倍
-    DistanceScale(40075.0, R.string.scale_equator),        // 绕地球赤道 N 圈
-    DistanceScale(139820.0, R.string.scale_jupiter),       // 木星直径 N 倍
-    DistanceScale(384400.0, R.string.scale_moon),          // 地月距离 N 倍
-    DistanceScale(1392700.0, R.string.scale_sundiameter),  // 太阳直径 N 倍
-    DistanceScale(6900000.0, R.string.scale_parker),      // 帕克探测器近日点 N 倍
-    DistanceScale(38000000.0, R.string.scale_venus),       // 金星到地球 N 倍
-    DistanceScale(54600000.0, R.string.scale_mars),        // 火星到地球 N 倍
-    DistanceScale(77000000.0, R.string.scale_mercury),     // 水星到地球 N 倍
-)
-
-/**
- * 总里程换算：按阶梯显示当前已解锁的比例尺。
- * 默认展示最新解锁的一级；点一下在已解锁的几级之间切换固定；每解锁新的一级都会自动刷新为最新。
- */
-@Composable
-private fun DistanceScaleEquivalence(totalDistanceKm: Double) {
-    if (totalDistanceKm <= 0) return
-    val unlocked = DISTANCE_SCALES.filter { totalDistanceKm >= it.thresholdKm * UNLOCK_RATIO }
-        .ifEmpty { DISTANCE_SCALES.take(1) }
-
-    var selectedIndex by remember { mutableStateOf(unlocked.size - 1) }
-    LaunchedEffect(unlocked.size) {
-        selectedIndex = unlocked.size - 1
-    }
-    val index = selectedIndex.coerceIn(0, unlocked.size - 1)
-    val scale = unlocked[index]
-    val times = totalDistanceKm / scale.thresholdKm
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.clickable {
-            if (unlocked.size > 1) selectedIndex = (index + 1) % unlocked.size
-        },
-    ) {
-        Text(
-            text = stringResource(scale.formatRes, String.format(Locale.CHINA, "%.1f", times)),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f),
-        )
-        if (unlocked.size > 1) {
-            Icon(
-                imageVector = Icons.Default.SwapHoriz,
-                contentDescription = stringResource(R.string.action_switch_scale),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.4f),
-                modifier = Modifier.size(12.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun TotalDistanceCard(
-    totalDistanceKm: Double,
-    totalJourneys: Int,
-    averageFocusMinutes: Int,
-    onAllJourneysClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val animDistanceKm by animateFloatAsState(
-        targetValue = totalDistanceKm.toFloat(),
-        animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
-        label = "roll_distance"
-    )
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_bullet_train),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.primary)
-                        .padding(10.dp),
-                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary),
-                )
-                Text(
-                    text = stringResource(R.string.data_total_distance),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = NumberFormat.getNumberInstance(Locale.CHINA).format(animDistanceKm.toLong()) + " " + stringResource(R.string.history_unit_km),
-                    style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                DistanceScaleEquivalence(totalDistanceKm = totalDistanceKm)
-            }
-
-            // 总旅程视图入口：进入只展示已完成旅程线路的地图
-            val allJourneysSource = remember { MutableInteractionSource() }
-            FilledTonalButton(
-                onClick = onAllJourneysClick,
-                interactionSource = allJourneysSource,
-                shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .pressScale(allJourneysSource),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Route,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.data_all_journeys_entry),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
         }
     }
 }
