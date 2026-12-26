@@ -28,13 +28,13 @@
     <string name="just_go_unknown_city">未知目的地</string>
     <string name="just_go_unknown_train">G???</string>
     <string name="just_go_heading_to">前往 %1$s</string>
-    <string name="just_go_dwelling_can_alight">停靠 %1$s · 点结束即可下车</string>
+    <string name="just_go_dwelling_can_alight">停靠 %1$s · 可以下车了</string>
     <string name="just_go_dwelling_cta">停靠 %1$s · 下车完成</string>
     <string name="just_go_alight_action">下车完成</string>
     <string name="just_go_reached_count">已过 %1$d 站</string>
     <string name="just_go_next_station">下一站 %1$s</string>
     <string name="just_go_midway_stop_title">现在要下车吗？</string>
-    <string name="just_go_midway_stop_text">还未到站，现在下车会取消旅程。等到站停稳后再点结束，就能正常完成。</string>
+    <string name="just_go_midway_stop_text">还未到站，现在下车会取消旅程。等列车停稳后，轻点「下车完成」就能正常结束旅程。</string>
     <string name="just_go_midway_stop_confirm">还是下车</string>
     <string name="just_go_keep_riding_btn">再坐一会儿</string>
 
@@ -52,6 +52,7 @@
     <string name="focus_pause">暂停</string>
     <string name="focus_resume">继续</string>
     <string name="focus_stop">结束旅程</string>
+    <string name="focus_hold_to_stop">长按结束</string>
     <string name="focus_stop_confirm_title">现在要提前下车吗？</string>
     <string name="focus_stop_confirm_text">还没到终点站，现在下车会取消这趟旅程并退票。</string>
     <string name="focus_stop_confirm">还是下车</string>
@@ -71,6 +72,7 @@
     <string name="focus_paused_badge">已暂停</string>
     <string name="focus_approaching">即将抵达 %1$s</string>
     <string name="focus_more">更多</string>
+    <string name="focus_pure_mode">纯净模式</string>
     <string name="focus_pure_mode_hint">双击进入纯净模式</string>
     <string name="focus_pure_mode_exit_hint">双击退出纯净模式</string>
     <string name="focus_density_pure">纯净</string>

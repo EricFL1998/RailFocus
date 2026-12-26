@@ -1,13 +1,16 @@
 package com.hsr.railfocus.ui.journeys
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.ui.components.MapLibreView
 import com.hsr.railfocus.ui.components.MapViewport
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
@@ -15,6 +18,7 @@ import com.hsr.railfocus.ui.theme.RailFocusTheme
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +30,49 @@ import org.maplibre.android.maps.MapLibreMap
 @RunWith(AndroidJUnit4::class)
 class JourneyCameraTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun shortFocusRouteFitsBetweenStatusAndJourneyPanel() {
+        // 南北向短途由可用高度决定缩放，且不会触发长途跟随列车。
+        val stations = listOf(
+            Station(id = "N", name = "北站", lat = 32.2, lng = 118.8),
+            Station(id = "S", name = "南站", lat = 31.9, lng = 118.8),
+        )
+        val route = stations.map { LatLng(it.lat, it.lng) }
+        val height = 600
+        val top = 112
+        val bottom = 230
+        var map by mutableStateOf<MapLibreMap?>(null)
+        var rendered by mutableStateOf(false)
+        compose.setContent {
+            RailFocusTheme {
+                MapLibreView(
+                    modifier = Modifier.requiredSize(320.dp, height.dp),
+                    viewport = MapViewport.Route,
+                    enableGestures = false,
+                    showTrainMarker = true,
+                    showLocationMarker = false,
+                    cameraTargetBounds = route,
+                    routeStations = stations,
+                    cameraInsetTopDp = top,
+                    cameraInsetBottomDp = bottom,
+                    onMapReady = { map = it },
+                    onMapFullyRendered = { rendered = true },
+                )
+            }
+        }
+        compose.waitUntil(10_000) { rendered && map != null }
+        val density = compose.density.density
+        compose.runOnIdle {
+            val camera = checkNotNull(map)
+            val projection = camera.projection
+            val startY = projection.toScreenLocation(route.first()).y / density
+            val endY = projection.toScreenLocation(route.last()).y / density
+            assertTrue("Expected a short route, zoom=${camera.zoom}", camera.zoom > 7.5)
+            assertTrue("Start at ${startY}dp overlaps status", startY >= top)
+            assertTrue("Destination at ${endY}dp overlaps panel", endY <= height - bottom)
+        }
+    }
 
     @Test
     fun reversingDuringZoomReturnsTheSameMapToItsOriginalFraming() {

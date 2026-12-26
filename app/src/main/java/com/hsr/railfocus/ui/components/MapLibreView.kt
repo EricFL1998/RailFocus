@@ -206,9 +206,14 @@ fun MapLibreView(
     var lastFramedBounds by remember { mutableStateOf<List<LatLng>>(emptyList()) }
     var lastFramedInsets by remember { mutableStateOf<List<Int>?>(null) }
 
-    // 1. 静态状态记录：padding 已并入 CameraPosition.Builder().padding(...) 随 easeCamera 同步插值，
-    //    不再在转场期间逐帧调用 map.setPadding()，彻底避免打断/拉扯平移缩放动画。
-    LaunchedEffect(mapInstance, latchedBounds, cameraInsetLeftDp, cameraInsetTopDp, cameraInsetRightDp, cameraInsetBottomDp) {
+    // 框选计算决定缩放，专注时还要把中心投影到面板上方的可见区域。
+    // 边距和目标位置合并进同一次相机更新，选线时仍沿用零边距。
+    val cameraInsets = listOf(cameraInsetLeftDp, cameraInsetTopDp, cameraInsetRightDp, cameraInsetBottomDp)
+    val routePadding = remember(cameraInsets, showTrainMarker) {
+        val density = context.resources.displayMetrics.density.toDouble()
+        if (showTrainMarker) DoubleArray(4) { cameraInsets[it] * density } else DoubleArray(4)
+    }
+    LaunchedEffect(mapInstance, latchedBounds, routePadding) {
         val map = mapInstance ?: return@LaunchedEffect
         if (lastAnimatedPosition == null && latchedBounds.isNotEmpty()) {
             val pos = computeFramedCameraPosition(
@@ -219,6 +224,7 @@ fun MapLibreView(
                 cameraInsetTopDp = cameraInsetTopDp,
                 cameraInsetRightDp = cameraInsetRightDp,
                 cameraInsetBottomDp = cameraInsetBottomDp,
+                viewportPadding = routePadding,
             )
             pos?.let {
                 map.moveCamera(CameraUpdateFactory.newCameraPosition(it))
@@ -277,9 +283,7 @@ fun MapLibreView(
     val viewportRef = rememberUpdatedState(viewport)
     val locationMarkerRef = rememberUpdatedState(locationMarkerPosition)
     val initialPositionRef = rememberUpdatedState(initialPosition)
-    val insetsRef = rememberUpdatedState(
-        listOf(cameraInsetLeftDp, cameraInsetTopDp, cameraInsetRightDp, cameraInsetBottomDp)
-    )
+    val insetsRef = rememberUpdatedState(cameraInsets)
 
     // 首页边界约束 + 缩放支点。
     // 约束目标：任何缩放级别下，可视窗口（黑框）始终不越过 HOME_BOUNDS + MARGIN（红框），
@@ -506,6 +510,7 @@ fun MapLibreView(
         cameraInsetTopDp,
         cameraInsetRightDp,
         cameraInsetBottomDp,
+        showTrainMarker,
         // 首页抽屉只接管触摸，不要因为手势开关变化就把用户拖过的地图重新居中。
         viewport != MapViewport.Home && enableGestures,
         initialPosition
@@ -681,8 +686,6 @@ fun MapLibreView(
             return@LaunchedEffect
         }
 
-        val currentInsets = listOf(cameraInsetLeftDp, cameraInsetTopDp, cameraInsetRightDp, cameraInsetBottomDp)
-
         if (viewport == MapViewport.EnteringRoute && !isMovingToRoute &&
             latchedBounds.isNotEmpty() && latchedBounds == cameraTargetBounds
         ) {
@@ -703,11 +706,12 @@ fun MapLibreView(
                 cameraInsetTopDp = cameraInsetTopDp,
                 cameraInsetRightDp = cameraInsetRightDp,
                 cameraInsetBottomDp = cameraInsetBottomDp,
+                viewportPadding = routePadding,
                 animate = true,
                 duration = 460
             )
             lastFramedBounds = cameraTargetBounds
-            lastFramedInsets = currentInsets
+            lastFramedInsets = cameraInsets
             return@LaunchedEffect
         }
 
@@ -737,7 +741,7 @@ fun MapLibreView(
                 if (!isFocusSession || !isLongEnoughForFollow) {
                     val boundsChanged = latchedBounds != lastFramedBounds
                     val insetsSignificantlyChanged = lastFramedInsets != null &&
-                        lastFramedInsets!!.zip(currentInsets).any { (prev, curr) -> kotlin.math.abs(prev - curr) > 18 }
+                        lastFramedInsets!!.zip(cameraInsets).any { (prev, curr) -> kotlin.math.abs(prev - curr) > 18 }
                     // 仅在切换路线（boundsChanged）或显著边距变化（如进入专注页）时平滑过渡；
                     // 避免刚完成入场动画就因微小浮点误差二次触发移动/缩放。
                     if (boundsChanged || insetsSignificantlyChanged) {
@@ -749,11 +753,12 @@ fun MapLibreView(
                             cameraInsetTopDp = cameraInsetTopDp,
                             cameraInsetRightDp = cameraInsetRightDp,
                             cameraInsetBottomDp = cameraInsetBottomDp,
+                            viewportPadding = routePadding,
                             animate = true,
                             duration = 460
                         )
                         lastFramedBounds = latchedBounds
-                        lastFramedInsets = currentInsets
+                        lastFramedInsets = cameraInsets
                     }
                 }
                 lastAnimatedPosition = map.cameraPosition.target
@@ -769,6 +774,7 @@ fun MapLibreView(
         enableGestures,
         latchedStations,
         latchedSegmentTracks,
+        routePadding,
         targetCameraState
     ) {
         val map = mapInstance ?: return@LaunchedEffect
@@ -794,7 +800,7 @@ fun MapLibreView(
                     val followPos = CameraPosition.Builder()
                         .target(followTarget)
                         .zoom(targetZoom)
-                        .padding(0.0, 0.0, 0.0, 0.0)
+                        .padding(routePadding)
                         .build()
                     // 使用 easeCamera（平滑合并平移与缩放），避免 animateCamera(flyTo) 的抛物线拉远再拉近感
                     map.easeCamera(CameraUpdateFactory.newCameraPosition(followPos), 750, true)
@@ -1336,6 +1342,7 @@ private fun computeFramedCameraPosition(
     cameraInsetTopDp: Int,
     cameraInsetRightDp: Int,
     cameraInsetBottomDp: Int,
+    viewportPadding: DoubleArray = DoubleArray(4),
     forcedZoom: Double? = null,
 ): CameraPosition? {
     if (cameraTargetBounds.isEmpty()) return null
@@ -1343,7 +1350,7 @@ private fun computeFramedCameraPosition(
         return CameraPosition.Builder()
             .target(cameraTargetBounds.first())
             .zoom(forcedZoom ?: 8.0)
-            .padding(0.0, 0.0, 0.0, 0.0)
+            .padding(viewportPadding)
             .build()
     }
 
@@ -1374,18 +1381,17 @@ private fun computeFramedCameraPosition(
                 }
             }
         }
-        // 明确将 padding 归零并入同一个 CameraPosition：MapLibre C++ easeTo 会将平移、缩放与 padding 合并为单次连贯动画
         CameraPosition.Builder()
             .target(target)
             .zoom(zoom)
-            .padding(0.0, 0.0, 0.0, 0.0)
+            .padding(viewportPadding)
             .build()
     } catch (e: Exception) {
         android.util.Log.e("MapCamera", "computeFramedCameraPosition error: ${e.message}")
         CameraPosition.Builder()
             .target(latLngBounds.center)
             .zoom(7.0)
-            .padding(0.0, 0.0, 0.0, 0.0)
+            .padding(viewportPadding)
             .build()
     }
 }
@@ -1398,6 +1404,7 @@ private fun frameCamera(
     cameraInsetTopDp: Int,
     cameraInsetRightDp: Int,
     cameraInsetBottomDp: Int,
+    viewportPadding: DoubleArray,
     animate: Boolean = false,
     duration: Int = 460,
     forcedZoom: Double? = null
@@ -1410,6 +1417,7 @@ private fun frameCamera(
         cameraInsetTopDp = cameraInsetTopDp,
         cameraInsetRightDp = cameraInsetRightDp,
         cameraInsetBottomDp = cameraInsetBottomDp,
+        viewportPadding = viewportPadding,
         forcedZoom = forcedZoom,
     ) ?: return
 

@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,10 +58,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -137,9 +140,9 @@ fun FocusTopStatusPill(
         tonalElevation = 2.dp,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val focusType = state.focusType
             if (focusType != null) {
@@ -186,10 +189,12 @@ fun FocusTopStatusPill(
 
             Text(
                 text = statusText,
-                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.labelLarge.copy(lineBreak = LineBreak.Heading),
                 fontWeight = FontWeight.Bold,
                 color = if (isApproaching) RailColors.SignalYellow else pillContentColor,
-                maxLines = 1,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
 
@@ -215,7 +220,7 @@ fun FocusTopStatusPill(
  * 专注页底部 Material 3 Expressive 主卡片（Journey Deck）
  *
  * - 使用 M3 Expressive 高圆角实色色调表面（32dp），彻底解决地图背景上裸浮文字对比度不稳的问题；
- * - 暂停时容器色调平滑切换至 surfaceContainerHighest，通过色阶与波形平缓直观反馈状态；
+ * - 暂停时容器色调平滑切换至 surfaceContainerLow，通过色阶与波形平缓直观反馈状态；
  * - 进度条采用 M3 Expressive 标志性的动态波浪轨道（巡航时柔和波动，暂停/停靠/减弱动效时弹性拉直）。
  */
 @Composable
@@ -224,6 +229,7 @@ fun FocusHud(
     showFullMetrics: Boolean = false,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    controls: @Composable () -> Unit = {},
 ) {
     val reduceMotion = LocalReduceMotion.current
     val isApproaching = if (state.isJustGo) {
@@ -234,7 +240,7 @@ fun FocusHud(
 
     val cardColor by animateColorAsState(
         targetValue = if (state.isPaused) {
-            MaterialTheme.colorScheme.surfaceContainerHighest
+            MaterialTheme.colorScheme.surfaceContainerLow
         } else {
             MaterialTheme.colorScheme.surfaceContainerLowest
         },
@@ -243,18 +249,19 @@ fun FocusHud(
     )
 
     val timerAlpha by animateFloatAsState(
-        targetValue = if (state.isPaused) 0.56f else 1f,
+        targetValue = if (state.isPaused) 0.72f else 1f,
         animationSpec = if (reduceMotion) tween(Motion.Instant) else Motion.expressiveEffect,
         label = "timer_alpha",
     )
 
     val showSpeed = showFullMetrics && !state.isDwelling && !state.isPaused
-    val timer: @Composable () -> Unit = {
+    val seconds = if (state.isJustGo) state.elapsedSeconds else state.remainingSeconds
+    val compactTimer: @Composable () -> Unit = {
         ExpressiveCountdownText(
-            remainingSeconds = if (state.isJustGo) state.elapsedSeconds else state.remainingSeconds,
+            remainingSeconds = seconds,
             reduceMotion = reduceMotion,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSizeSp = if (compact) 32f else 66f,
+            fontSizeSp = 32f,
             modifier = Modifier.graphicsLayer { alpha = timerAlpha },
         )
     }
@@ -270,8 +277,8 @@ fun FocusHud(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = if (compact) 16.dp else 24.dp,
-                    vertical = if (compact) 8.dp else 20.dp,
+                    horizontal = if (compact) 16.dp else 20.dp,
+                    vertical = if (compact) 8.dp else 16.dp,
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -279,13 +286,49 @@ fun FocusHud(
             ContextLineRow(
                 state = state,
                 showSpeedChip = showSpeed,
-                centerTimer = if (compact) timer else null,
+                centerTimer = if (compact) compactTimer else null,
             )
 
             if (!compact) {
-                Spacer(Modifier.height(10.dp))
-                timer()
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(8.dp))
+
+                // 2. 主控与计时器共用一行，窄屏大字号下才分行。
+                val countdown: @Composable (Modifier) -> Unit = { timerModifier ->
+                    BoxWithConstraints(timerModifier.graphicsLayer { alpha = timerAlpha }) {
+                        // 为等宽数字、冒号和额外的分钟位预留空间，避免末位被按钮挤掉。
+                        val digits = (seconds / 60).toString().length.coerceAtLeast(2) + 2
+                        val fittedSize = with(LocalDensity.current) { (maxWidth / (digits * 0.6f + 0.32f)).toSp() }
+                        ExpressiveCountdownText(
+                            remainingSeconds = seconds,
+                            reduceMotion = reduceMotion,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSizeSp = minOf(66f, fittedSize.value),
+                        )
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val minRowWidth = 176.dp + with(LocalDensity.current) { 72.sp.toDp() }
+                    if (maxWidth < minRowWidth) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            countdown(Modifier)
+                            controls()
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            countdown(Modifier.weight(1f))
+                            controls()
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
             }
 
             // 3. Material 3 Expressive 动态波浪铁轨进度条（Just Go 按当前区间推进）
@@ -296,15 +339,16 @@ fun FocusHud(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // 4. 副信息（仅在全量档、即将抵达、暂停或 Just Go 停靠/进站时自然展开）
+            // 横屏车厢没有顶部状态和继续按钮，仅在这里保留暂停提示。
+            val showPausedBadge = compact && state.isPaused
             val totalKm = state.path?.totalDistanceKm?.roundToInt() ?: 0
             val showSubRow = if (state.isJustGo) {
-                state.isPaused || state.canAlightAtStation || showFullMetrics || isApproaching
+                state.canAlightAtStation || showFullMetrics || isApproaching
             } else {
-                showFullMetrics && totalKm > 0 || isApproaching || state.isPaused
+                (showFullMetrics && totalKm > 0) || isApproaching
             }
             AnimatedVisibility(
-                visible = showSubRow || (compact && showSpeed),
+                visible = showSubRow || (compact && showSpeed) || showPausedBadge,
                 enter = fadeIn(tween(Motion.Fast)) + expandVertically(tween(Motion.Base)),
                 exit = fadeOut(tween(Motion.Fast)) + shrinkVertically(tween(Motion.Base)),
             ) {
@@ -337,20 +381,7 @@ fun FocusHud(
 
                         if (compact && showSpeed) SpeedChip(state.currentSpeed)
                         when {
-                            state.isPaused -> {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.focus_paused_badge),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                    )
-                                }
-                            }
+                            showPausedBadge -> CompactPauseBadge()
                             isApproaching && state.nextStation != null -> {
                                 Text(
                                     text = stringResource(R.string.focus_approaching, state.nextStation.displayName),
@@ -389,20 +420,7 @@ fun FocusHud(
 
                         if (compact && showSpeed) SpeedChip(state.currentSpeed)
                         when {
-                            state.isPaused -> {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.focus_paused_badge),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                    )
-                                }
-                            }
+                            showPausedBadge -> CompactPauseBadge()
                             isApproaching -> {
                                 Text(
                                     text = stringResource(R.string.focus_approaching, state.endStation.displayName),
@@ -528,6 +546,7 @@ private fun ContextLineRow(
         )
     }
     val endStationDisplay = if (state.isJustGo) unknownMark else state.endStation.displayName
+    val longestName = maxOf(state.startStation.displayName.length, endStationDisplay.length)
 
     if (centerTimer != null) {
         Row(
@@ -547,25 +566,13 @@ private fun ContextLineRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        StationAndTime(
+            station = state.startStation.displayName,
+            time = startTime,
+            longestName = longestName,
+            isStart = true,
             modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = startTime,
-                style = ContextLine,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = state.startStation.displayName,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        )
 
         if (showSpeedChip) {
             SpeedChip(state.currentSpeed)
@@ -580,26 +587,74 @@ private fun ContextLineRow(
             )
         }
 
-        Row(
+        StationAndTime(
+            station = endStationDisplay,
+            time = endTime,
+            longestName = longestName,
+            isStart = false,
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = endStationDisplay,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End,
-            )
-            Text(
-                text = endTime,
-                style = ContextLine,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        )
+    }
+}
+
+@Composable
+private fun StationAndTime(
+    station: String,
+    time: String,
+    longestName: Int,
+    isStart: Boolean,
+    modifier: Modifier,
+) {
+    val alignment = if (isStart) Alignment.Start else Alignment.End
+    val nameStyle = MaterialTheme.typography.titleSmall
+    val name: @Composable () -> Unit = {
+        Text(
+            text = station,
+            style = nameStyle,
+            fontWeight = FontWeight.Bold,
+            textAlign = if (isStart) TextAlign.Start else TextAlign.End,
+        )
+    }
+    val clock: @Composable () -> Unit = {
+        Text(time, style = ContextLine, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    BoxWithConstraints(modifier) {
+        // 两端按较长的站名同时换行，时刻始终完整显示。
+        val inlineWidth = with(LocalDensity.current) {
+            nameStyle.fontSize.toDp() * longestName + ContextLine.fontSize.toDp() * 2.8f + 6.dp
         }
+        if (maxWidth < inlineWidth) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
+                name()
+                clock()
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, alignment),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isStart) clock()
+                name()
+                if (!isStart) clock()
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactPauseBadge() {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+    ) {
+        Text(
+            text = stringResource(R.string.focus_paused_badge),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+        )
     }
 }
 
@@ -654,7 +709,7 @@ fun ExpressiveWavyRailProgress(
         animationSpec = tween(Motion.Base),
         label = "wavy_active_color",
     )
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.16f)
 
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
