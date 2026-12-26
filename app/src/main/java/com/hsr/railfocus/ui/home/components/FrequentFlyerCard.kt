@@ -1,7 +1,5 @@
 package com.hsr.railfocus.ui.home.components
 
-import android.graphics.BlurMaskFilter
-import android.graphics.Paint as AndroidPaint
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.RepeatMode
@@ -39,19 +37,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,8 +67,9 @@ import kotlin.math.tanh
 
 /** ISO/IEC 7810 ID-1 实体金属卡标准比例 (85.60mm × 53.98mm) */
 internal const val CardAspectRatio = 1.586f
-private val CardCornerRadius = 16.dp
-private val CardShape = RoundedCornerShape(CardCornerRadius)
+internal val CardContentInset = 22.dp
+internal val CardCornerRadius = 16.dp
+internal val CardShape = RoundedCornerShape(CardCornerRadius)
 
 internal const val MaxCardTiltYDeg = 28f
 internal const val MaxCardTiltXDeg = 22f
@@ -153,11 +142,12 @@ internal fun computeCardSlabOffset(
     )
 }
 
-/** 卡面与倒角共用的反光带。中心为卡片内的相对坐标，法线方向为 (1, slope)。 */
+/** 同一光源在卡面、蚀刻纹、烫印和倒角上的投影。中心为卡片内的相对坐标。 */
 internal data class CardReflection(
     val center: Offset,
     val slope: Float,
     val strength: Float,
+    val grazing: Float,
 )
 
 internal fun computeCardReflection(
@@ -171,13 +161,15 @@ internal fun computeCardReflection(
     val weight = lift * lift * (3f - 2f * lift)
     val nx = (tiltYDeg / MaxCardTiltYDeg).coerceIn(-1f, 1f) * weight
     val ny = (tiltXDeg / MaxCardTiltXDeg).coerceIn(-1f, 1f) * weight
+    val drift = idleDrift.coerceIn(-1f, 1f) * (1f - weight)
     return CardReflection(
         center = Offset(
-            x = 0.56f - 0.40f * nx + 0.075f * idleDrift * (1f - weight),
-            y = 0.44f + 0.40f * ny,
+            x = 0.61f - 0.47f * nx + 0.09f * drift,
+            y = 0.40f + 0.43f * ny - 0.03f * drift,
         ),
-        slope = 0.52f + 0.18f * ny,
+        slope = 0.48f + 0.27f * ny - 0.08f * nx,
         strength = weight,
+        grazing = (nx * nx + ny * ny).coerceAtMost(1f),
     )
 }
 
@@ -190,10 +182,7 @@ private enum class CardGestureOutcome {
 }
 
 /**
- * 极简实体金属铁路常客会员卡：
- * - 保持原先克制简洁的三段式卡面信息（右上品牌标、中部等级与有效期、底部累计里程与升级进度）
- * - 采用 ISO 7810 ID-1 真实卡片比例、实体物理圆角、拉丝金属表面、立体金属厚度侧边与同透视柔和投影
- * - 支持按住（或横向滑动）自由拖拽 3D 倾斜与随角金属扫光，松手后按物理弹簧平滑回归初始位置；轻点不翻页
+ * 金属常客卡。按住或横向滑动后跟随手指倾斜，松手时回弹，纵向滚动交给父容器。
  */
 @Composable
 fun FrequentFlyerCard(
@@ -284,18 +273,8 @@ fun FrequentFlyerCard(
     val maxOffsetYPx = with(density) { 16.dp.toPx() }
     val slabThicknessPx = with(density) { 3.5.dp.toPx() }
     val cameraDistancePx = 14f * density.density
-
-    val contactShadowPaint = remember(density) {
-        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.BLACK
-            maskFilter = BlurMaskFilter(with(density) { 10.dp.toPx() }, BlurMaskFilter.Blur.NORMAL)
-        }
-    }
-    val floatingShadowPaint = remember(density) {
-        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.BLACK
-            maskFilter = BlurMaskFilter(with(density) { 24.dp.toPx() }, BlurMaskFilter.Blur.NORMAL)
-        }
+    val reflection = remember(idleDrift) {
+        { computeCardReflection(tiltX.value, tiltY.value, lift.value, idleDrift?.value ?: 0f) }
     }
 
     // 外层容器保持静止几何边界承接触摸坐标，防止 3D 变换干扰手指采样
@@ -408,38 +387,15 @@ fun FrequentFlyerCard(
                 }
             },
     ) {
-        // 1) 同透视双层硬件高斯投影：不触发离屏矩形裁切，随 3D 倾斜同步透视变形
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val liftProgress = lift.value.coerceIn(0f, 1.2f)
-                    cameraDistance = cameraDistancePx
-                    rotationX = tiltX.value * 0.90f
-                    rotationY = tiltY.value * 0.90f
-                    rotationZ = rollZ.value * 0.90f
-                    scaleX = 0.965f - 0.015f * liftProgress
-                    scaleY = 0.965f - 0.015f * liftProgress
-                    translationX = dragOffsetX.value * 0.62f - tiltY.value * 0.55.dp.toPx()
-                    translationY = (5.dp + 12.dp * liftProgress).toPx() +
-                        dragOffsetY.value * 0.62f + tiltX.value * 0.55.dp.toPx()
-                }
-                .drawBehind {
-                    val liftProgress = lift.value.coerceIn(0f, 1.2f)
-                    val cornerPx = CardCornerRadius.toPx()
-                    val nativeCanvas = drawContext.canvas.nativeCanvas
+        // 接触阴影留在近侧，抬高后让更宽、更柔和的投影接管。
+        CardShadows(cameraDistancePx) {
+            CardShadowPose(
+                lift.value.coerceIn(0f, 1f), tiltX.value, tiltY.value, rollZ.value,
+                dragOffsetX.value, dragOffsetY.value,
+            )
+        }
 
-                    val contactAlpha = ((0.24f - 0.14f * liftProgress).coerceIn(0.05f, 0.26f) * 255f).toInt()
-                    contactShadowPaint.alpha = contactAlpha
-                    nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, cornerPx, cornerPx, contactShadowPaint)
-
-                    val floatAlpha = ((0.10f + 0.24f * liftProgress).coerceIn(0.08f, 0.36f) * 255f).toInt()
-                    floatingShadowPaint.alpha = floatAlpha
-                    nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, cornerPx, cornerPx, floatingShadowPaint)
-                },
-        )
-
-        // 2) 立体金属卡芯厚度层：倾斜拖拽时露出拉丝金属侧边
+        // 倾斜时在近侧露出卡芯的金属切面。
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -457,24 +413,10 @@ fun FrequentFlyerCard(
                     shape = CardShape
                     clip = true
                 }
-                .drawBehind {
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                style.edgeDark,
-                                style.edgeCore,
-                                style.edgeHighlight,
-                                style.edgeCore,
-                                style.edgeDark,
-                            ),
-                            start = Offset(0f, 0f),
-                            end = Offset(size.width, size.height),
-                        ),
-                    )
-                },
+                .metalEdge(style, reflection),
         )
 
-        // 3) 实体金属卡主体（简洁原版信息布局 + 拉丝金属基底 + 随角实时扫光与倒角金属边）
+        // 卡面与内容共用透视变换。
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -492,9 +434,7 @@ fun FrequentFlyerCard(
                     clip = true
                 },
         ) {
-            MinimalMetalCardFace(flyerState, style) {
-                computeCardReflection(tiltX.value, tiltY.value, lift.value, idleDrift?.value ?: 0f)
-            }
+            MinimalMetalCardFace(flyerState, style, reflection)
         }
     }
 }
@@ -538,20 +478,17 @@ private fun MinimalMetalCardFace(
             1f
         }
     }
-    val foilBrush = remember(style) {
-        Brush.linearGradient(colors = style.foilColors)
-    }
+    val foilBrush = remember(style) { Brush.verticalGradient(style.foilColors) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .metalCardSurface(style)
-            .drawBehind { drawMetalReflection(style, reflection()) },
+            .metalCardSurface(style, reflection),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 22.dp, vertical = 18.dp),
+                .padding(horizontal = CardContentInset, vertical = 18.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             // 顶部右侧：品牌标（与原版保持完全简洁的留白）
@@ -576,7 +513,7 @@ private fun MinimalMetalCardFace(
                             fontWeight = FontWeight.Bold,
                             color = style.text.copy(alpha = 0.84f),
                             letterSpacing = 1.sp,
-                            shadow = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 1f), 1.5f),
+                            shadow = style.letterShadow,
                         ),
                     )
                 }
@@ -590,15 +527,12 @@ private fun MinimalMetalCardFace(
             ) {
                 Text(
                     text = stringResource(tier.titleRes),
+                    modifier = Modifier.fillMaxWidth().foilStamp(style, reflection),
                     style = MaterialTheme.typography.displaySmall.copy(
                         brush = foilBrush,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.2.sp,
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.6f),
-                            offset = Offset(0f, 1.5f),
-                            blurRadius = 2.5f,
-                        ),
+                        shadow = style.letterShadow,
                     ),
                 )
 
@@ -610,7 +544,7 @@ private fun MinimalMetalCardFace(
                 Text(
                     text = validityHint,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (flyerState.isDowngradeWarning) Color(0xFFFF6B6B) else style.text.copy(alpha = 0.68f),
+                    color = if (flyerState.isDowngradeWarning) style.warning else style.text.copy(alpha = 0.88f),
                 )
             }
 
@@ -625,7 +559,7 @@ private fun MinimalMetalCardFace(
                         text = stringResource(R.string.club_total_focus_minutes, flyerState.totalFocusMinutes),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Bold,
-                            color = style.text.copy(alpha = 0.76f),
+                            color = style.text.copy(alpha = 0.92f),
                             letterSpacing = 0.8.sp,
                             fontFeatureSettings = "tnum",
                         ),
@@ -656,7 +590,7 @@ private fun MinimalMetalCardFace(
                         .fillMaxWidth()
                         .height(4.5.dp)
                         .clip(RoundedCornerShape(2.5.dp))
-                        .background(Color.Black.copy(alpha = 0.40f)),
+                        .background(style.groove),
                 ) {
                     Box(
                         modifier = Modifier
@@ -673,194 +607,6 @@ private fun MinimalMetalCardFace(
             }
         }
     }
-}
-
-/**
- * 极简拉丝金属基底材质层（缓存于 drawWithCache）：
- * - 多段阳极氧化金属渐变 + 微弱四角暗角
- * - 细密横向金属拉丝纹理
- * - 星空黑卡专属克制微光星尘
- */
-private fun Modifier.metalCardSurface(
-    style: MetalCardStyle,
-): Modifier = drawWithCache {
-    val w = size.width
-    val h = size.height
-    val baseGradient = Brush.linearGradient(
-        colors = style.baseColors,
-        start = Offset(0f, 0f),
-        end = Offset(w, h),
-    )
-    val vignette = Brush.radialGradient(
-        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.26f)),
-        center = Offset(w * 0.42f, h * 0.35f),
-        radius = maxOf(w, h) * 0.92f,
-    )
-
-    val brushLines = List(56) { i ->
-        val y = h * (i + 0.5f) / 56f
-        val hash = ((i * 2654435761L) and 0xFFFFL) / 65535f
-        val isLight = i % 3 != 0
-        val alpha = if (isLight) 0.014f + hash * 0.028f else 0.018f + hash * 0.032f
-        Triple(y, isLight, alpha)
-    }
-
-    val starPoints = if (style.hasStarlight) {
-        val random = java.util.Random(330_2026L)
-        List(24) { i ->
-            val x = if (i % 2 == 0) w * (0.48f + random.nextFloat() * 0.48f) else random.nextFloat() * w
-            val y = random.nextFloat() * h * 0.62f
-            val r = (0.5f + random.nextFloat() * 0.8f).dp.toPx()
-            val alpha = 0.12f + random.nextFloat() * 0.28f
-            val tint = if (i % 4 == 0) Color(0xFFFDE68A) else Color(0xFFE9D5FF)
-            Triple(Offset(x, y), r, tint.copy(alpha = alpha))
-        }
-    } else {
-        emptyList()
-    }
-
-    val grainStroke = 0.75.dp.toPx()
-
-    onDrawBehind {
-        drawRect(baseGradient)
-        drawRect(vignette)
-
-        for ((y, isLight, alpha) in brushLines) {
-            drawLine(
-                color = if (isLight) Color.White.copy(alpha = alpha) else Color.Black.copy(alpha = alpha),
-                start = Offset(0f, y),
-                end = Offset(w, y),
-                strokeWidth = grainStroke,
-            )
-        }
-
-        for ((pos, r, color) in starPoints) {
-            drawCircle(color = color, radius = r, center = pos)
-        }
-    }
-}
-
-/** 反光只落在底材上，文字、车标和进度条在它上方绘制。 */
-private fun DrawScope.drawMetalReflection(style: MetalCardStyle, light: CardReflection) {
-    val center = Offset(size.width * light.center.x, size.height * light.center.y)
-    // 沿反光带法线投影，让同一高度上的光带宽度在倾斜时保持稳定。
-    val normal = Offset(1f, light.slope)
-    val span = normal * (size.width * 0.46f / normal.getDistanceSquared())
-    val start = center - span
-    val end = center + span
-
-    val tint = style.sheenTint
-    drawRect(
-        brush = Brush.linearGradient(
-            0f to tint.copy(alpha = 0f),
-            0.22f to tint.copy(alpha = 0.12f),
-            0.38f to tint.copy(alpha = 0.40f),
-            0.46f to tint.copy(alpha = 0.72f),
-            0.50f to style.edgeHighlight,
-            0.54f to tint.copy(alpha = 0.76f),
-            0.64f to style.accent.copy(alpha = 0.28f),
-            0.74f to tint.copy(alpha = 0.10f),
-            0.79f to tint.copy(alpha = 0.19f),
-            1f to tint.copy(alpha = 0f),
-            start = start,
-            end = end,
-        ),
-        alpha = 0.16f + 0.09f * light.strength,
-        blendMode = BlendMode.Screen,
-    )
-
-    // 倒角高光更窄，与卡面的峰值对齐，在圆角处自然从一条边过渡到另一条边。
-    val strokePx = 1.25.dp.toPx()
-    val inset = strokePx * 0.5f
-    drawRoundRect(
-        brush = Brush.linearGradient(
-            0f to style.edgeCore.copy(alpha = 0.42f),
-            0.24f to style.edgeDark.copy(alpha = 0.64f),
-            0.40f to style.edgeCore.copy(alpha = 0.80f),
-            0.48f to style.edgeHighlight.copy(alpha = 0.85f),
-            0.50f to Color.White,
-            0.52f to style.edgeHighlight.copy(alpha = 0.85f),
-            0.62f to style.edgeCore.copy(alpha = 0.68f),
-            0.74f to style.edgeDark.copy(alpha = 0.56f),
-            1f to style.edgeCore.copy(alpha = 0.42f),
-            start = start,
-            end = end,
-        ),
-        topLeft = Offset(inset, inset),
-        size = Size(size.width - strokePx, size.height - strokePx),
-        cornerRadius = CornerRadius((CardCornerRadius.toPx() - inset).coerceAtLeast(0f)),
-        style = Stroke(width = strokePx),
-    )
-}
-
-private data class MetalCardStyle(
-    val baseColors: List<Color>,
-    val foilColors: List<Color>,
-    val edgeHighlight: Color,
-    val edgeCore: Color,
-    val edgeDark: Color,
-    val text: Color,
-    val accent: Color,
-    val sheenTint: Color,
-    val hasStarlight: Boolean = false,
-)
-
-private fun metalCardStyleFor(tier: MembershipTier): MetalCardStyle = when (tier) {
-    MembershipTier.CLASSIC -> MetalCardStyle(
-        baseColors = listOf(Color(0xFF3A414E), Color(0xFF232833), Color(0xFF151921), Color(0xFF2A303B)),
-        foilColors = listOf(Color(0xFFF8FAFC), Color(0xFFCBD5E1), Color(0xFFE2E8F0)),
-        edgeHighlight = Color(0xFFE2E8F0),
-        edgeCore = Color(0xFF6B7788),
-        edgeDark = Color(0xFF222832),
-        text = Color(0xFFF1F5F9),
-        accent = Color(0xFFAEC0D6),
-        sheenTint = Color(0xFFE2E8F0),
-    )
-
-    MembershipTier.SILVER -> MetalCardStyle(
-        baseColors = listOf(Color(0xFF607084), Color(0xFF394657), Color(0xFF1F2835), Color(0xFF4B5B70)),
-        foilColors = listOf(Color(0xFFFFFFFF), Color(0xFFD8E2EE), Color(0xFFF8FAFC)),
-        edgeHighlight = Color(0xFFFFFFFF),
-        edgeCore = Color(0xFFC0CEDE),
-        edgeDark = Color(0xFF3C495B),
-        text = Color(0xFFF8FAFC),
-        accent = Color(0xFFD8E4F2),
-        sheenTint = Color(0xFFFFFFFF),
-    )
-
-    MembershipTier.GOLD -> MetalCardStyle(
-        baseColors = listOf(Color(0xFF5F4314), Color(0xFF382608), Color(0xFF1E1303), Color(0xFF4C340E)),
-        foilColors = listOf(Color(0xFFFFF7DB), Color(0xFFF3C35F), Color(0xFFFDE7A6)),
-        edgeHighlight = Color(0xFFFFF1BD),
-        edgeCore = Color(0xFFD9A641),
-        edgeDark = Color(0xFF53390D),
-        text = Color(0xFFFFFBEB),
-        accent = Color(0xFFF6C654),
-        sheenTint = Color(0xFFFDE68A),
-    )
-
-    MembershipTier.PLATINUM -> MetalCardStyle(
-        baseColors = listOf(Color(0xFF144267), Color(0xFF0A243C), Color(0xFF04111D), Color(0xFF113556)),
-        foilColors = listOf(Color(0xFFF0F9FF), Color(0xFF8BD4FA), Color(0xFFE0F2FE)),
-        edgeHighlight = Color(0xFFD6F1FF),
-        edgeCore = Color(0xFF5BB6E6),
-        edgeDark = Color(0xFF0B2A45),
-        text = Color(0xFFF0F9FF),
-        accent = Color(0xFF63CCFA),
-        sheenTint = Color(0xFFBAE6FD),
-    )
-
-    MembershipTier.DIAMOND -> MetalCardStyle(
-        baseColors = listOf(Color(0xFF25183C), Color(0xFF120B20), Color(0xFF07040E), Color(0xFF1D1233)),
-        foilColors = listOf(Color(0xFFFFF9EC), Color(0xFFE1C4FF), Color(0xFFF5D491)),
-        edgeHighlight = Color(0xFFF2E2FF),
-        edgeCore = Color(0xFFB384F7),
-        edgeDark = Color(0xFF2C174E),
-        text = Color(0xFFFAF5FF),
-        accent = Color(0xFFD5A8FF),
-        sheenTint = Color(0xFFE9D5FF),
-        hasStarlight = true,
-    )
 }
 
 @Preview(showBackground = true)

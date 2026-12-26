@@ -353,7 +353,7 @@ class FrequentFlyerCardUiTest {
 
         compose.setContent {
             val state = tiers[currentIndex].third
-            RailFocusTheme(darkTheme = false) {
+            RailFocusTheme(darkTheme = true) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
