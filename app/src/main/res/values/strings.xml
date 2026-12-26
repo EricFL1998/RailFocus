@@ -33,10 +33,10 @@
     <string name="just_go_alight_action">下车完成</string>
     <string name="just_go_reached_count">已过 %1$d 站</string>
     <string name="just_go_next_station">下一站 %1$s</string>
-    <string name="just_go_midway_stop_title">中途下车将作废旅程？</string>
-    <string name="just_go_midway_stop_text">列车仍在行驶途中，现在下车本次旅程将作废；等列车停靠车站后再点击结束，即可直接下车完成。</string>
-    <string name="just_go_midway_stop_confirm">中途下车</string>
-    <string name="just_go_keep_riding_btn">继续乘坐</string>
+    <string name="just_go_midway_stop_title">现在要下车吗？</string>
+    <string name="just_go_midway_stop_text">还未到站，现在下车会取消旅程。等到站停稳后再点结束，就能正常完成。</string>
+    <string name="just_go_midway_stop_confirm">还是下车</string>
+    <string name="just_go_keep_riding_btn">再坐一会儿</string>
 
     <!-- Focus Session -->
     <string name="focus_heading">正在前往</string>
