@@ -215,9 +215,12 @@ private fun FocusMinutes(stats: DataStats, format: NumberFormat, stacked: Boolea
             Block(average, Modifier.fillMaxWidth())
         }
     } else {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Block(total, Modifier.weight(1.18f))
-            Block(average, Modifier.weight(1f))
+        Row(
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Block(total, Modifier.weight(1.18f).fillMaxHeight())
+            Block(average, Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
