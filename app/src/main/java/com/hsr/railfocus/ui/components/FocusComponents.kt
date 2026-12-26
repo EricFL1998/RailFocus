@@ -384,43 +384,66 @@ fun CompletionOverlay(
     onBackHome: () -> Unit
 ) {
     val reduceMotion = LocalReduceMotion.current
-    val scaleAnim = remember { Animatable(if (reduceMotion) 1f else 0.9f) }
+    val context = LocalContext.current
+    val scrimAnim = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val scaleAnim = remember { Animatable(if (reduceMotion) 1f else 0.88f) }
     val alphaAnim = remember { Animatable(if (reduceMotion) 1f else 0f) }
-    val offsetYAnim = remember { Animatable(if (reduceMotion) 0f else 70f) }
+    val offsetYAnim = remember { Animatable(if (reduceMotion) 0f else 180f) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var tabBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val notebook = remember { Animatable(0f) }
 
+    // 后台预热手账本纸纹与皮革贴图，消除完成旅程后首次点开手账本的主线程解码卡顿
+    LaunchedEffect(completed, onSaveJournal) {
+        if (completed && onSaveJournal != null) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.hsr.railfocus.ui.journal.preloadJournalTextures(context)
+            }
+        }
+    }
+
     LaunchedEffect(reduceMotion) {
         if (reduceMotion) {
+            scrimAnim.snapTo(1f)
             alphaAnim.snapTo(1f)
             offsetYAnim.snapTo(0f)
             scaleAnim.snapTo(1f)
         } else {
+            // 等首帧完成测量与提交，避免入场前半段被首次组合吞掉
+            withFrameNanos { }
             kotlinx.coroutines.coroutineScope {
                 launch {
-                    alphaAnim.animateTo(
+                    scrimAnim.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(260, easing = LinearOutSlowInEasing)
+                        animationSpec = tween(320, easing = FastOutSlowInEasing),
                     )
                 }
                 launch {
-                    offsetYAnim.animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(
-                            dampingRatio = 0.82f,
-                            stiffness = Spring.StiffnessMediumLow
+                    kotlinx.coroutines.delay(70L)
+                    launch {
+                        alphaAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(260, easing = FastOutSlowInEasing),
                         )
-                    )
-                }
-                launch {
-                    scaleAnim.animateTo(
-                        targetValue = 1f,
-                        animationSpec = spring(
-                            dampingRatio = 0.82f,
-                            stiffness = Spring.StiffnessMediumLow
+                    }
+                    launch {
+                        offsetYAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.74f,
+                                stiffness = 320f,
+                            ),
                         )
-                    )
+                    }
+                    launch {
+                        scaleAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(
+                                dampingRatio = 0.74f,
+                                stiffness = 320f,
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -429,7 +452,7 @@ fun CompletionOverlay(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(RailColors.Scrim),
+            .drawBehind { drawRect(RailColors.Scrim, alpha = scrimAnim.value) },
         contentAlignment = Alignment.Center
     ) {
         Box(

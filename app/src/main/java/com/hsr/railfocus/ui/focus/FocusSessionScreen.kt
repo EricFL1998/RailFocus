@@ -110,6 +110,11 @@ fun FocusSessionScreen(
                 toolbarEnter.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 400f))
             }
         }
+        // 入场动画结束后在后台预热手账本皮革与纸纹贴图，到站卡片与首次翻开手账本均零主线程解码
+        launch(kotlinx.coroutines.Dispatchers.IO) {
+            delay(600L)
+            com.hsr.railfocus.ui.journal.preloadJournalTextures(context)
+        }
     }
 
     val isPureMode = pureModeOverride ?: (focusDensity == "pure")

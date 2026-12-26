@@ -829,7 +829,7 @@ private fun RailfanPassportInsideCover(
     cityStampCount: Int,
     modifier: Modifier = Modifier,
 ) {
-    val leather = ImageBitmap.imageResource(R.drawable.leather_normal)
+    val leather = com.hsr.railfocus.ui.components.rememberLeatherNormalBitmap()
     Box(
         modifier = modifier
             .clearAndSetSemantics {}
