@@ -10,6 +10,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,10 +64,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.MapLibreView
+import com.hsr.railfocus.ui.components.mapSurfaceColor
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.util.ChinaBounds
+import kotlinx.coroutines.delay
 import org.maplibre.android.geometry.LatLng
 import java.text.NumberFormat
 import java.util.Locale
@@ -98,28 +103,52 @@ fun AllJourneysScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    val hasRoutes = uiState.routes.isNotEmpty()
-    // 默认视野：缩到最小级别，地图居中在全部已完成线路的重心上
-    val overviewCamera = (uiState.cameraCenter ?: CHINA_CENTER) to OVERVIEW_ZOOM
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
+    AllJourneysContent(uiState, onBack) { onRendered ->
         MapLibreView(
             modifier = Modifier.fillMaxSize(),
-            // 这里不展示“我的位置”标点（经纬度 0,0 会被地图组件忽略）
-            initialPosition = LatLng(0.0, 0.0),
+            showLocationMarker = false,
             initialZoom = OVERVIEW_ZOOM,
             minZoom = OVERVIEW_ZOOM,
             maxZoom = 12.0,
             stations = emptyList(),
             showStationMarkers = false,
-            overviewCamera = overviewCamera,
+            overviewCamera = (uiState.cameraCenter ?: CHINA_CENTER) to OVERVIEW_ZOOM,
             overlayRoutes = uiState.routes,
             enableGestures = true,
+            onMapFullyRendered = onRendered,
         )
+    }
+}
+
+@Composable
+internal fun AllJourneysContent(
+    uiState: AllJourneysUiState,
+    onBack: () -> Unit,
+    mapContent: @Composable (onRendered: () -> Unit) -> Unit,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val hasRoutes = uiState.routes.isNotEmpty()
+    var mapVisible by remember(uiState.isLoading) { mutableStateOf(false) }
+    LaunchedEffect(uiState.isLoading, mapVisible) {
+        if (!uiState.isLoading && !mapVisible) {
+            // 部分设备或离线瓦片缺失时，渲染器可能始终不报告 fully rendered。
+            delay(2_500)
+            mapVisible = true
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(mapSurfaceColor(MaterialTheme.colorScheme.background))) {
+        // 仅在有最终相机目标后创建地图，避免先展示默认坐标再跳到线路中心。
+        if (!uiState.isLoading) {
+            mapContent { mapVisible = true }
+        }
+        AnimatedVisibility(
+            visible = !mapVisible,
+            enter = EnterTransition.None,
+            exit = if (reduceMotion) ExitTransition.None else fadeOut(tween(Motion.Base)),
+        ) {
+            JourneyMapCover(reduceMotion)
+        }
 
         Column(
             modifier = Modifier
@@ -168,33 +197,53 @@ fun AllJourneysScreen(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Black,
                         )
-                        Text(
-                            text = stringResource(
-                                R.string.all_journeys_summary,
-                                uiState.journeyCount,
-                                NumberFormat.getNumberInstance(Locale.CHINA).format(uiState.totalDistanceKm.toLong()),
-                            ),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (!uiState.isLoading) {
+                            Text(
+                                text = stringResource(
+                                    R.string.all_journeys_summary,
+                                    uiState.journeyCount,
+                                    NumberFormat.getNumberInstance(Locale.CHINA).format(uiState.totalDistanceKm.toLong()),
+                                ),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
         }
 
-        if (hasRoutes) {
-            RailwayFootprintCard(
-                uiState = uiState,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+        AnimatedVisibility(
+            visible = mapVisible,
+            modifier = Modifier.align(if (hasRoutes) Alignment.BottomCenter else Alignment.Center),
+            enter = if (reduceMotion) EnterTransition.None else
+                fadeIn(tween(Motion.Base)) + slideInVertically(Motion.enter()) { it / 5 },
+            exit = ExitTransition.None,
+        ) {
+            if (hasRoutes) RailwayFootprintCard(uiState)
+            else EmptyJourneysHint(Modifier.padding(32.dp))
         }
+    }
+}
 
-        if (!uiState.isLoading && !hasRoutes) {
-            EmptyJourneysHint(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(32.dp),
-            )
+@Composable
+private fun JourneyMapCover(reduceMotion: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxSize().background(mapSurfaceColor(colors.background)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            BulletTrainIcon(size = 40.dp, tint = colors.primary)
+            if (!reduceMotion) {
+                LinearProgressIndicator(
+                    modifier = Modifier.width(96.dp).height(4.dp),
+                    trackColor = colors.surfaceContainerHighest,
+                )
+            }
         }
     }
 }
