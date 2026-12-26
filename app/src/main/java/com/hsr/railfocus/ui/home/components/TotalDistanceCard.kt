@@ -1,7 +1,5 @@
 package com.hsr.railfocus.ui.home.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,7 +10,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Route
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,8 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
-import com.hsr.railfocus.ui.theme.LocalReduceMotion
-import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.pressScale
 import java.text.NumberFormat
 import java.util.Locale
@@ -180,34 +175,17 @@ private fun DistanceScaleEquivalence(totalDistanceKm: Double) {
     val canSwitch = unlocked > 1
     val source = remember { MutableInteractionSource() }
     val switchLabel = stringResource(R.string.action_switch_scale)
-    val tint = MaterialTheme.colorScheme.onSurfaceVariant
-    val rotation by animateFloatAsState(
-        targetValue = if (selected % 2 == 0) 0f else 180f,
-        animationSpec = if (LocalReduceMotion.current) snap() else Motion.settle,
-        label = "distance scale",
-    )
-    Row(
+    Text(
+        text = comparison,
         modifier = if (canSwitch) {
             Modifier.heightIn(min = 48.dp).pressScale(source)
                 .clickable(interactionSource = source, indication = null, role = Role.Button) {
                     selected = (selected + 1) % unlocked
                 }
                 .semantics { contentDescription = switchLabel }
+                .wrapContentHeight()
         } else Modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            comparison,
-            modifier = Modifier.weight(1f, fill = false),
-            style = if (comparison.length > 14) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-            color = tint,
-        )
-        if (canSwitch) {
-            Icon(
-                Icons.Default.SwapHoriz, null, tint = tint,
-                modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rotation },
-            )
-        }
-    }
+        style = if (comparison.length > 14) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
