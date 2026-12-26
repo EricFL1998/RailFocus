@@ -7,16 +7,15 @@ import com.hsr.railfocus.data.local.dataaccess.VisitedStationDataAccess
 import com.hsr.railfocus.data.local.entity.FocusTypeEntity
 import com.hsr.railfocus.data.local.entity.JourneyJournalEntity
 import com.hsr.railfocus.data.local.entity.JourneyRecordEntity
-import com.hsr.railfocus.data.preferences.DailyGoalState
+import com.hsr.railfocus.data.local.entity.VisitedStationRecordEntity
+import com.hsr.railfocus.data.preferences.BackupPreferencesSnapshot
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.domain.model.AppBackupData
-import com.hsr.railfocus.domain.model.FrequentFlyerState
+import com.hsr.railfocus.domain.model.BackupPreferences
 import com.hsr.railfocus.domain.model.MembershipTier
 import com.hsr.railfocus.util.appJson
 import io.mockk.coEvery
-import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
 import org.junit.Assert.*
@@ -89,14 +88,17 @@ class ExportUserDataUseCaseTest {
         )
 
         coEvery { journeyDataAccess.getAllRecords() } returns listOf(dummyJourney)
-        coEvery { visitedStationDataAccess.getAllVisitedStationIds() } returns listOf("南京南", "北京南")
+        coEvery { visitedStationDataAccess.getAllRecords() } returns listOf(
+            VisitedStationRecordEntity(stationId = "南京南", journeyId = "j_001", visitedAt = 1000L),
+            VisitedStationRecordEntity(stationId = "北京南", journeyId = "j_001", visitedAt = 2000L),
+        )
         coEvery { focusTypeDataAccess.getAllList() } returns listOf(dummyType)
         coEvery { journalDataAccess.getAllJournals() } returns listOf(dummyJournal)
-        every { preferencesRepository.frequentFlyerState } returns flowOf(
-            FrequentFlyerState(tier = MembershipTier.PLATINUM, totalFocusMinutes = 3600)
-        )
-        every { preferencesRepository.dailyGoalState } returns flowOf(
-            DailyGoalState(goalMin = 60, todayFocusMin = 30)
+        coEvery { preferencesRepository.readBackupSnapshot() } returns BackupPreferencesSnapshot(
+            preferences = BackupPreferences(dailyGoalMin = 60, todayFocusMin = 30),
+            lifetimeFocusMin = 3600,
+            membershipTier = MembershipTier.PLATINUM.name,
+            lastFocusTimestamp = 2000L,
         )
 
         val outputStream = ByteArrayOutputStream()
