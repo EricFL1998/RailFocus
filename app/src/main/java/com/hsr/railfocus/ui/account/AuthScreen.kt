@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +28,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -59,8 +62,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.R
@@ -91,6 +97,7 @@ fun AuthScreen(
         onNicknameChange = viewModel::onNicknameChanged,
         onSendOtp = viewModel::sendOtp,
         onSubmit = viewModel::submit,
+        onDismissPricingNotice = viewModel::dismissPricingNotice,
     )
 }
 
@@ -106,8 +113,61 @@ internal fun AuthScreenContent(
     onNicknameChange: (String) -> Unit,
     onSendOtp: () -> Unit,
     onSubmit: () -> Unit,
+    onDismissPricingNotice: () -> Unit,
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
+
+    if (uiState.showPricingNotice && uiState.mode != AuthMode.RESET_PASSWORD) {
+        AlertDialog(
+            onDismissRequest = onDismissPricingNotice,
+            icon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+            title = {
+                Text(
+                    text = stringResource(R.string.account_pricing_notice_title),
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center,
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.account_pricing_notice_offline),
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.account_pricing_notice_online),
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            lineBreak = LineBreak.Heading,
+                            lineHeight = 22.sp,
+                        ),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = onDismissPricingNotice,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.account_pricing_notice_dismiss),
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            },
+        )
+    }
 
     val titleRes = when (uiState.mode) {
         AuthMode.LOGIN -> R.string.account_auth_login_title

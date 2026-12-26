@@ -57,6 +57,7 @@ class UserPreferencesRepository @Inject constructor(
         val TOTAL_LIFETIME_FOCUS_MIN = intPreferencesKey("total_lifetime_focus_min")
         val LAST_FOCUS_TIMESTAMP = longPreferencesKey("last_focus_timestamp")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val AUTH_PRICING_NOTICE_SHOWN = booleanPreferencesKey("auth_pricing_notice_shown")
         val UNLOCKED_CITY_FACTS = stringSetPreferencesKey("unlocked_city_facts")
         val FOCUS_DENSITY = stringPreferencesKey("focus_density")
         val PASSENGER_SYNC_ENABLED = booleanPreferencesKey("passenger_sync_enabled")
@@ -103,7 +104,18 @@ class UserPreferencesRepository @Inject constructor(
         context.dataStore.edit { preferences ->
             preferences[Keys.ONBOARDING_COMPLETED] = true
         }
+    }
 
+    /** 登录与注册共用本机首次进入标记，不随账号、旅程备份迁移。 */
+    suspend fun consumeAuthPricingNotice(): Boolean {
+        var firstVisit = false
+        context.dataStore.edit { preferences ->
+            if (preferences[Keys.AUTH_PRICING_NOTICE_SHOWN] != true) {
+                preferences[Keys.AUTH_PRICING_NOTICE_SHOWN] = true
+                firstVisit = true
+            }
+        }
+        return firstVisit
     }
 
     /**

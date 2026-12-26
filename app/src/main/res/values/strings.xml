@@ -579,6 +579,10 @@
     <string name="account_settings_title">账户设置</string>
     <string name="account_auth_login_title">登录账号</string>
     <string name="account_auth_register_title">注册账号</string>
+    <string name="account_pricing_notice_title">关于功能收费</string>
+    <string name="account_pricing_notice_offline">所有不需要联网的功能，\n现在和以后都会完全免费。</string>
+    <string name="account_pricing_notice_online">为了支付服务器的运行费用，\n我们未来可能会对联网功能收费。\n谢谢你的理解和支持。</string>
+    <string name="account_pricing_notice_dismiss">我知道了</string>
     <string name="account_auth_reset_title">找回密码</string>
     <string name="account_tab_login">登录</string>
     <string name="account_tab_register">注册</string>

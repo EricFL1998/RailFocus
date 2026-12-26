@@ -2,9 +2,11 @@ package com.hsr.railfocus.ui.account
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.data.repository.AuthRepository
 import com.hsr.railfocus.domain.model.AccountResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,17 +34,35 @@ data class AuthUiState(
     val errorMessage: String? = null,
     val infoMessage: String? = null,
     val authCompleted: Boolean = false,
+    val showPricingNotice: Boolean = false,
 )
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
     private val authRepository: AuthRepository,
+    preferences: UserPreferencesRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     private var cooldownJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val show = try {
+                preferences.consumeAuthPricingNotice()
+            } catch (_: IOException) {
+                // 本机偏好暂时不可用时仍给出说明，不阻止登录。
+                true
+            }
+            if (show) _uiState.update { it.copy(showPricingNotice = true) }
+        }
+    }
+
+    fun dismissPricingNotice() {
+        _uiState.update { it.copy(showPricingNotice = false) }
+    }
 
     fun setMode(mode: AuthMode) {
         _uiState.update {
