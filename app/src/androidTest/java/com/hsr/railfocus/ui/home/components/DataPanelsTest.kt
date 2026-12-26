@@ -29,6 +29,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.theme.RailFocusTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -104,6 +105,9 @@ class DataPanelsTest {
         minutes.assertCountEquals(2)
         minutes[0].assertIsDisplayed()
         minutes[1].assertIsDisplayed()
+        val total = compose.onNodeWithText(context.getString(R.string.data_stat_total_time)).fetchSemanticsNode()
+        val average = compose.onNodeWithText(context.getString(R.string.data_fact_avg_focus)).fetchSemanticsNode()
+        assertEquals(total.boundsInRoot.bottom, average.boundsInRoot.bottom, 1f)
         compose.onNodeWithText(city).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.data_arrival_count, 12_345)).assertIsDisplayed()
         val texts = compose.onAllNodes(
