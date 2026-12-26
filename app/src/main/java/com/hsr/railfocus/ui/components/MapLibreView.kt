@@ -2456,7 +2456,7 @@ private fun registerLowMemoryCallback(appContext: android.content.Context) {
         lowMemoryCallbackRegistered = true
         appContext.registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {
-                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
                     notifyPooledLowMemory()
                 }
             }
