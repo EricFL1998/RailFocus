@@ -1285,6 +1285,13 @@ private fun computeFramedCameraPosition(
     forcedZoom: Double? = null,
 ): CameraPosition? {
     if (cameraTargetBounds.isEmpty()) return null
+    if (cameraTargetBounds.size == 1) {
+        return CameraPosition.Builder()
+            .target(cameraTargetBounds.first())
+            .zoom(forcedZoom ?: 8.0)
+            .padding(0.0, 0.0, 0.0, 0.0)
+            .build()
+    }
 
     val density = context.resources.displayMetrics.density
     val pLeft = ((cameraInsetLeftDp + CAMERA_FRAME_MARGIN_DP) * density).toInt()
