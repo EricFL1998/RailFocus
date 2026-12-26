@@ -8,6 +8,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.test.platform.app.InstrumentationRegistry
+import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.PermissionsOverview
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import org.junit.Assert.assertEquals
@@ -53,7 +55,8 @@ class OnboardingTest {
         compose.onRoot().performTouchInput {
             swipeRight(startX = width * 0.3f, endX = width * 0.7f, durationMillis = 800)
         }
-        compose.onNodeWithText("欢迎乘坐 Rail Focus").assertIsDisplayed()
+        val title = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.onboarding_welcome_title)
+        compose.onNodeWithText(title).assertIsDisplayed()
     }
 
     @Test

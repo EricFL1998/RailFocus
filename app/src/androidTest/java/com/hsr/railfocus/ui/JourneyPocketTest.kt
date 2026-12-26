@@ -40,6 +40,8 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.JourneyRecord
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
@@ -61,6 +63,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class JourneyPocketTest {
+    private val appName = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.app_name)
+
     @get:Rule
     val compose = createComposeRule()
 
@@ -207,7 +211,7 @@ class JourneyPocketTest {
 
     private fun closeBookAndReturnToPocket() {
         tapOutsideBook()
-        compose.onNodeWithText("RAIL FOCUS").assertIsDisplayed()
+        compose.onNodeWithText(appName).assertIsDisplayed()
         compose.onNode(isDialog()).assertIsDisplayed()
         tapOutsideBook(y = 0.92f)
         compose.onNode(isDialog()).assertDoesNotExist()
@@ -217,12 +221,12 @@ class JourneyPocketTest {
     fun tapsInsideTheOpenBookDoNotCloseItAndBlankTapsCloseOneStepAtATime() {
         showJourneys(count = 3, dark = false)
         compose.onNodeWithText("枚城市印章", substring = true).performClick()
-        compose.onNodeWithText("RAIL FOCUS").performClick()
+        compose.onNodeWithText(appName).performClick()
         val book = compose.onNode(isDialog())
         book.performTouchInput { click(Offset(width * 0.5f, height * 0.25f)) }
         compose.onNodeWithText("中国铁路足迹").assertIsDisplayed()
         tapOutsideBook()
-        val cover = compose.onNodeWithText("RAIL FOCUS").assertIsDisplayed()
+        val cover = compose.onNodeWithText(appName).assertIsDisplayed()
         cover.performClick()
         compose.onNodeWithText("中国铁路足迹").assertIsDisplayed()
         closeBookAndReturnToPocket()
@@ -235,7 +239,7 @@ class JourneyPocketTest {
         compose.onNodeWithText("D267").assertIsDisplayed()
         compose.onNodeWithText("收起").performClick()
         compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().performClick()
-        compose.onNodeWithText("RAIL FOCUS").performClick()
+        compose.onNodeWithText(appName).performClick()
         closeBookAndReturnToPocket()
     }
 
@@ -246,7 +250,7 @@ class JourneyPocketTest {
         }
         showJourneys(count = stops.size, dark = true, reduceMotion = true, destinations = stops)
         compose.onNodeWithText("枚城市印章", substring = true).performClick()
-        compose.onNodeWithText("RAIL FOCUS").performClick()
+        compose.onNodeWithText(appName).performClick()
         val book = compose.onNode(isDialog())
         fun assertLeftPage(page: Int) {
             compose.onNodeWithText("P.0$page / 03").assertIsDisplayed()
@@ -274,7 +278,7 @@ class JourneyPocketTest {
     fun swipeCoverOpenThenSwipeMapBackAndReopen() {
         showJourneys(count = 3, dark = false)
         compose.onNodeWithText("枚城市印章", substring = true).performClick()
-        val cover = compose.onNodeWithText("RAIL FOCUS")
+        val cover = compose.onNodeWithText(appName)
         cover.performTouchInput {
             swipeLeft(startX = width * 0.7f, endX = width * 0.55f, durationMillis = 600)
         }
@@ -292,7 +296,7 @@ class JourneyPocketTest {
     fun floatingCoverKeepsItsBoundsUntilReleased() {
         showJourneys(count = 3, dark = true)
         compose.onNodeWithText("枚城市印章", substring = true).performClick()
-        val cover = compose.onNodeWithText("RAIL FOCUS")
+        val cover = compose.onNodeWithText(appName)
         cover.assertIsDisplayed()
         val before = cover.fetchSemanticsNode().boundsInRoot
         val corner = cover.fetchSemanticsNode().positionInRoot
@@ -478,7 +482,7 @@ class JourneyPocketTest {
     fun shortDragHoldsTheRigidSheetAndReturnsToTheSamePage() {
         showJourneys(count = 3, dark = true)
         compose.onNodeWithText("枚城市印章", substring = true).performClick()
-        compose.onNodeWithText("RAIL FOCUS").performClick()
+        compose.onNodeWithText(appName).performClick()
         val book = compose.onNode(isDialog())
         val map = compose.onNodeWithText("中国铁路足迹")
         val stamps = compose.onNodeWithText("城市纪念印章", substring = true)
@@ -509,7 +513,7 @@ class JourneyPocketTest {
 
         fun openAndReadRows(): String {
             compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().performClick()
-            compose.onNodeWithText("RAIL FOCUS").performClick()
+            compose.onNodeWithText(appName).performClick()
             compose.onNode(isDialog()).performTouchInput { swipeLeft(startX = width * 0.7f, endX = width * 0.3f) }
             val centers = stops.map { stop ->
                 compose.onNode(hasText(stop.city) and hasAnyAncestor(isDialog()))
@@ -533,7 +537,7 @@ class JourneyPocketTest {
     fun stampOpensCityDetailsNearThePageMargin() {
         showJourneys(count = 3, dark = false, reduceMotion = true)
         compose.onNodeWithText("枚城市印章", substring = true).performClick()
-        compose.onNodeWithText("RAIL FOCUS").performClick()
+        compose.onNodeWithText(appName).performClick()
         compose.onNode(isDialog()).performTouchInput { swipeLeft(startX = width * 0.7f, endX = width * 0.3f) }
         compose.onNode(hasText("温州") and hasAnyAncestor(isDialog())).performTouchInput {
             click(Offset(width * 0.12f, height * 0.5f))
@@ -545,7 +549,7 @@ class JourneyPocketTest {
     fun pageEdgesTurnBothWaysWithoutMotion() {
         showJourneys(count = 3, dark = false, reduceMotion = true)
         compose.onNodeWithText("枚城市印章", substring = true).performClick()
-        compose.onNodeWithText("RAIL FOCUS").performClick()
+        compose.onNodeWithText(appName).performClick()
         val book = compose.onNode(isDialog())
         book.performTouchInput { click(Offset(width * 0.90f, height * 0.5f)) }
         compose.onNodeWithText("城市纪念印章", substring = true).assertIsDisplayed()
@@ -557,7 +561,7 @@ class JourneyPocketTest {
     fun returningMapPageKeepsItsContentWhenTheTurnFinishes() {
         showJourneys(count = 3, dark = true)
         compose.onNodeWithText("枚城市印章", substring = true).performClick()
-        compose.onNodeWithText("RAIL FOCUS").performClick()
+        compose.onNodeWithText(appName).performClick()
         val book = compose.onNode(isDialog())
         book.performTouchInput { swipeLeft(startX = width * 0.7f, endX = width * 0.3f) }
         compose.onNodeWithText("城市纪念印章", substring = true).assertIsDisplayed()
@@ -578,7 +582,7 @@ class JourneyPocketTest {
     fun backFromStampsDoesNotShowMapBeforeTheCoverCloses() {
         showJourneys(count = 3, dark = true)
         compose.onNodeWithText("枚城市印章", substring = true).performClick()
-        compose.onNodeWithText("RAIL FOCUS").performClick()
+        compose.onNodeWithText(appName).performClick()
         compose.onNode(isDialog()).performTouchInput { swipeLeft(startX = width * 0.7f, endX = width * 0.3f) }
         val stamps = compose.onNodeWithText("城市纪念印章", substring = true)
         stamps.assertIsDisplayed()
@@ -588,7 +592,7 @@ class JourneyPocketTest {
         stamps.assertExists()
         compose.onNodeWithText("中国铁路足迹").assertDoesNotExist()
         compose.mainClock.autoAdvance = true
-        compose.onNodeWithText("RAIL FOCUS").assertIsDisplayed()
+        compose.onNodeWithText(appName).assertIsDisplayed()
         Espresso.pressBack()
         compose.onNode(isDialog()).assertDoesNotExist()
     }
@@ -597,16 +601,16 @@ class JourneyPocketTest {
     fun returningFromMapAlreadyShadesTheCoverAtThePocketLip() {
         showJourneys(count = 3, dark = true)
         compose.onNodeWithText("枚城市印章", substring = true).performClick()
-        compose.onNodeWithText("RAIL FOCUS").performClick()
+        compose.onNodeWithText(appName).performClick()
         compose.onNodeWithText("中国铁路足迹").assertIsDisplayed()
         tapOutsideBook()
-        compose.onNodeWithText("RAIL FOCUS").assertIsDisplayed()
+        compose.onNodeWithText(appName).assertIsDisplayed()
         compose.mainClock.autoAdvance = false
         tapOutsideBook()
         compose.mainClock.advanceTimeBy(368)
 
         // 交接前只看浮层。按不透明封面的下沿找到袋口，比较贴边和远离袋口的皮面。
-        val cover = compose.onNode(hasText("RAIL FOCUS") and hasAnyAncestor(isDialog()), useUnmergedTree = true)
+        val cover = compose.onNode(hasText(appName) and hasAnyAncestor(isDialog()), useUnmergedTree = true)
         val center = cover.fetchSemanticsNode().boundsInRoot.center.x
         val pixels = compose.onNode(isDialog()).captureToImage().toPixelMap()
         with(compose.density) {
@@ -624,9 +628,9 @@ class JourneyPocketTest {
     @Test
     fun journalMovesAndTurnsTogetherOnTheWayOutAndBack() {
         showJourneys(count = 3, dark = true)
-        val inPocket = compose.onNode(hasText("RAIL FOCUS") and !hasAnyAncestor(isDialog()), useUnmergedTree = true)
+        val inPocket = compose.onNode(hasText(appName) and !hasAnyAncestor(isDialog()), useUnmergedTree = true)
         val originalCover = inPocket.fetchSemanticsNode().id
-        val lettering = compose.onNode(hasText("RAIL FOCUS") and hasAnyAncestor(isDialog()), useUnmergedTree = true)
+        val lettering = compose.onNode(hasText(appName) and hasAnyAncestor(isDialog()), useUnmergedTree = true)
         fun position() = lettering.fetchSemanticsNode().boundsInRoot.center
 
         compose.mainClock.autoAdvance = false
@@ -665,7 +669,7 @@ class JourneyPocketTest {
         compose.onNodeWithText("车票夹").performScrollTo().performClick()
         compose.onNodeWithText("收起").assertIsDisplayed().performClick()
         compose.onNodeWithText("枚城市印章", substring = true).performClick()
-        compose.onNodeWithText("RAIL FOCUS").performClick()
+        compose.onNodeWithText(appName).performClick()
         compose.onNodeWithContentDescription("收起记录本").assertDoesNotExist()
         compose.onNodeWithText("中国铁路足迹").assertIsDisplayed()
         compose.onNode(isDialog()).performTouchInput { swipeLeft(startX = width * 0.7f, endX = width * 0.3f) }
@@ -690,7 +694,7 @@ class JourneyPocketTest {
         showJourneys(count = 0, dark = true)
         compose.onNodeWithText("车票夹").assertDoesNotExist()
         compose.onNodeWithText("0 枚城市印章", substring = true).performClick()
-        compose.onNodeWithText("RAIL FOCUS").assertIsDisplayed()
+        compose.onNodeWithText(appName).assertIsDisplayed()
     }
 
     @Test

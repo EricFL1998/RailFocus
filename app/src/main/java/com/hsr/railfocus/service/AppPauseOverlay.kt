@@ -110,7 +110,7 @@ internal class AppPauseOverlay(private val context: Context) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.OPAQUE,
-            ).apply { title = "Rail Focus · 暂停应用" }
+            ).apply { title = "${context.getString(R.string.app_name)} · 暂停应用" }
             manager.addView(view, params)
             lifecycle.currentState = Lifecycle.State.RESUMED
         }
