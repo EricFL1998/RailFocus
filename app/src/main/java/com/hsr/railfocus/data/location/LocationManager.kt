@@ -114,18 +114,9 @@ class LocationManager @Inject constructor(
         return try {
             kotlinx.coroutines.withTimeoutOrNull(3000L) {
                 kotlinx.coroutines.suspendCancellableCoroutine { cont ->
-                    val listener = object : android.location.LocationListener {
-                        override fun onLocationChanged(loc: Location) {
-                            try { lm.removeUpdates(this) } catch (_: Exception) {}
-                            if (cont.isActive) cont.resumeWith(Result.success(loc))
-                        }
-                        override fun onProviderDisabled(provider: String) {}
-                        override fun onProviderEnabled(provider: String) {}
-                        @Deprecated("Deprecated in Java")
-                        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
-                    }
+                    val cancellationSignal = android.os.CancellationSignal()
                     cont.invokeOnCancellation {
-                        try { lm.removeUpdates(listener) } catch (_: Exception) {}
+                        cancellationSignal.cancel()
                     }
                     try {
                         val provider = when {
@@ -136,7 +127,13 @@ class LocationManager @Inject constructor(
                             else -> lm.getProviders(true).firstOrNull()
                         }
                         if (provider != null) {
-                            lm.requestSingleUpdate(provider, listener, android.os.Looper.getMainLooper())
+                            lm.getCurrentLocation(
+                                provider,
+                                cancellationSignal,
+                                context.mainExecutor,
+                            ) { loc ->
+                                if (cont.isActive) cont.resumeWith(Result.success(loc))
+                            }
                         } else {
                             if (cont.isActive) cont.resumeWith(Result.success(null))
                         }
