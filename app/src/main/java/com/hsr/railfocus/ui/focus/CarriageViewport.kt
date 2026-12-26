@@ -14,14 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,9 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.theme.Motion
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -149,14 +141,10 @@ internal fun CarriageViewport(
         val viewWidth = if (columns == cabin.columnCount) cabin.width else SEATS_START + columns * SEAT_PITCH
         val unit = minOf(maxWidth / viewWidth, 1.2.dp)
         val currentOrbit = { orbit }
-        val scope = rememberCoroutineScope()
         val unitPx = with(LocalDensity.current) { unit.toPx() }
         val ownX = seatCenter(ownColumn)
         val target = if (ownColumn < columns) 0 else ((ownX - viewWidth / 2f) * unitPx).roundToInt()
         LaunchedEffect(ownColumn, leftward, unitPx) { scroll.scrollTo(target) }
-        val away by remember(ownX, unitPx, viewWidth) {
-            derivedStateOf { ownX - scroll.value / unitPx !in 32f..(viewWidth - 32f) }
-        }
         Surface(
             modifier = Modifier.size(unit * viewWidth, unit * CABIN_HEIGHT),
             shape = RoundedCornerShape(28.dp),
@@ -187,18 +175,6 @@ internal fun CarriageViewport(
                     },
                 ) {
                     counter()
-                }
-                if (away) {
-                    IconButton(
-                        modifier = Modifier.align(if (leftward) Alignment.BottomEnd else Alignment.BottomStart),
-                        onClick = {
-                            scope.launch {
-                                if (reduceMotion) scroll.scrollTo(target) else scroll.animateScrollTo(target)
-                            }
-                        },
-                    ) {
-                        Icon(Icons.Default.MyLocation, stringResource(R.string.companion_return_seat), tint = palette.accent)
-                    }
                 }
                 if (viewWidth < cabin.width) {
                     Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.22f).height(6.dp)) {
