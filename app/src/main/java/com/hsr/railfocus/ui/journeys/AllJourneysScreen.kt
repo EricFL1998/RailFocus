@@ -3,20 +3,24 @@ package com.hsr.railfocus.ui.journeys
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,12 +33,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -45,7 +51,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,18 +63,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.BulletTrainIcon
-import com.hsr.railfocus.ui.components.MapLibreView
-import com.hsr.railfocus.ui.components.mapSurfaceColor
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.util.ChinaBounds
-import kotlinx.coroutines.delay
 import org.maplibre.android.geometry.LatLng
 import java.text.NumberFormat
 import java.util.Locale
@@ -82,167 +83,144 @@ import java.util.Locale
  * z3 的瓦片正好覆盖 lat 0-66.5、lng 45-180，屏幕（约 2.2:1）能完整落在这片范围内：
  * 43.95°N 处一屏约装下 26 个经度、40 个纬度，再往外缩上下就会出现没有地图的空白带。
  */
-private const val OVERVIEW_ZOOM = 3.5
+internal const val JourneyOverviewZoom = 3.5
 
 /** 没有任何已完成旅程时的兜底中心：整片中国 */
-private val CHINA_CENTER: LatLng = LatLng(
+internal val JourneyOverviewCenter: LatLng = LatLng(
     (ChinaBounds.bounds.latitudeNorth + ChinaBounds.bounds.latitudeSouth) / 2,
     (ChinaBounds.bounds.longitudeEast + ChinaBounds.bounds.longitudeWest) / 2,
 )
 
-/**
- * 总旅程视图
- *
- * 全屏地图，把全部已完成旅程的线路同时画出来；进入时相机先缩到最小级别（一屏装下整片中国），
- * 并居中在全部线路的重心上，之后可以用手势自由缩放拖动。
- */
+/** 首页地图始终在下层接收手势，只有上下两组控件随概览镜头进出。 */
 @Composable
-fun AllJourneysScreen(
-    onBack: () -> Unit,
-    viewModel: AllJourneysViewModel = hiltViewModel(),
-) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-    AllJourneysContent(uiState, onBack) { onRendered ->
-        MapLibreView(
-            modifier = Modifier.fillMaxSize(),
-            showLocationMarker = false,
-            initialZoom = OVERVIEW_ZOOM,
-            minZoom = OVERVIEW_ZOOM,
-            maxZoom = 12.0,
-            stations = emptyList(),
-            showStationMarkers = false,
-            overviewCamera = (uiState.cameraCenter ?: CHINA_CENTER) to OVERVIEW_ZOOM,
-            overlayRoutes = uiState.routes,
-            enableGestures = true,
-            onMapFullyRendered = onRendered,
-        )
-    }
-}
-
-@Composable
-internal fun AllJourneysContent(
+internal fun AllJourneysOverlay(
     uiState: AllJourneysUiState,
     onBack: () -> Unit,
-    mapContent: @Composable (onRendered: () -> Unit) -> Unit,
+    visible: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    val reduceMotion = LocalReduceMotion.current
-    val hasRoutes = uiState.routes.isNotEmpty()
-    var mapVisible by remember(uiState.isLoading) { mutableStateOf(false) }
-    LaunchedEffect(uiState.isLoading, mapVisible) {
-        if (!uiState.isLoading && !mapVisible) {
-            // 部分设备或离线瓦片缺失时，渲染器可能始终不报告 fully rendered。
-            delay(2_500)
-            mapVisible = true
+    Box(modifier.fillMaxSize()) {
+        JourneyControls(visible = visible, fromTop = true) {
+            JourneyToolbar(uiState, visible, onBack)
         }
-    }
-
-    Box(Modifier.fillMaxSize().background(mapSurfaceColor(MaterialTheme.colorScheme.background))) {
-        // 仅在有最终相机目标后创建地图，避免先展示默认坐标再跳到线路中心。
-        if (!uiState.isLoading) {
-            mapContent { mapVisible = true }
-        }
-        AnimatedVisibility(
-            visible = !mapVisible,
-            enter = EnterTransition.None,
-            exit = if (reduceMotion) ExitTransition.None else fadeOut(tween(Motion.Base)),
-        ) {
-            JourneyMapCover(reduceMotion)
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopStart),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val backSource = remember { MutableInteractionSource() }
-                FilledTonalIconButton(
-                    onClick = onBack,
-                    interactionSource = backSource,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .pressScale(backSource),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.selection_back),
-                    )
-                }
-
-                Surface(
-                    modifier = Modifier.weight(1f, fill = false),
-                    shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                    tonalElevation = 3.dp,
-                    shadowElevation = 4.dp,
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        Text(
-                            text = stringResource(R.string.all_journeys_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Black,
-                        )
-                        if (!uiState.isLoading) {
-                            Text(
-                                text = stringResource(
-                                    R.string.all_journeys_summary,
-                                    uiState.journeyCount,
-                                    NumberFormat.getNumberInstance(Locale.CHINA).format(uiState.totalDistanceKm.toLong()),
-                                ),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+        JourneyControls(visible = visible && !uiState.isLoading, fromTop = false) {
+            if (uiState.routes.isNotEmpty()) {
+                RailwayFootprintCard(uiState)
+            } else if (!uiState.isLoading) {
+                EmptyJourneysHint(Modifier.navigationBarsPadding().padding(16.dp))
             }
-        }
-
-        AnimatedVisibility(
-            visible = mapVisible,
-            modifier = Modifier.align(if (hasRoutes) Alignment.BottomCenter else Alignment.Center),
-            enter = if (reduceMotion) EnterTransition.None else
-                fadeIn(tween(Motion.Base)) + slideInVertically(Motion.enter()) { it / 5 },
-            exit = ExitTransition.None,
-        ) {
-            if (hasRoutes) RailwayFootprintCard(uiState)
-            else EmptyJourneysHint(Modifier.padding(32.dp))
         }
     }
 }
 
 @Composable
-private fun JourneyMapCover(reduceMotion: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        Modifier.fillMaxSize().background(mapSurfaceColor(colors.background)),
-        contentAlignment = Alignment.Center,
+private fun BoxScope.JourneyControls(
+    visible: Boolean,
+    fromTop: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    // 也覆盖首次组合时相机已开始移动的情形。快速反向时沿用当前偏移和速度。
+    val visibility = remember { MutableTransitionState(false) }
+    visibility.targetState = visible
+    val arrive = spring<IntOffset>(dampingRatio = 0.92f, stiffness = 260f)
+    val depart = spring<IntOffset>(dampingRatio = 0.92f, stiffness = 560f)
+    val direction = if (fromTop) -1 else 1
+    AnimatedVisibility(
+        visibleState = visibility,
+        modifier = Modifier.align(if (fromTop) Alignment.TopStart else Alignment.BottomCenter),
+        enter = if (reduceMotion) EnterTransition.None else slideInVertically(arrive) { direction * it },
+        exit = if (reduceMotion) ExitTransition.None else slideOutVertically(depart) { direction * it },
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        content()
+    }
+}
+
+@Composable
+private fun JourneyToolbar(
+    uiState: AllJourneysUiState,
+    visible: Boolean,
+    onBack: () -> Unit,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val colors = MaterialTheme.colorScheme
+    val container = colors.surfaceContainerHigh.copy(alpha = 0.94f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val backSource = remember { MutableInteractionSource() }
+        var returning by remember(visible) { mutableStateOf(false) }
+        FilledTonalIconButton(
+            onClick = {
+                if (visible && !returning) {
+                    returning = true
+                    onBack()
+                }
+            },
+            enabled = visible && !returning,
+            interactionSource = backSource,
+            shape = CircleShape,
+            modifier = Modifier.size(48.dp).pressScale(backSource),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = container,
+                contentColor = colors.onSurface,
+                disabledContainerColor = container,
+                disabledContentColor = colors.onSurface,
+            ),
         ) {
-            BulletTrainIcon(size = 40.dp, tint = colors.primary)
-            if (!reduceMotion) {
-                LinearProgressIndicator(
-                    modifier = Modifier.width(96.dp).height(4.dp),
-                    trackColor = colors.surfaceContainerHighest,
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.selection_back),
+            )
+        }
+
+        Surface(
+            modifier = Modifier.weight(1f, fill = false),
+            shape = RoundedCornerShape(28.dp),
+            color = container,
+            contentColor = colors.onSurface,
+            tonalElevation = 3.dp,
+            shadowElevation = 4.dp,
+        ) {
+            Column(
+                Modifier
+                    .animateContentSize(if (reduceMotion) snap() else Motion.enter())
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.all_journeys_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black,
                 )
+                if (uiState.isLoading) {
+                    Box(Modifier.width(128.dp).height(20.dp), contentAlignment = Alignment.CenterStart) {
+                        if (reduceMotion) {
+                            Icon(
+                                imageVector = Icons.Default.HourglassEmpty,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp).progressSemantics(),
+                                tint = colors.primary,
+                            )
+                        } else {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                    }
+                } else {
+                    Text(
+                        text = stringResource(
+                            R.string.all_journeys_summary,
+                            uiState.journeyCount,
+                            NumberFormat.getNumberInstance(Locale.CHINA).format(uiState.totalDistanceKm.toLong()),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
