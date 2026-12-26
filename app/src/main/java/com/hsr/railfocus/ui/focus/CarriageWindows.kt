@@ -1,6 +1,7 @@
 package com.hsr.railfocus.ui.focus
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -21,7 +22,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -31,13 +31,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.hsr.railfocus.domain.model.WeatherCondition
+import com.hsr.railfocus.domain.model.WindowLandscape
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailColors
 import kotlin.math.ceil
 import kotlin.math.sin
 import kotlin.random.Random
 
-private const val SCENERY_WIDTH = 384f
+private const val LANDSCAPE_FADE_MS = 1_500
 
 /** 天色由行程所在地决定。深色主题只降低白天窗景的亮度。 */
 internal class WindowScenery(weather: WeatherCondition, val night: Boolean, private val darkTheme: Boolean) {
@@ -125,6 +126,7 @@ internal fun CarriageWindows(
     platform: CarriagePlatform?,
     isRunning: Boolean,
     leftward: Boolean,
+    landscape: WindowLandscape = WindowLandscape.MOUNTAINS,
 ) {
     val scene = remember(weather, isNight, darkTheme) {
         WindowScenery(weather ?: WeatherCondition.UNKNOWN, isNight, darkTheme)
@@ -154,41 +156,58 @@ internal fun CarriageWindows(
             label = "carriage_weather",
         ) { sky ->
             CarriageCanvas(cabin) { drawSky(cabin, sky) }
-            // 只缓存单段山坡，车厢加长时按需平铺，平移不触发路径重绘。
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val unit = maxWidth / cabin.width
-                for (speed in 1..2) {
-                    repeat(ceil(cabin.width / SCENERY_WIDTH).toInt() + 1) { tile ->
-                        Canvas(
-                            Modifier.fillMaxHeight().width(unit * (SCENERY_WIDTH + 1f)).graphicsLayer {
-                                val offset = tilt()
-                                val phase = scroll() * speed + (offset.x * 0.025f - travel() * 0.28f / SCENERY_WIDTH) / speed
-                                translationX = unit.toPx() * SCENERY_WIDTH * (tile - phase.mod(1f))
-                                translationY = -offset.y * unit.toPx() * (7f / speed)
-                            },
-                        ) {
-                            scale(unit.toPx(), unit.toPx(), Offset.Zero) {
-                                drawHills(sky, near = speed == 2)
+            val fade = if (reduceMotion) 0 else LANDSCAPE_FADE_MS
+            Crossfade(landscape, animationSpec = tween(fade), label = "window_landscape") { terrain ->
+                // 天气、站台和旅客都在过渡层之外，换景不重置站牌和行驶相位。
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val unit = maxWidth / cabin.width
+                    for (depth in SceneryDepth.entries) {
+                        if (terrain == WindowLandscape.TUNNEL && depth != SceneryDepth.NEAR) continue
+                        // 岸边地标隔一段才出现。整周期恰好跨过偶数段，回卷时不会跳变。
+                        val period = if (depth == SceneryDepth.NEAR &&
+                            (terrain == WindowLandscape.COAST || terrain == WindowLandscape.WATERSIDE)
+                        ) 2 else 1
+                        repeat(ceil(cabin.width / SCENERY_WIDTH).toInt() + period) { tile ->
+                            Canvas(
+                                Modifier.fillMaxHeight().width(unit * (SCENERY_WIDTH + 1f)).graphicsLayer {
+                                    val offset = tilt()
+                                    val parallax = offset.x * 0.025f - travel() * 0.28f / SCENERY_WIDTH
+                                    val position = scroll() * depth.speed + parallax / depth.speed
+                                    translationX = unit.toPx() * SCENERY_WIDTH * (tile - position.mod(period.toFloat()))
+                                    translationY = -offset.y * unit.toPx() * (7f / depth.speed)
+                                },
+                            ) {
+                                scale(unit.toPx(), unit.toPx(), Offset.Zero) {
+                                    drawLandscapeTile(terrain, sky, depth, landmark = tile % period == 0)
+                                }
                             }
                         }
                     }
                 }
+                if (terrain == WindowLandscape.TUNNEL) {
+                    CarriageCanvas(cabin) { drawTunnelReflection(cabin) }
+                }
             }
+            val exposure = animateFloatAsState(
+                if (landscape == WindowLandscape.TUNNEL) 0f else 1f,
+                animationSpec = tween(fade), label = "window_weather_exposure",
+            )
             if (sky.thunder && !reduceMotion) {
                 CarriageCanvas(cabin) {
                     // 低频的云层漫反射，亮度平缓升降。
+                    if (exposure.value == 0f) return@CarriageCanvas
                     val pulse = ((clock() % 9_000L) - 1_200L) / 700f
                     if (pulse in -1f..1f) {
                         val glow = 1f - pulse * pulse
                         drawRect(
                             Color(0xFFE4E6FF), Offset(0f, WINDOW_TOP),
-                            Size(cabin.width, WINDOW_BOTTOM - WINDOW_TOP), alpha = 0.22f * glow * glow,
+                            Size(cabin.width, WINDOW_BOTTOM - WINDOW_TOP), alpha = 0.22f * glow * glow * exposure.value,
                         )
                     }
                 }
             }
             val precipitation: @Composable () -> Unit = {
-                if (sky.rain > 0 || sky.snow > 0) Precipitation(sky, cabin, clock)
+                if (sky.rain > 0 || sky.snow > 0) Precipitation(sky, cabin, clock) { exposure.value }
             }
             if (platform != null && phase != null) {
                 PlatformScenery(cabin, platform, phase, leftward, sky, precipitation)
@@ -250,37 +269,6 @@ private fun DrawScope.drawSky(cabin: CarriageLayout, sky: WindowScenery) {
     }
 }
 
-private fun DrawScope.drawHills(sky: WindowScenery, near: Boolean) {
-    // 首尾同高且切线水平，平移接缝处略作重叠。
-    val y = if (near) 92f else 72f
-    val path = Path().apply {
-        moveTo(-0.5f, y)
-        if (near) {
-            cubicTo(44f, y, 57f, 74f, 96f, 74f)
-            cubicTo(145f, 74f, 154f, 100f, 218f, 100f)
-            cubicTo(274f, 100f, 276f, 78f, 316f, 78f)
-            cubicTo(346f, 78f, 360f, y, SCENERY_WIDTH + 0.5f, y)
-        } else {
-            cubicTo(38f, y, 65f, 86f, 100f, 86f)
-            cubicTo(148f, 86f, 154f, 57f, 195f, 57f)
-            cubicTo(232f, 57f, 260f, 84f, 298f, 84f)
-            cubicTo(333f, 84f, 352f, y, SCENERY_WIDTH + 0.5f, y)
-        }
-        lineTo(SCENERY_WIDTH + 0.5f, WINDOW_BOTTOM + 8f)
-        lineTo(-0.5f, WINDOW_BOTTOM + 8f)
-        close()
-    }
-    val color = if (near) sky.hill else sky.ridge
-    if (sky.snow > 0 && sky.rain == 0) {
-        // 只画山脊上的积雪，平铺时两段山坡的交界处不会露出竖直白线。
-        val depth = sky.snow * if (near) 1.35f else 0.8f
-        val raised = Path().apply { addPath(path, Offset(0f, -depth)) }
-        val cap = Path.combine(PathOperation.Difference, raised, path)
-        drawPath(cap, lerp(color, sky.light, if (sky.night) 0.32f else 0.65f))
-    }
-    drawPath(path, color)
-}
-
 private class Drop(random: Random) {
     val x = random.nextFloat()
     val y = random.nextFloat()
@@ -289,7 +277,7 @@ private class Drop(random: Random) {
 
 /** 与乘客共享帧时钟，停站时雨雪继续，减弱动效时保留静态天气。 */
 @Composable
-private fun Precipitation(sky: WindowScenery, cabin: CarriageLayout, clock: () -> Long) {
+private fun Precipitation(sky: WindowScenery, cabin: CarriageLayout, clock: () -> Long, exposure: () -> Float) {
     val rainCount = if (sky.rain > 0) (cabin.windowStarts.size + 1) * (5 + sky.rain * 4) else 0
     val snowCount = if (sky.snow > 0) (cabin.windowStarts.size + 1) * (8 + sky.snow * 6) else 0
     val drops = remember(rainCount, snowCount) {
@@ -297,6 +285,8 @@ private fun Precipitation(sky: WindowScenery, cabin: CarriageLayout, clock: () -
         List(rainCount + snowCount) { Drop(random) }
     }
     CarriageCanvas(cabin) {
+        val opacity = exposure()
+        if (opacity == 0f) return@CarriageCanvas
         val seconds = clock() * 0.001f
         val span = cabin.width + 16f
         val fall = WINDOW_BOTTOM - WINDOW_TOP + 16f
@@ -312,14 +302,14 @@ private fun Precipitation(sky: WindowScenery, cabin: CarriageLayout, clock: () -
                 val length = 4f + z * 5f
                 drawLine(
                     sky.rainInk, Offset(x, y), Offset(x - length * 0.56f, y + length),
-                    strokeWidth = 0.55f + 0.45f * z, cap = StrokeCap.Round, alpha = 0.30f + z * 0.40f,
+                    strokeWidth = 0.55f + 0.45f * z, cap = StrokeCap.Round, alpha = (0.30f + z * 0.40f) * opacity,
                 )
             } else {
                 val radius = 0.65f + z
                 if (sky.lightBackground) {
-                    drawCircle(Color(0xFF506C80), radius + 0.5f, Offset(x, y), alpha = 0.20f)
+                    drawCircle(Color(0xFF506C80), radius + 0.5f, Offset(x, y), alpha = 0.20f * opacity)
                 }
-                drawCircle(Color.White, radius, Offset(x, y), alpha = 0.56f + 0.40f * z)
+                drawCircle(Color.White, radius, Offset(x, y), alpha = (0.56f + 0.40f * z) * opacity)
             }
         }
     }

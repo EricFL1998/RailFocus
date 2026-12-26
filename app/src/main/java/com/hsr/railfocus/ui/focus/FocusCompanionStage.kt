@@ -58,12 +58,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.PassengerDeltaEvent
 import com.hsr.railfocus.domain.model.PassengerPeer
 import com.hsr.railfocus.domain.model.PassengerSyncState
 import com.hsr.railfocus.domain.model.TrainRoomSnapshot
 import com.hsr.railfocus.domain.model.WeatherCondition
+import com.hsr.railfocus.domain.model.WindowLandscape
+import com.hsr.railfocus.domain.model.journey.TrainSpeedModel
 import com.hsr.railfocus.ui.components.SpiritPose
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
@@ -158,6 +163,12 @@ private data class AisleStrollAnimation(
     val endMs: Long get() = startMs + walkOutMs + pauseMs + walkBackMs
 }
 
+/** 车窗向后滚动，方向由整个车厢的镜像统一处理。各景深层按整数倍速共用同一周期。 */
+internal fun advanceScenery(phase: Float, dtMillis: Long, speedKmh: Float): Float {
+    if (!speedKmh.isFinite() || speedKmh <= 0f) return phase
+    return (phase + dtMillis * 0.000024f * (speedKmh / TrainSpeedModel.MAX_SPEED)) % 1f
+}
+
 /** 停站时两端开门，单独上下车时只打开对应的移门。车内补位不触发开门。 */
 @Composable
 internal fun FocusCarriageDiorama(
@@ -172,6 +183,8 @@ internal fun FocusCarriageDiorama(
     previewDoorOpen: Float? = null,
     previewWalkerSessionId: String? = null,
     platform: CarriagePlatform? = null,
+    windowLandscape: WindowLandscape = WindowLandscape.MOUNTAINS,
+    speedKmh: Float = 0f,
     leftward: Boolean = false,
     coach: HsrCoachClass = HsrCoachClass.SECOND,
     seatNumber: String? = null,
@@ -286,9 +299,11 @@ internal fun FocusCarriageDiorama(
 
     // 帧循环（仅在车厢面板展开且未开启减弱动效时运行）
     var sceneryScroll by remember { mutableFloatStateOf(0f) }
-    val scenerySpeed by rememberUpdatedState(abs(platform?.phase ?: 1f))
-    LaunchedEffect(reduceMotion, isRunning, isDwelling, activePeers, baseCabin, previewWalkerSessionId, strollTimer) {
-        if (reduceMotion) return@LaunchedEffect
+    val scenerySpeed by rememberUpdatedState(speedKmh)
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val animate = !reduceMotion && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(animate, isRunning, isDwelling, activePeers, baseCabin, previewWalkerSessionId, strollTimer) {
+        if (!animate) return@LaunchedEffect
         var prevFrame = -1L
         while (true) {
             withFrameMillis { frameMs ->
@@ -298,7 +313,7 @@ internal fun FocusCarriageDiorama(
                 headClockMs = frameMs
 
                 if (isRunning && !isDwelling) {
-                    sceneryScroll = (sceneryScroll + dt * 0.000024f * scenerySpeed) % 1f
+                    sceneryScroll = advanceScenery(sceneryScroll, dt, scenerySpeed)
                 }
 
                 // 清理已完成的车门进出动画
@@ -430,6 +445,7 @@ internal fun FocusCarriageDiorama(
                     cabin, weather, isNight, palette.dark, { orbit().tilt }, travel,
                     scroll = { sceneryScroll },
                     clock = { if (reduceMotion) 0L else clockMs },
+                    landscape = windowLandscape,
                     platform = platform,
                     isRunning = isRunning,
                     leftward = leftward,
