@@ -163,10 +163,6 @@
     <string name="data_heatmap_month_label">%1$d年%2$d月</string>
     <string name="data_heatmap_prev_month">上个月</string>
     <string name="data_heatmap_next_month">下个月</string>
-    <string name="data_heatmap_legend_less">少</string>
-    <string name="data_heatmap_legend_more">多</string>
-    <string name="data_heatmap_month_summary">本月 %1$d 趟 · %2$d 分钟</string>
-    <string name="data_heatmap_month_new_provinces"> · 新到 %1$d 省</string>
     <string name="data_heatmap_day_empty">%1$d月%2$d日 · 当日未出发</string>
     <string name="data_heatmap_day_summary">%1$d月%2$d日 · %3$d 趟 · %4$d 分钟 · %5$d km</string>
     <string name="data_heatmap_day_new_province">新到 %1$s</string>
