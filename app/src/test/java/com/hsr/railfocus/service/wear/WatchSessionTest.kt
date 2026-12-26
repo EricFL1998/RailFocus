@@ -36,7 +36,7 @@ class WatchSessionTest {
             when (action) {
                 Action.PAUSE -> timer.pause()
                 Action.RESUME -> timer.resume(backgroundScope)
-                Action.REFRESH -> error("Refresh should only return a snapshot")
+                else -> error("Only pause and resume go through timer controls")
             }
         }
     }

@@ -3,6 +3,7 @@ package com.hsr.railfocus.wearsync
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JourneyProtocolTest {
@@ -26,6 +27,35 @@ class JourneyProtocolTest {
         assertNull(JourneyProtocol.request(ByteArray(10_000)))
         assertFalse(JourneyRequest(Action.RESUME, "abc").canControl(trip))
         assertFalse(JourneyRequest(Action.PAUSE, "old").canControl(trip))
+    }
+
+    @Test
+    fun oldPhonesDoNotExposeTerminalActions() {
+        val legacy = """{"atMillis":1,"phase":"RUNNING","controlId":"abc","stoppedAt":"天津"}"""
+        val snapshot = requireNotNull(JourneyProtocol.snapshot(legacy.encodeToByteArray()))
+        assertNull(snapshot.endAction)
+        assertFalse(JourneyRequest(Action.CANCEL, "abc").canControl(snapshot))
+        assertFalse(JourneyRequest(Action.ALIGHT, "abc").canControl(snapshot))
+    }
+
+    @Test
+    fun onlyJustGoStopsAcceptAlightingAndNeverAcceptCancellation() {
+        val cancel = JourneyRequest(Action.CANCEL, "abc")
+        val alight = JourneyRequest(Action.ALIGHT, "abc")
+        val fixed = trip.copy(canEnd = true, stoppedAt = "武清")
+        val leg = trip.copy(canEnd = true, durationSec = 0, legStartElapsedSec = 5, legDurationSec = 20)
+        assertEquals(leg, JourneyProtocol.snapshot(JourneyProtocol.encode(leg)))
+        for (snapshot in listOf(fixed, leg)) {
+            assertTrue(cancel.canControl(snapshot))
+            assertFalse(alight.canControl(snapshot))
+        }
+        val stopped = leg.copy(stoppedAt = "武清", legDurationSec = 0)
+        assertFalse(cancel.canControl(stopped))
+        assertTrue(alight.canControl(stopped))
+        assertTrue(alight.canControl(stopped.copy(phase = Phase.PAUSED)))
+        assertFalse(alight.canControl(stopped.copy(controlId = "next")))
+        assertFalse(alight.canControl(stopped.copy(phase = Phase.ARRIVED)))
+        assertEquals(alight, JourneyProtocol.request(JourneyProtocol.encode(alight)))
     }
 
     @Test

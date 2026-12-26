@@ -16,6 +16,7 @@ import com.hsr.railfocus.domain.model.PassengerSyncState
 import com.hsr.railfocus.domain.model.StationFactsProvider
 import com.hsr.railfocus.domain.service.DestinationCalculator
 import com.hsr.railfocus.domain.service.JourneyTimerService
+import com.hsr.railfocus.domain.service.JourneyEndRequests
 import com.hsr.railfocus.domain.usecase.CancelJourneyUseCase
 import com.hsr.railfocus.domain.usecase.CompleteJourneyUseCase
 import com.hsr.railfocus.domain.usecase.GetMemoryRecallUseCase
@@ -110,6 +111,7 @@ class FocusSessionViewModelTest {
             railGraph = mockk<RailGraph>(relaxed = true),
             passengerSyncCoordinator = syncCoordinator,
             destinationCalculator = mockk<DestinationCalculator>(relaxed = true),
+            endRequests = JourneyEndRequests(),
         )
         advanceUntilIdle()
 

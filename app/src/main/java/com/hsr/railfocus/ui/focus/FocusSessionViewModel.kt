@@ -10,6 +10,7 @@ import com.hsr.railfocus.domain.model.journey.JourneyProgress
 import com.hsr.railfocus.domain.service.DestinationCalculator
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.domain.service.JourneyTimerService
+import com.hsr.railfocus.domain.service.JourneyEndRequests
 import com.hsr.railfocus.domain.usecase.CancelJourneyUseCase
 import com.hsr.railfocus.domain.usecase.CompleteJourneyUseCase
 import com.hsr.railfocus.domain.usecase.StartJourneyUseCase
@@ -84,6 +85,7 @@ class FocusSessionViewModel @Inject constructor(
     private val railGraph: RailGraph,
     private val passengerSyncCoordinator: PassengerSyncCoordinator,
     private val destinationCalculator: DestinationCalculator,
+    endRequests: JourneyEndRequests,
 ) : ViewModel() {
 
     companion object {
@@ -138,6 +140,26 @@ class FocusSessionViewModel @Inject constructor(
     private var lastCheckpointStationCount: Int = 0
 
     init {
+        addCloseable(endRequests.bind { end ->
+            val current = _uiState.value
+            if (current.journeyId != end.journeyId || hasFinished || current.isCompleted || current.isStopped) {
+                return@bind false
+            }
+            hasFinished = true
+            if (end.alighting != null) {
+                showJustGoTicket(end.alighting)
+            } else {
+                passengerSyncCoordinator.stopSession()
+                _uiState.update {
+                    it.copy(
+                        isStopped = true, isPaused = false, delayMinutes = end.delayMinutes,
+                        elapsedSeconds = end.elapsedSeconds,
+                        remainingSeconds = (it.totalSeconds - end.elapsedSeconds).coerceAtLeast(0),
+                    )
+                }
+            }
+            true
+        })
         viewModelScope.launch {
             // 1. 优先恢复数据库中记录为 ACTIVE 的旅程（进程被杀后的恢复）
             val active = journeyRepository.getActiveJourney()
@@ -801,19 +823,9 @@ class FocusSessionViewModel @Inject constructor(
         } catch (_: Exception) {}
     }
 
-    /**
-     * 「Just Go」在列车停靠车站时直接下车完成：
-     * 截断路径至停靠站，原子更新终点与实际到达时间，并先展示「??? -> 实际终点与时间」的车票揭晓动画。
-     */
-    fun completeJustGo() {
-        val state = _uiState.value
-        if (!state.isJustGo || hasFinished) return
-        val result = timerService.completeOpenEnded() ?: return
-        hasFinished = true
-
-        val completedAt = System.currentTimeMillis()
-        val actualDurationMin = (result.elapsedSeconds / 60).coerceAtLeast(1)
-        val startedAt = state.sessionStartTimeMillis
+    /** 手机和手表下车共用车票揭晓界面，已由手表请求保存的旅程无需再次结算。 */
+    private fun showJustGoTicket(result: JourneyTimerService.OpenEndedCompletionResult) {
+        val startedAt = _uiState.value.sessionStartTimeMillis
 
         _uiState.update {
             it.copy(
@@ -840,6 +852,18 @@ class FocusSessionViewModel @Inject constructor(
             }
         }
 
+        checkMemoryRecall(result.endStation.id, _uiState.value.journeyId)
+        dismissCompletionNotification()
+    }
+
+    fun completeJustGo() {
+        val state = _uiState.value
+        if (!state.isJustGo || hasFinished) return
+        val result = timerService.completeOpenEnded() ?: return
+        hasFinished = true
+        showJustGoTicket(result)
+        val completedAt = System.currentTimeMillis()
+        val actualDurationMin = (result.elapsedSeconds / 60).coerceAtLeast(1)
         viewModelScope.launch {
             try {
                 val tierToRecord = preferencesRepository.frequentFlyerState.first().tier.name
@@ -881,9 +905,7 @@ class FocusSessionViewModel @Inject constructor(
             }
         }
 
-        checkMemoryRecall(result.endStation.id, _uiState.value.journeyId)
         saveLastLocation()
-        dismissCompletionNotification()
         context.stopService(Intent(context, FocusTimerService::class.java))
     }
 

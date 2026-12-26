@@ -42,15 +42,26 @@ data class JourneySnapshot(
     val destination: String = "",
     val nextStation: String = "",
     val stoppedAt: String = "",
+    // Relative to elapsedSec, so a pause never shifts the start of a leg.
+    val legStartElapsedSec: Int = 0,
+    val legDurationSec: Int = 0,
+    // Older phones cannot process terminal actions.
+    val canEnd: Boolean = false,
 ) {
     init {
         require(atMillis > 0 && elapsedSec >= 0 && durationSec >= 0)
         require(durationSec == 0 || elapsedSec <= durationSec)
+        require(legStartElapsedSec >= 0 && legDurationSec >= 0)
         require(!active || controlId.isNotBlank())
     }
 
     val active: Boolean get() = phase == Phase.RUNNING || phase == Phase.PAUSED
     val openEnded: Boolean get() = durationSec == 0
+    val endAction: Action? get() = when {
+        !active || !canEnd -> null
+        openEnded && stoppedAt.isNotBlank() -> Action.ALIGHT
+        else -> Action.CANCEL
+    }
 
     fun elapsedAt(nowMillis: Long): Int {
         val delta = if (phase == Phase.RUNNING) (nowMillis - atMillis).coerceAtLeast(0) / 1000 else 0L
@@ -59,7 +70,7 @@ data class JourneySnapshot(
 }
 
 @Serializable
-enum class Action { REFRESH, PAUSE, RESUME }
+enum class Action { REFRESH, PAUSE, RESUME, CANCEL, ALIGHT }
 
 @Serializable
 data class JourneyRequest(val action: Action, val controlId: String = "") {
@@ -68,6 +79,7 @@ data class JourneyRequest(val action: Action, val controlId: String = "") {
         snapshot.active && controlId == snapshot.controlId && when (action) {
             Action.PAUSE -> snapshot.phase == Phase.RUNNING
             Action.RESUME -> snapshot.phase == Phase.PAUSED
+            Action.CANCEL, Action.ALIGHT -> action == snapshot.endAction
             Action.REFRESH -> false
         }
 }

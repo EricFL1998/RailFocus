@@ -21,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -28,12 +29,24 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** A single writer outlives the foreground service so its final update can still reach the watch. */
 @Singleton
-class WearJourneySync @Inject constructor(@ApplicationContext context: Context) {
+class WearJourneySync @Inject constructor(
+    @ApplicationContext context: Context,
+    private val finisher: WatchJourneyFinisher,
+) {
     private val pending = Channel<JourneySnapshot>(Channel.CONFLATED)
     internal val session = WatchSession { pending.trySend(it) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    internal fun handle(request: JourneyRequest) = scope.async(Dispatchers.Main.immediate) {
+        val snapshot = when (request.action) {
+            Action.CANCEL, Action.ALIGHT -> finisher.finish(session, request)
+            else -> session.handle(request)
+        }
+        JourneyProtocol.encode(snapshot)
+    }
 
     init {
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        scope.launch {
             for (snapshot in pending) {
                 try {
                     val availability = GoogleApiAvailability.getInstance()
@@ -62,8 +75,11 @@ internal class WatchSession(
     private var control: ((Action) -> Unit)? = null
     private var last: JourneySnapshot? = null
     private var token = ""
+    var attachment = 0L
+        private set
 
     fun attach(timer: JourneyTimerService, control: (Action) -> Unit) {
+        attachment++
         this.timer = timer
         this.control = control
         last = null
@@ -82,7 +98,10 @@ internal class WatchSession(
         }
         if (snapshot == null) return JourneySnapshot(now, Phase.IDLE)
         if (previous != null) {
-            if (previous.phase != snapshot.phase && snapshot.active) {
+            // A delayed cancellation or alight must not apply at a later stop.
+            val changedStop = snapshot.openEnded &&
+                (previous.stoppedAt != snapshot.stoppedAt || previous.legStartElapsedSec != snapshot.legStartElapsedSec)
+            if (snapshot.active && (previous.phase != snapshot.phase || changedStop)) {
                 token = UUID.randomUUID().toString()
             }
             // Ignore regular seconds, but correct an unexpected clock jump or timer drift.
@@ -98,6 +117,7 @@ internal class WatchSession(
 
     fun handle(request: JourneyRequest): JourneySnapshot {
         val current = update()
+        if (request.action != Action.PAUSE && request.action != Action.RESUME) return current
         if (!request.canControl(current)) return current
         control?.invoke(request.action)
         return update()
@@ -106,6 +126,7 @@ internal class WatchSession(
     fun detach() {
         if (timer == null) return
         update()
+        attachment++
         timer = null
         control = null
         if (last?.active == true) {

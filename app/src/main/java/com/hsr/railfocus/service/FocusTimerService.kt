@@ -618,7 +618,7 @@ class FocusTimerService : Service() {
             when (action) {
                 Action.PAUSE -> handlePause()
                 Action.RESUME -> handleResume()
-                Action.REFRESH -> return@attach
+                else -> return@attach
             }
             val progress = timerService.getCurrentProgress()
             passengerSync.updateProgress(
@@ -661,7 +661,11 @@ class FocusTimerService : Service() {
                             }
                         }
                     }
-                    else -> {}
+                    JourneyTimerService.TimerState.Idle -> {
+                        // A cancellation from the watch also stops a service restored without an Activity.
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
                 }
             }
             .launchIn(serviceScope)

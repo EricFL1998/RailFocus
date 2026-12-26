@@ -307,6 +307,7 @@ class JourneyTimerService @Inject constructor(
                 distanceInCurrentSegment = 0f,
                 currentSegmentTotalDistance = firstEdge.distanceKm.toFloat(),
                 isDwelling = false,
+                legDurationSec = initialRemaining,
             )
         } else {
             _progress.value = null
@@ -330,6 +331,7 @@ class JourneyTimerService @Inject constructor(
 
         openEndedMode = true
         val clampedElapsed = elapsedSeconds.coerceAtLeast(0)
+        _progress.value = null
         openEndedSavedElapsedSeconds = clampedElapsed
         totalSessionSeconds = 0
         savedRemainingSeconds = 0
@@ -394,6 +396,11 @@ class JourneyTimerService @Inject constructor(
      * 仅在至少抵达 1 座车站后才返回有效结果，并将路径精确截断至该站。
      */
     fun completeOpenEnded(): OpenEndedCompletionResult? {
+        return prepareOpenEndedCompletion()?.also(::applyOpenEndedCompletion)
+    }
+
+    /** Prepare the exact ticket without stopping the timer while a remote finish is being saved. */
+    internal fun prepareOpenEndedCompletion(): OpenEndedCompletionResult? {
         if (!openEndedMode) return null
         val reached = _reachedStations.value
         if (reached.isEmpty()) return null
@@ -417,23 +424,6 @@ class JourneyTimerService @Inject constructor(
             edges = finalEdges,
         )
 
-        timerJob?.cancel()
-        weatherCheckJob?.cancel()
-        openEndedMode = false
-        currentPath = completedPath
-        _livePath.value = completedPath
-        _liveSegmentGeometries.value = finalSegments
-        currentSegmentTracks = finalSegments.map { TrackPolyline(it) }
-        savedRemainingSeconds = 0
-        totalSessionSeconds = finalElapsed
-        _progress.value = progressTracker.calculateProgress(
-            path = completedPath,
-            elapsedSeconds = finalElapsed.coerceAtLeast(1),
-            totalSeconds = finalElapsed.coerceAtLeast(1),
-        )
-        _state.value = TimerState.Completed
-        weatherManager?.setJourneyActive(false)
-
         return OpenEndedCompletionResult(
             endStation = alightedStation,
             completedPath = completedPath,
@@ -441,6 +431,25 @@ class JourneyTimerService @Inject constructor(
             elapsedSeconds = finalElapsed,
             delayMinutes = finalDelay,
         )
+    }
+
+    internal fun applyOpenEndedCompletion(result: OpenEndedCompletionResult) {
+        timerJob?.cancel()
+        weatherCheckJob?.cancel()
+        openEndedMode = false
+        currentPath = result.completedPath
+        _livePath.value = result.completedPath
+        _liveSegmentGeometries.value = result.completedSegments
+        currentSegmentTracks = result.completedSegments.map { TrackPolyline(it) }
+        savedRemainingSeconds = 0
+        totalSessionSeconds = result.elapsedSeconds
+        _progress.value = progressTracker.calculateProgress(
+            path = result.completedPath,
+            elapsedSeconds = result.elapsedSeconds.coerceAtLeast(1),
+            totalSeconds = result.elapsedSeconds.coerceAtLeast(1),
+        )
+        _state.value = TimerState.Completed
+        weatherManager?.setJourneyActive(false)
     }
 
     fun pause() {
@@ -664,6 +673,8 @@ class JourneyTimerService @Inject constructor(
                             distanceInCurrentSegment = distInSeg,
                             currentSegmentTotalDistance = segDist,
                             isDwelling = false,
+                            legStartElapsedSec = cursor,
+                            legDurationSec = legDur,
                         )
                         break
                     }
@@ -706,6 +717,7 @@ class JourneyTimerService @Inject constructor(
                             distanceInCurrentSegment = if (isLastPlanned) segDist else 0f,
                             currentSegmentTotalDistance = openEndedEdges.getOrNull(segIndex + 1)?.distanceKm?.toFloat() ?: segDist,
                             isDwelling = true,
+                            dwellUntilElapsedSec = cursor + dwellDur,
                         )
                         break
                     }
