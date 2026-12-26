@@ -66,12 +66,12 @@ class MonthlyHeatmapDataTest {
     }
 
     @Test
-    fun `首次到达新省份标记简称且跨月重复到达不再标记`() {
+    fun `首次到达新省份标记简称且同年跨月重复到达不再标记`() {
         val novDay = LocalDate.of(2026, 11, 28)
         val decDay1 = LocalDate.of(2026, 12, 5)
         val decDay2 = LocalDate.of(2026, 12, 12)
 
-        // 故意乱序输入，验证按历史时间先后判定首到省份
+        // 乱序输入，验证按旅程完成时间判定首次到达的日期
         val records = listOf(
             journey("r3", decDay2, durationMin = 130, distanceKm = 520.0, endProvince = "上海", endCity = "上海"),
             journey("r2", decDay1, durationMin = 50, distanceKm = 180.0, endProvince = "浙江", endCity = "宁波"),
@@ -95,6 +95,44 @@ class MonthlyHeatmapDataTest {
         assertEquals(4, decCell2.intensityLevel)
         assertEquals(listOf("沪"), decCell2.newlyArrivedProvinces.map { it.shortCode })
         assertEquals(1, dec.newlyUnlockedCount)
+    }
+
+    @Test
+    fun `跨年旅程按到达日归属且同一省份在新年可以再次标记`() {
+        val yearEnd = LocalDate.of(2026, 12, 31)
+        val newYear = yearEnd.plusDays(1)
+        val records = listOf(
+            journey("later", newYear.plusDays(1), durationMin = 30, distanceKm = 100.0, endProvince = "浙江"),
+            journey("midnight", newYear, hour = 0, durationMin = 60, distanceKm = 200.0, endProvince = "浙江"),
+            journey("earlier", yearEnd, durationMin = 45, distanceKm = 150.0, endProvince = "浙江"),
+        )
+
+        val byMonth = buildHeatmapByMonth(records, zone)
+        val december = byMonth.getValue(YearMonth.from(yearEnd))
+        val january = byMonth.getValue(YearMonth.from(newYear))
+
+        val expected = listOf("浙")
+        assertEquals(expected, december.days.getValue(yearEnd).newlyArrivedProvinces.map { it.shortCode })
+        assertEquals(expected, january.days.getValue(newYear).newlyArrivedProvinces.map { it.shortCode })
+        assertTrue(january.days.getValue(newYear.plusDays(1)).newlyArrivedProvinces.isEmpty())
+        assertEquals(1, january.newlyUnlockedCount)
+        assertEquals(2, january.totalJourneys)
+    }
+
+    @Test
+    fun `只标记终到省份且途经不影响之后的首次到达`() {
+        val day = LocalDate.of(2026, 3, 5)
+        val first = journey("first", day, durationMin = 90, distanceKm = 350.0, endProvince = "浙江")
+        val stops = listOf(first.startStation, station("wuhu", "芜湖", "安徽"), first.endStation)
+        val records = listOf(
+            first.copy(path = first.path.copy(path = stops)),
+            journey("second", day.plusDays(1), durationMin = 40, distanceKm = 150.0, endProvince = "安徽"),
+        )
+
+        val month = buildHeatmapByMonth(records, zone).getValue(YearMonth.from(day))
+        assertEquals(listOf("浙"), month.days.getValue(day).newlyArrivedProvinces.map { it.shortCode })
+        assertEquals(listOf("皖"), month.days.getValue(day.plusDays(1)).newlyArrivedProvinces.map { it.shortCode })
+        assertEquals(2, month.newlyUnlockedCount)
     }
 
     @Test
