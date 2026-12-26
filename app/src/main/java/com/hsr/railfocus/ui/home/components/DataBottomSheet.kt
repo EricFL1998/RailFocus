@@ -899,63 +899,6 @@ private fun MonthlyJourneyHeatmapCard(
                     }
                 }
             }
-
-            // 底部：本月汇总 + GitHub 风格色阶图例
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    val monthJourneys = monthData?.totalJourneys ?: 0
-                    val monthMinutes = monthData?.totalMinutes ?: 0
-                    val monthNewProvinces = monthData?.newlyUnlockedCount ?: 0
-                    Text(
-                        text = if (monthJourneys == 0) {
-                            stringResource(R.string.data_recent_focus_empty)
-                        } else {
-                            val base = stringResource(
-                                R.string.data_heatmap_month_summary,
-                                monthJourneys,
-                                monthMinutes,
-                            )
-                            if (monthNewProvinces > 0) {
-                                base + stringResource(R.string.data_heatmap_month_new_provinces, monthNewProvinces)
-                            } else {
-                                base
-                            }
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.data_heatmap_legend_less),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                    )
-                    levelColors.forEach { color ->
-                        Box(
-                            modifier = Modifier
-                                .size(11.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(color),
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.data_heatmap_legend_more),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                    )
-                }
-            }
         }
     }
 }
