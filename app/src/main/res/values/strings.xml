@@ -150,7 +150,7 @@
     <string name="data_heatmap_next_month">下个月</string>
     <string name="data_heatmap_day_empty">%1$d月%2$d日 · 当日未出发</string>
     <string name="data_heatmap_day_summary">%1$d月%2$d日 · %3$d 趟 · %4$d 分钟 · %5$d km</string>
-    <string name="data_heatmap_day_new_province">新到 %1$s</string>
+    <string name="data_heatmap_day_new_province">%1$s</string>
     <string name="data_daily_goal">今日专注目标</string>
     <string name="data_daily_goal_done">今日目标已达成</string>
     <string name="data_streak_days">连续打卡 %1$d 天</string>

@@ -3,8 +3,10 @@ package com.hsr.railfocus.ui.home.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -543,7 +545,6 @@ private fun MonthlyJourneyHeatmapCard(
     var selectedMonth by remember { mutableStateOf(currentMonth) }
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
 
-    val monthData = heatmapByMonth[selectedMonth]
     val canGoNext = selectedMonth < currentMonth
 
     val emptyColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -689,7 +690,10 @@ private fun MonthlyJourneyHeatmapCard(
                 }
             }
 
-            // 月度 GitHub 风格热力方块网格（含 1.35s 逐格落入弹性动画）
+            // 月度 GitHub 风格热力方块网格（含 1.35s 逐格落入弹性动画）+ 丝滑展开/收起的日期详情条
+            // 将网格与详情条包进无 spacedBy 的子 Column，并将顶距放进 AnimatedVisibility 内部，
+            // 同时缓存最后选中的日期，彻底消除收起瞬间高度归零与间距突变导致的抽搐。
+            Column(modifier = Modifier.fillMaxWidth()) {
             AnimatedContent(
                 targetState = selectedMonth,
                 transitionSpec = {
@@ -834,13 +838,29 @@ private fun MonthlyJourneyHeatmapCard(
                 }
             }
 
-            // 点选日期详情条（点击任意方块展开/收起）
+            // 点选日期详情条（点击任意方块丝滑展开/收起）
             val activeSelectedDate = selectedDate?.takeIf { YearMonth.from(it) == selectedMonth }
-            AnimatedVisibility(visible = activeSelectedDate != null) {
-                activeSelectedDate?.let { date ->
-                    val dayInfo = monthData?.days?.get(date)
+            var displayedSelectedDate by remember { mutableStateOf<LocalDate?>(null) }
+            if (activeSelectedDate != null) {
+                displayedSelectedDate = activeSelectedDate
+            }
+            AnimatedVisibility(
+                visible = activeSelectedDate != null,
+                enter = expandVertically(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    expandFrom = Alignment.Top,
+                ) + fadeIn(tween(180)),
+                exit = shrinkVertically(
+                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                    shrinkTowards = Alignment.Top,
+                ) + fadeOut(tween(140)),
+            ) {
+                displayedSelectedDate?.let { date ->
+                    val dayInfo = heatmapByMonth[YearMonth.from(date)]?.days?.get(date)
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 14.dp),
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
@@ -898,6 +918,7 @@ private fun MonthlyJourneyHeatmapCard(
                         }
                     }
                 }
+            }
             }
         }
     }
