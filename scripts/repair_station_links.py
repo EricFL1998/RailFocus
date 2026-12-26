@@ -350,7 +350,11 @@ def apply_repairs(db, stations, positions, verified):
     replaced.update(pair for pair in used - verified.keys() if {"黄骅新", "沧州东", "阜城南"} & set(pair))
     # The new Huangchuan South / Xinxian North sites were formerly attached
     # to the existing Beijing–Kowloon and Nanjing–Xi'an stations.
-    replaced.update(pair for pair in used - verified.keys() if {"阜南东", "潢川南", "新县北"} & set(pair))
+    # Only remove legacy alignments. Huangchuan South also serves the
+    # Nanyang line and must keep its edge IDs on subsequent rebuilds.
+    for pair in db.execute("SELECT from_id, to_id FROM edges WHERE line IN ('京九线','宁西线','漯阜线')"):
+        if pair not in verified and {"阜南东", "潢川南", "新县北"}.intersection(pair):
+            replaced.add(pair)
     replaced.update(db.execute(
         "SELECT from_id, to_id FROM edges WHERE line='漯阜线' AND "
         "(from_id IN ('平顶山南','舞阳北') OR to_id IN ('平顶山南','舞阳北'))"
