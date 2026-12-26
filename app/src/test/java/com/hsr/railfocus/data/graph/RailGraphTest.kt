@@ -36,6 +36,16 @@ class RailGraphTest {
     }
 
     @Test
+    fun `说走就走 - 单向入库区间两端都能发车而孤立站不能`() = runTest {
+        coEvery { edgeDataAccess.getAllEdges() } returns listOf(
+            EdgeEntity(fromStationId = "A", toStationId = "B", distanceKm = 50.0),
+        )
+        assertTrue(railGraph.canDepart("A"))
+        assertTrue(railGraph.canDepart("B"))
+        assertFalse(railGraph.canDepart("C"))
+    }
+
+    @Test
     fun `最快路径 - 包含中间站停站时间`() = runTest {
         // A -> B -> C，A 是起点，B 是途经站，C 是终点
         val edges = listOf(

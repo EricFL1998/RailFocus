@@ -1,8 +1,11 @@
 package com.hsr.railfocus.data.repository
 
 import com.hsr.railfocus.data.local.dataaccess.StationDataAccess
+import com.hsr.railfocus.data.local.dataaccess.currentStationId
 import com.hsr.railfocus.data.local.entity.toDomain
 import com.hsr.railfocus.domain.model.Station
+import com.hsr.railfocus.util.GeoPoint
+import com.hsr.railfocus.util.PolylineCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -16,6 +19,9 @@ class StationRepository @Inject constructor(
     private val stationDataAccess: StationDataAccess,
 ) {
     private val cacheMutex = Mutex()
+
+    @Volatile
+    private var cachedDepartures: List<Station>? = null
 
     @Volatile
     private var cachedStations: List<Station>? = null
@@ -52,22 +58,39 @@ class StationRepository @Inject constructor(
     suspend fun getStationMap(): Map<String, Station> = ensureLoaded().second
 
     suspend fun getStationById(id: String): Station? {
-        cachedStationMap?.let { return it[id] }
-        singleStationCache[id]?.let { return it }
+        val key = currentStationId(id)
+        cachedStationMap?.let { return it[key] }
+        singleStationCache[key]?.let { return it }
         return withContext(Dispatchers.IO) {
-            stationDataAccess.getById(id)?.toDomain()?.also { station ->
-                singleStationCache[id] = station
+            stationDataAccess.getById(key)?.toDomain()?.also { station ->
+                singleStationCache[key] = station
             }
         }
     }
 
-    suspend fun searchStations(query: String): List<Station> {
+    private suspend fun departures(): List<Station> {
+        cachedDepartures?.let { return it }
+        return cacheMutex.withLock {
+            cachedDepartures ?: withContext(Dispatchers.IO) {
+                stationDataAccess.getDepartures().map { it.toDomain() }
+            }.also { cachedDepartures = it }
+        }
+    }
+
+    /** 定位只在已接入路网的车站间比较距离，避免未接入站的旧坐标干扰选站。 */
+    suspend fun nearestDeparture(lat: Double, lng: Double): Station? = withContext(Dispatchers.IO) {
+        val here = GeoPoint(lat, lng)
+        departures().minByOrNull { PolylineCodec.haversineKm(here, GeoPoint(it.lat, it.lng)) }
+    }
+
+    suspend fun searchDepartures(query: String): List<Station> {
         val q = query.trim()
-        if (q.isEmpty()) return emptyList()
-        val stations = getAllStations()
+        val stations = departures()
+        if (q.isEmpty()) return stations
         return withContext(Dispatchers.Default) {
             stations.filter { station ->
                 station.name.contains(q, ignoreCase = true) ||
+                    station.displayName.contains(q, ignoreCase = true) ||
                     station.city.contains(q, ignoreCase = true) ||
                     station.province.contains(q, ignoreCase = true)
             }

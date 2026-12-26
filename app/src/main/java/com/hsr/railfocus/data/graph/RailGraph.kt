@@ -3,6 +3,7 @@ package com.hsr.railfocus.data.graph
 import com.hsr.railfocus.data.local.dataaccess.EdgeDataAccess
 import com.hsr.railfocus.data.local.dataaccess.EdgeGeometryDataAccess
 import com.hsr.railfocus.data.local.dataaccess.StationDataAccess
+import com.hsr.railfocus.data.local.dataaccess.currentStationId
 import com.hsr.railfocus.data.local.entity.toDomainModel
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
@@ -133,6 +134,12 @@ class RailGraph @Inject constructor(
                 adjacency
             }
         }
+    }
+
+    /** 说走就走不限时长，只要任一方向有可驶出的区间即可。 */
+    suspend fun canDepart(stationId: String): Boolean {
+        ensureAdjacencyList()
+        return adjacencyList?.get(stationId)?.any { it.toStationId != stationId } == true
     }
 
     /**
@@ -616,13 +623,13 @@ class RailGraph @Inject constructor(
         val adjList = adjacencyList
         val stationMap = ensureStationCache()
         val stationByName = lazy(LazyThreadSafetyMode.NONE) {
-            stationMap.values.associateBy { it.name }
+            stationMap.values.filter { it.id in adjList.orEmpty() }.associateBy { it.name }
         }
 
         // 1. 用最新路网校准每个站点的 ID 与经纬度，避免旧版 pathJson 里的过时坐标造成断点
         val normalized = ArrayList<Station>(stations.size)
         for (raw in stations) {
-            val latest = stationMap[raw.id] ?: stationByName.value[raw.name] ?: raw
+            val latest = stationMap[currentStationId(raw.id)] ?: stationByName.value[raw.name] ?: raw
             if (normalized.isEmpty() || normalized.last().id != latest.id) {
                 normalized.add(latest)
             }
