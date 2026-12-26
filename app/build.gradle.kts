@@ -119,6 +119,8 @@ dependencies {
 
     // Play Services Location
     implementation(libs.play.services.location)
+    implementation(libs.play.services.wearable)
+    implementation(project(":wear-sync"))
 
     // Coil for Compose image loading
     implementation("io.coil-kt:coil-compose:2.7.0")

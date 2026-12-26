@@ -18,6 +18,7 @@ gson = "2.14.0"
 ksp = "2.3.9"
 datastore = "1.2.1"
 playServicesLocation = "21.4.0"
+playServicesWearable = "20.0.1"
 vico = "3.2.3"
 mockk = "1.14.11"
 googleFonts = "1.7.8"
@@ -74,6 +75,7 @@ datastore-preferences = { group = "androidx.datastore", name = "datastore-prefer
 
 # Play Services Location
 play-services-location = { group = "com.google.android.gms", name = "play-services-location", version.ref = "playServicesLocation" }
+play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version.ref = "playServicesWearable" }
 
 # Vico charts
 vico-compose-m3 = { group = "com.patrykandpatrick.vico", name = "compose-m3", version.ref = "vico" }
@@ -83,6 +85,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 google-ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 google-hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }

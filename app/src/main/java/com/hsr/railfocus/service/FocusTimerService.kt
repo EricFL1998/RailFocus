@@ -29,6 +29,9 @@ import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.domain.service.JourneyTimerService
 import com.hsr.railfocus.domain.usecase.CompleteJourneyUseCase
 import com.hsr.railfocus.data.repository.JourneyRepository
+import com.hsr.railfocus.data.repository.PassengerSyncCoordinator
+import com.hsr.railfocus.service.wear.WearJourneySync
+import com.hsr.railfocus.wearsync.Action
 import androidx.annotation.RequiresApi
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -153,6 +156,8 @@ class FocusTimerService : Service() {
 
     @Inject lateinit var focusTypeRepository: FocusTypeRepository
     @Inject lateinit var permissionRepository: PermissionRepository
+    @Inject lateinit var wearSync: WearJourneySync
+    @Inject lateinit var passengerSync: PassengerSyncCoordinator
     private var pauseAppsJob: Job? = null
     private var sceneId: String? = null
 
@@ -250,13 +255,7 @@ class FocusTimerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> handleStart(intent)
-            ACTION_PAUSE -> {
-                timerService.pause()
-                pauseAmbience()
-                releaseWakeLock()
-                flushCheckpointAndWidget(timerService.getRemainingSeconds())
-                updateNotification(force = true)
-            }
+            ACTION_PAUSE -> handlePause()
             ACTION_RESUME -> handleResume()
             ACTION_STOP -> {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -371,6 +370,14 @@ class FocusTimerService : Service() {
         observeStationAnnouncementPreference()
         observeTimer()
         observePausedApps(selectedScene)
+    }
+
+    private fun handlePause() {
+        timerService.pause()
+        pauseAmbience()
+        releaseWakeLock()
+        flushCheckpointAndWidget(timerService.getRemainingSeconds())
+        updateNotification(force = true)
     }
 
     private fun handleResume() {
@@ -607,9 +614,23 @@ class FocusTimerService : Service() {
     private fun observeTimer() {
         // 先取消旧的观察器，避免多次 ACTION_START 累积重复收集
         observationJobs.forEach { it.cancel() }
+        wearSync.session.attach(timerService) { action ->
+            when (action) {
+                Action.PAUSE -> handlePause()
+                Action.RESUME -> handleResume()
+                Action.REFRESH -> return@attach
+            }
+            val progress = timerService.getCurrentProgress()
+            passengerSync.updateProgress(
+                currentStationName = progress?.currentSegmentStartStation?.name,
+                nextStationName = progress?.nextStation?.name,
+                isPaused = timerService.state.value is JourneyTimerService.TimerState.Paused,
+            )
+        }
 
         val stateJob = timerService.state
             .onEach { state ->
+                wearSync.session.update()
                 when (state) {
                     is JourneyTimerService.TimerState.Running -> {
                         resumeAmbience()
@@ -653,6 +674,7 @@ class FocusTimerService : Service() {
                         curStationId != lastNotifiedStationId || progress.isDwelling != lastNotifiedDwelling
                     lastNotifiedStationId = curStationId
                     lastNotifiedDwelling = progress.isDwelling
+                    if (stationOrDwellChanged) wearSync.session.update()
                     // 站次或停靠变化立即同步，其余进度更新由通知节流。
                     updateNotification(force = stationOrDwellChanged)
                     val remaining = timerService.getRemainingSeconds()
@@ -1046,6 +1068,7 @@ class FocusTimerService : Service() {
         preferenceJob?.cancel()
         announcementClearJob?.cancel()
         observationJobs.forEach { it.cancel() }
+        wearSync.session.detach()
         timerService.stop()
         serviceScope.cancel()
         wakeLock?.takeIf { it.isHeld }?.release()

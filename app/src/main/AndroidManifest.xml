@@ -67,6 +67,15 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <service
+            android:name=".service.wear.JourneyRequestService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.REQUEST_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:path="/railfocus/v1/request" />
+            </intent-filter>
+        </service>
+
         <!-- 专注计时前台服务 -->
         <service
             android:name=".service.FocusTimerService"
