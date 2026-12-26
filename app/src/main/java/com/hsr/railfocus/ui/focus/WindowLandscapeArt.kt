@@ -15,16 +15,18 @@ import com.hsr.railfocus.domain.model.WindowLandscape
 import kotlin.random.Random
 
 internal const val SCENERY_WIDTH = 480f
+internal const val JUNCTION_WIDTH = 320f
+internal const val PORTAL_WIDTH = 240f
 
 internal enum class SceneryDepth(val speed: Int) { FAR(1), MIDDLE(2), NEAR(4) }
 
 // 远景多留天色，近景保留本色。雨雾降低对比度，雪只停在屋顶、山脊和地面上。
-private fun WindowScenery.ink(day: Long, night: Long, haze: Float = 0f): Color {
+internal fun WindowScenery.ink(day: Long, night: Long, haze: Float = 0f): Color {
     val air = maxOf(mist * 0.82f, if (lowClouds) 0.18f else 0f)
     return lerp(tone(Color(day), Color(night)), horizon, haze + (1f - haze) * air)
 }
 
-private fun WindowScenery.snowOn(color: Color) =
+internal fun WindowScenery.snowOn(color: Color) =
     if (rain > 0 || snow == 0) color else lerp(color, light, (if (night) 0.09f else 0.18f) * snow)
 
 // 三层图分别录制，行车时只变换图层。每层左右边界同高、同色，额外覆盖一像素的取整误差。
@@ -46,7 +48,7 @@ private fun DrawScope.band(y: Float, color: Color, bottom: Float = WINDOW_BOTTOM
     panel(color, -0.5f, y, SCENERY_WIDTH + 1f, bottom - y)
 }
 
-private fun DrawScope.shape(color: Color, outline: Path.() -> Unit) {
+internal fun DrawScope.shape(color: Color, outline: Path.() -> Unit) {
     drawPath(Path().apply(outline), color)
 }
 
@@ -66,7 +68,7 @@ private fun DrawScope.ridge(sky: WindowScenery, color: Color, y: Float, outline:
     drawPath(path, color)
 }
 
-private fun DrawScope.poplar(sky: WindowScenery, x: Float, y: Float, height: Float) {
+internal fun DrawScope.poplar(sky: WindowScenery, x: Float, y: Float, height: Float) {
     val leaves = sky.ink(0xFF538565, 0xFF112F33)
     val w = height * 0.16f
     panel(sky.ink(0xFF756151, 0xFF15272E), x - 1f, y - height * 0.4f, 2f, height * 0.4f)

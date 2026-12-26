@@ -96,6 +96,11 @@ private class PlatformColors(private val sky: WindowScenery) {
     val shadow = surface(Color(0xFF526B79), Color(0xFF1A273B))
     val glass = surface(Color(0xFFABC9CC), Color(0xFF22394F))
     val reflection = surface(Color(0xFFDFEFEF), Color(0xFF44627C))
+    val upperGlass = lerp(sky.sky, reflection, when {
+        sky.clear -> 0.08f
+        sky.cloudy || sky.lowClouds -> 0.48f
+        else -> 0.22f
+    })
     val floor = surface(Color(0xFFD2DAD9), Color(0xFF495766))
     val safety = surface(Color(0xFFF6C65D), Color(0xFFDBAA51))
     val lamp = if (night) Color(0xFFFFEBBD) else Color(0xFFF9FFFA)
@@ -103,10 +108,14 @@ private class PlatformColors(private val sky: WindowScenery) {
 
 // 昼夜共用同一座候车大厅，玻璃幕墙和入口只随天气改变光色。
 private fun DrawScope.drawWaitingHall(width: Float, c: PlatformColors) {
+    // 上层玻璃幕墙接到雨棚，漫游在停靠时续接的风景从站厅尽头露出。
+    panel(c.upperGlass, 0f, WINDOW_TOP, width, 59f - WINDOW_TOP)
     panel(c.steel, 0f, 59f, width, 52f)
     panel(c.structure, 0f, 58f, width, 3f)
     repeat(ceil(width / 36f).toInt()) { i ->
         val x = i * 36f
+        panel(c.shadow, x, WINDOW_TOP, 2f, 59f - WINDOW_TOP)
+        panel(c.reflection, x + 2f, 54f, 34f, 2f)
         panel(c.glass, x + 1f, 63f, 34f, 40f)
         panel(c.reflection, x + 1f, 64f, 34f, 9f)
         if (i % 5 == 2 || i % 5 == 3) {

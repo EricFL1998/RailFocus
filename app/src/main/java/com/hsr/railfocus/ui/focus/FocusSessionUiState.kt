@@ -3,7 +3,6 @@ package com.hsr.railfocus.ui.focus
 import com.hsr.railfocus.domain.model.JourneyCompanions
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
-import com.hsr.railfocus.domain.model.WindowLandscape
 import com.hsr.railfocus.util.GeoPoint
 
 /**
@@ -114,12 +113,8 @@ internal fun FocusSessionUiState.windowLeg(): Pair<Station, Station?> {
     return from to target
 }
 
-internal fun FocusSessionUiState.windowLandscape(samples: List<WindowLandscape>): WindowLandscape {
-    if (samples.isEmpty()) return WindowLandscape.MOUNTAINS
-    val fraction = when {
-        isDwelling || isCompleted -> 1f
-        !legProgress.isFinite() -> 0f
-        else -> legProgress.coerceIn(0f, 1f)
-    }
-    return samples[(fraction * samples.size).toInt().coerceAtMost(samples.lastIndex)]
+internal fun FocusSessionUiState.windowFraction(): Float = when {
+    isDwelling || isCompleted -> 1f
+    !legProgress.isFinite() -> 0f
+    else -> legProgress.coerceIn(0f, 1f)
 }

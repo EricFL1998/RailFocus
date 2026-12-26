@@ -235,7 +235,7 @@ internal fun FocusSessionScreen(
             seatNumber = uiState.seatNumber,
             leftward = uiState.isCarriageLeftward,
             platform = platform,
-            windowLandscape = uiState.windowLandscape(scenery),
+            windowPosition = scenery,
             speedKmh = uiState.currentSpeed,
             isDwelling = uiState.isDwelling,
             isRunning = uiState.isRunning,

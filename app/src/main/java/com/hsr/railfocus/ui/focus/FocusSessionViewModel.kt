@@ -33,7 +33,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -99,10 +101,17 @@ class FocusSessionViewModel @Inject constructor(
     val uiState: StateFlow<FocusSessionUiState> = _uiState.asStateFlow()
 
     internal val windowScenery = uiState
-        .map { it.windowLeg() }
+        .map { it.windowRoute() }
         .distinctUntilChanged()
-        .map { (from, to) -> getWindowScenery(from, to) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), emptyList())
+        .map { stops ->
+            withContext(Dispatchers.Default) {
+                val legs = stops.zipWithNext().ifEmpty { listOf(stops.first() to null) }
+                WindowRoute(legs, legs.map { (from, to) -> getWindowScenery(from, to) })
+            }
+        }
+        .combine(uiState) { route, state -> route.position(state) }
+        .filterNotNull()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), null)
 
     /** 同车乘客异步同步状态（强制登录门禁；断网优雅降级，不影响本地计时） */
     val passengerSyncState: StateFlow<PassengerSyncState> = passengerSyncCoordinator.syncState

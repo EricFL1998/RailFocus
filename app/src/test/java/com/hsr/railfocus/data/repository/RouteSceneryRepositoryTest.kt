@@ -45,7 +45,9 @@ class RouteSceneryRepositoryTest {
         every { assets.open("window_scenery.tsv") } throws IOException()
         val scenery = GetWindowSceneryUseCase(repository)
         val oasis = Station(id = "甲", lat = 40.0, lng = 94.0)
-        assertEquals(listOf(WindowLandscape.DESERT), scenery(oasis, Station.DEFAULT))
+        val stretch = scenery(oasis, oasis.copy(id = "乙", lat = 40.1))
+        assertEquals(44, stretch.size)
+        assertTrue(stretch.all { it == WindowLandscape.DESERT })
         assertEquals(listOf(WindowLandscape.CITY), scenery(Station.DEFAULT, null))
     }
 }

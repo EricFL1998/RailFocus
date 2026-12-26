@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -48,6 +49,8 @@ class CarriageLandscapeTest {
         night: Boolean = false,
         platform: CarriagePlatform? = null,
         scroll: () -> Float = { 0f },
+        track: WindowTrack = remember(landscape) { WindowTrack(List(24) { landscape }) },
+        anchor: Float = 0f,
     ) {
         Box(Modifier.size(cellWidth.dp, cellHeight.dp).clipToBounds()) {
             Box(
@@ -57,7 +60,7 @@ class CarriageLandscapeTest {
                 CarriageWindows(
                     cabin, WeatherCondition.CLEAR, night, darkTheme = night, tilt = { Offset.Zero },
                     travel = { 0f }, scroll = scroll, clock = { 0L }, platform = platform,
-                    isRunning = platform == null, leftward = false, landscape = landscape,
+                    isRunning = platform == null, leftward = false, track = track, anchor = anchor,
                 )
             }
         }
@@ -75,6 +78,61 @@ class CarriageLandscapeTest {
     }
 
     private fun PixelMap.view(cell: Int) = sample(cell, 114..414 step 4, 55..114 step 3)
+
+    @Test
+    fun aJunctionStaysInPlaceUntilTheTrainMovesAndTunnelWallsPassOneWindowAtATime() {
+        compose.mainClock.autoAdvance = false
+        val samples = List(24) { WindowLandscape.FIELDS } + List(20) { WindowLandscape.MOUNTAINS } +
+            List(8) { WindowLandscape.TUNNEL } + List(24) { WindowLandscape.COAST }
+        val track = WindowTrack(samples)
+        val position = mutableFloatStateOf(24f)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f), LocalReduceMotion provides false) {
+                Box(Modifier.testTag("windows").background(Color.Magenta)) {
+                    Windows(WindowLandscape.FIELDS, track = track, anchor = 264f,
+                        scroll = { position.floatValue * SAMPLE_WIDTH / SCENERY_WIDTH })
+                }
+            }
+        }
+        fun at(sample: Float): PixelMap {
+            compose.runOnIdle { position.floatValue = sample }
+            return frame()
+        }
+        val junction = frame().view(0)
+        assertTrue("列车静止时衔接段发生变化", frame(3_000).view(0) == junction)
+        assertTrue("未绘制过渡地形", junction != at(10f).view(0) && junction != at(33f).view(0))
+        assertTrue("同一位置的地形不一致", at(24f).view(0) == junction)
+        fun PixelMap.dark(x: Int) = sample(0, x..x + 28 step 3, 43..54 step 2).count { it.red < 0.38f } > 45
+        val entering = at(44f)
+        assertTrue("入口未从前窗掠过", !entering.dark(114) && entering.dark(370))
+        val inside = at(48f)
+        assertTrue("隧道内透出外景", inside.dark(114) && inside.dark(370))
+        val leaving = at(52f)
+        assertTrue("出口未从前窗掠过", leaving.dark(114) && !leaving.dark(370))
+    }
+
+    @Test
+    fun extendingTheRouteAtThePlatformDoesNotMoveTheViewOrCoverTheStationWithATunnel() {
+        compose.mainClock.autoAdvance = false
+        val fields = List(52) { WindowLandscape.FIELDS }
+        val track = mutableStateOf(WindowTrack(fields))
+        val platform = CarriagePlatform("南京南站", 0f)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(Modifier.testTag("windows")) {
+                    Windows(
+                        WindowLandscape.FIELDS, platform = platform, track = track.value, anchor = 264f,
+                        scroll = { fields.size * SAMPLE_WIDTH / SCENERY_WIDTH },
+                    )
+                }
+            }
+        }
+        val parked = frame().view(0)
+        for (next in listOf(WindowLandscape.CITY, WindowLandscape.TUNNEL)) {
+            compose.runOnIdle { track.value = WindowTrack(fields + List(30) { next }) }
+            assertTrue("续接 $next 改变了站台画面", parked == frame().view(0))
+        }
+    }
 
     @Test
     fun landscapesStayDistinctInsideTheGlassAndLoopDayAndNight() {

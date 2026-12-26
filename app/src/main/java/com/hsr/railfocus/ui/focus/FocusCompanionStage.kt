@@ -67,7 +67,6 @@ import com.hsr.railfocus.domain.model.PassengerPeer
 import com.hsr.railfocus.domain.model.PassengerSyncState
 import com.hsr.railfocus.domain.model.TrainRoomSnapshot
 import com.hsr.railfocus.domain.model.WeatherCondition
-import com.hsr.railfocus.domain.model.WindowLandscape
 import com.hsr.railfocus.domain.model.journey.TrainSpeedModel
 import com.hsr.railfocus.ui.components.SpiritPose
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
@@ -166,7 +165,7 @@ private data class AisleStrollAnimation(
 /** 车窗向后滚动，方向由整个车厢的镜像统一处理。各景深层按整数倍速共用同一周期。 */
 internal fun advanceScenery(phase: Float, dtMillis: Long, speedKmh: Float): Float {
     if (!speedKmh.isFinite() || speedKmh <= 0f) return phase
-    return (phase + dtMillis * 0.000024f * (speedKmh / TrainSpeedModel.MAX_SPEED)) % 1f
+    return phase + dtMillis * 0.000024f * (speedKmh / TrainSpeedModel.MAX_SPEED)
 }
 
 /** 停站时两端开门，单独上下车时只打开对应的移门。车内补位不触发开门。 */
@@ -183,7 +182,7 @@ internal fun FocusCarriageDiorama(
     previewDoorOpen: Float? = null,
     previewWalkerSessionId: String? = null,
     platform: CarriagePlatform? = null,
-    windowLandscape: WindowLandscape = WindowLandscape.MOUNTAINS,
+    windowPosition: WindowPosition? = null,
     speedKmh: Float = 0f,
     leftward: Boolean = false,
     coach: HsrCoachClass = HsrCoachClass.SECOND,
@@ -298,11 +297,20 @@ internal fun FocusCarriageDiorama(
     }
 
     // 帧循环（仅在车厢面板展开且未开启减弱动效时运行）
-    var sceneryScroll by remember { mutableFloatStateOf(0f) }
+    val parked = isDwelling || (!isRunning && platform?.phase == 0f)
+    var sceneryScroll by remember(windowPosition?.track, reduceMotion, parked) {
+        mutableFloatStateOf(windowPosition?.phase ?: 0f)
+    }
+    val stillPhase = when {
+        parked -> windowPosition?.phase
+        reduceMotion -> windowPosition?.let { it.track.stationaryPhase(it.phase) }
+        else -> null
+    }
+    val routePhase by rememberUpdatedState(windowPosition?.phase)
     val scenerySpeed by rememberUpdatedState(speedKmh)
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val animate = !reduceMotion && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-    LaunchedEffect(animate, isRunning, isDwelling, activePeers, baseCabin, previewWalkerSessionId, strollTimer) {
+    LaunchedEffect(animate, isRunning, isDwelling, activePeers, baseCabin, previewWalkerSessionId, strollTimer, windowPosition?.track) {
         if (!animate) return@LaunchedEffect
         var prevFrame = -1L
         while (true) {
@@ -312,8 +320,13 @@ internal fun FocusCarriageDiorama(
                 clockMs += dt
                 headClockMs = frameMs
 
-                if (isRunning && !isDwelling) {
-                    sceneryScroll = advanceScenery(sceneryScroll, dt, scenerySpeed)
+                if (isRunning && !isDwelling && scenerySpeed.isFinite() && scenerySpeed > 0f) {
+                    // 用速度补齐秒级进度之间的帧，逐步修正积分误差。恢复到较远位置时直接定位。
+                    val target = routePhase ?: sceneryScroll
+                    val predicted = advanceScenery(sceneryScroll, dt, scenerySpeed)
+                    sceneryScroll = if (abs(target - sceneryScroll) > 0.25f) target else {
+                        maxOf(sceneryScroll, predicted + (target - predicted) * dt / 2_500f)
+                    }
                 }
 
                 // 清理已完成的车门进出动画
@@ -443,9 +456,10 @@ internal fun FocusCarriageDiorama(
             ) {
                 CarriageWindows(
                     cabin, weather, isNight, palette.dark, { orbit().tilt }, travel,
-                    scroll = { sceneryScroll },
+                    scroll = { stillPhase ?: sceneryScroll },
                     clock = { if (reduceMotion) 0L else clockMs },
-                    landscape = windowLandscape,
+                    track = windowPosition?.track,
+                    anchor = cabin.sceneX(seatCenter(seating.ownColumn)),
                     platform = platform,
                     isRunning = isRunning,
                     leftward = leftward,
