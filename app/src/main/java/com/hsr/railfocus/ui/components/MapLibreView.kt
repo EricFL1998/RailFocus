@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -48,6 +49,18 @@ import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 
 enum class MapViewport { Home, EnteringRoute, Route, LeavingRoute }
+
+private fun baseMapColor(isDark: Boolean) = if (isDark) "#0B0F0C" else "#F3EEE4"
+
+private fun isDarkMapTheme(background: Color): Boolean {
+    val argb = background.toArgb()
+    val r = (argb shr 16) and 0xff
+    val g = (argb shr 8) and 0xff
+    val b = argb and 0xff
+    return (r * 0.299 + g * 0.587 + b * 0.114) < 128
+}
+
+internal fun mapSurfaceColor(background: Color) = Color(baseMapColor(isDarkMapTheme(background)).toColorInt())
 
 /** MapLibre GL 地图组件 */
 @Composable
@@ -101,12 +114,7 @@ fun MapLibreView(
     val lifecycleOwner = LocalLifecycleOwner.current
     val colorScheme = MaterialTheme.colorScheme
 
-    val isDarkMode = colorScheme.background.toArgb().let { argb ->
-        val r = (argb shr 16) and 0xff
-        val g = (argb shr 8) and 0xff
-        val b = argb and 0xff
-        (r * 0.299 + g * 0.587 + b * 0.114) < 128
-    }
+    val isDarkMode = isDarkMapTheme(colorScheme.background)
 
     val primaryContainerArgb = remember(colorScheme) { colorScheme.primaryContainer.toArgb() }
     val onPrimaryContainerArgb = remember(colorScheme) { colorScheme.onPrimaryContainer.toArgb() }
@@ -115,9 +123,6 @@ fun MapLibreView(
     val surfaceContainerLowestArgb = remember(colorScheme) { colorScheme.surfaceContainerLowest.toArgb() }
     val onSurfaceArgb = remember(colorScheme) { colorScheme.onSurface.toArgb() }
     val outlineVariantArgb = remember(colorScheme) { colorScheme.outlineVariant.toArgb() }
-
-    // 复用池中的 MapView 时沿用其样式状态，避免每次导航都整包重载样式
-    var styleLoaded by remember { mutableStateOf(pooledStyleIsDark) }
 
     // 跨页面复用 MapView：导航往返不再反复创建原生 GL 上下文。
     // 池中实例在离开组合时回收（不销毁），Activity 销毁时统一 onDestroy。
@@ -135,7 +140,9 @@ fun MapLibreView(
                 .localIdeographFontFamilyEnabled(false)
                 .apply {
                     // 首页已知初始坐标时直接在建图阶段设定初始相机，跳过默认 (0,0) z0 空海面瓦片解码
-                    if (viewport == MapViewport.Home && isInitialPositionReady) {
+                    if (overviewCamera != null) {
+                        camera(CameraPosition.Builder().target(overviewCamera.first).zoom(overviewCamera.second).build())
+                    } else if (viewport == MapViewport.Home && isInitialPositionReady) {
                         camera(
                             CameraPosition.Builder()
                                 .target(initialPosition)
@@ -173,6 +180,7 @@ fun MapLibreView(
         }
     }
 
+    var styleLoaded by remember(mapView) { mutableStateOf(loadedMapThemes[mapView]) }
     var mapInstance by remember { mutableStateOf<MapLibreMap?>(null) }
     var lastAnimatedPosition by remember { mutableStateOf<LatLng?>(null) }
     var lastCenteredHomeTarget by remember { mutableStateOf<LatLng?>(null) }
@@ -693,15 +701,19 @@ fun MapLibreView(
     // 前提：处于路线视角且没有框选目标时，上面的相机指挥部不会改写相机，
     // 所以这次落位之后用户可以自由缩放拖动。
     var appliedOverviewCamera by remember { mutableStateOf<Pair<LatLng, Double>?>(null) }
-    LaunchedEffect(mapInstance, overviewCamera) {
+    LaunchedEffect(mapInstance, overviewCamera, mapSizeReady) {
         val map = mapInstance ?: return@LaunchedEffect
         val target = overviewCamera ?: return@LaunchedEffect
-        if (appliedOverviewCamera == target) return@LaunchedEffect
-        while (mapView.width == 0 || mapView.height == 0) {
-            delay(50)
-        }
+        if (!mapSizeReady || appliedOverviewCamera == target) return@LaunchedEffect
+        // 复用首页地图时清除相机约束和旧边距，第一帧就对准线路中心。
+        map.setLatLngBoundsForCameraTarget(null)
+        val position = CameraPosition.Builder()
+            .target(target.first)
+            .zoom(target.second)
+            .padding(0.0, 0.0, 0.0, 0.0)
+            .build()
+        map.moveCamera(CameraUpdateFactory.newCameraPosition(position))
         appliedOverviewCamera = target
-        map.moveCamera(CameraUpdateFactory.newLatLngZoom(target.first, target.second))
     }
 
     // 3. 专注阶段跟随列车，路线页淡入淡出不触发跟随。
@@ -746,9 +758,6 @@ fun MapLibreView(
         }
     }
 
-    // 记录上一次应用的模式，用于在 update 时强制刷新样式；
-    // 复用池中的 MapView 时从其样式状态初始化，避免每次导航都整包重载样式
-    var lastAppliedDarkMode by remember { mutableStateOf<Boolean?>(pooledStyleIsDark) }
     var lastNotifiedMapReady by remember { mutableStateOf<MapLibreMap?>(null) }
 
     // 进度不参与 AndroidView 的依赖跟踪，图层创建时只采样一次当前透明度。
@@ -768,6 +777,9 @@ fun MapLibreView(
     var hasNotifiedFullyRendered by remember { mutableStateOf(false) }
     val readyToObserveFirstFrame = !hasNotifiedFullyRendered &&
         mapInstance != null &&
+        mapSizeReady &&
+        lastNotifiedMapReady === mapInstance &&
+        (overviewCamera == null || appliedOverviewCamera == overviewCamera) &&
         styleLoaded == isDarkMode &&
         isInitialPositionReady &&
         (viewport != MapViewport.Home || hasPositionedInitialHomeCamera)
@@ -815,7 +827,7 @@ fun MapLibreView(
         modifier = Modifier.matchParentSize(),
         factory = { mapView },
         update = { view ->
-            view.setBackgroundColor(if (isDarkMode) "#0B0F0C".toColorInt() else "#F3EEE4".toColorInt())
+            view.setBackgroundColor(baseMapColor(isDarkMode).toColorInt())
             view.getMapAsync { map ->
                 mapInstance = map
                 if (enableGestures != lastAppliedGestures) {
@@ -839,14 +851,12 @@ fun MapLibreView(
                 val currentStyle = map.style
                 val needsStyleReload = currentStyle == null ||
                                      !currentStyle.isFullyLoaded ||
-                                     styleLoaded != isDarkMode ||
-                                     lastAppliedDarkMode != isDarkMode
+                                     styleLoaded != isDarkMode
 
                 if (needsStyleReload) {
-                    lastAppliedDarkMode = isDarkMode
                     map.setStyle(Style.Builder().fromJson(createMinimalOSMStyle(isDarkMode, basemapLabelOpacity))) { style ->
                         styleLoaded = isDarkMode
-                        pooledStyleIsDark = isDarkMode
+                        loadedMapThemes[mapView] = isDarkMode
                         updateMapLayers(
                             style = style,
                             context = context,
@@ -2215,7 +2225,7 @@ private fun createPillBitmap(
 private fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0f): String {
     // 矢量底图 v2：浅色为纸感（暖底 + 提亮铁路 + 植被），暗色为夜行地图。
     // 铁路是产品语义核心，与公路拉开色阶；地名可降透明度退到背景。
-    val bgColor = if (isDarkMode) "#0B0F0C" else "#F3EEE4"
+    val bgColor = baseMapColor(isDarkMode)
     val waterColor = if (isDarkMode) "#0F2A30" else "#B8D4E0"
     val waterwayColor = if (isDarkMode) "#1A3A44" else "#9FC4D4"
     val roadColor = if (isDarkMode) "#2A2E28" else "#D9D1C5"
@@ -2437,9 +2447,8 @@ private fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0
 
 private val mapViewPool = java.util.ArrayList<MapView>()
 
-/** 池中（或曾入池）实例最近一次成功加载的样式暗色标记，供新组合免重载初始化 */
-@Volatile
-private var pooledStyleIsDark: Boolean? = null
+/** 导航交叠期间存在多个地图实例，不能借用另一张地图的样式就绪状态。 */
+private val loadedMapThemes = java.util.WeakHashMap<MapView, Boolean>()
 
 /** 已销毁实例集合（弱引用，避免永久持有已销毁 MapView 及其 Activity Context 造成内存泄漏） */
 private val destroyedMapViews: MutableSet<MapView> = java.util.Collections.synchronizedSet(
@@ -2502,7 +2511,7 @@ private fun recycleMapView(view: MapView) {
 
 private fun destroyMapView(view: MapView) {
     if (destroyedMapViews.add(view)) {
-        pooledStyleIsDark = null
+        loadedMapThemes.remove(view)
         runCatching {
             view.onPause()
             view.onStop()

@@ -99,6 +99,8 @@ fun HomeScreen(
     }
 
     var phase by rememberSaveable { mutableStateOf(HomePhase.None) }
+    // 仅在导航交叠期间保留弹层，返回时恢复的始终是首页。
+    var closingData by remember { mutableStateOf(false) }
     var activeDestinationJson by rememberSaveable { mutableStateOf("") }
     var pendingDestination by remember { mutableStateOf<DestinationOption?>(null) }
     var showFocusTypePopup by remember { mutableStateOf(false) }
@@ -465,14 +467,20 @@ fun HomeScreen(
                     }
                 )
             }
-            if (phase == HomePhase.Data) {
+            if (phase == HomePhase.Data || closingData) {
                 DataBottomSheet(
-                    onDismiss = { phase = HomePhase.None },
-                    // 先进总旅程地图视图：先把面板收掉，返回首页时不会残留半开的弹层
-                    onAllJourneysClick = {
-                        phase = HomePhase.None
-                        onAllJourneysClick()
+                    onDismiss = {
+                        closingData = false
+                        if (phase == HomePhase.Data) phase = HomePhase.None
                     },
+                    onAllJourneysClick = {
+                        if (phase == HomePhase.Data) {
+                            closingData = true
+                            phase = HomePhase.None
+                            onAllJourneysClick()
+                        }
+                    },
+                    closing = closingData,
                 )
             }
 

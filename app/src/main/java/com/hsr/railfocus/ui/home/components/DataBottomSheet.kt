@@ -10,7 +10,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,7 +17,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -41,24 +39,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Train
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -74,9 +61,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -85,17 +69,14 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import com.hsr.railfocus.data.preferences.DailyGoalState
-import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.runtime.LaunchedEffect
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
@@ -103,6 +84,7 @@ import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
@@ -110,7 +92,7 @@ import java.util.Locale
 /**
  * 数据 内容面板（纯粹的运行与专注数据报表）
  *
- * 展示总里程与总旅程地图入口、近期专注曲线、详细统计指标网格及常去目的地排行。
+ * 展示总里程、近期旅程热力图、统计数据及热门目的地。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -161,17 +143,7 @@ fun DataContent(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        // 3. 详细统计数据网格（精简后的「数据」页空间充裕，默认展开一目了然）
-        StatsSection(
-            stats = stats,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        // 4. 常去目的地排行
-        TopDestinationsSection(
-            destinations = stats.topDestinations,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        DataStatsPanels(stats = stats, modifier = Modifier.fillMaxWidth())
 
         Spacer(
             modifier = Modifier
@@ -189,6 +161,7 @@ fun DataContent(
 fun DataBottomSheet(
     onDismiss: () -> Unit,
     onAllJourneysClick: () -> Unit = {},
+    closing: Boolean = false,
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {
     val sheetState = rememberModalBottomSheetState(
@@ -196,6 +169,22 @@ fun DataBottomSheet(
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val dailyGoal by viewModel.dailyGoalState.collectAsStateWithLifecycle()
+
+    // 底层地图入场时，让仍在独立窗口里的数据面板同步滑出。
+    val reduceMotion = LocalReduceMotion.current
+    LaunchedEffect(closing) {
+        if (closing) {
+            try {
+                if (!reduceMotion) {
+                    // 等新页面覆盖首页再收起，面板下沿不会露出首页按钮。
+                    delay(Motion.Instant.toLong())
+                    sheetState.hide()
+                }
+            } finally {
+                onDismiss()
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -758,341 +747,6 @@ private fun MonthlyJourneyHeatmapCard(
                     }
                 }
             }
-            }
-        }
-    }
-}
-
-/** 统计数据：把原来的「相当于」与「统计数据」合并成一张紧凑网格，默认折叠 */
-@Composable
-private fun StatsSection(
-    stats: DataStats,
-    modifier: Modifier = Modifier,
-) {
-    val tiles = listOf(
-        StatTileData(
-            icon = Icons.Default.Schedule,
-            label = stringResource(R.string.data_stat_total_time),
-            value = stats.totalFocusMinutes.toString(),
-            unit = stringResource(R.string.data_unit_minutes),
-        ),
-        StatTileData(
-            icon = Icons.Default.Timer,
-            label = stringResource(R.string.data_fact_avg_focus),
-            value = stats.averageFocusMinutes.toString(),
-            unit = stringResource(R.string.data_unit_minutes),
-        ),
-        StatTileData(
-            icon = Icons.Default.Place,
-            label = stringResource(R.string.data_stat_cities),
-            value = stats.uniqueCities.toString(),
-            unit = stringResource(R.string.data_unit_cities),
-        ),
-        StatTileData(
-            icon = Icons.Default.Train,
-            label = stringResource(R.string.data_fact_completed),
-            value = stats.totalJourneys.toString(),
-            unit = stringResource(R.string.data_unit_times),
-        ),
-        StatTileData(
-            icon = Icons.AutoMirrored.Filled.TrendingUp,
-            label = stringResource(R.string.data_stat_max_dist),
-            value = stats.longestJourneyKm.toInt().toString(),
-            unit = stringResource(R.string.history_unit_km),
-        ),
-        StatTileData(
-            icon = Icons.AutoMirrored.Filled.TrendingDown,
-            label = stringResource(R.string.data_stat_min_dist),
-            value = stats.shortestJourneyKm.toInt().toString(),
-            unit = stringResource(R.string.history_unit_km),
-        ),
-        StatTileData(
-            icon = Icons.Default.Public,
-            label = stringResource(R.string.data_fact_equator),
-            value = String.format(Locale.CHINA, "%.2f", stats.equatorLoops),
-            unit = stringResource(R.string.data_unit_loops),
-        ),
-        StatTileData(
-            icon = Icons.Default.SwapVert,
-            label = stringResource(R.string.data_fact_china),
-            value = String.format(Locale.CHINA, "%.2f", stats.chinaCrossings),
-            unit = stringResource(R.string.data_unit_times),
-        ),
-        StatTileData(
-            icon = Icons.Default.Whatshot,
-            label = stringResource(R.string.data_stat_streak),
-            value = stats.streakDays.toString(),
-            unit = stringResource(R.string.data_unit_days),
-        ),
-    )
-
-    ExpandableSection(
-        title = stringResource(R.string.data_stats_grid),
-        summary = stringResource(R.string.data_stats_summary, stats.totalFocusMinutes, stats.uniqueCities),
-        icon = Icons.Default.Schedule,
-        initialExpanded = true,
-        modifier = modifier,
-    ) {
-        tiles.chunked(2).forEach { rowTiles ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                rowTiles.forEach { tile ->
-                    CompactStatTile(
-                        icon = tile.icon,
-                        label = tile.label,
-                        value = tile.value,
-                        unit = tile.unit,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (rowTiles.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-/** 单条统计数据的展示内容 */
-private data class StatTileData(
-    val icon: ImageVector,
-    val label: String,
-    val value: String,
-    val unit: String,
-)
-
-/** 紧凑统计块：两列排布，比原来的大卡片省一半高度 */
-@Composable
-private fun CompactStatTile(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    unit: String,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = unit,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 2.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * 可折叠的数据板块：折叠时只占一行（图标 + 标题 + 摘要），展开后显示明细。
- * 数据面板板块较多，默认折叠可以让整页保持精简。
- */
-@Composable
-private fun ExpandableSection(
-    title: String,
-    summary: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-    initialExpanded: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    var expanded by remember { mutableStateOf(initialExpanded) }
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = Motion.expressiveSpatial,
-        label = "section_chevron",
-    )
-
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { expanded = !expanded }
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Surface(
-                    modifier = Modifier.size(38.dp),
-                    shape = RoundedCornerShape(13.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = summary,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Default.ExpandMore,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .graphicsLayer { rotationZ = chevronRotation },
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            AnimatedVisibility(visible = expanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    content = content,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TopDestinationsSection(
-    destinations: List<Pair<String, Int>>,
-    modifier: Modifier = Modifier,
-) {
-    val summary = if (destinations.isEmpty()) {
-        stringResource(R.string.data_no_data)
-    } else {
-        stringResource(
-            R.string.data_top_destinations_summary,
-            destinations.first().first,
-            destinations.size,
-        )
-    }
-
-    ExpandableSection(
-        title = stringResource(R.string.data_top_destinations),
-        summary = summary,
-        icon = Icons.Default.Place,
-        modifier = modifier,
-    ) {
-        if (destinations.isEmpty()) {
-            Text(
-                text = stringResource(R.string.data_top_destinations_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            )
-        } else {
-            val maxCount = destinations.firstOrNull()?.second ?: 1
-            destinations.forEachIndexed { index, (city, count) ->
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f, fill = false),
-                        ) {
-                            Surface(
-                                modifier = Modifier.size(24.dp),
-                                shape = CircleShape,
-                                color = if (index == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = (index + 1).toString(),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (index == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                            Text(
-                                text = city,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.data_arrival_count, count),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { count.toFloat() / maxCount },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                }
             }
         }
     }

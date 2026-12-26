@@ -11,7 +11,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +34,8 @@ import androidx.navigation.toRoute
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
 import com.hsr.railfocus.ui.home.HomeScreen
 import com.hsr.railfocus.ui.onboarding.OnboardingScreen
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.timeselection.TimeSelectionScreen
 
 /**
@@ -47,6 +51,7 @@ fun RailFocusNavGraph(
     val startDestination by startDestinationViewModel.startDestination.collectAsStateWithLifecycle()
     val initialSavedLocation by startDestinationViewModel.initialSavedLocation.collectAsStateWithLifecycle()
     val isSplashReady by startDestinationViewModel.isSplashReady.collectAsStateWithLifecycle()
+    val reduceMotion = LocalReduceMotion.current
 
     startDestination?.let { initialRoute ->
         NavHost(
@@ -70,15 +75,23 @@ fun RailFocusNavGraph(
             composable<Screen.Home>(
                 // 二级页面从右侧推进来时，首页轻微左移淡出；返回时再滑回来
                 exitTransition = {
-                    if (targetState.destination.isSlidePage()) pagePushExit() else null
+                    when {
+                        targetState.destination.hasRoute<Screen.AllJourneys>() -> ExitTransition.KeepUntilTransitionsFinished
+                        targetState.destination.isSlidePage() -> pagePushExit()
+                        else -> null
+                    }
                 },
                 popEnterTransition = {
-                    if (initialState.destination.isSlidePage()) pagePopEnter() else null
+                    when {
+                        initialState.destination.hasRoute<Screen.AllJourneys>() -> EnterTransition.None
+                        initialState.destination.isSlidePage() -> pagePopEnter()
+                        else -> null
+                    }
                 },
             ) {
                 HomeScreen(
                     onSettingsClick = { navController.navigate(Screen.Settings) },
-                    onAllJourneysClick = { navController.navigate(Screen.AllJourneys) },
+                    onAllJourneysClick = { navController.navigate(Screen.AllJourneys) { launchSingleTop = true } },
                     onFocusTypeSettingsClick = { navController.navigate(Screen.FocusTypeSettings) },
                     onAnnualSummaryClick = { navController.navigate(Screen.AnnualSummary) },
                     initialSavedLocation = initialSavedLocation,
@@ -137,10 +150,15 @@ fun RailFocusNavGraph(
 
             // 总旅程视图（全部已完成线路）
             composable<Screen.AllJourneys>(
-                enterTransition = { pagePushEnter() },
-                exitTransition = { pagePushExit() },
-                popEnterTransition = { pagePopEnter() },
-                popExitTransition = { pagePopExit() },
+                // 保持首页不透明，避免两个地图图层同时半透明时露出窗口底色。
+                enterTransition = {
+                    if (reduceMotion) EnterTransition.None
+                    else fadeIn(tween(Motion.Instant)) + slideInVertically(tween(Motion.Base + Motion.Instant)) { it / 24 }
+                },
+                popExitTransition = {
+                    if (reduceMotion) ExitTransition.None
+                    else fadeOut(tween(Motion.Base)) + slideOutVertically(Motion.enter()) { it / 14 }
+                },
             ) {
                 com.hsr.railfocus.ui.journeys.AllJourneysScreen(
                     onBack = { navController.popBackStack() },
@@ -182,7 +200,7 @@ fun RailFocusNavGraph(
 }
 
 /**
- * 二级页面（设置 / 专注场景设置 / 总旅程）之间共用的横向推入动画时长。
+ * 二级页面之间共用的横向推入动画时长。
  * 与 App 内其它过渡保持同一节奏，用同一条缓动曲线，短促不拖沓。
  */
 private const val PAGE_SLIDE_DURATION_MS = 320
@@ -219,7 +237,6 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.pagePopExit(): Exi
 /** 当前页面是否属于需要横向推入动画的二级页面 */
 private fun NavDestination.isSlidePage(): Boolean =
     hasRoute<Screen.Settings>() ||
-        hasRoute<Screen.AllJourneys>() ||
         hasRoute<Screen.FocusTypeSettings>() ||
         hasRoute<Screen.TimeSelection>() ||
         hasRoute<Screen.AnnualSummary>()

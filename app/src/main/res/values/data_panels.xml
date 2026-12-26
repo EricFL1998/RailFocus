@@ -1,0 +1,5 @@
+<resources>
+    <string name="data_panel_open">已展开</string>
+    <string name="data_panel_closed">已收起</string>
+    <string name="data_panel_streak">%1$d 天</string>
+</resources>
