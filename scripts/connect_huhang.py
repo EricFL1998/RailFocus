@@ -19,10 +19,9 @@ from math import cos, radians
 from pathlib import Path
 import sqlite3
 
-import numpy as np
 import osmium
 
-from connect_future_rail import km, rail, station_approach, trace, track_graph, write_edge
+from connect_future_rail import gap, km, rail, station_approach, trace, track_graph, write_edge
 
 
 def extract():
@@ -61,24 +60,6 @@ def design_points(start, end, pixels):
     for pixel in pixels[1:-1]:
         step = (pixel - pixels[0]).conjugate() / baseline * displacement
         yield start[0] + step.imag, start[1] + step.real / scale
-
-
-def gap(left, right, guides=()):
-    # A schematic curve through the published bends, tangent to the actual
-    # OSM station approaches. Only interpolate missing parts of this project.
-    points = np.array([left[-2], left[-1], *guides, right[0], right[1]])
-    tangent = points[2:] - points[:-2]
-    tangent[0] = points[1] - points[0]
-    tangent[-1] = points[-1] - points[-2]
-    tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
-    curve = [points[1]]
-    for i, (a, b) in enumerate(zip(points[1:-2], points[2:-1])):
-        length = np.linalg.norm(b - a)
-        for t in np.linspace(0, 1, 24)[1:]:
-            point = a + (b - a) * (3 - 2 * t) * t**2
-            point += length * t * (1 - t) * ((1 - t) * tangent[i] - t * tangent[i + 1])
-            curve.append(tuple(point))
-    return curve[1:-1]
 
 
 def connect(db, ways, coords, hukun):

@@ -13,6 +13,7 @@ from math import cos, radians
 from pathlib import Path
 import sqlite3
 
+import numpy as np
 import osmium
 
 import build_real_rail_network as rail
@@ -36,6 +37,9 @@ PINS = {
     "金利": ("金利", "广东", "肇庆", 12382150910),
     "郯城西": ("郯城西", "山东", "临沂", 12149493790),
     "新沂东": ("新沂东", "江苏", "徐州", 12149493793),
+    "六安北": ("六安北", "安徽", "六安", 11710655083),
+    "金寨东": ("金寨东", "安徽", "六安", 11710655086),
+    "金寨南溪": ("南溪", "安徽", "六安", 11710655089),
 }
 
 
@@ -66,6 +70,7 @@ ROUTES = (
     ("潍宿高速线", 250, "宿迁东 泗阳", (17994788, 7047173), (1551194450,)),
     ("穗深城际铁路", 140, "东莞西 望牛墩", (6956265,), ()),
     ("广深线", 160, "新塘南 东莞", (408151,), ()),
+    ("沪渝蓉高速铁路", 350, "六安北 金寨东 金寨南溪 麻城北", (17327779,), ()),
 )
 
 
@@ -110,6 +115,24 @@ def load_tracks():
 
 def km(a, b):
     return rail.haversine_km(*a, *b)
+
+
+def gap(left, right, guides=()):
+    # A schematic curve through the published bends, tangent to the actual
+    # OSM station approaches. Only interpolate gaps in the track data.
+    points = np.array([left[-2], left[-1], *guides, right[0], right[1]])
+    tangent = points[2:] - points[:-2]
+    tangent[0] = points[1] - points[0]
+    tangent[-1] = points[-1] - points[-2]
+    tangent /= np.linalg.norm(tangent, axis=1, keepdims=True)
+    curve = [points[1]]
+    for i, (a, b) in enumerate(zip(points[1:-2], points[2:-1])):
+        length = np.linalg.norm(b - a)
+        for t in np.linspace(0, 1, 24)[1:]:
+            point = a + (b - a) * (3 - 2 * t) * t**2
+            point += length * t * (1 - t) * ((1 - t) * tangent[i] - t * tangent[i + 1])
+            curve.append(tuple(point))
+    return curve[1:-1]
 
 
 def track_graph(segments, coords):
@@ -258,11 +281,75 @@ def remove_mismatches(db, names):
             db.execute("DELETE FROM edges WHERE from_id=? AND to_id=?", key)
 
 
+def connect_nanyang(db, pins, names):
+    # Approved station sequence and length as of November 2026. The western
+    # three new stations are estimates registered to the published plans.
+    # At Luoshan and Xixian use the actual Nanjing–Xi'an stations.
+    if names.get("罗山南") != "罗山":
+        raise ValueError("Run repair_station_links.py first")
+    for sid, point in {"唐河北": (32.752, 112.858), "泌阳": (32.649, 113.260),
+                       "桐柏北": (32.439, 113.503)}.items():
+        pins[sid] = point
+        db.execute("UPDATE stations SET lat=?,lon=? WHERE id=?", (*point, sid))
+    # The old pin at Tanghe North was snapped to Tanghe on the conventional
+    # railway. The Nanjing–Xi'an links have been retraced via Tanghe itself.
+    old = db.execute("SELECT from_id,to_id FROM edges WHERE (from_id='唐河北' OR to_id='唐河北') "
+                     "AND line IN ('宁西线','京广线','浩吉线')").fetchall()
+    for table in ("edge_geometries", "edges"):
+        db.executemany(f"DELETE FROM {table} WHERE from_id=? AND to_id=?", old)
+
+    stops = "南阳东 唐河北 泌阳 桐柏北 信阳东 罗山南 息县 潢川南 商城 固始 金寨东".split()
+    # No full surveyed alignment in this extract. Interpolate the corridor
+    # using neighbouring station bearings and apportion 390 km by arc length.
+    path = [np.array(pins[s]) for s in stops]
+    path = [2 * path[0] - path[1], *path, 2 * path[-1] - path[-2]]
+    lengths = {}
+    for i, (a, b) in enumerate(pairwise(stops)):
+        # One undirected edge per pair. For parallel lines the graph uses
+        # the faster alignment, without adding a transfer or another stop.
+        key = tuple(sorted((a, b)))
+        if (a, b) in {("罗山南", "息县"), ("商城", "固始")}:
+            db.execute("UPDATE edges SET line='南信合高速线' WHERE from_id=? AND to_id=? "
+                       "AND line='宁西线'", key)
+        points = [pins[a], *gap(path[i:i+2], path[i+2:i+4]), pins[b]]
+        lengths[key] = sum(km(x, y) for x, y in pairwise(points))
+        write_edge(db, names, a, b, "南信合高速线", 350, points)
+    total = sum(lengths.values())
+    if not 350 < total < 400:
+        raise ValueError(f"Check Nanyang–Jinzhai alignment: {total}")
+    for pair, length in lengths.items():
+        db.execute("UPDATE edges SET distance_km=? WHERE from_id=? AND to_id=?",
+                   (round(390 * length / total, 2), *pair))
+
+
+def connect_hefei(db, pins, names, graph, coords, end):
+    # The approved approach follows the existing line for 30.866 km out of
+    # Hefei South. Join its tangent to the first mapped track past Guanting.
+    key = ("六安", "合肥南")
+    encoded, = db.execute("SELECT polyline FROM edge_geometries WHERE from_id=? AND to_id=?", key).fetchone()
+    points = decode_polyline(encoded, key)[::-1]
+    approach = [pins["合肥南"]]
+    remaining = 30.866
+    for a, b in pairwise(points):
+        length = km(a, b)
+        if length > remaining:
+            approach.append(tuple(x + (y - x) * remaining / length for x, y in zip(a, b)))
+            break
+        remaining -= length
+        approach.append(b)
+    first = 12714996085
+    new = trace(graph, coords, coords[first], pins["六安北"], {first: (0, 0, coords[first])}, end)[2:]
+    if not 5 < km(approach[-1], new[0]) < 7:
+        raise ValueError("Check the Hefei junction")
+    write_edge(db, names, "合肥南", "六安北", "沪渝蓉高速铁路", 350, [*approach, *gap(approach, new), *new])
+
+
 def connect(db, members, ways, coords):
     before = set(db.execute("SELECT from_id,to_id FROM edges"))
     pins = station_pins(db, coords)
     names = dict(db.execute("SELECT id,name FROM stations"))
     remove_mismatches(db, names)
+    connect_nanyang(db, pins, names)
     for line, speed, route, relations, extra in ROUTES:
         ids = [w for rid in relations for w in members[rid]] + list(extra)
         graph = track_graph((ways[w] for w in ids if w in ways), coords)
@@ -277,6 +364,8 @@ def connect(db, members, ways, coords):
         for a, b in pairwise(approaches):
             points = trace(graph, coords, pins[a], pins[b], approaches[a], approaches[b])
             write_edge(db, names, a, b, line, speed, points)
+        if 17327779 in relations:
+            connect_hefei(db, pins, names, graph, coords, approaches["六安北"])
 
     after = set(db.execute("SELECT from_id,to_id FROM edges"))
     if after != set(db.execute("SELECT from_id,to_id FROM edge_geometries")):
