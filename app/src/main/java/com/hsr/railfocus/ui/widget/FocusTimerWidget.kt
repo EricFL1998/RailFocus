@@ -161,7 +161,7 @@ class FocusTimerWidget : GlanceAppWidget() {
                     )
                     Spacer(modifier = GlanceModifier.height(2.dp))
                     Text(
-                        text = if (isJustGo) "Just Go · 已专注 $displayMin 分钟" else "${LocalContext.current.getString(R.string.widget_heading_to, journey.endStation.city)} · $percent%",
+                        text = if (isJustGo) "说走就走 · 已专注 $displayMin 分钟" else "${LocalContext.current.getString(R.string.widget_heading_to, journey.endStation.city)} · $percent%",
                         style = TextStyle(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
