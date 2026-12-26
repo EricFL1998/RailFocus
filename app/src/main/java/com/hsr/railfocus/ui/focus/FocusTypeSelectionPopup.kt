@@ -373,6 +373,19 @@ fun FocusTypeSelectionPopup(
             0.5f
         }
 
+        // 透明外点关闭层（无额外遮罩）
+        if (selectedSeat != null && !isProceedingToSession) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { selectedSeat = null },
+                    ),
+            )
+        }
+
         AnimatedVisibility(
             visible = selectedSeat != null && !isProceedingToSession,
             enter = if (reduceMotion) {
@@ -396,14 +409,7 @@ fun FocusTypeSelectionPopup(
         ) {
             selectedSeat?.let { seat ->
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.14f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { selectedSeat = null },
-                        ),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     val horizontalPadPx = with(density) { 20.dp.roundToPx() }
                     val gapAboveSeatPx = with(density) { 12.dp.roundToPx() }
