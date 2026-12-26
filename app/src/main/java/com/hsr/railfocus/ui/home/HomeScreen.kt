@@ -57,6 +57,7 @@ import com.hsr.railfocus.ui.components.MapLibreView
 import com.hsr.railfocus.ui.components.MapViewport
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
+import com.hsr.railfocus.ui.focus.FocusMapInsets
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
 import com.hsr.railfocus.ui.focus.FocusSessionViewModel
 import com.hsr.railfocus.ui.focus.FocusTypeSelectionPopup
@@ -242,6 +243,7 @@ fun HomeScreen(
 
     // 首次进入用实测高度一次框选，后续进入复用上次的测量值。
     var bottomPanelHeightWithMargin by remember { mutableIntStateOf(0) }
+    var focusMapInsets by remember { mutableStateOf(FocusMapInsets()) }
 
     Box(
         modifier = Modifier
@@ -292,12 +294,12 @@ fun HomeScreen(
                 showTrainMarker = (phase == HomePhase.FocusSession),
                 enableGestures = phase == HomePhase.None || phase == HomePhase.JourneySelection || overviewReady,
                 cameraInsetLeftDp = 32,
-                cameraInsetTopDp = if (phase == HomePhase.FocusSession) 112 else 100,
+                cameraInsetTopDp = if (phase == HomePhase.FocusSession) focusMapInsets.topDp else 100,
                 cameraInsetRightDp = 32,
                 cameraInsetBottomDp = when (phase) {
                     HomePhase.None, HomePhase.MyJourneys, HomePhase.Data,
                     HomePhase.Overview, HomePhase.ReturningFromOverview -> 168
-                    HomePhase.FocusSession -> 290
+                    HomePhase.FocusSession -> focusMapInsets.bottomDp
                     HomePhase.JourneySelection, HomePhase.CheckIn -> bottomPanelHeightWithMargin
                 },
                 showLocationMarker = !overviewActive && phase != HomePhase.FocusSession && isLocationKnown,
@@ -459,6 +461,7 @@ fun HomeScreen(
                             animatedVisibilityScope = this@AnimatedContent,
                             showMap = false,
                             viewModel = focusSessionViewModel,
+                            onMapInsetsChanged = { focusMapInsets = it },
                         )
                     }
                     else -> Box(Modifier.fillMaxSize())

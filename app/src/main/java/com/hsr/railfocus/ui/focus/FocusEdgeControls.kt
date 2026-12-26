@@ -1,20 +1,25 @@
 package com.hsr.railfocus.ui.focus
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,12 +27,16 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,13 +48,24 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.R
@@ -53,6 +73,8 @@ import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.pressScale
 import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * 全屏手势与 30 秒静默柔和监听层。
@@ -113,227 +135,186 @@ fun FocusInteractionObserver(
     )
 }
 
-/**
- * 专注页底部 Material 3 Expressive 悬浮工具栏（Floating Toolbar）
- *
- * 位于拇指热区，采用 M3 Expressive 的实色色调容器 + 形态变形按钮（Shape Morphing）：
- * - 左侧：白噪音切换（圆形 ↔ 14dp 圆角矩形变形 + secondaryContainer 实色反馈）；
- * - 中央：主控 暂停 / 继续（巡航时胶囊 primaryContainer ↔ 暂停时圆角方块 primary 强提示）；
- * - 右侧：纯净模式一键切换 + 平静色调的结束旅程按钮（无持续刺眼红色）。
- */
+/** 次要操作收进右上角菜单，弹出时不挤压站序条或地图。 */
 @Composable
-fun FocusExpressiveToolbar(
-    isPaused: Boolean,
+internal fun FocusOptionsMenu(
     ambientEnabled: Boolean,
-    canAlightNow: Boolean = false,
-    onPauseToggle: () -> Unit,
     onToggleAmbient: () -> Unit,
     onEnterPureMode: () -> Unit,
-    onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var expanded by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
-    val reduceMotion = LocalReduceMotion.current
-
-    Surface(
-        modifier = modifier,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 6.dp,
-        tonalElevation = 3.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier) {
+        Surface(
+            onClick = { expanded = true },
+            modifier = Modifier.size(48.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 3.dp,
         ) {
-            // 1. 车厢白噪音形态变形切换按钮（48dp 完整触控区 + Ripple）
-            val ambientCorner by animateDpAsState(
-                targetValue = if (ambientEnabled) 14.dp else 24.dp,
-                animationSpec = if (reduceMotion) tween(Motion.Instant) else Motion.expressiveSpatial.let {
-                    androidx.compose.animation.core.spring(dampingRatio = 0.68f, stiffness = 500f)
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.MoreHoriz, contentDescription = stringResource(R.string.focus_more))
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = RoundedCornerShape(24.dp),
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.focus_ambient_playing)) },
+                modifier = Modifier.semantics {
+                    role = Role.Switch
+                    toggleableState = ToggleableState(ambientEnabled)
                 },
-                label = "ambient_corner",
-            )
-            val ambientBg by animateColorAsState(
-                targetValue = if (ambientEnabled) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
+                leadingIcon = {
+                    Icon(
+                        if (ambientEnabled) Icons.Default.Headphones else Icons.AutoMirrored.Filled.VolumeOff,
+                        contentDescription = null,
+                    )
                 },
-                animationSpec = tween(Motion.Fast),
-                label = "ambient_bg",
-            )
-            val ambientFg by animateColorAsState(
-                targetValue = if (ambientEnabled) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = tween(Motion.Fast),
-                label = "ambient_fg",
-            )
-            val ambientInteraction = remember { MutableInteractionSource() }
-            Surface(
+                trailingIcon = { Switch(checked = ambientEnabled, onCheckedChange = null) },
                 onClick = {
+                    expanded = false
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onToggleAmbient()
                 },
-                interactionSource = ambientInteraction,
-                shape = RoundedCornerShape(ambientCorner),
-                color = ambientBg,
-                contentColor = ambientFg,
-                modifier = Modifier
-                    .size(48.dp)
-                    .pressScale(ambientInteraction),
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = if (ambientEnabled) Icons.Default.Headphones else Icons.AutoMirrored.Filled.VolumeOff,
-                        contentDescription = stringResource(
-                            if (ambientEnabled) R.string.focus_ambient_playing else R.string.focus_ambient_muted
-                        ),
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-
-            // 2. 主控按钮：暂停 / 继续（M3 Expressive 胶囊 ↔ 圆角方块变形）
-            val primaryCorner by animateDpAsState(
-                targetValue = if (isPaused) 16.dp else 26.dp,
-                animationSpec = if (reduceMotion) tween(Motion.Instant) else {
-                    androidx.compose.animation.core.spring(dampingRatio = 0.65f, stiffness = 460f)
-                },
-                label = "primary_corner",
             )
-            val primaryBg by animateColorAsState(
-                targetValue = if (isPaused) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.primaryContainer
-                },
-                animationSpec = tween(Motion.Base),
-                label = "primary_bg",
-            )
-            val primaryFg by animateColorAsState(
-                targetValue = if (isPaused) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                },
-                animationSpec = tween(Motion.Base),
-                label = "primary_fg",
-            )
-            val pauseInteraction = remember { MutableInteractionSource() }
-            Surface(
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.focus_pure_mode)) },
+                leadingIcon = { Icon(Icons.Default.Fullscreen, contentDescription = null) },
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onPauseToggle()
-                },
-                interactionSource = pauseInteraction,
-                shape = RoundedCornerShape(primaryCorner),
-                color = primaryBg,
-                contentColor = primaryFg,
-                modifier = Modifier
-                    .height(50.dp)
-                    .pressScale(pauseInteraction),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 22.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(if (isPaused) R.string.focus_resume else R.string.focus_pause),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-
-            // 3. 纯净模式一键切换
-            val pureInteraction = remember { MutableInteractionSource() }
-            Surface(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    expanded = false
                     onEnterPureMode()
                 },
-                interactionSource = pureInteraction,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .size(48.dp)
-                    .pressScale(pureInteraction),
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = Icons.Default.Fullscreen,
-                        contentDescription = stringResource(R.string.focus_density_pure),
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-
-            // 4. 结束旅程 / 到站直接下车完成（Just Go 停靠车站时变形为主色下车按钮，轻触无提示直接完成）
-            val stopCorner by animateDpAsState(
-                targetValue = if (canAlightNow) 14.dp else 24.dp,
-                animationSpec = if (reduceMotion) tween(Motion.Instant) else {
-                    androidx.compose.animation.core.spring(dampingRatio = 0.68f, stiffness = 500f)
-                },
-                label = "stop_corner",
             )
-            val stopBg by animateColorAsState(
-                targetValue = if (canAlightNow) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
-                },
-                animationSpec = tween(Motion.Base),
-                label = "stop_bg",
-            )
-            val stopFg by animateColorAsState(
-                targetValue = if (canAlightNow) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = tween(Motion.Base),
-                label = "stop_fg",
-            )
-            val stopInteraction = remember { MutableInteractionSource() }
-            Surface(
-                onClick = {
-                    haptic.performHapticFeedback(
-                        if (canAlightNow) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress
-                    )
-                    onStop()
-                },
-                interactionSource = stopInteraction,
-                shape = RoundedCornerShape(stopCorner),
-                color = stopBg,
-                contentColor = stopFg,
-                modifier = Modifier
-                    .size(48.dp)
-                    .pressScale(stopInteraction),
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = if (canAlightNow) Icons.AutoMirrored.Filled.ExitToApp else Icons.Default.Stop,
-                        contentDescription = stringResource(
-                            if (canAlightNow) R.string.just_go_alight_action else R.string.focus_stop
-                        ),
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
         }
+    }
+}
+
+/** 计时器旁的成组主控。停靠站正常下车和途中取消使用独立手势，切换时自动取消旧按压。 */
+@Composable
+internal fun FocusJourneyControls(
+    isPaused: Boolean,
+    canAlightNow: Boolean,
+    onPauseToggle: () -> Unit,
+    onRequestStop: () -> Unit,
+    onAlight: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
+    val colors = MaterialTheme.colorScheme
+    val pauseSource = remember { MutableInteractionSource() }
+    val pauseColor by animateColorAsState(
+        if (isPaused) colors.primary else colors.primaryContainer,
+        label = "pause_color",
+    )
+    val pauseContent by animateColorAsState(
+        if (isPaused) colors.onPrimary else colors.onPrimaryContainer,
+        label = "pause_content",
+    )
+    Row(
+        modifier = modifier.height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Surface(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onPauseToggle()
+            },
+            interactionSource = pauseSource,
+            shape = RoundedCornerShape(26.dp, 10.dp, 10.dp, 26.dp),
+            color = pauseColor,
+            contentColor = pauseContent,
+            modifier = Modifier.fillMaxHeight().widthIn(min = 60.dp).pressScale(pauseSource),
+        ) {
+            FocusActionLabel(
+                icon = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                label = stringResource(if (isPaused) R.string.focus_resume else R.string.focus_pause),
+            )
+        }
+
+        if (canAlightNow) {
+            Surface(
+                onClick = onAlight,
+                shape = EndActionShape,
+                color = colors.primary,
+                contentColor = colors.onPrimary,
+                modifier = Modifier.fillMaxHeight(),
+            ) {
+                FocusActionLabel(
+                    icon = Icons.AutoMirrored.Filled.ExitToApp,
+                    label = stringResource(R.string.just_go_alight_action),
+                )
+            }
+        } else {
+            HoldToStopButton(onRequestStop)
+        }
+    }
+}
+
+private val EndActionShape = RoundedCornerShape(10.dp, 26.dp, 26.dp, 10.dp)
+
+@Composable
+private fun HoldToStopButton(onRequestStop: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val reduceMotion = LocalReduceMotion.current
+    val haptic = LocalHapticFeedback.current
+    val timeout = LocalViewConfiguration.current.longPressTimeoutMillis.toInt()
+    // 手势识别交给系统，动画只做反馈，提前松手、移出按钮或中断都不会请求结束。
+    val hold by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = if (pressed) tween(timeout, easing = LinearEasing) else Motion.press,
+        label = "stop_hold",
+    )
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = EndActionShape,
+        color = Color.Transparent,
+        contentColor = if (pressed) colors.onErrorContainer else colors.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxHeight()
+            .graphicsLayer {
+                if (!reduceMotion) {
+                    val progress = hold.coerceIn(0f, 1f)
+                    scaleX = 1f + 0.09f * progress
+                    scaleY = scaleX
+                    translationX = if (pressed) {
+                        1.6.dp.toPx() * sin(progress * 8f * PI).toFloat()
+                    } else 0f
+                }
+            }
+            .clip(EndActionShape)
+            .drawBehind {
+                drawRect(colors.surfaceContainerHigh)
+                drawRect(
+                    color = colors.errorContainer,
+                    size = Size(size.width * hold.coerceIn(0f, 1f), size.height),
+                )
+            }
+            .combinedClickable(
+                interactionSource = source,
+                indication = null,
+                role = Role.Button,
+                onLongClickLabel = stringResource(R.string.focus_stop),
+                onLongClick = onRequestStop,
+                onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+            ),
+    ) {
+        FocusActionLabel(Icons.Default.Stop, stringResource(R.string.focus_hold_to_stop))
+    }
+}
+
+@Composable
+private fun FocusActionLabel(icon: ImageVector, label: String) {
+    Column(
+        modifier = Modifier.heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
     }
 }

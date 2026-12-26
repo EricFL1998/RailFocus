@@ -16,11 +16,15 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -32,15 +36,22 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,17 +64,20 @@ import com.hsr.railfocus.ui.components.RouteProgressionStrip
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.maplibre.android.geometry.LatLng
 import kotlin.math.roundToInt
+
+// 首帧按标准面板预留空间，排版后采用包含系统栏的实测值。
+data class FocusMapInsets(val topDp: Int = 112, val bottomDp: Int = 200)
 
 /**
  * 专注旅程页面（Material 3 Expressive 重构版）
  *
  * - 地图与动态列车占据屏幕上半区，保持视觉静谧与空间推进感；
  * - 顶部：语境状态胶囊（场景/停靠/暂停/临近提示），支持一键展开站序条；
- * - 底部：Material 3 Expressive 高圆角色调卡片（倒计时 + 动态波浪进度条 + 起终点时刻）
- *   + 拇指热区悬浮工具栏（白噪音、形态变形暂停/继续、纯净模式、结束旅程）；
+ * - 右上角收纳白噪音与纯净模式，底部旅程卡片容纳计时器、进度和旅程主控；
  * - 托管于 HomeScreen 时通过 [showMap] = false 复用外层单一 MapLibreView，消除双 GL 上下文开销。
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -75,6 +89,7 @@ fun FocusSessionScreen(
     animatedVisibilityScope: AnimatedVisibilityScope,
     showMap: Boolean = true,
     viewModel: FocusSessionViewModel = hiltViewModel(),
+    onMapInsetsChanged: (FocusMapInsets) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hasJournalEntries by viewModel.hasJournalEntries.collectAsStateWithLifecycle()
@@ -84,16 +99,16 @@ fun FocusSessionScreen(
     val context = LocalContext.current
     val view = LocalView.current
 
-    var showStopConfirm by remember { mutableStateOf(false) }
+    val canStopEarly = !uiState.isCompleted && !uiState.isStopped && !uiState.canAlightAtStation
+    var showStopConfirm by remember(canStopEarly) { mutableStateOf(false) }
     var pureModeOverride by remember { mutableStateOf<Boolean?>(null) }
     var routeStripOverride by remember { mutableStateOf<Boolean?>(null) }
     var chromeAlpha by remember { mutableFloatStateOf(1f) }
 
     val reduceMotion = LocalReduceMotion.current
-    // 车票进闸后专注页错峰入场编排：顶栏自上而下弹落，主卡片与工具栏依次自下而上弹性升起
+    // 车票进闸后专注页错峰入场编排：顶栏自上而下弹落，旅程卡片自下而上弹性升起
     val topEnter = remember { Animatable(if (reduceMotion) 1f else 0f) }
     val hudEnter = remember { Animatable(if (reduceMotion) 1f else 0f) }
-    val toolbarEnter = remember { Animatable(if (reduceMotion) 1f else 0f) }
 
     LaunchedEffect(Unit) {
         if (!reduceMotion) {
@@ -104,10 +119,6 @@ fun FocusSessionScreen(
             launch {
                 delay(75L)
                 hudEnter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 380f))
-            }
-            launch {
-                delay(135L)
-                toolbarEnter.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 400f))
             }
         }
         // 入场动画结束后在后台预热手账本皮革与纸纹贴图，到站卡片与首次翻开手账本均零主线程解码
@@ -120,6 +131,25 @@ fun FocusSessionScreen(
     val isPureMode = pureModeOverride ?: (focusDensity == "pure")
     val isFullDensity = focusDensity == "full"
     val isRouteExpanded = routeStripOverride ?: isFullDensity
+
+    // 站序条和副信息展开/收起稳定后再调整取景，避免逐帧移动地图。
+    val density = LocalDensity.current
+    val statusBarPx = WindowInsets.statusBars.getTop(density)
+    var measuredTopDp by remember { mutableIntStateOf(0) }
+    var measuredBottomDp by remember { mutableIntStateOf(0) }
+    var mapInsets by remember { mutableStateOf(FocusMapInsets()) }
+    val reportInsets by rememberUpdatedState(onMapInsetsChanged)
+    LaunchedEffect(isPureMode, showMap, statusBarPx, density) {
+        snapshotFlow {
+            val top = if (isPureMode) with(density) { statusBarPx.toDp().value.roundToInt() } else measuredTopDp
+            // 终点站名显示在图钉上方，除地图内置的 24dp 留白外再留出站名高度。
+            FocusMapInsets(topDp = top + 36, bottomDp = measuredBottomDp)
+        }.collectLatest { insets ->
+            if (insets.bottomDp <= 0) return@collectLatest
+            delay(Motion.Fast.toLong())
+            if (showMap) mapInsets = insets else reportInsets(insets)
+        }
+    }
 
     // 屏幕常亮（同时尊重全局设置与专注场景配置）
     val shouldKeepScreenOn = (keepScreenOnEnabled && (uiState.focusType?.keepScreenOn ?: true)) && uiState.isRunning
@@ -183,9 +213,9 @@ fun FocusSessionScreen(
                 showTrainMarker = (routeStations.size >= 2),
                 enableGestures = false,
                 cameraInsetLeftDp = 32,
-                cameraInsetTopDp = 112,
+                cameraInsetTopDp = mapInsets.topDp,
                 cameraInsetRightDp = 32,
-                cameraInsetBottomDp = if (isPureMode) 170 else 290,
+                cameraInsetBottomDp = mapInsets.bottomDp,
                 showLocationMarker = false,
                 basemapLabelOpacity = 0.45f,
             )
@@ -211,6 +241,9 @@ fun FocusSessionScreen(
             exit = fadeOut(tween(Motion.Fast)) + slideOutVertically(tween(Motion.Fast)) { -it / 2 },
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .onSizeChanged { size ->
+                    measuredTopDp = with(density) { size.height.toDp().value.roundToInt() }
+                }
                 .statusBarsPadding()
                 .padding(top = 12.dp, start = 16.dp, end = 16.dp)
                 .graphicsLayer {
@@ -227,13 +260,26 @@ fun FocusSessionScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                FocusTopStatusPill(
-                    state = uiState,
-                    showRouteToggle = routeStations.size >= 2,
-                    isRouteExpanded = isRouteExpanded,
-                    onToggleRouteExpanded = { routeStripOverride = !isRouteExpanded },
-                    modifier = Modifier.graphicsLayer { alpha = chromeAlpha },
-                )
+                BoxWithConstraints(
+                    modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = chromeAlpha },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // 窄屏或大字模式让站名借用左侧空间，右侧仍给菜单留出完整触控区。
+                    val centerPill = maxWidth >= 320.dp && density.fontScale <= 1.15f
+                    FocusTopStatusPill(
+                        state = uiState,
+                        showRouteToggle = routeStations.size >= 2,
+                        isRouteExpanded = isRouteExpanded,
+                        onToggleRouteExpanded = { routeStripOverride = !isRouteExpanded },
+                        modifier = Modifier.padding(start = if (centerPill) 54.dp else 0.dp, end = 54.dp),
+                    )
+                    FocusOptionsMenu(
+                        ambientEnabled = ambientEnabled,
+                        onToggleAmbient = viewModel::toggleAmbientSound,
+                        onEnterPureMode = { pureModeOverride = true },
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    )
+                }
 
                 AnimatedVisibility(
                     visible = isRouteExpanded && routeStations.size >= 2,
@@ -254,14 +300,19 @@ fun FocusSessionScreen(
             }
         }
 
+        val panelModifier = Modifier
+            .align(Alignment.BottomCenter)
+            .onSizeChanged { size ->
+                measuredBottomDp = with(density) { size.height.toDp().value.roundToInt() }
+            }
+            .navigationBarsPadding()
+
         // 4. 底部纯净模式胶囊
         AnimatedVisibility(
             visible = isPureMode && !uiState.isCompleted && !uiState.isStopped,
             enter = fadeIn(tween(Motion.Base)) + slideInVertically(tween(Motion.Base)) { it / 2 },
             exit = fadeOut(tween(Motion.Fast)) + slideOutVertically(tween(Motion.Fast)) { it / 2 },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
+            modifier = panelModifier
                 .padding(horizontal = 20.dp, vertical = 20.dp)
                 .graphicsLayer {
                     val t = hudEnter.value
@@ -280,56 +331,32 @@ fun FocusSessionScreen(
             )
         }
 
-        // 5. 底部标准 / 全量 Material 3 Expressive 主卡片 + 拇指区悬浮工具栏
+        // 5. 标准 / 全量模式只保留一张旅程面板
         AnimatedVisibility(
             visible = !isPureMode && !uiState.isCompleted && !uiState.isStopped,
             enter = fadeIn(tween(Motion.Base)) + slideInVertically(tween(Motion.Base)) { it / 3 },
             exit = fadeOut(tween(Motion.Fast)) + slideOutVertically(tween(Motion.Fast)) { it / 3 },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+            modifier = panelModifier
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            FocusHud(
+                state = uiState,
+                showFullMetrics = isFullDensity,
+                modifier = Modifier.graphicsLayer {
+                    val t = hudEnter.value
+                    translationY = (1f - t) * 60.dp.toPx()
+                    val s = 0.94f + 0.06f * t
+                    scaleX = s
+                    scaleY = s
+                    alpha = t.coerceIn(0f, 1f)
+                },
             ) {
-                FocusHud(
-                    state = uiState,
-                    showFullMetrics = isFullDensity,
-                    modifier = Modifier.graphicsLayer {
-                        val t = hudEnter.value
-                        translationY = (1f - t) * 60.dp.toPx()
-                        val s = 0.94f + 0.06f * t
-                        scaleX = s
-                        scaleY = s
-                        alpha = t.coerceIn(0f, 1f)
-                    },
-                )
-
-                FocusExpressiveToolbar(
+                FocusJourneyControls(
                     isPaused = uiState.isPaused,
-                    ambientEnabled = ambientEnabled,
                     canAlightNow = uiState.canAlightAtStation,
                     onPauseToggle = { if (uiState.isPaused) viewModel.resume() else viewModel.pause() },
-                    onToggleAmbient = viewModel::toggleAmbientSound,
-                    onEnterPureMode = { pureModeOverride = true },
-                    onStop = {
-                        if (uiState.canAlightAtStation) {
-                            viewModel.completeJustGo()
-                        } else {
-                            showStopConfirm = true
-                        }
-                    },
-                    modifier = Modifier.graphicsLayer {
-                        val t = toolbarEnter.value
-                        translationY = (1f - t) * 44.dp.toPx()
-                        val s = 0.94f + 0.06f * t
-                        scaleX = s
-                        scaleY = s
-                        alpha = chromeAlpha * t.coerceIn(0f, 1f)
-                    },
+                    onRequestStop = { showStopConfirm = true },
+                    onAlight = viewModel::completeJustGo,
                 )
             }
         }
@@ -395,51 +422,65 @@ fun FocusSessionScreen(
         }
 
         // 取消旅程确认弹窗（Just Go 在中途下车提示作废；停靠车站时不会进入此弹窗）
-        if (showStopConfirm) {
-            val isJustGo = uiState.isJustGo
-            AlertDialog(
-                onDismissRequest = { showStopConfirm = false },
-                title = {
-                    Text(
-                        stringResource(
-                            if (isJustGo) R.string.just_go_midway_stop_title else R.string.focus_stop_confirm_title
-                        )
-                    )
-                },
-                text = {
-                    Text(
-                        stringResource(
-                            if (isJustGo) R.string.just_go_midway_stop_text else R.string.focus_stop_confirm_text
-                        )
-                    )
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            showStopConfirm = false
-                            viewModel.stop()
-                        },
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                    ) {
-                        Text(
-                            stringResource(
-                                if (isJustGo) R.string.just_go_midway_stop_confirm else R.string.focus_stop_confirm
-                            )
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showStopConfirm = false }) {
-                        Text(
-                            stringResource(
-                                if (isJustGo) R.string.just_go_keep_riding_btn else R.string.focus_stop_keep
-                            )
-                        )
-                    }
+        if (showStopConfirm && canStopEarly) {
+            FocusStopDialog(
+                isJustGo = uiState.isJustGo,
+                onDismiss = { showStopConfirm = false },
+                onConfirm = {
+                    showStopConfirm = false
+                    viewModel.stop()
                 },
             )
         }
     }
+}
+
+@Composable
+internal fun FocusStopDialog(
+    isJustGo: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(
+                    if (isJustGo) R.string.just_go_midway_stop_title else R.string.focus_stop_confirm_title
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(
+                    if (isJustGo) R.string.just_go_midway_stop_text else R.string.focus_stop_confirm_text
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
+            )
+        },
+        confirmButton = {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(if (isJustGo) R.string.just_go_keep_riding_btn else R.string.focus_stop_keep),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                TextButton(
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text(
+                        stringResource(if (isJustGo) R.string.just_go_midway_stop_confirm else R.string.focus_stop_confirm),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        },
+    )
 }
