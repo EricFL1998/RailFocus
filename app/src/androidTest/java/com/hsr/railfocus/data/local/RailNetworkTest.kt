@@ -39,6 +39,8 @@ class RailNetworkTest {
                 Triple("舟山", "宁波东站", "甬舟铁路"),
                 Triple("周口西", "漯河西", "平漯周高速铁路"),
                 Triple("黄尾", "霍山", "六庆高速线"),
+                Triple("桐柏北", "信阳东", "南信合高速线"),
+                Triple("信阳", "罗山南", "宁西线"),
             )
             for ((from, to, line) in routes) {
                 val label = "$from → $to"
@@ -68,8 +70,16 @@ class RailNetworkTest {
             "四团" to listOf("四团", "上海金山", "平湖市", "嘉兴南"),
             "红安东" to listOf("红安", "麻城西", "武汉新洲", "黄州"),
             "金湖" to listOf("金湖", "天长", "六合西"),
+            "南阳东" to listOf(
+                "南阳东", "唐河北", "泌阳", "桐柏北", "信阳东", "罗山", "息县",
+                "潢川南", "商城", "固始", "金寨东", "六安北", "合肥南",
+            ),
+            "唐河" to listOf("唐河", "桐柏", "信阳", "罗山"),
+            "金寨东" to listOf("金寨东", "南溪", "麻城北"),
         )
         val departures = stations.searchDepartures("").associateBy { it.name }
+        val nanxi = stations.searchDepartures("南溪").filter { it.name == "南溪" }
+        assertEquals(setOf("安徽省", "四川省"), nanxi.map { it.province }.toSet())
         for ((from, expected) in routes) {
             val destination = departures.getValue(expected.last())
             val path = requireNotNull(graph.findFastestPath(from, destination.id))
@@ -98,6 +108,7 @@ class RailNetworkTest {
             "书院" to "杨桥", "上杭北" to "上杭", "肃宁东" to "肃宁河间",
             "文庙" to "泊头东", "黄骅新" to "黄骅南", "珠三角枢纽机场" to "佛肇",
             "松江南" to "上海松江", "泰康" to "杜尔伯特", "松山湖北" to "松山湖北", "西九龙" to "香港西九龙",
+            "罗山南" to "罗山",
         )
         for ((id, current) in names) {
             val station = requireNotNull(stations.getStationById(id))

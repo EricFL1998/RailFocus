@@ -32,6 +32,12 @@
 - 甬舟铁路从宁波东经邱隘接入[跨海段](https://www.openstreetmap.org/way/1003772610)。按[环评里程](https://sthjt.zj.gov.cn/module/download/downfile.jsp?classid=0&filename=c5aced2ff5ea470d9f5fa8b0ee730628.pdf#page=59)与[站址描述](https://sthjt.zj.gov.cn/module/download/downfile.jsp?classid=0&filename=c5aced2ff5ea470d9f5fa8b0ee730628.pdf#page=71)采用白泉镇东湖附近的[轨道末端](https://www.openstreetmap.org/node/9262192343)近似定位舟山站。底图未逐段标注桥隧。
 - 更多工程站序见[建设项目来源](RAIL_FUTURE_SOURCES.md)，其余站点见[站点核查](RAIL_STATION_CHECKS.md)。
 
+## 南阳至合肥
+
+- [国家发改委批复](https://www.ndrc.gov.cn/fzggw/jgsj/zcs/sjdt/202611/t20261116_1408875.html)列明新建 390 公里、利用合武 125 公里。[金寨县政府 11 月公布的 11 站](https://www.ahjinzhai.gov.cn/zwzx/jzyw/38904060.html)依次为南阳东、唐河北、泌阳、桐柏北、信阳东、罗山、息县、潢川南、商城、固始、金寨东。前三座新站根据[公开选址示意图](https://finance.sina.com.cn/wm/2026-03-30/doc-inhsvshk2247789.shtml)与周边路口估读，可能有公里级误差。新建段尚缺完整轨迹，按各站走向拟合曲线，按曲线长度分摊新建段里程。
+- [既有站利用方案](https://cbgc.scol.com.cn/news/7428968)与[环评公示](https://fgw.luan.gov.cn/zwzx/gsgg/5453544.html)相符。罗山南归正为[罗山](https://www.openstreetmap.org/node/1095127254)，息县、商城、固始沿用原站，[潢川南](https://finance.sina.cn/2026-05-21/detail-inhyshrk5742080.d.html)与阜黄并站。罗山至息县、商城至固始各只存一个区间，采用速度较高的南信合线路。唐河北原坐标误接普速线，按[宁西线站序](https://train-cn.buildhub.top/p/line-eef8c2/)和[铁路部门的客运信息](https://kyfw.12306.cn/mormhweb/czyd_2143/hn/xy/201001/t20100124_1638.html)恢复经唐河、桐柏、信阳至罗山的普速轨迹。
+- 金寨东经六安北至合肥南、经安徽南溪至麻城北，见[合武站序](https://jtj.wuhan.gov.cn/jtzx/zwdt/202610/t20261022_2866367.shtml)、[环评批复](https://www.mee.gov.cn/xxgk2018/xxgk/xxgk11/202312/t20231208_1058547.html)和[合武轨迹](https://www.openstreetmap.org/relation/17327779)。合肥南引出段按[工程里程](https://www.bidcenter.com.cn/newscontent-424597540-1.html)复用沪蓉线 30.866 公里，约 6 公里的缺口按两端轨迹方向插值。安徽金寨的南溪与[四川宜宾的南溪](https://wap.cq.gov.cn/zwgk/zfxxgkml/zdlyxxgk/jt/jtzx/202409/t20240926_13663179.html)保留不同的站点 ID。
+
 ## 重现补线
 
 使用仓库预置库与同一份 `scripts/osm_data/china-latest.osm.pbf`（2026-09-17）及配套铁路缓存，依次执行下列命令。轨迹脚本使用 Python 3.10+、numpy、osmium 和 shapely 2，最后一步只需标准库。保留的车站沿用原 ID，重复记录的旧 ID 仅供读取历史数据。替换 OSM 快照后需要重新核实引用的节点、路径和关系编号。
