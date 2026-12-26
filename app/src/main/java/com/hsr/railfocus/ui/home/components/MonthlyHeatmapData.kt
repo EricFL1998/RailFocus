@@ -9,7 +9,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 
 /**
- * 某一日首次到达的新省份记录（按全历史先后顺序去重）。
+ * 当年首次作为旅程终点到达的省份。
  */
 data class NewlyArrivedProvince(
     val fullName: String,
@@ -20,7 +20,7 @@ data class NewlyArrivedProvince(
  * 月度旅程热力图中单个日期格的聚合数据。
  *
  * @property intensityLevel 0..4，0 表示当日无行程，1..4 随当日旅行时长递增、颜色逐级加深。
- * @property newlyArrivedProvinces 当日历史首次到达的省份列表（按行程完成时间排序）。
+ * @property newlyArrivedProvinces 当天标记的年内首次到达省份，按旅程完成时间排序。
  */
 data class HeatmapDayData(
     val date: LocalDate,
@@ -64,8 +64,8 @@ internal fun heatmapIntensityLevel(journeyCount: Int, totalMinutes: Int): Int {
 /**
  * 将全部已完成旅程按自然月聚合为 GitHub 风格热力图数据。
  *
- * 首次到达省份（如「浙」）按全历史时间先后顺序判定：
- * 只有该省份在全部历史旅程中第一次作为终点到达时，才会在对应日期方块中标记简称。
+ * 每个自然年首次到达某省时，在旅程完成当天标记该省简称。
+ * 只看终到站，始发站和途经站不计入。
  */
 fun buildHeatmapByMonth(
     records: List<JourneyRecord>,
@@ -79,7 +79,7 @@ fun buildHeatmapByMonth(
             .thenBy { it.id },
     )
 
-    val seenProvinces = mutableSetOf<String>()
+    val seenProvincesByYear = mutableMapOf<Int, MutableSet<String>>()
 
     class MutableDayAccumulator(val date: LocalDate) {
         var journeyCount: Int = 0
@@ -98,8 +98,9 @@ fun buildHeatmapByMonth(
         acc.totalMinutes += record.actualDurationMin.coerceAtLeast(0)
         acc.totalDistanceKm += record.path.totalDistanceKm.coerceAtLeast(0.0)
 
+        val seenThisYear = seenProvincesByYear.getOrPut(date.year) { mutableSetOf() }
         val formattedProvince = ProvinceFormatter.format(record.endStation.province, record.endStation.city)
-        if (formattedProvince.isNotEmpty() && seenProvinces.add(formattedProvince)) {
+        if (formattedProvince.isNotEmpty() && seenThisYear.add(formattedProvince)) {
             val shortCode = CityStampCatalog.provinceCode(formattedProvince)
             acc.newlyArrivedProvinces.add(
                 NewlyArrivedProvince(
