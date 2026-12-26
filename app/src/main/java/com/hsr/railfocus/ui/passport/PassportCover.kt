@@ -196,7 +196,7 @@ internal fun RailfanPassportCover(press: State<Float>, modifier: Modifier = Modi
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "RAIL FOCUS",
+                text = stringResource(R.string.app_name),
                 style = lettering,
                 fontSize = em * 0.041f,
                 letterSpacing = em * 0.013f,

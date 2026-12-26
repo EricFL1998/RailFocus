@@ -29,9 +29,9 @@ class AnnualExportTest {
             journalCount = 5,
             funFacts = AnnualFunFacts(favoriteSeat = "02 A"),
         )
-        val text = annualShareText(summary)
+        val text = annualShareText(summary, "铁道专注")
 
-        assertTrue(text.contains("2026"))
+        assertTrue(text.startsWith("铁道专注 · 2026 年度总结"))
         assertTrue(text.contains("11 趟"))
         assertTrue(text.contains(annualDuration(133)))
         assertTrue(text.contains(annualDistance(390.5)))
@@ -46,7 +46,7 @@ class AnnualExportTest {
 
     @Test
     fun `empty year has a short message without invented achievements`() {
-        val text = annualShareText(empty)
+        val text = annualShareText(empty, "铁道专注")
 
         assertTrue(text.contains("2026"))
         assertTrue(text.contains("第一趟"))

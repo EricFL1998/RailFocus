@@ -247,7 +247,7 @@ class FocusTimerWidget : GlanceAppWidget() {
                     )
                     Spacer(modifier = GlanceModifier.width(6.dp))
                     Text(
-                        text = "Rail Focus",
+                        text = LocalContext.current.getString(R.string.app_name),
                         style = TextStyle(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,

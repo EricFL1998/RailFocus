@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.content.FileProvider
+import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.AnnualSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -24,9 +25,9 @@ import java.util.concurrent.TimeUnit
 internal enum class AnnualExport { ShareImage, SaveImage, ShareText }
 
 // 分享只使用海报上的汇总数字，车站、座位、专注类型和手账留在应用内。
-internal fun annualShareText(summary: AnnualSummary): String = with(summary) {
+internal fun annualShareText(summary: AnnualSummary, appName: String): String = with(summary) {
     buildString {
-        appendLine("Rail Focus · $year 年度总结")
+        appendLine("$appName · $year 年度总结")
         if (!hasJourneys) {
             append("今年的第一趟专注列车，等我出发。")
             return@buildString
@@ -50,13 +51,14 @@ internal suspend fun exportAnnual(
     capture: suspend () -> ImageBitmap,
 ): Boolean = try {
     withContext(Dispatchers.Main.immediate) {
-        val title = "${summary.year} Rail Focus 年度总结"
+        val appName = context.getString(R.string.app_name)
+        val title = "${summary.year} $appName 年度总结"
         when (action) {
             AnnualExport.ShareText -> {
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_SUBJECT, title)
-                    putExtra(Intent.EXTRA_TEXT, annualShareText(summary))
+                    putExtra(Intent.EXTRA_TEXT, annualShareText(summary, appName))
                 }
                 context.startActivity(Intent.createChooser(intent, "分享年度总结"))
             }

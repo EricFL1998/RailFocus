@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Rail Focus</string>
+    <string name="app_name">铁道专注</string>
 
     <!-- Home Screen -->
     <string name="home_start_journey">开始旅程</string>
@@ -197,7 +197,7 @@
     <string name="train_series_sleeper">动卧</string>
 
     <!-- Frequent Flyer Club -->
-    <string name="club_brand_name">Rail Focus Club</string>
+    <string name="club_brand_name">铁道专注俱乐部</string>
     <string name="club_tier_classic">经典会员</string>
     <string name="club_tier_silver">银卡会员</string>
     <string name="club_tier_gold">金卡会员</string>
@@ -307,7 +307,7 @@
     <string name="perm_state_granted">已授予</string>
     <string name="perm_state_grant">授予</string>
     <string name="onboarding_welcome_tag">中国高铁实景路网</string>
-    <string name="onboarding_welcome_title">欢迎乘坐 Rail Focus</string>
+    <string name="onboarding_welcome_title">欢迎乘坐「铁道专注」</string>
     <string name="onboarding_welcome_slogan">专注如同乘坐高铁&#10;一路向前，直达目标</string>
     <string name="onboarding_welcome_cta">开启旅程</string>
     <string name="onboarding_feature_location_title">从身边的车站出发</string>
@@ -523,10 +523,10 @@
     <string name="scene_pause_empty">选择专注时暂时不使用的应用</string>
     <string name="scene_pause_count">已选 %1$d 款应用</string>
     <string name="scene_pause_permission_hint">开启以下权限后生效。仅在专注时识别前台应用并显示拦截页。</string>
-    <string name="scene_pause_permission_error">请在系统设置中为 Rail Focus 开启对应权限</string>
+    <string name="scene_pause_permission_error">请在系统设置中为「铁道专注」开启对应权限</string>
     <string name="scene_pause_unavailable">应用不可用</string>
     <string name="scene_pause_title">%1$s 已暂停</string>
-    <string name="scene_pause_message">专注结束后即可使用，也可以返回 Rail Focus 暂停计时。</string>
+    <string name="scene_pause_message">专注结束后即可使用，也可以返回「铁道专注」暂停计时。</string>
     <string name="scene_pause_back">返回专注</string>
     <string name="scene_pause_home">回到桌面</string>
 
