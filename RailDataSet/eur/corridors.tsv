@@ -1,0 +1,16 @@
+origin	from_lat	from_lon	destination	to_lat	to_lon	min_km	max_km	source
+Москва-Пассажирская-Ярославская	55.7784041	37.6567616	Владивосток	43.1112195	131.8816821	8300	10400	https://www.seat61.com/trans-siberian-railway.htm
+Москва-Пассажирская	55.7788343	37.6537207	Санкт-Петербург-Главный	59.9273677	30.3631099	625	740	https://www.russianrail.com/train/sapsan
+Paris Gare du Nord	48.8804003	2.3549733	London St. Pancras International	51.5327196	-0.1270027	435	565	https://www.eurostar.com/uk-en/train/london-to-paris
+Paris Gare du Nord	48.8804003	2.3549733	Bruxelles-Midi - Brussel-Zuid	50.8357755	4.3360541	275	355	https://www.eurostar.com/be-en/train/paris-to-brussels
+Berlin Hauptbahnhof	52.5249451	13.3696614	Warszawa Centralna	52.2288207	21.00316	520	665	https://www.bahn.de/reisen/view/verbindung/berlin/warschau.shtml
+Roma Termini	41.9005815	12.5025272	Milano Centrale	45.4858786	9.2042617	510	685	https://www.trenitalia.com/en/connections/rome-milan-with-frecciarossa.html
+Madrid-Puerta de Atocha-Almudena Grandes	40.4056837	-3.6900187	Barcelona - Sants	41.3790068	2.1400042	565	750	https://www.renfe.com/es/es/inspirate/rutas/madrid-barcelona
+Københavns Hovedbanegård	55.6724527	12.5653736	Stockholm Central	59.3298746	18.0575007	560	760	https://www.dsb.dk/en/dsb-international/sweden/stockholm
+Београд центар	44.7936304	20.4531284	Bar	42.0872614	19.1054914	410	545	https://www.seat61.com/belgrade-to-bar-railway.htm
+Zürich Hauptbahnhof	47.3781008	8.5393635	Genève	46.2102288	6.1426218	245	335	https://network.sbb.ch/en/station/ZUE/target/GE
+Praha hlavní nádraží	50.0829628	14.4360939	Wien Hauptbahnhof	48.1849883	16.3779391	310	475	https://www.oebb.at/en/reiseplanung-services/oebb-zugverbindungen/zugverbindungen-europa/prag
+Lisboa - Oriente	38.7678206	-9.0990726	Porto - Campanhã	41.1491917	-8.5847098	285	380	https://www.cp.pt/info/documents/20117/595709/comboios-alfa-pendular-intercidades-lisboa-norte-sul.pdf#page=3
+Helsinki	60.1720965	24.9412486	Oulu	65.0113317	25.4843355	565	715	https://www.vr.fi/helsinki-oulu
+Budapest-Keleti	47.500412	19.08398	București Nord	44.4467388	26.0738428	695	995	https://www.cfrcalatori.ro/en/comunicate/shift-to-the-new-2025-2026-timetable/
+Amsterdam Centraal	52.378901	4.9005805	Köln Hauptbahnhof	50.9427839	6.9590705	220	335	https://www.nsinternational.com/en/train/amsterdam-cologne

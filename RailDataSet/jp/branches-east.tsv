@@ -1,0 +1,33 @@
+operator	line	stations	pairs	source
+東日本旅客鉄道	中央線	新宿,代々木,千駄ヶ谷	新宿>代々木,代々木>千駄ヶ谷	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/170/173461.html
+東日本旅客鉄道	中央線	みどり湖,岡谷,川岸	岡谷>みどり湖,岡谷>川岸	https://www.jreast.co.jp/map/pdf/kanto.pdf https://timetables.jreast.co.jp/2701/train/030/034441.html
+東日本旅客鉄道	中央線	塩尻,みどり湖,小野	塩尻>みどり湖,塩尻>小野	https://www.jreast.co.jp/map/pdf/kanto.pdf https://timetables.jreast.co.jp/2701/train/095/098821.html https://timetables.jreast.co.jp/2612/train/000/004741.html
+東日本旅客鉄道	京葉線	西船橋,二俣新町,南船橋,市川塩浜	市川塩浜>二俣新町,二俣新町>南船橋,市川塩浜>西船橋,西船橋>南船橋	https://www.jreast.co.jp/chiba/pdf/soubu.pdf https://timetables.jreast.co.jp/2701/train/110/110361.html https://timetables.jreast.co.jp/2701/train/130/134351.html https://timetables.jreast.co.jp/2701/train/030/032281.html
+東日本旅客鉄道	信越線	帯織,見附,押切	帯織>見附,見附>押切	https://timetables.jreast.co.jp/cgi-bin/st_search.cgi?rosen=35
+東日本旅客鉄道	南武線	川崎,尻手,八丁畷	川崎>尻手,尻手>八丁畷	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/135/137191.html https://timetables.jreast.co.jp/2701/train/025/025421.html
+東日本旅客鉄道	奥羽線	横堀,院内,及位	横堀>院内,院内>及位	https://timetables.jreast.co.jp/cgi-bin/st_search.cgi?rosen=12
+東日本旅客鉄道	山手線	新宿,代々木,原宿	新宿>代々木,代々木>原宿	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/055/058151.html
+東日本旅客鉄道	常磐線	北柏,我孫子,天王台	北柏>我孫子,我孫子>天王台	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/090/093171.html https://timetables.jreast.co.jp/2701/train/035/037931.html
+東日本旅客鉄道	成田線	久住,下総松崎,成田,空港第2ビル	成田>久住,成田>下総松崎,成田>空港第2ビル	https://www.jreast.co.jp/chiba/pdf/soubu.pdf https://timetables.jreast.co.jp/2701/train/020/022921.html https://timetables.jreast.co.jp/2701/train/015/018481.html https://timetables.jreast.co.jp/2701/train/020/020941.html
+東日本旅客鉄道	東北線	新利府,岩切,陸前山王	岩切>新利府,岩切>陸前山王	https://www.jreast.co.jp/map/pdf/minamitohoku.pdf https://timetables.jreast.co.jp/2701/train/045/046211.html https://timetables.jreast.co.jp/2701/train/070/073541.html
+東日本旅客鉄道	東北線	栗橋,東鷲宮,久喜	栗橋>東鷲宮,東鷲宮>久喜	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/040/041311.html
+東日本旅客鉄道	東北線	東十条,王子,尾久,日暮里,鶯谷	東十条>王子,日暮里>鶯谷	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/115/119521.html https://timetables.jreast.co.jp/2701/train/040/041311.html
+東日本旅客鉄道	東北線	上野,秋葉原,神田	秋葉原>神田	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/115/119521.html
+東日本旅客鉄道	東北線	浦和,南浦和,蕨	浦和>南浦和,南浦和>蕨	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/115/119521.html
+東日本旅客鉄道	東北線	川口,北赤羽,赤羽	川口>赤羽,赤羽>北赤羽	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/115/119521.html https://timetables.jreast.co.jp/2701/train/080/081621.html
+東日本旅客鉄道	東海道線	品川,大井町,西大井	品川>大井町,品川>西大井	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/115/119521.html https://timetables.jreast.co.jp/2701/train/115/115191.html
+東日本旅客鉄道	東海道線	田町,高輪ゲートウェイ,品川	田町>高輪ゲートウェイ,高輪ゲートウェイ>品川	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/115/119521.html
+東日本旅客鉄道	東海道線	新川崎,川崎,鶴見	川崎>鶴見	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/115/119521.html https://timetables.jreast.co.jp/2701/train/115/115191.html
+東日本旅客鉄道	東海道線	新子安,東神奈川,横浜	新子安>東神奈川,東神奈川>横浜	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/115/119521.html
+東日本旅客鉄道	東海道線	保土ヶ谷,東戸塚,戸塚	保土ヶ谷>東戸塚,東戸塚>戸塚	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/115/115191.html
+東日本旅客鉄道	東海道線	武蔵小杉,新川崎,羽沢横浜国大	武蔵小杉>新川崎,武蔵小杉>羽沢横浜国大	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/115/115191.html https://timetables.jreast.co.jp/2701/train/060/061941.html
+東日本旅客鉄道	水郡線	南酒出,常陸鴻巣,上菅谷	上菅谷>南酒出,上菅谷>常陸鴻巣	https://www.jreast.co.jp/map/pdf/kanto.pdf https://timetables.jreast.co.jp/2701/train/025/025111.html https://timetables.jreast.co.jp/2701/train/050/052021.html
+東日本旅客鉄道	白新線	大形,新潟,東新潟	新潟>東新潟,東新潟>大形	https://www.jreast.co.jp/map/pdf/kanto.pdf https://timetables.jreast.co.jp/2701/train/025/027711.html
+東日本旅客鉄道	磐越西線	堂島,広田,会津若松	広田>会津若松,会津若松>堂島	https://www.jreast.co.jp/map/pdf/minamitohoku.pdf https://timetables.jreast.co.jp/2701/train/000/001671.html https://timetables.jreast.co.jp/2701/train/020/020271.html
+東日本旅客鉄道	篠ノ井線	稲荷山,姨捨,冠着	稲荷山>姨捨,姨捨>冠着	https://www.jreast.co.jp/map/pdf/kanto.pdf https://timetables.jreast.co.jp/2701/train/030/034491.html
+東日本旅客鉄道	米坂線	萩生,今泉,犬川	犬川>今泉,今泉>萩生	https://timetables.jreast.co.jp/cgi-bin/st_search.cgi?rosen=69 https://traininfo.jreast.co.jp/train_info/line.aspx?gid=5&lineid=yonesakaline
+東日本旅客鉄道	総武線	津田沼,幕張本郷,幕張	津田沼>幕張本郷,幕張本郷>幕張	https://timetables.jreast.co.jp/cgi-bin/st_search.cgi?rosen=39
+東日本旅客鉄道	総武線	下総中山,西船橋,船橋	下総中山>西船橋,西船橋>船橋	https://timetables.jreast.co.jp/cgi-bin/st_search.cgi?rosen=39
+東日本旅客鉄道	総武線	錦糸町,両国,馬喰町	錦糸町>両国,錦糸町>馬喰町	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/cgi-bin/st_search.cgi?rosen=39 https://timetables.jreast.co.jp/2701/train/115/115191.html
+東日本旅客鉄道	花輪線	十和田南,柴平,末広	柴平>十和田南,十和田南>末広	https://www.jreast.co.jp/map/pdf/tohoku.pdf https://timetables.jreast.co.jp/2701/train/070/071751.html
+東日本旅客鉄道	鶴見線	武蔵白石,安善,大川	安善>武蔵白石,安善>大川	https://www.jreast.co.jp/map/pdf/map_tokyo.pdf https://timetables.jreast.co.jp/2701/train/025/028641.html https://timetables.jreast.co.jp/2701/train/025/028511.html

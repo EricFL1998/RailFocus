@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#7B3E4F" role="img" aria-label="彼尔姆 · 盐城大耳">
+  <title>彼尔姆 · 盐城大耳 · Пермь</title>
+  <g id="frame" stroke-linejoin="round">
+    <ellipse cx="80" cy="80" rx="76" ry="67" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <ellipse cx="80" cy="80" rx="69" ry="60" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 55q5-4 10 0t10 0 M130 55q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 62q5-4 10 0t10 0 M130 62q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 69q5-4 10 0t10 0 M130 69q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="43" y="114" width="74" height="16" rx="8" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="63" y="42" width="34" height="34" viewBox="0 0 48 48" color="#7B3E4F" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M11 21a13 15 0 1 1 26 0a13 15 0 1 1-26 0Z M11 15C0 6 1 33 12 29 M37 15C48 6 47 33 36 29" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M7 19L8 23 M41 19L40 23 M9 43H39 M24 36V42" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M24 10a10 11 0 1 1 0 22a10 11 0 1 1 0-22Z M24 13a7 8 0 1 1 0 16a7 8 0 1 1 0-16Z M19 38H29V43H19Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="35" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · RU</text>
+    <text x="80" y="87" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">彼尔姆</text>
+    <text x="80" y="104" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">盐城大耳</text>
+    <text x="80" y="122" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="#FAF4E6" opacity="1" id="local-name" font-family="Arial, sans-serif">Пермь</text>
+  </g>
+</svg>

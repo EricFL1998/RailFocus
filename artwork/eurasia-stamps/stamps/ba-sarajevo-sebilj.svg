@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#6D4C2F" role="img" aria-label="萨拉热窝 · 木亭清泉">
+  <title>萨拉热窝 · 木亭清泉 · Sarajevo</title>
+  <g id="frame" stroke-linejoin="round">
+    <circle cx="80" cy="80" r="75" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <circle cx="80" cy="80" r="67" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" stroke-dasharray="3.2 2"/>
+    <path d="M33 120H127" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+  </g>
+  <svg id="emblem" x="60.5" y="40.5" width="39" height="39" viewBox="0 0 48 48" color="#6D4C2F" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M5 19L12 12Q14 7 24 7Q34 7 36 12L43 19L35 22H13Z M13 22V37H35V22Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M24 3V7 M11 13H37 M16 19L20 13 M32 19L28 13 M18 23V37 M30 23V37 M10 42H38 M24 31V34 M12 30Q6 26 6 35 M36 30Q42 26 42 35" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M21 31V28Q24 22 27 28V31Z M4 35H13V39H7Z M35 35H44L41 39H35Z M12 36H36V39H12Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="32" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · BA</text>
+    <text x="80" y="92" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">萨拉热窝</text>
+    <text x="80" y="110" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">木亭清泉</text>
+    <text x="80" y="130" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Sarajevo</text>
+  </g>
+</svg>

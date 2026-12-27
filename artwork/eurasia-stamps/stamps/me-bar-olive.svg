@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#265C45" role="img" aria-label="巴尔 · 古城橄榄">
+  <title>巴尔 · 古城橄榄 · Bar</title>
+  <g id="frame" stroke-linejoin="round">
+    <ellipse cx="80" cy="80" rx="76" ry="67" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <ellipse cx="80" cy="80" rx="69" ry="60" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 55q5-4 10 0t10 0 M130 55q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 62q5-4 10 0t10 0 M130 62q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 69q5-4 10 0t10 0 M130 69q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="43" y="114" width="74" height="16" rx="8" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="63" y="42" width="34" height="34" viewBox="0 0 48 48" color="#265C45" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M5 30Q8 18 19 17Q16 29 5 30Z M21 20Q17 7 28 3Q31 14 21 20Z M27 14Q35 5 44 12Q37 20 27 14Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M4 38Q10 22 32 12 M21 19Q30 19 36 23 M21 19L22 28 M4 43Q9 40 14 43T24 43T34 43T44 43" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M17 32C17 23 29 23 26 32C24 40 15 40 17 32Z M31 30C26 22 36 17 41 25C46 33 36 38 31 30Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="35" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · ME</text>
+    <text x="80" y="87" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">巴尔</text>
+    <text x="80" y="104" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">古城橄榄</text>
+    <text x="80" y="122" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="#FAF4E6" opacity="1" id="local-name" font-family="Arial, sans-serif">Bar</text>
+  </g>
+</svg>

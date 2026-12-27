@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#7B3E4F" role="img" aria-label="奥卢 · 松林极光">
+  <title>奥卢 · 松林极光 · Oulu</title>
+  <g id="frame" stroke-linejoin="round">
+    <circle cx="80" cy="80" r="75" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <circle cx="80" cy="80" r="67" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" stroke-dasharray="3.2 2"/>
+    <path d="M33 120H127" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+  </g>
+  <svg id="emblem" x="60.5" y="40.5" width="39" height="39" viewBox="0 0 48 48" color="#7B3E4F" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M4 7Q14 17 25 9T44 5V14Q36 11 24 19T4 14Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M4 21Q12 29 25 23T44 18 M9 11V18 M17 13V21 M25 10V18 M33 6V14 M41 5V12 M4 43Q20 38 44 43" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M4 38L9 32H6L12 24L18 32H15L20 38Z M19 39L23 34H21L26 27L31 34H29L33 39Z M30 36L35 30H32L38 21L44 30H41L46 36Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="32" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · FI</text>
+    <text x="80" y="92" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">奥卢</text>
+    <text x="80" y="110" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">松林极光</text>
+    <text x="80" y="130" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Oulu</text>
+  </g>
+</svg>

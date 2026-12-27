@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>欧亚铁道纪念章 · Rail Focus</title>
+<style>
+:root{--paper:#faf4e6;--cover:#5d1924;--muted:#786957;--line:#d9ccb4;--ink:#302820}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 "Microsoft YaHei","PingFang SC",sans-serif;color:var(--ink);background:var(--paper)}
+header{background:var(--cover);color:#fff1cb;border-bottom:4px double #cca661}
+main,.wrap{width:min(1180px,92%);margin:auto}
+.wrap{padding:33px 0 32px;display:flex;gap:20px;align-items:center;justify-content:space-between}
+.brand{font:700 12px Arial;letter-spacing:3px;color:#e9c97d}
+h1{margin:8px 0 0;font:700 clamp(27px,4vw,42px)/1.3 "SimSun","Songti SC",serif;letter-spacing:4px}
+.num{display:grid;justify-items:end;font:13px "Microsoft YaHei",sans-serif;letter-spacing:2px;color:#edd098}
+.num b{font:normal 44px Georgia;line-height:1.18;letter-spacing:1px}
+nav{display:flex;gap:7px;flex-wrap:wrap;padding:26px 0 12px;align-items:center}
+button,input,.action{border:none;font:inherit;font-size:14px;color:var(--cover);padding:9px 14px;border-radius:24px;background:#eee4ce}
+button,.action{cursor:pointer}a{color:inherit;text-decoration:none}button:hover,.action:hover{background:#e4d4b6}
+button[aria-pressed=true],.action.primary{background:var(--cover);color:var(--paper)}
+input{margin-left:auto;padding:10px 16px;width:226px;background:#fffaf0;border:1px solid var(--line);color:var(--ink)}
+input::placeholder{color:#837663}
+h2{display:flex;align-items:center;gap:12px;font-size:19px;letter-spacing:2px;margin:25px 0 18px;color:var(--cover)}
+h2::after{content:"";flex:1;height:1px;background:var(--line)}
+i,small,.seal span,.serial{font:13px Consolas,monospace;letter-spacing:1px;color:var(--muted)}
+i{order:-1;background:var(--cover);color:#ffe3a4;border-radius:4px;padding:4px 6px}
+small{order:1}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:23px 10px;padding-bottom:18px}
+.seal{text-align:center;padding:4px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:9px}
+.seal img{width:97%;height:auto;aspect-ratio:1;transform:rotate(var(--r));transition:transform .24s ease-out}
+.seal:hover img,.seal:focus-visible img{transform:rotate(0) scale(1.05)}
+.seal span{font-size:11px;letter-spacing:1.5px;opacity:.85}
+footer{padding:25px 0 35px;margin-top:24px;display:flex;gap:15px;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+footer a{text-decoration:underline;text-underline-offset:4px}
+#empty{margin:20vh auto;text-align:center}
+dialog{padding:26px 30px 30px;width:min(420px,93vw);background:var(--paper);border:0;border-radius:18px;color:inherit;text-align:center;box-shadow:0 15px 72px #28170944}
+dialog::backdrop{background:#24181299}
+#close{position:absolute;top:15px;right:15px;padding:0;width:35px;height:35px;font-size:24px;line-height:34px}
+#large{display:block;width:min(100%,43vh);margin:12px auto}
+#station{font-size:17px;overflow-wrap:anywhere;margin:14px 0 5px;font-weight:700}
+#ref{font:13px Consolas,monospace;color:var(--muted)}
+.actions{display:flex;gap:10px;justify-content:center;margin-top:20px;flex-wrap:wrap}
+#counter{line-height:1.3}
+[hidden]{display:none!important}
+@media(max-width:760px){.wrap{padding:22px 0}.brand{font-size:10px}.num b{font-size:32px}.num{font-size:11px}.grid{grid-template-columns:repeat(auto-fill,minmax(143px,1fr));gap:17px 4px}.seal span{font-size:10px}input{order:-1;width:100%}nav{padding-top:18px}nav button{font-size:13px;padding:8px 12px}h2{font-size:17px}}
+@media(prefers-reduced-motion:reduce){.seal img{transition:none}}
+@media print{nav,dialog,footer,.num{display:none}header,.brand{color:var(--cover);background:none}.wrap{padding:0}body{background:white}.grid{grid-template-columns:repeat(4,1fr);gap:10px}.seal{break-inside:avoid}h2{break-after:avoid}main,.wrap{width:100%}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div><div class="brand">RAIL FOCUS　/　EURASIA</div><h1>欧亚铁道纪念章</h1></div><div class="num"><b id="counter">100</b><span>城市印版</span></div></div></header>
+<main>
+<nav aria-label="筛选印章">
+<button data-area="0" aria-pressed="true">全部</button><button data-area="1">俄罗斯</button><button data-area="2">西欧</button><button data-area="3">北欧与波罗的海</button><button data-area="4">中东欧</button><button data-area="5">地中海与伊比利亚</button><button data-area="6">巴尔干与海峡</button>
+<input type="search" placeholder="搜索城市、车站或铭文" aria-label="搜索城市、车站或铭文">
+</nav>
+<section data-area="1">
+<h2><i>01</i>俄罗斯<small>28</small></h2>
+<div class="grid"><a class="seal" href="stamps/ru-moscow-domes.svg" data-key="RU 莫斯科 Москва Moscow 红场彩顶 Москва-Пассажирская-Ярославская EU-N473887668  Москва-Пассажирская EU-N26999673" data-city="莫斯科" data-station="Москва-Пассажирская-Ярославская" data-num="001" data-label="红场彩顶" data-id="EU-N473887668" data-alt="Москва-Пассажирская" data-alt-id="EU-N26999673" style="--r:2deg">
+<img width="160" height="160" src="stamps/ru-moscow-domes.svg" alt="莫斯科 · 红场彩顶">
+<span>001　RU</span></a><a class="seal" href="stamps/ru-neva-drawbridge.svg" data-key="RU 圣彼得堡 Санкт-Петербург Saint Petersburg 涅瓦开桥 Санкт-Петербург-Главный EU-N21596808   " data-city="圣彼得堡" data-station="Санкт-Петербург-Главный" data-num="002" data-label="涅瓦开桥" data-id="EU-N21596808" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/ru-neva-drawbridge.svg" alt="圣彼得堡 · 涅瓦开桥">
+<span>002　RU</span></a><a class="seal" href="stamps/ru-kul-sharif-mosque.svg" data-key="RU 喀山 Казань Kazan 蓝穹新月 Казань-Пассажирская EU-N4795178533   " data-city="喀山" data-station="Казань-Пассажирская" data-num="003" data-label="蓝穹新月" data-id="EU-N4795178533" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/ru-kul-sharif-mosque.svg" alt="喀山 · 蓝穹新月">
+<span>003　RU</span></a><a class="seal" href="stamps/ru-oka-stag.svg" data-key="RU 下诺夫哥罗德 Нижний Новгород Nizhniy Novgorod 双河赤鹿 Нижний Новгород-Московский EU-N5691037820   " data-city="下诺夫哥罗德" data-station="Нижний Новгород-Московский" data-num="004" data-label="双河赤鹿" data-id="EU-N5691037820" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/ru-oka-stag.svg" alt="下诺夫哥罗德 · 双河赤鹿">
+<span>004　RU</span></a><a class="seal" href="stamps/ru-ural-white-tower.svg" data-key="RU 叶卡捷琳堡 Екатеринбург Yekaterinburg 乌拉尔塔 Екатеринбург-Пассажирский EU-N4795178525   " data-city="叶卡捷琳堡" data-station="Екатеринбург-Пассажирский" data-num="005" data-label="乌拉尔塔" data-id="EU-N4795178525" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/ru-ural-white-tower.svg" alt="叶卡捷琳堡 · 乌拉尔塔">
+<span>005　RU</span></a><a class="seal" href="stamps/ru-novosibirsk-opera.svg" data-key="RU 新西伯利亚 Новосибирск Novosibirsk 穹顶剧院 Новосибирск-Главный EU-N4008724786   " data-city="新西伯利亚" data-station="Новосибирск-Главный" data-num="006" data-label="穹顶剧院" data-id="EU-N4008724786" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/ru-novosibirsk-opera.svg" alt="新西伯利亚 · 穹顶剧院">
+<span>006　RU</span></a><a class="seal" href="stamps/ru-baikal-seal.svg" data-key="RU 伊尔库茨克 Иркутск Irkutsk 贝湖海豹 Иркутск-Пассажирский EU-N5691045840   " data-city="伊尔库茨克" data-station="Иркутск-Пассажирский" data-num="007" data-label="贝湖海豹" data-id="EU-N5691045840" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/ru-baikal-seal.svg" alt="伊尔库茨克 · 贝湖海豹">
+<span>007　RU</span></a><a class="seal" href="stamps/ru-golden-horn-bridge.svg" data-key="RU 符拉迪沃斯托克 Владивосток Vladivostok 金角帆桥 Владивосток EU-N3965162817 海参崴  " data-city="符拉迪沃斯托克" data-station="Владивосток" data-num="008" data-label="金角帆桥" data-id="EU-N3965162817" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/ru-golden-horn-bridge.svg" alt="符拉迪沃斯托克 · 金角帆桥">
+<span>008　RU</span></a><a class="seal" href="stamps/ru-yaroslavl-bear.svg" data-key="RU 雅罗斯拉夫尔 Ярославль Yaroslavl 古城执斧 Ярославль-Главный EU-N4016637106   " data-city="雅罗斯拉夫尔" data-station="Ярославль-Главный" data-num="009" data-label="古城执斧" data-id="EU-N4016637106" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/ru-yaroslavl-bear.svg" alt="雅罗斯拉夫尔 · 古城执斧">
+<span>009　RU</span></a><a class="seal" href="stamps/ru-danilov-wheel.svg" data-key="RU 丹尼洛夫 Данилов Danilov 车轮棋格 Данилов EU-N3991184639   " data-city="丹尼洛夫" data-station="Данилов" data-num="010" data-label="车轮棋格" data-id="EU-N3991184639" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/ru-danilov-wheel.svg" alt="丹尼洛夫 · 车轮棋格">
+<span>010　RU</span></a><a class="seal" href="stamps/ru-buy-river-buoy.svg" data-key="RU 布伊 Буй Buy 河湾浮标 Буй EU-N3991184633   " data-city="布伊" data-station="Буй" data-num="011" data-label="河湾浮标" data-id="EU-N3991184633" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/ru-buy-river-buoy.svg" alt="布伊 · 河湾浮标">
+<span>011　RU</span></a><a class="seal" href="stamps/ru-vyatka-toy-horse.svg" data-key="RU 基洛夫 Киров Kirov 彩陶小马 Киров-Пассажирский EU-N5691045827   " data-city="基洛夫" data-station="Киров-Пассажирский" data-num="012" data-label="彩陶小马" data-id="EU-N5691045827" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/ru-vyatka-toy-horse.svg" alt="基洛夫 · 彩陶小马">
+<span>012　RU</span></a><a class="seal" href="stamps/ru-perm-salty-ears.svg" data-key="RU 彼尔姆 Пермь Perm 盐城大耳 Пермь II EU-N5302483129   " data-city="彼尔姆" data-station="Пермь II" data-num="013" data-label="盐城大耳" data-id="EU-N5302483129" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/ru-perm-salty-ears.svg" alt="彼尔姆 · 盐城大耳">
+<span>013　RU</span></a><a class="seal" href="stamps/ru-tyumen-shutters.svg" data-key="RU 秋明 Тюмень Tyumen 木窗花影 Тюмень EU-N4074554109   " data-city="秋明" data-station="Тюмень" data-num="014" data-label="木窗花影" data-id="EU-N4074554109" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/ru-tyumen-shutters.svg" alt="秋明 · 木窗花影">
+<span>014　RU</span></a><a class="seal" href="stamps/ru-omsk-tara-gate.svg" data-key="RU 鄂木斯克 Омск Omsk 塔拉古门 Омск-Пассажирский EU-N3885197834   " data-city="鄂木斯克" data-station="Омск-Пассажирский" data-num="015" data-label="塔拉古门" data-id="EU-N3885197834" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/ru-omsk-tara-gate.svg" alt="鄂木斯克 · 塔拉古门">
+<span>015　RU</span></a><a class="seal" href="stamps/ru-stolby-pillars.svg" data-key="RU 克拉斯诺亚尔斯克 Красноярск Krasnoyarsk 石柱松涛 Красноярск EU-N4535206674   " data-city="克拉斯诺亚尔斯克" data-station="Красноярск" data-num="016" data-label="石柱松涛" data-id="EU-N4535206674" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/ru-stolby-pillars.svg" alt="克拉斯诺亚尔斯克 · 石柱松涛">
+<span>016　RU</span></a><a class="seal" href="stamps/ru-ivolginsky-datsan.svg" data-key="RU 乌兰乌德 Улан-Удэ Ulan-Ude 草原梵音 Улан-Удэ EU-N3267692682   " data-city="乌兰乌德" data-station="Улан-Удэ" data-num="017" data-label="草原梵音" data-id="EU-N3267692682" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/ru-ivolginsky-datsan.svg" alt="乌兰乌德 · 草原梵音">
+<span>017　RU</span></a><a class="seal" href="stamps/ru-chita-forest-train.svg" data-key="RU 赤塔 Чита Chita 林海汽笛 Чита II EU-N2807718418   " data-city="赤塔" data-station="Чита II" data-num="018" data-label="林海汽笛" data-id="EU-N2807718418" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/ru-chita-forest-train.svg" alt="赤塔 · 林海汽笛">
+<span>018　RU</span></a><a class="seal" href="stamps/ru-belogorsk-wheat.svg" data-key="RU 别洛戈尔斯克 Белогорск Belogorsk 麦野铁轨 Белогорск EU-N3965162813   " data-city="别洛戈尔斯克" data-station="Белогорск" data-num="019" data-label="麦野铁轨" data-id="EU-N3965162813" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/ru-belogorsk-wheat.svg" alt="别洛戈尔斯克 · 麦野铁轨">
+<span>019　RU</span></a><a class="seal" href="stamps/ru-amur-tiger.svg" data-key="RU 哈巴罗夫斯克 Хабаровск Khabarovsk 远东虎啸 Хабаровск I EU-N5691045862 伯力  " data-city="哈巴罗夫斯克" data-station="Хабаровск I" data-num="020" data-label="远东虎啸" data-id="EU-N5691045862" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/ru-amur-tiger.svg" alt="哈巴罗夫斯克 · 远东虎啸">
+<span>020　RU</span></a><a class="seal" href="stamps/ru-sochi-palm.svg" data-key="RU 索契 Сочи Sochi 雪岭棕影 Сочи EU-N6418280615   " data-city="索契" data-station="Сочи" data-num="021" data-label="雪岭棕影" data-id="EU-N6418280615" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/ru-sochi-palm.svg" alt="索契 · 雪岭棕影">
+<span>021　RU</span></a><a class="seal" href="stamps/ru-mamayev-sword.svg" data-key="RU 伏尔加格勒 Волгоград Volgograd 高岗长剑 Волгоград I EU-N6429297365   " data-city="伏尔加格勒" data-station="Волгоград I" data-num="022" data-label="高岗长剑" data-id="EU-N6429297365" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/ru-mamayev-sword.svg" alt="伏尔加格勒 · 高岗长剑">
+<span>022　RU</span></a><a class="seal" href="stamps/ru-samara-soyuz.svg" data-key="RU 萨马拉 Самара Samara 联盟升空 Самара EU-N457012018   " data-city="萨马拉" data-station="Самара" data-num="023" data-label="联盟升空" data-id="EU-N457012018" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/ru-samara-soyuz.svg" alt="萨马拉 · 联盟升空">
+<span>023　RU</span></a><a class="seal" href="stamps/ru-arctic-icebreaker.svg" data-key="RU 摩尔曼斯克 Мурманск Murmansk 极光破冰 Мурманск EU-N11432212900   " data-city="摩尔曼斯克" data-station="Мурманск" data-num="024" data-label="极光破冰" data-id="EU-N11432212900" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/ru-arctic-icebreaker.svg" alt="摩尔曼斯克 · 极光破冰">
+<span>024　RU</span></a><a class="seal" href="stamps/ru-kneiphofer-cathedral.svg" data-key="RU 加里宁格勒 Калининград Kaliningrad 岛上钟楼 Калининград-Пассажирский EU-N2012751811   " data-city="加里宁格勒" data-station="Калининград-Пассажирский" data-num="025" data-label="岛上钟楼" data-id="EU-N2012751811" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/ru-kneiphofer-cathedral.svg" alt="加里宁格勒 · 岛上钟楼">
+<span>025　RU</span></a><a class="seal" href="stamps/ru-ufa-kurai.svg" data-key="RU 乌法 Уфа Ufa 七星花笛 Уфа EU-N4074554112   " data-city="乌法" data-station="Уфа" data-num="026" data-label="七星花笛" data-id="EU-N4074554112" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/ru-ufa-kurai.svg" alt="乌法 · 七星花笛">
+<span>026　RU</span></a><a class="seal" href="stamps/ru-ural-forge.svg" data-key="RU 车里雅宾斯克 Челябинск Chelyabinsk 钢城炉火 Челябинск-Главный EU-N4074554082   " data-city="车里雅宾斯克" data-station="Челябинск-Главный" data-num="027" data-label="钢城炉火" data-id="EU-N4074554082" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/ru-ural-forge.svg" alt="车里雅宾斯克 · 钢城炉火">
+<span>027　RU</span></a><a class="seal" href="stamps/ru-don-horse.svg" data-key="RU 顿河畔罗斯托夫 Ростов-на-Дону Rostov-on-Don 顿河骏马 Ростов-Главный EU-N6439711033   " data-city="顿河畔罗斯托夫" data-station="Ростов-Главный" data-num="028" data-label="顿河骏马" data-id="EU-N6439711033" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/ru-don-horse.svg" alt="顿河畔罗斯托夫 · 顿河骏马">
+<span>028　RU</span></a></div>
+</section>
+<section data-area="2">
+<h2><i>02</i>西欧<small>22</small></h2>
+<div class="grid"><a class="seal" href="stamps/fr-eiffel-tower.svg" data-key="FR 巴黎 Paris Paris 塞纳铁塔 Paris Gare du Nord EU-N3090733718   " data-city="巴黎" data-station="Paris Gare du Nord" data-num="029" data-label="塞纳铁塔" data-id="EU-N3090733718" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/fr-eiffel-tower.svg" alt="巴黎 · 塞纳铁塔">
+<span>029　FR</span></a><a class="seal" href="stamps/gb-big-ben.svg" data-key="GB 伦敦 London London 雾都钟声 London St. Pancras International EU-N3662847634   " data-city="伦敦" data-station="London St. Pancras International" data-num="030" data-label="雾都钟声" data-id="EU-N3662847634" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/gb-big-ben.svg" alt="伦敦 · 雾都钟声">
+<span>030　GB</span></a><a class="seal" href="stamps/de-brandenburg-gate.svg" data-key="DE 柏林 Berlin Berlin 四马城门 Berlin Hauptbahnhof EU-N3856100103   " data-city="柏林" data-station="Berlin Hauptbahnhof" data-num="031" data-label="四马城门" data-id="EU-N3856100103" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/de-brandenburg-gate.svg" alt="柏林 · 四马城门">
+<span>031　DE</span></a><a class="seal" href="stamps/nl-amsterdam-gables.svg" data-key="NL 阿姆斯特丹 Amsterdam Amsterdam 运河山墙 Amsterdam Centraal EU-N4290854847   " data-city="阿姆斯特丹" data-station="Amsterdam Centraal" data-num="032" data-label="运河山墙" data-id="EU-N4290854847" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/nl-amsterdam-gables.svg" alt="阿姆斯特丹 · 运河山墙">
+<span>032　NL</span></a><a class="seal" href="stamps/be-brussels-atomium.svg" data-key="BE 布鲁塞尔 Bruxelles Brussels 原子九球 Bruxelles-Midi - Brussel-Zuid EU-N17401552   " data-city="布鲁塞尔" data-station="Bruxelles-Midi - Brussel-Zuid" data-num="033" data-label="原子九球" data-id="EU-N17401552" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/be-brussels-atomium.svg" alt="布鲁塞尔 · 原子九球">
+<span>033　BE</span></a><a class="seal" href="stamps/be-antwerp-central.svg" data-key="BE 安特卫普 Antwerpen Antwerp 穹顶车站 Antwerpen-Centraal EU-N348421822   " data-city="安特卫普" data-station="Antwerpen-Centraal" data-num="034" data-label="穹顶车站" data-id="EU-N348421822" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/be-antwerp-central.svg" alt="安特卫普 · 穹顶车站">
+<span>034　BE</span></a><a class="seal" href="stamps/nl-erasmus-bridge.svg" data-key="NL 鹿特丹 Rotterdam Rotterdam 白天鹅桥 Rotterdam Centraal EU-N4048801967   " data-city="鹿特丹" data-station="Rotterdam Centraal" data-num="035" data-label="白天鹅桥" data-id="EU-N4048801967" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/nl-erasmus-bridge.svg" alt="鹿特丹 · 白天鹅桥">
+<span>035　NL</span></a><a class="seal" href="stamps/lu-adolphe-bridge.svg" data-key="LU 卢森堡 Luxembourg Luxembourg 峡谷石桥 Luxembourg EU-N3964570119   " data-city="卢森堡" data-station="Luxembourg" data-num="036" data-label="峡谷石桥" data-id="EU-N3964570119" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/lu-adolphe-bridge.svg" alt="卢森堡 · 峡谷石桥">
+<span>036　LU</span></a><a class="seal" href="stamps/de-elbe-philharmonic.svg" data-key="DE 汉堡 Hamburg Hamburg 易北琴声 Hamburg Hauptbahnhof EU-N1680910488   " data-city="汉堡" data-station="Hamburg Hauptbahnhof" data-num="037" data-label="易北琴声" data-id="EU-N1680910488" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/de-elbe-philharmonic.svg" alt="汉堡 · 易北琴声">
+<span>037　DE</span></a><a class="seal" href="stamps/de-bavarian-pretzel.svg" data-key="DE 慕尼黑 München Munich 巴伐麦香 München Hauptbahnhof EU-N2470201868   " data-city="慕尼黑" data-station="München Hauptbahnhof" data-num="038" data-label="巴伐麦香" data-id="EU-N2470201868" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/de-bavarian-pretzel.svg" alt="慕尼黑 · 巴伐麦香">
+<span>038　DE</span></a><a class="seal" href="stamps/de-cologne-cathedral.svg" data-key="DE 科隆 Köln Köln 莱茵双塔 Köln Hauptbahnhof EU-N2399559029   " data-city="科隆" data-station="Köln Hauptbahnhof" data-num="039" data-label="莱茵双塔" data-id="EU-N2399559029" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/de-cologne-cathedral.svg" alt="科隆 · 莱茵双塔">
+<span>039　DE</span></a><a class="seal" href="stamps/de-main-skyline.svg" data-key="DE 法兰克福 Frankfurt am Main Frankfurt am Main 美因云端 Frankfurt (Main) Hauptbahnhof EU-N205364328   " data-city="法兰克福" data-station="Frankfurt (Main) Hauptbahnhof" data-num="040" data-label="美因云端" data-id="EU-N205364328" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/de-main-skyline.svg" alt="法兰克福 · 美因云端">
+<span>040　DE</span></a><a class="seal" href="stamps/de-stuttgart-steed.svg" data-key="DE 斯图加特 Stuttgart Stuttgart 骏马昂首 Stuttgart Hauptbahnhof EU-N1635698272   " data-city="斯图加特" data-station="Stuttgart Hauptbahnhof" data-num="041" data-label="骏马昂首" data-id="EU-N1635698272" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/de-stuttgart-steed.svg" alt="斯图加特 · 骏马昂首">
+<span>041　DE</span></a><a class="seal" href="stamps/fr-alsace-stork.svg" data-key="FR 斯特拉斯堡 Strasbourg Strasbourg 白鹳归巢 Strasbourg EU-N3069229440   " data-city="斯特拉斯堡" data-station="Strasbourg" data-num="042" data-label="白鹳归巢" data-id="EU-N3069229440" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/fr-alsace-stork.svg" alt="斯特拉斯堡 · 白鹳归巢">
+<span>042　FR</span></a><a class="seal" href="stamps/fr-lyon-lion.svg" data-key="FR 里昂 Lyon Lyon 双河雄狮 Lyon Part-Dieu EU-N4290857016   " data-city="里昂" data-station="Lyon Part-Dieu" data-num="043" data-label="双河雄狮" data-id="EU-N4290857016" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/fr-lyon-lion.svg" alt="里昂 · 双河雄狮">
+<span>043　FR</span></a><a class="seal" href="stamps/fr-marseille-harbour.svg" data-key="FR 马赛 Marseille Marseille 旧港风帆 Marseille Saint-Charles EU-N4290857022   " data-city="马赛" data-station="Marseille Saint-Charles" data-num="044" data-label="旧港风帆" data-id="EU-N4290857022" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/fr-marseille-harbour.svg" alt="马赛 · 旧港风帆">
+<span>044　FR</span></a><a class="seal" href="stamps/fr-bordeaux-grapes.svg" data-key="FR 波尔多 Bordeaux Bordeaux 葡园秋实 Bordeaux-Saint-Jean EU-N5615156624   " data-city="波尔多" data-station="Bordeaux-Saint-Jean" data-num="045" data-label="葡园秋实" data-id="EU-N5615156624" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/fr-bordeaux-grapes.svg" alt="波尔多 · 葡园秋实">
+<span>045　FR</span></a><a class="seal" href="stamps/gb-edinburgh-castle.svg" data-key="GB 爱丁堡 Edinburgh Edinburgh 岩巅古堡 Edinburgh Waverley EU-N7149998196   " data-city="爱丁堡" data-station="Edinburgh Waverley" data-num="046" data-label="岩巅古堡" data-id="EU-N7149998196" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/gb-edinburgh-castle.svg" alt="爱丁堡 · 岩巅古堡">
+<span>046　GB</span></a><a class="seal" href="stamps/gb-clyde-crane.svg" data-key="GB 格拉斯哥 Glasgow Glasgow 河畔巨臂 Glasgow Central EU-N6099806145   " data-city="格拉斯哥" data-station="Glasgow Central" data-num="047" data-label="河畔巨臂" data-id="EU-N6099806145" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/gb-clyde-crane.svg" alt="格拉斯哥 · 河畔巨臂">
+<span>047　GB</span></a><a class="seal" href="stamps/gb-manchester-bee.svg" data-key="GB 曼彻斯特 Manchester Manchester 工蜂之城 Manchester Piccadilly EU-N5064005964   " data-city="曼彻斯特" data-station="Manchester Piccadilly" data-num="048" data-label="工蜂之城" data-id="EU-N5064005964" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/gb-manchester-bee.svg" alt="曼彻斯特 · 工蜂之城">
+<span>048　GB</span></a><a class="seal" href="stamps/gb-liver-bird.svg" data-key="GB 利物浦 Liverpool Liverpool 默河神鸟 Liverpool Lime Street EU-N6960405293   " data-city="利物浦" data-station="Liverpool Lime Street" data-num="049" data-label="默河神鸟" data-id="EU-N6960405293" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/gb-liver-bird.svg" alt="利物浦 · 默河神鸟">
+<span>049　GB</span></a><a class="seal" href="stamps/ie-celtic-harp.svg" data-key="IE 都柏林 Dublin Dublin 竖琴清音 Dublin Connolly EU-N7198337980   " data-city="都柏林" data-station="Dublin Connolly" data-num="050" data-label="竖琴清音" data-id="EU-N7198337980" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/ie-celtic-harp.svg" alt="都柏林 · 竖琴清音">
+<span>050　IE</span></a></div>
+</section>
+<section data-area="3">
+<h2><i>03</i>北欧与波罗的海<small>08</small></h2>
+<div class="grid"><a class="seal" href="stamps/dk-copenhagen-bicycle.svg" data-key="DK 哥本哈根 København Copenhagen 王都单车 Københavns Hovedbanegård EU-N3739700410   " data-city="哥本哈根" data-station="Københavns Hovedbanegård" data-num="051" data-label="王都单车" data-id="EU-N3739700410" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/dk-copenhagen-bicycle.svg" alt="哥本哈根 · 王都单车">
+<span>051　DK</span></a><a class="seal" href="stamps/se-stockholm-city-hall.svg" data-key="SE 斯德哥尔摩 Stockholm Stockholm 水城金冠 Stockholm Central EU-N25948183   " data-city="斯德哥尔摩" data-station="Stockholm Central" data-num="052" data-label="水城金冠" data-id="EU-N25948183" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/se-stockholm-city-hall.svg" alt="斯德哥尔摩 · 水城金冠">
+<span>052　SE</span></a><a class="seal" href="stamps/no-oslo-longship.svg" data-key="NO 奥斯陆 Oslo Oslo 峡湾长船 Oslo S EU-N660921   " data-city="奥斯陆" data-station="Oslo S" data-num="053" data-label="峡湾长船" data-id="EU-N660921" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/no-oslo-longship.svg" alt="奥斯陆 · 峡湾长船">
+<span>053　NO</span></a><a class="seal" href="stamps/fi-helsinki-lantern-bearers.svg" data-key="FI 赫尔辛基 Helsinki Helsinki 石人擎灯 Helsinki EU-N25474663   " data-city="赫尔辛基" data-station="Helsinki" data-num="054" data-label="石人擎灯" data-id="EU-N25474663" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/fi-helsinki-lantern-bearers.svg" alt="赫尔辛基 · 石人擎灯">
+<span>054　FI</span></a><a class="seal" href="stamps/fi-oulu-aurora.svg" data-key="FI 奥卢 Oulu Oulu 松林极光 Oulu EU-N205329095   " data-city="奥卢" data-station="Oulu" data-num="055" data-label="松林极光" data-id="EU-N205329095" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/fi-oulu-aurora.svg" alt="奥卢 · 松林极光">
+<span>055　FI</span></a><a class="seal" href="stamps/ee-tallinn-ramparts.svg" data-key="EE 塔林 Tallinn Tallinn 红顶城垣 Tallinn EU-N650927310   " data-city="塔林" data-station="Tallinn" data-num="056" data-label="红顶城垣" data-id="EU-N650927310" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/ee-tallinn-ramparts.svg" alt="塔林 · 红顶城垣">
+<span>056　EE</span></a><a class="seal" href="stamps/lv-riga-gable.svg" data-key="LV 里加 Rīga Riga 阶梯山墙 Rīgas Centrālā stacija EU-N7799405223   " data-city="里加" data-station="Rīgas Centrālā stacija" data-num="057" data-label="阶梯山墙" data-id="EU-N7799405223" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/lv-riga-gable.svg" alt="里加 · 阶梯山墙">
+<span>057　LV</span></a><a class="seal" href="stamps/lt-vilnius-balloon.svg" data-key="LT 维尔纽斯 Vilnius Vilnius 气球越塔 Vilnius EU-N6624987344   " data-city="维尔纽斯" data-station="Vilnius" data-num="058" data-label="气球越塔" data-id="EU-N6624987344" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/lt-vilnius-balloon.svg" alt="维尔纽斯 · 气球越塔">
+<span>058　LT</span></a></div>
+</section>
+<section data-area="4">
+<h2><i>04</i>中东欧<small>17</small></h2>
+<div class="grid"><a class="seal" href="stamps/at-vienna-violin.svg" data-key="AT 维也纳 Wien Vienna 金厅弦韵 Wien Hauptbahnhof EU-N1839787470   " data-city="维也纳" data-station="Wien Hauptbahnhof" data-num="059" data-label="金厅弦韵" data-id="EU-N1839787470" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/at-vienna-violin.svg" alt="维也纳 · 金厅弦韵">
+<span>059　AT</span></a><a class="seal" href="stamps/ch-grossmunster-towers.svg" data-key="CH 苏黎世 Zürich Zürich 河岸双塔 Zürich Hauptbahnhof EU-N1236383343   " data-city="苏黎世" data-station="Zürich Hauptbahnhof" data-num="060" data-label="河岸双塔" data-id="EU-N1236383343" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/ch-grossmunster-towers.svg" alt="苏黎世 · 河岸双塔">
+<span>060　CH</span></a><a class="seal" href="stamps/ch-bern-clock-tower.svg" data-key="CH 伯尔尼 Bern Bern 古城报时 Bern EU-N3081154349   " data-city="伯尔尼" data-station="Bern" data-num="061" data-label="古城报时" data-id="EU-N3081154349" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/ch-bern-clock-tower.svg" alt="伯尔尼 · 古城报时">
+<span>061　CH</span></a><a class="seal" href="stamps/ch-geneva-jet.svg" data-key="CH 日内瓦 Genève Geneva 莱芒飞泉 Genève EU-N4890696636   " data-city="日内瓦" data-station="Genève" data-num="062" data-label="莱芒飞泉" data-id="EU-N4890696636" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/ch-geneva-jet.svg" alt="日内瓦 · 莱芒飞泉">
+<span>062　CH</span></a><a class="seal" href="stamps/ch-lucerne-chapel-bridge.svg" data-key="CH 卢塞恩 Luzern Luzern 木桥水塔 Luzern EU-N2051794005   " data-city="卢塞恩" data-station="Luzern" data-num="063" data-label="木桥水塔" data-id="EU-N2051794005" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/ch-lucerne-chapel-bridge.svg" alt="卢塞恩 · 木桥水塔">
+<span>063　CH</span></a><a class="seal" href="stamps/at-salzburg-fortress.svg" data-key="AT 萨尔茨堡 Salzburg Salzburg 乐声古堡 Salzburg Hauptbahnhof EU-N302097253   " data-city="萨尔茨堡" data-station="Salzburg Hauptbahnhof" data-num="064" data-label="乐声古堡" data-id="EU-N302097253" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/at-salzburg-fortress.svg" alt="萨尔茨堡 · 乐声古堡">
+<span>064　AT</span></a><a class="seal" href="stamps/at-innsbruck-ski-jump.svg" data-key="AT 因斯布鲁克 Innsbruck Innsbruck 雪峰飞台 Innsbruck Hauptbahnhof EU-N337863237   " data-city="因斯布鲁克" data-station="Innsbruck Hauptbahnhof" data-num="065" data-label="雪峰飞台" data-id="EU-N337863237" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/at-innsbruck-ski-jump.svg" alt="因斯布鲁克 · 雪峰飞台">
+<span>065　AT</span></a><a class="seal" href="stamps/cz-prague-orloj.svg" data-key="CZ 布拉格 Praha Prague 星盘时钟 Praha hlavní nádraží EU-N3134751791   " data-city="布拉格" data-station="Praha hlavní nádraží" data-num="066" data-label="星盘时钟" data-id="EU-N3134751791" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/cz-prague-orloj.svg" alt="布拉格 · 星盘时钟">
+<span>066　CZ</span></a><a class="seal" href="stamps/hu-danube-parliament.svg" data-key="HU 布达佩斯 Budapest Budapest 多瑙穹顶 Budapest-Keleti EU-N3141893115   " data-city="布达佩斯" data-station="Budapest-Keleti" data-num="067" data-label="多瑙穹顶" data-id="EU-N3141893115" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/hu-danube-parliament.svg" alt="布达佩斯 · 多瑙穹顶">
+<span>067　HU</span></a><a class="seal" href="stamps/pl-warsaw-mermaid.svg" data-key="PL 华沙 Warszawa Warsaw 持剑人鱼 Warszawa Centralna EU-N9814916146   " data-city="华沙" data-station="Warszawa Centralna" data-num="068" data-label="持剑人鱼" data-id="EU-N9814916146" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/pl-warsaw-mermaid.svg" alt="华沙 · 持剑人鱼">
+<span>068　PL</span></a><a class="seal" href="stamps/pl-krakow-cloth-hall.svg" data-key="PL 克拉科夫 Kraków Kraków 布市长廊 Kraków Główny EU-N206270454   " data-city="克拉科夫" data-station="Kraków Główny" data-num="069" data-label="布市长廊" data-id="EU-N206270454" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/pl-krakow-cloth-hall.svg" alt="克拉科夫 · 布市长廊">
+<span>069　PL</span></a><a class="seal" href="stamps/pl-gdansk-crane.svg" data-key="PL 格但斯克 Gdańsk Gdańsk 古港吊机 Gdańsk Główny EU-N3784638270   " data-city="格但斯克" data-station="Gdańsk Główny" data-num="070" data-label="古港吊机" data-id="EU-N3784638270" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/pl-gdansk-crane.svg" alt="格但斯克 · 古港吊机">
+<span>070　PL</span></a><a class="seal" href="stamps/sk-bratislava-castle.svg" data-key="SK 布拉迪斯拉发 Bratislava Bratislava 四塔山城 Bratislava hlavná stanica EU-N3350963359   " data-city="布拉迪斯拉发" data-station="Bratislava hlavná stanica" data-num="071" data-label="四塔山城" data-id="EU-N3350963359" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/sk-bratislava-castle.svg" alt="布拉迪斯拉发 · 四塔山城">
+<span>071　SK</span></a><a class="seal" href="stamps/by-minsk-station-gates.svg" data-key="BY 明斯克 Мінск Minsk 车站双门 Мінск-Пасажырскі EU-N27184541   " data-city="明斯克" data-station="Мінск-Пасажырскі" data-num="072" data-label="车站双门" data-id="EU-N27184541" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/by-minsk-station-gates.svg" alt="明斯克 · 车站双门">
+<span>072　BY</span></a><a class="seal" href="stamps/ua-kyiv-golden-gate.svg" data-key="UA 基辅 Київ Kyiv 金门晨曦 Київ-Пасажирський EU-N2644051429   " data-city="基辅" data-station="Київ-Пасажирський" data-num="073" data-label="金门晨曦" data-id="EU-N2644051429" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/ua-kyiv-golden-gate.svg" alt="基辅 · 金门晨曦">
+<span>073　UA</span></a><a class="seal" href="stamps/ua-lviv-lion.svg" data-key="UA 利沃夫 Львів Lviv 雄狮城徽 Львів-Головний EU-N9543603568   " data-city="利沃夫" data-station="Львів-Головний" data-num="074" data-label="雄狮城徽" data-id="EU-N9543603568" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/ua-lviv-lion.svg" alt="利沃夫 · 雄狮城徽">
+<span>074　UA</span></a><a class="seal" href="stamps/md-chisinau-arch.svg" data-key="MD 基希讷乌 Chișinău Chisinau 凯旋拱门 Chișinău EU-N415964911   " data-city="基希讷乌" data-station="Chișinău" data-num="075" data-label="凯旋拱门" data-id="EU-N415964911" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/md-chisinau-arch.svg" alt="基希讷乌 · 凯旋拱门">
+<span>075　MD</span></a></div>
+</section>
+<section data-area="5">
+<h2><i>05</i>地中海与伊比利亚<small>14</small></h2>
+<div class="grid"><a class="seal" href="stamps/it-roman-colosseum.svg" data-key="IT 罗马 Roma Rome 千年斗场 Roma Termini EU-N251904108   " data-city="罗马" data-station="Roma Termini" data-num="076" data-label="千年斗场" data-id="EU-N251904108" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/it-roman-colosseum.svg" alt="罗马 · 千年斗场">
+<span>076　IT</span></a><a class="seal" href="stamps/it-venice-gondola.svg" data-key="IT 威尼斯 Venezia Venice 水巷舟歌 Venezia Santa Lucia EU-N6063641885   " data-city="威尼斯" data-station="Venezia Santa Lucia" data-num="077" data-label="水巷舟歌" data-id="EU-N6063641885" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/it-venice-gondola.svg" alt="威尼斯 · 水巷舟歌">
+<span>077　IT</span></a><a class="seal" href="stamps/it-milan-duomo.svg" data-key="IT 米兰 Milano Milan 白玉尖塔 Milano Centrale EU-N6067258870   " data-city="米兰" data-station="Milano Centrale" data-num="078" data-label="白玉尖塔" data-id="EU-N6067258870" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/it-milan-duomo.svg" alt="米兰 · 白玉尖塔">
+<span>078　IT</span></a><a class="seal" href="stamps/it-florence-dome.svg" data-key="IT 佛罗伦萨 Firenze Florence 花都穹顶 Firenze Santa Maria Novella EU-N1835203780   " data-city="佛罗伦萨" data-station="Firenze Santa Maria Novella" data-num="079" data-label="花都穹顶" data-id="EU-N1835203780" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/it-florence-dome.svg" alt="佛罗伦萨 · 花都穹顶">
+<span>079　IT</span></a><a class="seal" href="stamps/it-vesuvius-bay.svg" data-key="IT 那不勒斯 Napoli Naples 火山帆影 Napoli Centrale EU-N9126486961   " data-city="那不勒斯" data-station="Napoli Centrale" data-num="080" data-label="火山帆影" data-id="EU-N9126486961" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/it-vesuvius-bay.svg" alt="那不勒斯 · 火山帆影">
+<span>080　IT</span></a><a class="seal" href="stamps/it-mole-antonelliana.svg" data-key="IT 都灵 Torino Turin 光影尖塔 Torino Porta Nuova EU-N3395226356   " data-city="都灵" data-station="Torino Porta Nuova" data-num="081" data-label="光影尖塔" data-id="EU-N3395226356" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/it-mole-antonelliana.svg" alt="都灵 · 光影尖塔">
+<span>081　IT</span></a><a class="seal" href="stamps/it-leaning-tower.svg" data-key="IT 比萨 Pisa Pisa 斜塔钟声 Pisa Centrale EU-N12633170992   " data-city="比萨" data-station="Pisa Centrale" data-num="082" data-label="斜塔钟声" data-id="EU-N12633170992" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/it-leaning-tower.svg" alt="比萨 · 斜塔钟声">
+<span>082　IT</span></a><a class="seal" href="stamps/mc-monaco-racer.svg" data-key="MC 摩纳哥 Monaco Monaco 海湾飞驰 Monaco - Monte Carlo EU-N9952646938   " data-city="摩纳哥" data-station="Monaco - Monte Carlo" data-num="083" data-label="海湾飞驰" data-id="EU-N9952646938" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/mc-monaco-racer.svg" alt="摩纳哥 · 海湾飞驰">
+<span>083　MC</span></a><a class="seal" href="stamps/es-madrid-bear.svg" data-key="ES 马德里 Madrid Madrid 熊与莓树 Madrid-Puerta de Atocha-Almudena Grandes EU-N7499028216   " data-city="马德里" data-station="Madrid-Puerta de Atocha-Almudena Grandes" data-num="084" data-label="熊与莓树" data-id="EU-N7499028216" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/es-madrid-bear.svg" alt="马德里 · 熊与莓树">
+<span>084　ES</span></a><a class="seal" href="stamps/es-sagrada-familia.svg" data-key="ES 巴塞罗那 Barcelona Barcelona 圣家塔林 Barcelona - Sants EU-N2158044594   " data-city="巴塞罗那" data-station="Barcelona - Sants" data-num="085" data-label="圣家塔林" data-id="EU-N2158044594" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/es-sagrada-familia.svg" alt="巴塞罗那 · 圣家塔林">
+<span>085　ES</span></a><a class="seal" href="stamps/es-seville-fan.svg" data-key="ES 塞维利亚 Sevilla Sevilla 舞扇花影 Sevilla - Santa Justa EU-N191262271   " data-city="塞维利亚" data-station="Sevilla - Santa Justa" data-num="086" data-label="舞扇花影" data-id="EU-N191262271" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/es-seville-fan.svg" alt="塞维利亚 · 舞扇花影">
+<span>086　ES</span></a><a class="seal" href="stamps/es-valencia-hemisferic.svg" data-key="ES 瓦伦西亚 València Valencia 水镜之眼 València - Estació del Nord EU-N7246471728   " data-city="瓦伦西亚" data-station="València - Estació del Nord" data-num="087" data-label="水镜之眼" data-id="EU-N7246471728" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/es-valencia-hemisferic.svg" alt="瓦伦西亚 · 水镜之眼">
+<span>087　ES</span></a><a class="seal" href="stamps/pt-lisbon-tram.svg" data-key="PT 里斯本 Lisboa Lisbon 坡城电车 Lisboa - Oriente EU-N6297158592   " data-city="里斯本" data-station="Lisboa - Oriente" data-num="088" data-label="坡城电车" data-id="EU-N6297158592" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/pt-lisbon-tram.svg" alt="里斯本 · 坡城电车">
+<span>088　PT</span></a><a class="seal" href="stamps/pt-dom-luis-bridge.svg" data-key="PT 波尔图 Porto Porto 杜罗铁拱 Porto - Campanhã EU-N10783341023   " data-city="波尔图" data-station="Porto - Campanhã" data-num="089" data-label="杜罗铁拱" data-id="EU-N10783341023" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/pt-dom-luis-bridge.svg" alt="波尔图 · 杜罗铁拱">
+<span>089　PT</span></a></div>
+</section>
+<section data-area="6">
+<h2><i>06</i>巴尔干与海峡<small>11</small></h2>
+<div class="grid"><a class="seal" href="stamps/gr-athens-parthenon.svg" data-key="GR 雅典 Αθήνα Athens 卫城石柱 Αθήνα EU-A609979867   " data-city="雅典" data-station="Αθήνα" data-num="090" data-label="卫城石柱" data-id="EU-A609979867" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/gr-athens-parthenon.svg" alt="雅典 · 卫城石柱">
+<span>090　GR</span></a><a class="seal" href="stamps/tr-bosphorus-domes.svg" data-key="TR 伊斯坦布尔 İstanbul  海峡穹影 Sirkeci EU-N12660718814   " data-city="伊斯坦布尔" data-station="Sirkeci" data-num="091" data-label="海峡穹影" data-id="EU-N12660718814" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/tr-bosphorus-domes.svg" alt="伊斯坦布尔 · 海峡穹影">
+<span>091　TR</span></a><a class="seal" href="stamps/ro-bucharest-athenaeum.svg" data-key="RO 布加勒斯特 București Bucharest 乐宫圆顶 București Nord EU-N13121251703   " data-city="布加勒斯特" data-station="București Nord" data-num="092" data-label="乐宫圆顶" data-id="EU-N13121251703" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/ro-bucharest-athenaeum.svg" alt="布加勒斯特 · 乐宫圆顶">
+<span>092　RO</span></a><a class="seal" href="stamps/bg-sofia-cathedral.svg" data-key="BG 索非亚 София Sofia 层叠金顶 Централна гара София EU-N13254223964   " data-city="索非亚" data-station="Централна гара София" data-num="093" data-label="层叠金顶" data-id="EU-N13254223964" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/bg-sofia-cathedral.svg" alt="索非亚 · 层叠金顶">
+<span>093　BG</span></a><a class="seal" href="stamps/rs-avala-tower.svg" data-key="RS 贝尔格莱德 Београд Belgrade 山巅电塔 Београд центар EU-N6140811391   " data-city="贝尔格莱德" data-station="Београд центар" data-num="094" data-label="山巅电塔" data-id="EU-N6140811391" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/rs-avala-tower.svg" alt="贝尔格莱德 · 山巅电塔">
+<span>094　RS</span></a><a class="seal" href="stamps/hr-zagreb-roof.svg" data-key="HR 萨格勒布 Zagreb Zagreb 彩瓦棋纹 Zagreb Glavni kolodvor EU-N5627130425   " data-city="萨格勒布" data-station="Zagreb Glavni kolodvor" data-num="095" data-label="彩瓦棋纹" data-id="EU-N5627130425" data-alt="" data-alt-id="" style="--r:3deg">
+<img width="160" height="160" src="stamps/hr-zagreb-roof.svg" alt="萨格勒布 · 彩瓦棋纹">
+<span>095　HR</span></a><a class="seal" href="stamps/si-ljubljana-dragon.svg" data-key="SI 卢布尔雅那 Ljubljana Ljubljana 绿龙守桥 Ljubljana EU-N617483683   " data-city="卢布尔雅那" data-station="Ljubljana" data-num="096" data-label="绿龙守桥" data-id="EU-N617483683" data-alt="" data-alt-id="" style="--r:-4deg">
+<img width="160" height="160" src="stamps/si-ljubljana-dragon.svg" alt="卢布尔雅那 · 绿龙守桥">
+<span>096　SI</span></a><a class="seal" href="stamps/ba-sarajevo-sebilj.svg" data-key="BA 萨拉热窝 Sarajevo Sarajevo 木亭清泉 Sarajevo EU-N942406094   " data-city="萨拉热窝" data-station="Sarajevo" data-num="097" data-label="木亭清泉" data-id="EU-N942406094" data-alt="" data-alt-id="" style="--r:2deg">
+<img width="160" height="160" src="stamps/ba-sarajevo-sebilj.svg" alt="萨拉热窝 · 木亭清泉">
+<span>097　BA</span></a><a class="seal" href="stamps/me-podgorica-millennium.svg" data-key="ME 波德戈里察 Podgorica Podgorica 千禧大桥 Podgorica EU-N301885814   " data-city="波德戈里察" data-station="Podgorica" data-num="098" data-label="千禧大桥" data-id="EU-N301885814" data-alt="" data-alt-id="" style="--r:-3deg">
+<img width="160" height="160" src="stamps/me-podgorica-millennium.svg" alt="波德戈里察 · 千禧大桥">
+<span>098　ME</span></a><a class="seal" href="stamps/me-bar-olive.svg" data-key="ME 巴尔 Bar Bar 古城橄榄 Bar EU-N7198645523   " data-city="巴尔" data-station="Bar" data-num="099" data-label="古城橄榄" data-id="EU-N7198645523" data-alt="" data-alt-id="" style="--r:5deg">
+<img width="160" height="160" src="stamps/me-bar-olive.svg" alt="巴尔 · 古城橄榄">
+<span>099　ME</span></a><a class="seal" href="stamps/mk-skopje-stone-bridge.svg" data-key="MK 斯科普里 Скопје Skopje 石桥旧城 Скопје EU-N9947846021   " data-city="斯科普里" data-station="Скопје" data-num="100" data-label="石桥旧城" data-id="EU-N9947846021" data-alt="" data-alt-id="" style="--r:-1deg">
+<img width="160" height="160" src="stamps/mk-skopje-stone-bridge.svg" alt="斯科普里 · 石桥旧城">
+<span>100　MK</span></a></div>
+</section>
+<p id="empty" hidden>没有匹配的印章。<button id="clear">查看全部</button></p>
+<footer><div>Rail Focus　·　欧亚车站印章样稿</div><div><a href="catalog.tsv" download>城市与车站对照表</a>　<a href="README.md">图稿说明与数据来源</a></div></footer>
+</main>
+<dialog aria-label="印章详情">
+<button id="close" aria-label="关闭">×</button>
+<div class="serial"></div>
+<img id="large" alt="">
+<div id="station"></div><div id="ref"></div>
+<div class="actions"><button id="prev" aria-label="上一枚">←</button><a class="action primary" id="save" download>保存 SVG</a><a class="action" id="open" target="_blank" rel="noopener">原图</a><button id="next" aria-label="下一枚">→</button></div>
+</dialog>
+<script>
+const $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s))
+const seals=all('.seal'), tabs=all('nav button'), search=$('input'), modal=$('dialog')
+let area='0', shown=seals, selected=0
+const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+function filter(){
+  const q=fold(search.value.trim())
+  tabs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.area===area))
+  shown=seals.filter(s=>{
+    const match=(!q||fold(s.dataset.key).includes(q))&&(area==='0'||s.closest('section').dataset.area===area)
+    s.hidden=!match
+    return match
+  })
+  all('section').forEach(el=>{
+    const n=el.querySelectorAll('.seal:not([hidden])').length
+    el.hidden=!n
+    el.querySelector('small').textContent=String(n).padStart(2,'0')
+  })
+  $('#counter').textContent=shown.length
+  $('#empty').hidden=!!shown.length
+}
+tabs.forEach(b=>b.onclick=()=>{area=b.dataset.area;filter()})
+search.oninput=filter
+$('#clear').onclick=()=>{search.value='';area='0';filter()}
+function show(index){
+  selected=(index+shown.length)%shown.length
+  const a=shown[selected], d=a.dataset
+  $('#large').src=$('#open').href=$('#save').href=a.href
+  $('#large').alt=d.city+' · '+d.label
+  $('.serial').textContent='No. '+d.num+'　/　'+d.city
+  const alt=d.alt && (fold(d.alt+' '+d.altId).includes(fold(search.value.trim())) && search.value.trim() && !fold(d.id+' '+d.station).includes(fold(search.value.trim())))
+  $('#station').textContent=alt?d.alt:d.station
+  $('#ref').textContent=alt?d.altId:d.id
+  $('#prev').hidden=$('#next').hidden=shown.length<2
+  if(!modal.open)modal.showModal()
+}
+seals.forEach(a=>a.onclick=e=>{if(e.metaKey||e.ctrlKey||!modal.showModal)return;e.preventDefault();show(shown.indexOf(a))})
+$('#next').onclick=()=>show(selected+1)
+$('#prev').onclick=()=>show(selected-1)
+$('#close').onclick=()=>modal.close()
+modal.onkeydown=e=>{if(e.key==='ArrowLeft')show(selected-1);if(e.key==='ArrowRight')show(selected+1)}
+modal.onclick=e=>{if(e.target!==modal)return
+  const b=modal.getBoundingClientRect()
+  if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)modal.close()
+}
+filter()
+</script>
+</body>
+</html>

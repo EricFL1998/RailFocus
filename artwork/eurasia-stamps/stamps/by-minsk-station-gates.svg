@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#6D4C2F" role="img" aria-label="明斯克 · 车站双门">
+  <title>明斯克 · 车站双门 · Мінск</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M52 12H108L148 52V108L108 148H52L12 108V52Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M52 12H108L148 52V108L108 148H52L12 108V52Z" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="translate(80 80) scale(0.89) translate(-80 -80)"/>
+    <path d="M36 120H124" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+  </g>
+  <svg id="emblem" x="60.5" y="40.5" width="39" height="39" viewBox="0 0 48 48" color="#6D4C2F" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M5 40V21H8V14H11V10H17V14H20V21H21V40Z M27 40V21H28V14H31V10H37V14H40V21H43V40Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M4 44H44 M14 4V10 M34 4V10 M4 22H21 M27 22H44 M10 32V37 M16 32V37 M32 32V37 M38 32V37" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M10 15H18V20H10Z M7 25H19V29H7Z M29 25H41V29H29Z M34 13L35 16L39 16L36 18L37 21L34 19L31 21L32 18L29 16H33Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="32" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · BY</text>
+    <text x="80" y="92" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">明斯克</text>
+    <text x="80" y="110" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">车站双门</text>
+    <text x="80" y="130" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Мінск</text>
+  </g>
+</svg>

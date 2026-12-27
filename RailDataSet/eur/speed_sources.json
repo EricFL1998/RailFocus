@@ -1,0 +1,35 @@
+{
+  "source": "OpenStreetMap via QLever OSM Planet",
+  "attribution": "© OpenStreetMap contributors",
+  "license": "ODbL 1.0",
+  "license_url": "https://www.openstreetmap.org/copyright",
+  "endpoint": "https://qlever.dev/api/osm-planet",
+  "index": "OpenStreetMap, PBF from https://planet.openstreetmap.org/pbf/planet-261214.osm.pbf, converted to RDF TTL using osm2rdf, with the updates until 2026-12-25 23:00 UTC",
+  "files": {
+    "maxspeed": {
+      "file": "maxspeed.csv.gz",
+      "rows": 1294802,
+      "bytes": 5436716,
+      "fetched": "Sat, 26 Dec 2026 15:23:38 GMT",
+      "sha256": "286134f9433ebeea4b8005e6b05f9e9dd44385bf7d24efa0d323b79a3f78b96d",
+      "query": "PREFIX osmkey: <https://www.openstreetmap.org/wiki/Key:> SELECT ?way ?rail ?speed WHERE { ?way osmkey:railway ?rail ; osmkey:maxspeed ?speed . FILTER (STRSTARTS(STR(?way), \"https://www.openstreetmap.org/way/\")) }"
+    },
+    "maxspeed:forward": {
+      "file": "maxspeed_forward.csv.gz",
+      "rows": 17939,
+      "bytes": 96865,
+      "fetched": "Sat, 26 Dec 2026 15:24:29 GMT",
+      "sha256": "e3a209ce9f63bab77ccc9ae31937267410773b9addd5ff8681ea15d6d472576e",
+      "query": "PREFIX osmkey: <https://www.openstreetmap.org/wiki/Key:> SELECT ?way ?rail ?speed WHERE { ?way osmkey:railway ?rail ; osmkey:maxspeed:forward ?speed . FILTER (STRSTARTS(STR(?way), \"https://www.openstreetmap.org/way/\")) }"
+    },
+    "maxspeed:backward": {
+      "file": "maxspeed_backward.csv.gz",
+      "rows": 16614,
+      "bytes": 89907,
+      "fetched": "Sat, 26 Dec 2026 15:24:30 GMT",
+      "sha256": "382daf1fb77c11b66149832586b18e1769bbf944ff4f9a283b35b34acd296eb5",
+      "query": "PREFIX osmkey: <https://www.openstreetmap.org/wiki/Key:> SELECT ?way ?rail ?speed WHERE { ?way osmkey:railway ?rail ; osmkey:maxspeed:backward ?speed . FILTER (STRSTARTS(STR(?way), \"https://www.openstreetmap.org/way/\")) }"
+    }
+  },
+  "ways": 1313377
+}

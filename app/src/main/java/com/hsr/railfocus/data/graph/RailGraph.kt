@@ -117,7 +117,7 @@ class RailGraph @Inject constructor(
                     if (!needForward && !needReverse) continue
 
                     val distKm = edge.distanceKm ?: 0.0
-                    val maxSpeed = edge.maxSpeedKmh.coerceIn(60, 380)
+                    val maxSpeed = TrainSpeedModel.effectiveSpeedLimit(edge.maxSpeedKmh.toFloat()).toInt()
                     val dur = speedModel.computeTravelTimeMinutes(distKm.toFloat(), maxSpeed.toFloat())
                     val lineName = edge.lineName.orEmpty()
 

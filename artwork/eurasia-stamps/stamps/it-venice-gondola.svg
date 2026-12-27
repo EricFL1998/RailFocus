@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#244F7A" role="img" aria-label="威尼斯 · 水巷舟歌">
+  <title>威尼斯 · 水巷舟歌 · Venezia</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M10 5q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0Q150 10 155 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10Q150 150 150 155q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0Q10 150 5 150q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10Q10 10 10 5Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <rect x="14" y="14" width="132" height="132" rx="0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M14 34H146" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <circle cx="34" cy="60" r="3" fill="currentColor"/>
+    <path d="M24 69H44" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M28 74H40" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <circle cx="126" cy="60" r="3" fill="currentColor"/>
+    <path d="M116 69H136" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M120 74H132" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="14" y="88" width="132" height="26" rx="0" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="54.5" y="35.5" width="51" height="51" viewBox="0 0 48 48" color="#244F7A" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M8 26V13H18V26Z M9 13L13 4L17 13Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M7 13H19 M8 21H18 M13 16V18 M4 25L7 32 M4 28H9 M12 24H14 M33 23L25 24L22 20 M23 17L42 41 M6 42H17 M22 43H32" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M5 29Q23 36 45 26Q41 37 26 38Q11 39 5 29Z M28 31L30 21Q33 18 35 22L36 30L33 31L32 25L31 31Z M29 14H35V16Q32 21 29 16Z M26 13L28 10H35L38 13Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="24" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · IT</text>
+    <text x="80" y="101" font-size="18" font-weight="900" letter-spacing="0.5" fill="#FAF4E6" opacity="1">威尼斯</text>
+    <text x="80" y="123" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">水巷舟歌</text>
+    <text x="80" y="137" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Venezia</text>
+  </g>
+</svg>

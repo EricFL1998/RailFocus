@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#7B3E4F" role="img" aria-label="马德里 · 熊与莓树">
+  <title>马德里 · 熊与莓树 · Madrid</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M80 5Q111 19 148 15V73C148 127 138 136 80 155C22 136 12 127 12 73V15Q49 19 80 5Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M80 5Q111 19 148 15V73C148 127 138 136 80 155C22 136 12 127 12 73V15Q49 19 80 5Z" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="translate(80 80) scale(0.91) translate(-80 -80)"/>
+    <path d="M80 5Q111 19 148 15V42H12V15Q49 19 80 5Z" fill="currentColor"/>
+    <path d="M28 59H55" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M105 59H132" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M33 64H55" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M105 64H127" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M38 69H55" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M105 69H122" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M43 122H117" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+  </g>
+  <svg id="emblem" x="60" y="45" width="40" height="40" viewBox="0 0 48 48" color="#7B3E4F" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M19 15Q14 8 25 8Q29 1 35 7Q44 5 43 14Q47 22 37 23Q32 27 26 22Q18 24 19 15Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M3 43H44 M25 41Q31 34 30 24 M36 41Q32 35 33 24 M32 24L27 18 M32 24L38 18" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M6 42Q10 37 7 34Q3 34 5 30L6 29L9 21Q5 15 11 15L14 14L16 18L21 19L20 23L15 24L17 27L26 23L27 27L17 32L20 42H15L12 36L11 42Z M24 12a2 2 0 1 1 0 4a2 2 0 1 1 0-4Z M31 9a2 2 0 1 1 0 4a2 2 0 1 1 0-4Z M37 12a2 2 0 1 1 0 4a2 2 0 1 1 0-4Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="29" font-size="9" font-weight="700" letter-spacing="0.55" fill="#FAF4E6" opacity="1">铁道纪念 · ES</text>
+    <text x="80" y="96" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">马德里</text>
+    <text x="80" y="113" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">熊与莓树</text>
+    <text x="80" y="130" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Madrid</text>
+  </g>
+</svg>

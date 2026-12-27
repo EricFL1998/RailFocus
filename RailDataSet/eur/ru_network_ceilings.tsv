@@ -1,0 +1,12 @@
+country	city	mode	network_ceiling_kmh	evidence	source_date	reviewed_on	scope_zh	limitations_zh	context_url	source_url
+RU	Moscow	subway	80	operator_statement	2025-04-19	2026-12-26	莫斯科地铁运营方引述市交通负责人公布的全网最高许可速度	各区间许可速度不同。该上界不说明任何特定站对、方向或全线均可达到此速度。莫斯科中央环线、中央直径线、单轨和有轨电车不在此范围内。	https://riamo.ru/news/obschestvo/skorost-poezdov-metro-v-moskve-uvelichili-do-80-km-ch-na-ryade-uchastkov-xl/	https://mosmetro.ru/news/details/6701
+RU	Novosibirsk	subway		industry_explainer	2025-12-17	2026-12-26	新西伯利亚地铁官方频道转发的行业信号说明	说明提到绿灯下仍须按区间规定行驶且最高不超过 80 km/h。转发内容未列本市有效的运营命令，不能据此认定本地线路或站对限速。	https://t.me/arvtr_ru/2856	https://t.me/s/nskpodzemka?before=2114
+RU	Nizhny Novgorod	subway		historical_order_report	2015-11-25	2026-12-26	下诺夫哥罗德市报第 8 页引述当时地铁负责人命令	报道明确当时限速 80 km/h。未核实原命令的现行效力及后续延伸区段，保留为历史依据。		https://www.book-hall.ru/files/den-goroda/dg_94_01_merged_0.pdf#page=8
+RU	Saint Petersburg	subway		press_report	2026-07-03	2026-12-26	圣彼得堡市报对地铁运营部门的介绍	报道列出最高运行速度 80 km/h，未给出许可速度命令或适用区间。		https://spbvedomosti.ru/news/gorod/60-let-v-tonnelyakh-kak-rabotayut-klyuchevye-sluzhby-peterburgskogo-metropolitena/
+RU	Kazan	subway		press_report	2024-02-26	2026-12-26	喀山既有地铁运营概况	报道列出最高速度 80 km/h，未说明法定或运营许可上限。不能套用到在建第二线。		https://www.tatar-inform.ru/news/ten-vtoroi-vetki-cto-pokazali-minnixanovu-i-metsinu-na-stroike-kazanskogo-metro-5937099
+RU	Samara	subway		press_report	2012-05-18	2026-12-26	萨马拉市报第 4 页对地铁运营的报道	当时的报道列出最高运行速度 80 km/h，未给出当前许可限速或区间表。		https://sgpress.ru/allfiles/24872.pdf#page=4
+RU	Yekaterinburg	subway		press_comparison	2022-12-01	2026-12-26	媒体对叶卡捷琳堡与新西伯利亚地铁的横向比较	比较所用最高速度 80 km/h 未附运营命令，不能认定为线路许可上限。		https://newslab.ru/article/1144150
+RU		subway		section_rule	2018-12-21	2026-12-26	俄罗斯交通部第 468 号地铁示范运营规程第 11 条	按区间许可速度和信号行驶。本条不提供全国统一的数值上限。		https://bazanpa.ru/mintrans-rossii-prikaz-n468-ot21122018-h4363053/
+RU		tram		section_rule	2001-11-30	2026-12-26	俄罗斯交通部 АН-103-р 有轨电车技术运营规程第 4.4 节	由地面电车运营机构逐区间设置。特定车型、曲线、坡度和道岔的条件限速不能覆盖整条线路。该历史文本仅用于核对规则范围。		https://meganorm.ru/mega_doc/norm/akt_forma/0/pravila_tekhnicheskoy_ekspluatatsii_tramvaya_utv.html
+RU	Moscow	tram		operator_training		2026-12-26	莫斯科地铁网站有轨电车驾驶员培训材料第 2.5 节	区间最高速度由运营机构确定。培训材料未列全网统一上限或当前各站对限速，未核实出版日期。		https://sop.mosmetro.ru/wp-content/uploads/2022/03/TK-voditeli-tramvai-2.pdf#page=16
+RU	Volgograd	light_rail		restriction_lifted	2026-03-02	2026-12-26	伏尔加格勒市政府对快速有轨电车地面段的公告	公告说明限速已于 2026 年 3 月 1 日解除。文中 30 和 50 km/h 为调整前后平均运行速度，不能作为当前限速。		https://volgadmin.ru/d/branches/smi/news/i29760

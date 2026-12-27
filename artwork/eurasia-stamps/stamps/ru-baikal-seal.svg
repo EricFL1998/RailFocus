@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#265C45" role="img" aria-label="伊尔库茨克 · 贝湖海豹">
+  <title>伊尔库茨克 · 贝湖海豹 · Иркутск</title>
+  <g id="frame" stroke-linejoin="round">
+    <circle cx="80" cy="80" r="75" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <circle cx="80" cy="80" r="67" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" stroke-dasharray="3.2 2"/>
+    <path d="M33 120H127" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+  </g>
+  <svg id="emblem" x="60.5" y="40.5" width="39" height="39" viewBox="0 0 48 48" color="#265C45" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M7 35C5 20 13 10 24 10C35 10 43 20 41 35Q34 32 24 36Q14 32 7 35Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M3 42Q8 39 13 42T23 42T33 42T43 42 M3 28L15 30 M4 34L15 32 M45 28L33 30 M44 34L33 32 M24 28Q19 33 18 30 M24 28Q29 33 30 30 M4 16L11 6L16 9 M32 9L37 6L44 16" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M15 18a3 3 0 1 1 0 6a3 3 0 1 1 0-6Z M33 18a3 3 0 1 1 0 6a3 3 0 1 1 0-6Z M19 24Q24 22 29 24L24 29Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="32" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · RU</text>
+    <text x="80" y="92" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">伊尔库茨克</text>
+    <text x="80" y="110" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">贝湖海豹</text>
+    <text x="80" y="130" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Иркутск</text>
+  </g>
+</svg>

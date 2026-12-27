@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#265C45" role="img" aria-label="阿姆斯特丹 · 运河山墙">
+  <title>阿姆斯特丹 · 运河山墙 · Amsterdam</title>
+  <g id="frame" stroke-linejoin="round">
+    <ellipse cx="80" cy="80" rx="76" ry="67" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <ellipse cx="80" cy="80" rx="69" ry="60" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 55q5-4 10 0t10 0 M130 55q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 62q5-4 10 0t10 0 M130 62q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 69q5-4 10 0t10 0 M130 69q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="43" y="114" width="74" height="16" rx="8" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="63" y="42" width="34" height="34" viewBox="0 0 48 48" color="#265C45" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M5 36V19L11 12L17 19V14H20V9H22V5H27V9H30V14H32V18Q38 6 44 18V36Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M17 19V36 M32 18V36 M9 22H13 M9 27H13 M22 16H27 M22 21H27 M36 21H40 M36 26H40 M4 42Q9 39 14 42T24 42T34 42T44 42" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M8 31H14V36H8Z M21 36V29Q24 23 28 29V36Z M36 30H40V36H36Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="35" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · NL</text>
+    <text x="80" y="87" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">阿姆斯特丹</text>
+    <text x="80" y="104" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">运河山墙</text>
+    <text x="80" y="122" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="#FAF4E6" opacity="1" id="local-name" font-family="Arial, sans-serif">Amsterdam</text>
+  </g>
+</svg>

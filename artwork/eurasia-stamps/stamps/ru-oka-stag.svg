@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#6D4C2F" role="img" aria-label="下诺夫哥罗德 · 双河赤鹿">
+  <title>下诺夫哥罗德 · 双河赤鹿 · Нижний Новгород</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M10 5q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0Q150 10 155 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10Q150 150 150 155q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0Q10 150 5 150q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10Q10 10 10 5Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <rect x="14" y="14" width="132" height="132" rx="0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M14 34H146" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <circle cx="34" cy="60" r="3" fill="currentColor"/>
+    <path d="M24 69H44" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M28 74H40" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <circle cx="126" cy="60" r="3" fill="currentColor"/>
+    <path d="M116 69H136" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M120 74H132" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="14" y="88" width="132" height="26" rx="0" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="54.5" y="35.5" width="51" height="51" viewBox="0 0 48 48" color="#6D4C2F" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M15 22L24 20L33 22L30 36L24 43L18 36Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M21 21Q19 12 11 12Q5 12 4 6 M12 12L10 4 M18 16L17 7 M27 21Q29 12 37 12Q43 12 44 6 M36 12L38 4 M30 16L31 7 M19 27L21 29 M29 27L27 29" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M16 23Q11 16 3 17Q6 26 16 26Z M32 23Q37 16 45 17Q42 26 32 26Z M20 34H28L24 39Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="24" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · RU</text>
+    <text x="80" y="101" font-size="18" font-weight="900" letter-spacing="0.5" fill="#FAF4E6" opacity="1">下诺夫哥罗德</text>
+    <text x="80" y="123" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">双河赤鹿</text>
+    <text x="80" y="137" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Нижний Новгород</text>
+  </g>
+</svg>

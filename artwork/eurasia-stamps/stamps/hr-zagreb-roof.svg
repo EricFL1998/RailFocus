@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#7B3E4F" role="img" aria-label="萨格勒布 · 彩瓦棋纹">
+  <title>萨格勒布 · 彩瓦棋纹 · Zagreb</title>
+  <g id="frame" stroke-linejoin="round">
+    <rect x="5" y="5" width="150" height="150" rx="22" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <rect x="13" y="13" width="134" height="134" rx="16" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M16 34H144" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M16 126H144" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+  </g>
+  <svg id="emblem" x="58" y="37" width="44" height="44" viewBox="0 0 48 48" color="#7B3E4F" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M6 39V17H15V24L22 17H35L44 32H39V39Z M16 32L24 18L32 32Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M4 43H44 M10.5 4V8 M10.5 21V24 M32 32H44 M36 28H40" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M4 17Q2 13 8 10L10.5 6L13 10Q19 13 17 17Z M8 28H13V39H8Z M21 39V36Q24 32 27 36V39Z M22 22H26V26H22Z M18 26H22V30H18Z M26 26H30V30H26Z M29 18H33V22H29Z M33 22H37V26H33Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="23" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">★ 铁道纪念 · HR ★</text>
+    <text x="80" y="92" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">萨格勒布</text>
+    <text x="80" y="112" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">彩瓦棋纹</text>
+    <text x="80" y="137" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Zagreb</text>
+  </g>
+</svg>

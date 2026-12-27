@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#244F7A" role="img" aria-label="圣彼得堡 · 涅瓦开桥">
+  <title>圣彼得堡 · 涅瓦开桥 · Санкт-Петербург</title>
+  <g id="frame" stroke-linejoin="round">
+    <ellipse cx="80" cy="80" rx="76" ry="67" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <ellipse cx="80" cy="80" rx="69" ry="60" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 55q5-4 10 0t10 0 M130 55q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 62q5-4 10 0t10 0 M130 62q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 69q5-4 10 0t10 0 M130 69q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="43" y="114" width="74" height="16" rx="8" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="63" y="42" width="34" height="34" viewBox="0 0 48 48" color="#244F7A" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M4 31L16 12L19 15L11 31Z M44 31L32 12L29 15L37 31Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M24 4V13 M5 42Q10 38 15 42T25 42T35 42T45 42 M15 35H33 M4 13Q7 9 10 13Q11 8 15 8" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M20 31L21 22L23 19L22 16L24 10L26 16L25 19L27 22L28 31Z M3 30H13V35H3Z M35 30H45V35H35Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="35" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · RU</text>
+    <text x="80" y="87" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">圣彼得堡</text>
+    <text x="80" y="104" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">涅瓦开桥</text>
+    <text x="80" y="122" font-size="7.56915" font-weight="700" letter-spacing="0.12" fill="#FAF4E6" opacity="1" id="local-name" font-family="Arial, sans-serif">Санкт-Петербург</text>
+  </g>
+</svg>

@@ -1,0 +1,31 @@
+{
+  "sources": {
+    "sncf_nominal": {
+      "source": "SNCF Réseau, Vitesse maximale nominale sur ligne",
+      "license": "ODbL 1.0",
+      "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+      "field": "v_max (km/h), nominal line-section maximum",
+      "url": "https://ressources.data.sncf.com/explore/dataset/vitesse-maximale-nominale-sur-ligne/",
+      "download": "https://ressources.data.sncf.com/api/explore/v2.1/catalog/datasets/vitesse-maximale-nominale-sur-ligne/exports/geojson",
+      "sha256": "b16d339e1e39f801aadaeda68cb15d2ffecfba30f6b513a3f47e29b335936c0b"
+    },
+    "fintraffic": {
+      "source": "Fintraffic / digitraffic.fi, Infra-API, revision 16684",
+      "url": "https://rata.digitraffic.fi/infra-api/0.8/16684/nopeusrajoitusalueet.geojson?srsName=epsg%3A4326&time=2026-12-22T22%3A00%3A00Z/2026-12-22T22%3A00%3A00Z",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "cd18f57ee0edfa98acc42014b59a4d27bbf2e836fefabb1c483b41bf02eb3fca"
+    }
+  },
+  "comparison": {
+    "sncf_nominal": {
+      "agree": 2958,
+      "new": 50,
+      "disagree": 597
+    },
+    "fintraffic": {
+      "agree": 984,
+      "disagree": 38,
+      "new": 3
+    }
+  }
+}

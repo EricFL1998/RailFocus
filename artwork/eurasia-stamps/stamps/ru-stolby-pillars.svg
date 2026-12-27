@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#265C45" role="img" aria-label="克拉斯诺亚尔斯克 · 石柱松涛">
+  <title>克拉斯诺亚尔斯克 · 石柱松涛 · Красноярск</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M13 20H147Q156 20 156 29V102A8 8 0 0 0 156 118V131Q156 140 147 140H13Q4 140 4 131V118A8 8 0 0 0 4 102V29Q4 20 13 20Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M4 47H156" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M68 53V104" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M15 110H145" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" stroke-dasharray="3.2 2"/>
+    <circle cx="25" cy="125" r="3" fill="currentColor"/>
+    <circle cx="135" cy="125" r="3" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="14.5" y="51.5" width="51" height="51" viewBox="0 0 48 48" color="#265C45" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M9 42L13 28L15 12L21 6L26 9L28 25L32 15L37 13L40 19L39 28L44 42Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M3 42H45 M20 14L18 26 M28 25L24 37 M35 23L33 32 M8 37V42" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M8 16L3 26H6L2 32H5L2 38H14L11 32H14L10 26H13Z M29 42L38 33L44 42Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="107" y="66" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · RU</text>
+    <text x="80" y="34" font-size="14.5" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">克拉斯诺亚尔斯克</text>
+    <text x="107" y="90" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">石柱松涛</text>
+    <text x="80" y="125" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Красноярск</text>
+  </g>
+</svg>

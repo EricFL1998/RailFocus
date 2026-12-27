@@ -1,0 +1,5 @@
+numpy==2.5.5
+scipy==1.18.1
+pyarrow==27.0.0
+shapely==2.2.0
+requests==2.34.2

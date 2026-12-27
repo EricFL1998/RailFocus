@@ -1,0 +1,25 @@
+operator	line	stations	pairs	source
+えちごトキめき鉄道	妙高はねうまライン	新井,二本木,関山	新井>二本木,二本木>関山	https://www.echigo-tokimeki.co.jp/userfiles/elfinder/information/fare01_20251001.pdf#page=1
+一畑電車	北松江線	一畑口,伊野灘,園	伊野灘>一畑口,一畑口>園	https://railway.ichibata.co.jp/operate/timetable/list/
+京王電鉄	京王線	新宿,幡ヶ谷,笹塚	新宿>笹塚,笹塚>幡ヶ谷	https://www.keio.co.jp/train/station/ko04_sasazuka/
+伊予鉄道	城南線	本町一丁目,西堀端,南堀端	本町一丁目>南堀端,南堀端>西堀端	https://www.iyotetsu.co.jp/railbus/timetable/map/tram.pdf https://raillab.jp/station/9790
+名古屋鉄道	三河線	知立,三河知立,重原	三河知立>知立,知立>重原	https://www.meitetsu.co.jp/train/station_info/line04/ https://www.meitetsu.co.jp/train/station_info/line05/
+名古屋鉄道	広見線	明智,日本ライン今渡,新可児	明智>新可児,新可児>日本ライン今渡	https://www.meitetsu.co.jp/train/station_info/line13/
+富山地方鉄道	本線	新宮川,上市,新相ノ木	新宮川>上市,上市>新相ノ木	https://ekitan.com/sta-info/station/6228/railway-map
+小田急箱根	鉄道線	宮ノ下,大平台,塔ノ沢	宮ノ下>大平台,大平台>塔ノ沢	https://www.hakonenavi.jp/hakone-tozan/
+小田急電鉄	江ノ島線	藤沢本町,藤沢,本鵠沼	藤沢本町>藤沢,藤沢>本鵠沼	https://www.odakyu.jp/station/fujisawa/
+山万	ユーカリが丘線	女子大,井野,公園	井野>公園,公園>女子大	https://yamaman.co.jp/data/pdf/news/369676676.pdf#page=4
+広島電鉄	宇品線	紙屋町西,紙屋町東,本通	紙屋町西>本通,本通>紙屋町東	https://www.hiroden.co.jp/train/route-guide/route-distance.html
+広島電鉄	皆実線	段原一丁目,比治山下,松川町	段原一丁目>比治山下,比治山下>松川町	https://www.hiroden.co.jp/train/route-guide/route-distance.html
+東京都	12号線大江戸線	新宿西口,都庁前,新宿	新宿西口>都庁前,都庁前>新宿	https://www.kotsu.metro.tokyo.jp/subway/stations/tochomae.html
+東武鉄道	小泉線	竜舞,小泉町,東小泉	竜舞>東小泉,東小泉>小泉町	https://www.tobu.co.jp/railway/guide/line/koizumi_line.html
+東武鉄道	東上本線	柳瀬川,志木,朝霞台	柳瀬川>志木,志木>朝霞台	https://www.tobu.co.jp/railway/guide/line/tojo_line.html
+東武鉄道	野田線	豊四季,柏,新柏	豊四季>柏,柏>新柏	https://www.tobu.co.jp/railway/guide/line/noda_line.html
+松浦鉄道	西九州線	東山代,伊万里,川東	東山代>伊万里,伊万里>川東	https://matutetu.com/files/libs/6621/202612181238007095.pdf#page=68
+神戸新交通	ポートアイランド線	市民広場,南公園,医療センター	南公園>市民広場,市民広場>医療センター	https://www.knt-liner.co.jp/station/805/
+福井鉄道	福武線	福井城址大名町,福井駅,足羽山公園口	福井駅>福井城址大名町,福井城址大名町>足羽山公園口	https://fukutetsu.jp/train/timetable_stationDetail.php?day=heijitsu&no=9&route=kudari&station=f20
+西武鉄道	池袋線	東飯能,飯能,元加治	東飯能>飯能,飯能>元加治	https://www.seiburailway.jp/railway/station/hanno/
+豊橋鉄道	東田本線	井原,赤岩口,運動公園前	赤岩口>井原,井原>運動公園前	https://www.toyotetsu.com/shinaisen/timetable.html
+近畿日本鉄道	橿原線	新ノ口,大和八木,八木西口	新ノ口>大和八木,大和八木>八木西口	https://www.kintetsu.co.jp/railway/rosen/stop.pdf#page=1
+養老鉄道	養老線	室,大垣,西大垣	室>大垣,大垣>西大垣	https://www.yororailway.co.jp/file/unchin.pdf#page=1
+鹿児島市	第一期線	天文館通,高見馬場,甲東中学校前	天文館通>高見馬場,高見馬場>甲東中学校前	https://www.kotsu-city-kagoshima.jp/wp/wp-content/uploads/2026/10/3d25be19466da0ebf376d919e6bc584e.pdf#page=75

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#6D4C2F" role="img" aria-label="丹尼洛夫 · 车轮棋格">
+  <title>丹尼洛夫 · 车轮棋格 · Данилов</title>
+  <g id="frame" stroke-linejoin="round">
+    <rect x="4" y="39" width="152" height="82" rx="0" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <rect x="4" y="39" width="57" height="61" rx="0" fill="currentColor"/>
+    <path d="M65 69H147" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M5 100H155" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M61 100V121" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <circle cx="72" cy="111" r="1.5" fill="currentColor"/>
+    <circle cx="148" cy="111" r="1.5" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="9.5" y="45.5" width="47" height="47" viewBox="0 0 48 48" color="#FAF4E6" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M6 6H42V27Q42 37 24 44Q6 37 6 27Z M24 19a9 9 0 1 1 0 18a9 9 0 1 1 0-18Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M6 16H42 M24 19V37 M15 28H33 M18 22L30 34 M18 34L30 22" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M6 6H12V11H6Z M12 11H18V16H12Z M18 6H24V11H18Z M24 11H30V16H24Z M30 6H36V11H30Z M36 11H42V16H36Z M24 25a3 3 0 1 1 0 6a3 3 0 1 1 0-6Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="107" y="55" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · RU</text>
+    <text x="107" y="81" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">丹尼洛夫</text>
+    <text x="35" y="111" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">车轮棋格</text>
+    <text x="110" y="111" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Данилов</text>
+  </g>
+</svg>

@@ -1,0 +1,101 @@
+﻿group	country	city	local	place	station	station_id	motif	emblem	shape	ink	file	station_alt	station_alt_id
+俄罗斯	RU	莫斯科	Москва	Moscow	Москва-Пассажирская-Ярославская	EU-N473887668	红场彩顶	MOSCOW_DOMES	STATION_ARCH	#B5332E	stamps/ru-moscow-domes.svg	Москва-Пассажирская	EU-N26999673
+俄罗斯	RU	圣彼得堡	Санкт-Петербург	Saint Petersburg	Санкт-Петербург-Главный	EU-N21596808	涅瓦开桥	NEVA_DRAWBRIDGE	OVAL	#244F7A	stamps/ru-neva-drawbridge.svg		
+俄罗斯	RU	喀山	Казань	Kazan	Казань-Пассажирская	EU-N4795178533	蓝穹新月	KUL_SHARIF_MOSQUE	ROSETTE	#265C45	stamps/ru-kul-sharif-mosque.svg		
+俄罗斯	RU	下诺夫哥罗德	Нижний Новгород	Nizhniy Novgorod	Нижний Новгород-Московский	EU-N5691037820	双河赤鹿	OKA_STAG	POSTAGE	#6D4C2F	stamps/ru-oka-stag.svg		
+俄罗斯	RU	叶卡捷琳堡	Екатеринбург	Yekaterinburg	Екатеринбург-Пассажирский	EU-N4795178525	乌拉尔塔	URAL_WHITE_TOWER	SHIELD	#7B3E4F	stamps/ru-ural-white-tower.svg		
+俄罗斯	RU	新西伯利亚	Новосибирск	Novosibirsk	Новосибирск-Главный	EU-N4008724786	穹顶剧院	NOVOSIBIRSK_OPERA	TICKET_STUB	#244F7A	stamps/ru-novosibirsk-opera.svg		
+俄罗斯	RU	伊尔库茨克	Иркутск	Irkutsk	Иркутск-Пассажирский	EU-N5691045840	贝湖海豹	BAIKAL_SEAL	ROUND	#265C45	stamps/ru-baikal-seal.svg		
+俄罗斯	RU	符拉迪沃斯托克	Владивосток	Vladivostok	Владивосток	EU-N3965162817	金角帆桥	GOLDEN_HORN_BRIDGE	RAIL_SIGN	#B5332E	stamps/ru-golden-horn-bridge.svg		
+俄罗斯	RU	雅罗斯拉夫尔	Ярославль	Yaroslavl	Ярославль-Главный	EU-N4016637106	古城执斧	YAROSLAVL_BEAR	OCTAGON	#7B3E4F	stamps/ru-yaroslavl-bear.svg		
+俄罗斯	RU	丹尼洛夫	Данилов	Danilov	Данилов	EU-N3991184639	车轮棋格	DANILOV_WHEEL	STATION_PLATE	#6D4C2F	stamps/ru-danilov-wheel.svg		
+俄罗斯	RU	布伊	Буй	Buy	Буй	EU-N3991184633	河湾浮标	BUY_RIVER_BUOY	POSTAGE	#265C45	stamps/ru-buy-river-buoy.svg		
+俄罗斯	RU	基洛夫	Киров	Kirov	Киров-Пассажирский	EU-N5691045827	彩陶小马	VYATKA_TOY_HORSE	TICKET_RECT	#B5332E	stamps/ru-vyatka-toy-horse.svg		
+俄罗斯	RU	彼尔姆	Пермь	Perm	Пермь II	EU-N5302483129	盐城大耳	PERM_SALTY_EARS	OVAL	#7B3E4F	stamps/ru-perm-salty-ears.svg		
+俄罗斯	RU	秋明	Тюмень	Tyumen	Тюмень	EU-N4074554109	木窗花影	TYUMEN_SHUTTERS	ROSETTE	#244F7A	stamps/ru-tyumen-shutters.svg		
+俄罗斯	RU	鄂木斯克	Омск	Omsk	Омск-Пассажирский	EU-N3885197834	塔拉古门	OMSK_TARA_GATE	STATION_ARCH	#6D4C2F	stamps/ru-omsk-tara-gate.svg		
+俄罗斯	RU	克拉斯诺亚尔斯克	Красноярск	Krasnoyarsk	Красноярск	EU-N4535206674	石柱松涛	STOLBY_PILLARS	TICKET_STUB	#265C45	stamps/ru-stolby-pillars.svg		
+俄罗斯	RU	乌兰乌德	Улан-Удэ	Ulan-Ude	Улан-Удэ	EU-N3267692682	草原梵音	IVOLGINSKY_DATSAN	SHIELD	#B5332E	stamps/ru-ivolginsky-datsan.svg		
+俄罗斯	RU	赤塔	Чита	Chita	Чита II	EU-N2807718418	林海汽笛	CHITA_FOREST_TRAIN	RAIL_SIGN	#7B3E4F	stamps/ru-chita-forest-train.svg		
+俄罗斯	RU	别洛戈尔斯克	Белогорск	Belogorsk	Белогорск	EU-N3965162813	麦野铁轨	BELOGORSK_WHEAT	POSTAGE	#244F7A	stamps/ru-belogorsk-wheat.svg		
+俄罗斯	RU	哈巴罗夫斯克	Хабаровск	Khabarovsk	Хабаровск I	EU-N5691045862	远东虎啸	AMUR_TIGER	TICKET_RECT	#6D4C2F	stamps/ru-amur-tiger.svg		
+俄罗斯	RU	索契	Сочи	Sochi	Сочи	EU-N6418280615	雪岭棕影	SOCHI_PALM	OVAL	#265C45	stamps/ru-sochi-palm.svg		
+俄罗斯	RU	伏尔加格勒	Волгоград	Volgograd	Волгоград I	EU-N6429297365	高岗长剑	MAMAYEV_SWORD	OCTAGON	#B5332E	stamps/ru-mamayev-sword.svg		
+俄罗斯	RU	萨马拉	Самара	Samara	Самара	EU-N457012018	联盟升空	SAMARA_SOYUZ	ROSETTE	#7B3E4F	stamps/ru-samara-soyuz.svg		
+俄罗斯	RU	摩尔曼斯克	Мурманск	Murmansk	Мурманск	EU-N11432212900	极光破冰	ARCTIC_ICEBREAKER	ROUND	#244F7A	stamps/ru-arctic-icebreaker.svg		
+俄罗斯	RU	加里宁格勒	Калининград	Kaliningrad	Калининград-Пассажирский	EU-N2012751811	岛上钟楼	KNEIPHOFER_CATHEDRAL	STATION_ARCH	#6D4C2F	stamps/ru-kneiphofer-cathedral.svg		
+俄罗斯	RU	乌法	Уфа	Ufa	Уфа	EU-N4074554112	七星花笛	UFA_KURAI	STATION_PLATE	#265C45	stamps/ru-ufa-kurai.svg		
+俄罗斯	RU	车里雅宾斯克	Челябинск	Chelyabinsk	Челябинск-Главный	EU-N4074554082	钢城炉火	URAL_FORGE	SHIELD	#244F7A	stamps/ru-ural-forge.svg		
+俄罗斯	RU	顿河畔罗斯托夫	Ростов-на-Дону	Rostov-on-Don	Ростов-Главный	EU-N6439711033	顿河骏马	DON_HORSE	TICKET_STUB	#B5332E	stamps/ru-don-horse.svg		
+西欧	FR	巴黎	Paris	Paris	Paris Gare du Nord	EU-N3090733718	塞纳铁塔	EIFFEL_TOWER	POSTAGE	#244F7A	stamps/fr-eiffel-tower.svg		
+西欧	GB	伦敦	London	London	London St. Pancras International	EU-N3662847634	雾都钟声	BIG_BEN	SHIELD	#B5332E	stamps/gb-big-ben.svg		
+西欧	DE	柏林	Berlin	Berlin	Berlin Hauptbahnhof	EU-N3856100103	四马城门	BRANDENBURG_GATE	OCTAGON	#6D4C2F	stamps/de-brandenburg-gate.svg		
+西欧	NL	阿姆斯特丹	Amsterdam	Amsterdam	Amsterdam Centraal	EU-N4290854847	运河山墙	AMSTERDAM_GABLES	OVAL	#265C45	stamps/nl-amsterdam-gables.svg		
+西欧	BE	布鲁塞尔	Bruxelles	Brussels	Bruxelles-Midi - Brussel-Zuid	EU-N17401552	原子九球	BRUSSELS_ATOMIUM	ROSETTE	#7B3E4F	stamps/be-brussels-atomium.svg		
+西欧	BE	安特卫普	Antwerpen	Antwerp	Antwerpen-Centraal	EU-N348421822	穹顶车站	ANTWERP_CENTRAL	STATION_ARCH	#244F7A	stamps/be-antwerp-central.svg		
+西欧	NL	鹿特丹	Rotterdam	Rotterdam	Rotterdam Centraal	EU-N4048801967	白天鹅桥	ERASMUS_BRIDGE	STATION_PLATE	#B5332E	stamps/nl-erasmus-bridge.svg		
+西欧	LU	卢森堡	Luxembourg	Luxembourg	Luxembourg	EU-N3964570119	峡谷石桥	ADOLPHE_BRIDGE	TICKET_STUB	#265C45	stamps/lu-adolphe-bridge.svg		
+西欧	DE	汉堡	Hamburg	Hamburg	Hamburg Hauptbahnhof	EU-N1680910488	易北琴声	ELBE_PHILHARMONIC	RAIL_SIGN	#244F7A	stamps/de-elbe-philharmonic.svg		
+西欧	DE	慕尼黑	München	Munich	München Hauptbahnhof	EU-N2470201868	巴伐麦香	BAVARIAN_PRETZEL	ROUND	#7B3E4F	stamps/de-bavarian-pretzel.svg		
+西欧	DE	科隆	Köln	Köln	Köln Hauptbahnhof	EU-N2399559029	莱茵双塔	COLOGNE_CATHEDRAL	STATION_ARCH	#6D4C2F	stamps/de-cologne-cathedral.svg		
+西欧	DE	法兰克福	Frankfurt am Main	Frankfurt am Main	Frankfurt (Main) Hauptbahnhof	EU-N205364328	美因云端	MAIN_SKYLINE	TICKET_RECT	#265C45	stamps/de-main-skyline.svg		
+西欧	DE	斯图加特	Stuttgart	Stuttgart	Stuttgart Hauptbahnhof	EU-N1635698272	骏马昂首	STUTTGART_STEED	SHIELD	#B5332E	stamps/de-stuttgart-steed.svg		
+西欧	FR	斯特拉斯堡	Strasbourg	Strasbourg	Strasbourg	EU-N3069229440	白鹳归巢	ALSACE_STORK	ROSETTE	#244F7A	stamps/fr-alsace-stork.svg		
+西欧	FR	里昂	Lyon	Lyon	Lyon Part-Dieu	EU-N4290857016	双河雄狮	LYON_LION	TICKET_STUB	#6D4C2F	stamps/fr-lyon-lion.svg		
+西欧	FR	马赛	Marseille	Marseille	Marseille Saint-Charles	EU-N4290857022	旧港风帆	MARSEILLE_HARBOUR	OVAL	#244F7A	stamps/fr-marseille-harbour.svg		
+西欧	FR	波尔多	Bordeaux	Bordeaux	Bordeaux-Saint-Jean	EU-N5615156624	葡园秋实	BORDEAUX_GRAPES	ROUND	#7B3E4F	stamps/fr-bordeaux-grapes.svg		
+西欧	GB	爱丁堡	Edinburgh	Edinburgh	Edinburgh Waverley	EU-N7149998196	岩巅古堡	EDINBURGH_CASTLE	POSTAGE	#265C45	stamps/gb-edinburgh-castle.svg		
+西欧	GB	格拉斯哥	Glasgow	Glasgow	Glasgow Central	EU-N6099806145	河畔巨臂	CLYDE_CRANE	RAIL_SIGN	#6D4C2F	stamps/gb-clyde-crane.svg		
+西欧	GB	曼彻斯特	Manchester	Manchester	Manchester Piccadilly	EU-N5064005964	工蜂之城	MANCHESTER_BEE	ROSETTE	#B5332E	stamps/gb-manchester-bee.svg		
+西欧	GB	利物浦	Liverpool	Liverpool	Liverpool Lime Street	EU-N6960405293	默河神鸟	LIVER_BIRD	STATION_PLATE	#7B3E4F	stamps/gb-liver-bird.svg		
+西欧	IE	都柏林	Dublin	Dublin	Dublin Connolly	EU-N7198337980	竖琴清音	CELTIC_HARP	OCTAGON	#265C45	stamps/ie-celtic-harp.svg		
+北欧与波罗的海	DK	哥本哈根	København	Copenhagen	Københavns Hovedbanegård	EU-N3739700410	王都单车	COPENHAGEN_BICYCLE	ROSETTE	#B5332E	stamps/dk-copenhagen-bicycle.svg		
+北欧与波罗的海	SE	斯德哥尔摩	Stockholm	Stockholm	Stockholm Central	EU-N25948183	水城金冠	STOCKHOLM_CITY_HALL	SHIELD	#244F7A	stamps/se-stockholm-city-hall.svg		
+北欧与波罗的海	NO	奥斯陆	Oslo	Oslo	Oslo S	EU-N660921	峡湾长船	OSLO_LONGSHIP	TICKET_STUB	#265C45	stamps/no-oslo-longship.svg		
+北欧与波罗的海	FI	赫尔辛基	Helsinki	Helsinki	Helsinki	EU-N25474663	石人擎灯	HELSINKI_LANTERN_BEARERS	STATION_ARCH	#6D4C2F	stamps/fi-helsinki-lantern-bearers.svg		
+北欧与波罗的海	FI	奥卢	Oulu	Oulu	Oulu	EU-N205329095	松林极光	OULU_AURORA	ROUND	#7B3E4F	stamps/fi-oulu-aurora.svg		
+北欧与波罗的海	EE	塔林	Tallinn	Tallinn	Tallinn	EU-N650927310	红顶城垣	TALLINN_RAMPARTS	POSTAGE	#B5332E	stamps/ee-tallinn-ramparts.svg		
+北欧与波罗的海	LV	里加	Rīga	Riga	Rīgas Centrālā stacija	EU-N7799405223	阶梯山墙	RIGA_GABLE	OCTAGON	#6D4C2F	stamps/lv-riga-gable.svg		
+北欧与波罗的海	LT	维尔纽斯	Vilnius	Vilnius	Vilnius	EU-N6624987344	气球越塔	VILNIUS_BALLOON	OVAL	#244F7A	stamps/lt-vilnius-balloon.svg		
+中东欧	AT	维也纳	Wien	Vienna	Wien Hauptbahnhof	EU-N1839787470	金厅弦韵	VIENNA_VIOLIN	ROSETTE	#7B3E4F	stamps/at-vienna-violin.svg		
+中东欧	CH	苏黎世	Zürich	Zürich	Zürich Hauptbahnhof	EU-N1236383343	河岸双塔	GROSSMUNSTER_TOWERS	RAIL_SIGN	#244F7A	stamps/ch-grossmunster-towers.svg		
+中东欧	CH	伯尔尼	Bern	Bern	Bern	EU-N3081154349	古城报时	BERN_CLOCK_TOWER	SHIELD	#6D4C2F	stamps/ch-bern-clock-tower.svg		
+中东欧	CH	日内瓦	Genève	Geneva	Genève	EU-N4890696636	莱芒飞泉	GENEVA_JET	OVAL	#265C45	stamps/ch-geneva-jet.svg		
+中东欧	CH	卢塞恩	Luzern	Luzern	Luzern	EU-N2051794005	木桥水塔	LUCERNE_CHAPEL_BRIDGE	POSTAGE	#B5332E	stamps/ch-lucerne-chapel-bridge.svg		
+中东欧	AT	萨尔茨堡	Salzburg	Salzburg	Salzburg Hauptbahnhof	EU-N302097253	乐声古堡	SALZBURG_FORTRESS	STATION_PLATE	#7B3E4F	stamps/at-salzburg-fortress.svg		
+中东欧	AT	因斯布鲁克	Innsbruck	Innsbruck	Innsbruck Hauptbahnhof	EU-N337863237	雪峰飞台	INNSBRUCK_SKI_JUMP	TICKET_STUB	#244F7A	stamps/at-innsbruck-ski-jump.svg		
+中东欧	CZ	布拉格	Praha	Prague	Praha hlavní nádraží	EU-N3134751791	星盘时钟	PRAGUE_ORLOJ	ROUND	#6D4C2F	stamps/cz-prague-orloj.svg		
+中东欧	HU	布达佩斯	Budapest	Budapest	Budapest-Keleti	EU-N3141893115	多瑙穹顶	DANUBE_PARLIAMENT	STATION_ARCH	#7B3E4F	stamps/hu-danube-parliament.svg		
+中东欧	PL	华沙	Warszawa	Warsaw	Warszawa Centralna	EU-N9814916146	持剑人鱼	WARSAW_MERMAID	SHIELD	#B5332E	stamps/pl-warsaw-mermaid.svg		
+中东欧	PL	克拉科夫	Kraków	Kraków	Kraków Główny	EU-N206270454	布市长廊	KRAKOW_CLOTH_HALL	TICKET_RECT	#265C45	stamps/pl-krakow-cloth-hall.svg		
+中东欧	PL	格但斯克	Gdańsk	Gdańsk	Gdańsk Główny	EU-N3784638270	古港吊机	GDANSK_CRANE	RAIL_SIGN	#244F7A	stamps/pl-gdansk-crane.svg		
+中东欧	SK	布拉迪斯拉发	Bratislava	Bratislava	Bratislava hlavná stanica	EU-N3350963359	四塔山城	BRATISLAVA_CASTLE	POSTAGE	#7B3E4F	stamps/sk-bratislava-castle.svg		
+中东欧	BY	明斯克	Мінск	Minsk	Мінск-Пасажырскі	EU-N27184541	车站双门	MINSK_STATION_GATES	OCTAGON	#6D4C2F	stamps/by-minsk-station-gates.svg		
+中东欧	UA	基辅	Київ	Kyiv	Київ-Пасажирський	EU-N2644051429	金门晨曦	KYIV_GOLDEN_GATE	ROSETTE	#244F7A	stamps/ua-kyiv-golden-gate.svg		
+中东欧	UA	利沃夫	Львів	Lviv	Львів-Головний	EU-N9543603568	雄狮城徽	LVIV_LION	SHIELD	#B5332E	stamps/ua-lviv-lion.svg		
+中东欧	MD	基希讷乌	Chișinău	Chisinau	Chișinău	EU-N415964911	凯旋拱门	CHISINAU_ARCH	STATION_ARCH	#265C45	stamps/md-chisinau-arch.svg		
+地中海与伊比利亚	IT	罗马	Roma	Rome	Roma Termini	EU-N251904108	千年斗场	ROMAN_COLOSSEUM	OVAL	#6D4C2F	stamps/it-roman-colosseum.svg		
+地中海与伊比利亚	IT	威尼斯	Venezia	Venice	Venezia Santa Lucia	EU-N6063641885	水巷舟歌	VENICE_GONDOLA	POSTAGE	#244F7A	stamps/it-venice-gondola.svg		
+地中海与伊比利亚	IT	米兰	Milano	Milan	Milano Centrale	EU-N6067258870	白玉尖塔	MILAN_DUOMO	STATION_ARCH	#B5332E	stamps/it-milan-duomo.svg		
+地中海与伊比利亚	IT	佛罗伦萨	Firenze	Florence	Firenze Santa Maria Novella	EU-N1835203780	花都穹顶	FLORENCE_DOME	ROSETTE	#7B3E4F	stamps/it-florence-dome.svg		
+地中海与伊比利亚	IT	那不勒斯	Napoli	Naples	Napoli Centrale	EU-N9126486961	火山帆影	VESUVIUS_BAY	RAIL_SIGN	#265C45	stamps/it-vesuvius-bay.svg		
+地中海与伊比利亚	IT	都灵	Torino	Turin	Torino Porta Nuova	EU-N3395226356	光影尖塔	MOLE_ANTONELLIANA	OCTAGON	#6D4C2F	stamps/it-mole-antonelliana.svg		
+地中海与伊比利亚	IT	比萨	Pisa	Pisa	Pisa Centrale	EU-N12633170992	斜塔钟声	LEANING_TOWER	TICKET_STUB	#244F7A	stamps/it-leaning-tower.svg		
+地中海与伊比利亚	MC	摩纳哥	Monaco	Monaco	Monaco - Monte Carlo	EU-N9952646938	海湾飞驰	MONACO_RACER	STATION_PLATE	#B5332E	stamps/mc-monaco-racer.svg		
+地中海与伊比利亚	ES	马德里	Madrid	Madrid	Madrid-Puerta de Atocha-Almudena Grandes	EU-N7499028216	熊与莓树	MADRID_BEAR	SHIELD	#7B3E4F	stamps/es-madrid-bear.svg		
+地中海与伊比利亚	ES	巴塞罗那	Barcelona	Barcelona	Barcelona - Sants	EU-N2158044594	圣家塔林	SAGRADA_FAMILIA	POSTAGE	#6D4C2F	stamps/es-sagrada-familia.svg		
+地中海与伊比利亚	ES	塞维利亚	Sevilla	Sevilla	Sevilla - Santa Justa	EU-N191262271	舞扇花影	SEVILLE_FAN	STATION_ARCH	#265C45	stamps/es-seville-fan.svg		
+地中海与伊比利亚	ES	瓦伦西亚	València	Valencia	València - Estació del Nord	EU-N7246471728	水镜之眼	VALENCIA_HEMISFERIC	OVAL	#244F7A	stamps/es-valencia-hemisferic.svg		
+地中海与伊比利亚	PT	里斯本	Lisboa	Lisbon	Lisboa - Oriente	EU-N6297158592	坡城电车	LISBON_TRAM	ROUND	#B5332E	stamps/pt-lisbon-tram.svg		
+地中海与伊比利亚	PT	波尔图	Porto	Porto	Porto - Campanhã	EU-N10783341023	杜罗铁拱	DOM_LUIS_BRIDGE	TICKET_RECT	#7B3E4F	stamps/pt-dom-luis-bridge.svg		
+巴尔干与海峡	GR	雅典	Αθήνα	Athens	Αθήνα	EU-A609979867	卫城石柱	ATHENS_PARTHENON	OCTAGON	#244F7A	stamps/gr-athens-parthenon.svg		
+巴尔干与海峡	TR	伊斯坦布尔	İstanbul		Sirkeci	EU-N12660718814	海峡穹影	BOSPHORUS_DOMES	STATION_ARCH	#7B3E4F	stamps/tr-bosphorus-domes.svg		
+巴尔干与海峡	RO	布加勒斯特	București	Bucharest	București Nord	EU-N13121251703	乐宫圆顶	BUCHAREST_ATHENAEUM	POSTAGE	#6D4C2F	stamps/ro-bucharest-athenaeum.svg		
+巴尔干与海峡	BG	索非亚	София	Sofia	Централна гара София	EU-N13254223964	层叠金顶	SOFIA_CATHEDRAL	ROSETTE	#265C45	stamps/bg-sofia-cathedral.svg		
+巴尔干与海峡	RS	贝尔格莱德	Београд	Belgrade	Београд центар	EU-N6140811391	山巅电塔	AVALA_TOWER	RAIL_SIGN	#B5332E	stamps/rs-avala-tower.svg		
+巴尔干与海峡	HR	萨格勒布	Zagreb	Zagreb	Zagreb Glavni kolodvor	EU-N5627130425	彩瓦棋纹	ZAGREB_ROOF	TICKET_RECT	#7B3E4F	stamps/hr-zagreb-roof.svg		
+巴尔干与海峡	SI	卢布尔雅那	Ljubljana	Ljubljana	Ljubljana	EU-N617483683	绿龙守桥	LJUBLJANA_DRAGON	SHIELD	#265C45	stamps/si-ljubljana-dragon.svg		
+巴尔干与海峡	BA	萨拉热窝	Sarajevo	Sarajevo	Sarajevo	EU-N942406094	木亭清泉	SARAJEVO_SEBILJ	ROUND	#6D4C2F	stamps/ba-sarajevo-sebilj.svg		
+巴尔干与海峡	ME	波德戈里察	Podgorica	Podgorica	Podgorica	EU-N301885814	千禧大桥	PODGORICA_MILLENNIUM	TICKET_STUB	#244F7A	stamps/me-podgorica-millennium.svg		
+巴尔干与海峡	ME	巴尔	Bar	Bar	Bar	EU-N7198645523	古城橄榄	BAR_OLIVE	OVAL	#265C45	stamps/me-bar-olive.svg		
+巴尔干与海峡	MK	斯科普里	Скопје	Skopje	Скопје	EU-N9947846021	石桥旧城	SKOPJE_STONE_BRIDGE	STATION_PLATE	#B5332E	stamps/mk-skopje-stone-bridge.svg		

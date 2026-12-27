@@ -139,6 +139,25 @@ class RailGraphTest {
     }
 
     @Test
+    fun `低限速区间按原值计时并传递到双向路径`() = runTest {
+        coEvery { edgeDataAccess.getAllEdges() } returns listOf(
+            EdgeEntity(fromStationId = "A", toStationId = "B", distanceKm = 10.0, maxSpeedKmh = 30),
+            EdgeEntity(fromStationId = "B", toStationId = "C", distanceKm = 10.0, maxSpeedKmh = 0),
+        )
+        coEvery { stationDataAccess.getAll() } returns listOf("A", "B", "C").map { id ->
+            StationEntity(id = id, name = id, displayName = id, province = "", city = "",
+                lat = 0.0, lon = 0.0, isMajor = false, tier = 3)
+        }
+
+        val forward = requireNotNull(railGraph.findFastestPath("A", "C"))
+        assertEquals(listOf(30, 60), forward.edges.map { it.maxSpeedKmh })
+        assertEquals(20, forward.edges.first().durationMin)
+        val reverse = requireNotNull(railGraph.findFastestPath("C", "A"))
+        assertEquals(listOf(60, 30), reverse.edges.map { it.maxSpeedKmh })
+        assertEquals(forward.totalDurationMin, reverse.totalDurationMin)
+    }
+
+    @Test
     fun `按限速寻路 - 优先选择更快的350高铁而非较短的120普铁`() = runTest {
         // A -> H -> C（高铁 350 km/h，总距 160km）vs A -> L -> C（普铁 120 km/h，总距 130km）
         val edges = listOf(

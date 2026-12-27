@@ -1,0 +1,5 @@
+-r requirements-eurasia.txt
+pmtiles==3.8.2
+mapbox-vector-tile==2.3.0
+pillow==13.0.0
+fonttools==4.69.1

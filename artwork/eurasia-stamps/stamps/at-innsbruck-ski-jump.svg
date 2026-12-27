@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#244F7A" role="img" aria-label="因斯布鲁克 · 雪峰飞台">
+  <title>因斯布鲁克 · 雪峰飞台 · Innsbruck</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M13 20H147Q156 20 156 29V102A8 8 0 0 0 156 118V131Q156 140 147 140H13Q4 140 4 131V118A8 8 0 0 0 4 102V29Q4 20 13 20Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M4 47H156" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M68 53V104" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M15 110H145" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" stroke-dasharray="3.2 2"/>
+    <circle cx="25" cy="125" r="3" fill="currentColor"/>
+    <circle cx="135" cy="125" r="3" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="14.5" y="51.5" width="51" height="51" viewBox="0 0 48 48" color="#244F7A" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M18 25L28 8L35 20L39 15L45 27H26Z M7 14L15 13Q17 30 41 36L39 41Q13 37 7 14Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M9 14V41 M15 31V41 M24 37V41 M4 43H44 M24 16L29 18L32 15 M5 12L3 7L17 5L19 10" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M3 10L19 8L20 14L4 16Z M32 30H43V33H39Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="34" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · AT</text>
+    <text x="107" y="66" font-size="14" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">因斯布鲁克</text>
+    <text x="107" y="90" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">雪峰飞台</text>
+    <text x="80" y="125" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Innsbruck</text>
+  </g>
+</svg>

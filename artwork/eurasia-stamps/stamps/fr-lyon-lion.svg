@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#6D4C2F" role="img" aria-label="里昂 · 双河雄狮">
+  <title>里昂 · 双河雄狮 · Lyon</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M13 20H147Q156 20 156 29V102A8 8 0 0 0 156 118V131Q156 140 147 140H13Q4 140 4 131V118A8 8 0 0 0 4 102V29Q4 20 13 20Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M4 47H156" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M68 53V104" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M15 110H145" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" stroke-dasharray="3.2 2"/>
+    <circle cx="25" cy="125" r="3" fill="currentColor"/>
+    <circle cx="135" cy="125" r="3" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="14.5" y="51.5" width="51" height="51" viewBox="0 0 48 48" color="#6D4C2F" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M24 4L32 8L40 7L39 15L45 23L40 24L42 33L35 32L34 39L24 44L14 39L13 32L6 33L8 24L3 23L9 15L8 7L16 8Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M16 29L12 19L18 13L24 15L30 13L36 19L32 29 M17 30Q15 36 24 33Q33 36 31 30 M24 29V33" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M9 7L16 9L11 15Z M39 7L32 9L37 15Z M15 19L22 21V25L18 23Z M33 19L26 21V25L30 23Z M19 27H29L24 32Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="34" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · FR</text>
+    <text x="107" y="66" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">里昂</text>
+    <text x="107" y="90" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">双河雄狮</text>
+    <text x="80" y="125" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Lyon</text>
+  </g>
+</svg>

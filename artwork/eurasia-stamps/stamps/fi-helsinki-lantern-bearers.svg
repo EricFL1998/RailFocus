@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#6D4C2F" role="img" aria-label="赫尔辛基 · 石人擎灯">
+  <title>赫尔辛基 · 石人擎灯 · Helsinki</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M7 152V78A73 73 0 0 1 153 78V152Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M7 152V78A73 73 0 0 1 153 78V152Z" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="translate(80 80) scale(0.91) translate(-80 -80)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-75 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-60 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-45 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-30 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-15 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(0 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(15 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(30 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(45 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(60 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(75 80 78)"/>
+    <path d="M22 88H138" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="13" y="128" width="134" height="18" rx="0" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="58.5" y="43.5" width="43" height="43" viewBox="0 0 48 48" color="#6D4C2F" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M5 42V23Q10 17 15 23V42Z M33 42V23Q38 17 43 23V42Z M16 26a4 4 0 1 1 0 8a4 4 0 1 1 0-8Z M32 26a4 4 0 1 1 0 8a4 4 0 1 1 0-8Z M12 17Q24-7 36 17V21H12Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M3 43H45 M9 25V35H15 M39 25V35H33 M24 7V21 M19 10V21 M29 10V21" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M6 12Q9 8 13 12V19H6Z M35 12Q39 8 42 12V19H35Z M20 43V29Q24 20 28 29V43Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="35" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · FI</text>
+    <text x="80" y="99" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">赫尔辛基</text>
+    <text x="80" y="117" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">石人擎灯</text>
+    <text x="80" y="138" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="#FAF4E6" opacity="1" id="local-name" font-family="Arial, sans-serif">Helsinki</text>
+  </g>
+</svg>

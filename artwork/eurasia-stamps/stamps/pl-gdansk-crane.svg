@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#244F7A" role="img" aria-label="格但斯克 · 古港吊机">
+  <title>格但斯克 · 古港吊机 · Gdańsk</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M42 12H118L155 80L118 148H42L5 80Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M31 55H57" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M103 55H129" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M36 60H57" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M103 60H124" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M41 65H57" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M103 65H119" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="4" y="78" width="152" height="27" rx="3" fill="currentColor"/>
+    <circle cx="13" cy="91" r="2" fill="#FAF4E6"/>
+    <circle cx="147" cy="91" r="2" fill="#FAF4E6"/>
+    <path d="M40 125H120" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+  </g>
+  <svg id="emblem" x="60" y="36" width="40" height="40" viewBox="0 0 48 48" color="#244F7A" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M7 36V16H15V9H33V16H41V36H30V30Q24 22 18 30V36Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M4 41Q9 38 14 41T24 41T34 41T44 41 M11 21V26 M37 21V26 M19 14L29 21 M29 14L19 21" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M3 17L10 9L15 17Z M33 17L38 9L45 17Z M12 10L18 4H30L36 10Z M13 22H35L32 26H16Z M8 31H14V36H8Z M34 31H40V36H34Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="27" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · PL</text>
+    <text x="80" y="91" font-size="18" font-weight="900" letter-spacing="0.5" fill="#FAF4E6" opacity="1">格但斯克</text>
+    <text x="80" y="116" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">古港吊机</text>
+    <text x="80" y="134" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Gdańsk</text>
+  </g>
+</svg>

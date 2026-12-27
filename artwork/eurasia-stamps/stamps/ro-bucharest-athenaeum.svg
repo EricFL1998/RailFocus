@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#6D4C2F" role="img" aria-label="布加勒斯特 · 乐宫圆顶">
+  <title>布加勒斯特 · 乐宫圆顶 · București</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M10 5q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0q5 7 10 0Q150 10 155 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10q-7 5 0 10Q150 150 150 155q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0q-5-7-10 0Q10 150 5 150q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10q7-5 0-10Q10 10 10 5Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <rect x="14" y="14" width="132" height="132" rx="0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M14 34H146" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <circle cx="34" cy="60" r="3" fill="currentColor"/>
+    <path d="M24 69H44" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M28 74H40" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <circle cx="126" cy="60" r="3" fill="currentColor"/>
+    <path d="M116 69H136" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M120 74H132" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="14" y="88" width="132" height="26" rx="0" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="54.5" y="35.5" width="51" height="51" viewBox="0 0 48 48" color="#6D4C2F" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M9 22V16Q12 7 24 7Q36 7 39 16V22Z M9 26H39V38H9Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M24 4V7 M16 16Q18 9 24 7Q30 9 32 16 M9 16H39 M14 27V37 M20 27V37 M28 27V37 M34 27V37 M4 43H44" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M3 26L24 17L45 26Z M19 24H29L24 21Z M6 37H42V40H6Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="24" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · RO</text>
+    <text x="80" y="101" font-size="18" font-weight="900" letter-spacing="0.5" fill="#FAF4E6" opacity="1">布加勒斯特</text>
+    <text x="80" y="123" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">乐宫圆顶</text>
+    <text x="80" y="137" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">București</text>
+  </g>
+</svg>
