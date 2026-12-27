@@ -62,7 +62,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -74,7 +73,9 @@ import com.hsr.railfocus.domain.model.FocusName
 import com.hsr.railfocus.domain.model.PermissionStatus
 import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.ui.focus.*
+import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.railPress
 import java.util.UUID
 
 private val SCENE_PRESET_COLORS = listOf(
@@ -128,7 +129,7 @@ fun FocusTypeSettingsScreen(
                         shape = CircleShape,
                         modifier = Modifier
                             .padding(start = 8.dp)
-                            .pressScale(backSource),
+                            .railPress(backSource, CircleShape),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -150,13 +151,14 @@ fun FocusTypeSettingsScreen(
         },
         floatingActionButton = {
             val fabSource = remember { MutableInteractionSource() }
+            val fabShape = RailSmoothShape(24.dp)
             ExtendedFloatingActionButton(
                 onClick = { showAddDialog = true },
                 interactionSource = fabSource,
-                modifier = Modifier.pressScale(fabSource),
+                modifier = Modifier.railPress(fabSource, fabShape),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(24.dp),
+                shape = fabShape,
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = {
                     Text(
@@ -319,14 +321,15 @@ internal fun FocusTypeItem(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val deleteSource = remember { MutableInteractionSource() }
+    val cardShape = RailSmoothShape(28.dp)
 
     Surface(
         onClick = onEdit,
         interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .pressScale(interactionSource, pressedScale = 0.98f),
-        shape = RoundedCornerShape(26.dp),
+            .railPress(interactionSource, cardShape),
+        shape = cardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
@@ -339,7 +342,7 @@ internal fun FocusTypeItem(
             // 主题色方圆图标徽章（清晰区分场景，画面干净不杂乱）
             Surface(
                 modifier = Modifier.size(48.dp),
-                shape = RoundedCornerShape(16.dp),
+                shape = RailSmoothShape(16.dp),
                 color = type.color.copy(alpha = 0.14f),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -361,8 +364,6 @@ internal fun FocusTypeItem(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 ScenePreferenceIcons(type)
             }
@@ -372,8 +373,8 @@ internal fun FocusTypeItem(
                     onClick = onDelete,
                     interactionSource = deleteSource,
                     modifier = Modifier
-                        .size(38.dp)
-                        .pressScale(deleteSource),
+                        .size(48.dp)
+                        .railPress(deleteSource, CircleShape),
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
@@ -613,14 +614,14 @@ internal fun EditFocusTypeSheet(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(50.dp),
-                            shape = RoundedCornerShape(16.dp),
+                                .heightIn(min = 50.dp),
+                            shape = RailSmoothShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 16.dp),
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 if (displayName.isEmpty()) {
@@ -837,8 +838,8 @@ internal fun EditFocusTypeSheet(
                         interactionSource = cancelSource,
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
-                            .pressScale(cancelSource),
+                            .heightIn(min = 52.dp)
+                            .railPress(cancelSource, CircleShape),
                         shape = CircleShape,
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -878,8 +879,8 @@ internal fun EditFocusTypeSheet(
                         interactionSource = saveSource,
                         modifier = Modifier
                             .weight(1.5f)
-                            .height(52.dp)
-                            .pressScale(saveSource),
+                            .heightIn(min = 52.dp)
+                            .railPress(saveSource, CircleShape),
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -918,7 +919,7 @@ private fun ExpressiveGroupCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(26.dp),
+        shape = RailSmoothShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1324,12 +1325,12 @@ internal fun AddFocusTypeDialog(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(18.dp),
+                        .heightIn(min = 54.dp),
+                    shape = RailSmoothShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 ) {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (name.isEmpty()) {
@@ -1386,8 +1387,8 @@ internal fun AddFocusTypeDialog(
                     interactionSource = doneSource,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
-                        .pressScale(doneSource),
+                        .heightIn(min = 52.dp)
+                        .railPress(doneSource, CircleShape),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = animatedColor,
@@ -1927,7 +1928,6 @@ private fun TemplateSelectionDialog(
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
                                 )
                             }
                         }

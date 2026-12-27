@@ -431,6 +431,7 @@ internal fun FocusSessionScreen(
                 },
         ) {
             PureFocusHud(
+                countingUp = uiState.isJustGo,
                 remainingSeconds = if (uiState.isJustGo) uiState.elapsedSeconds else uiState.remainingSeconds,
                 progress = if (uiState.isJustGo) uiState.legProgress else uiState.overallProgress,
                 isPaused = uiState.isPaused,

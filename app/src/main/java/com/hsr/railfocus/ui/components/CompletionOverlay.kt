@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.hsr.railfocus.ui.theme.RailSmoothShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -59,7 +60,7 @@ import com.hsr.railfocus.ui.journal.MemoryRecallCard
 import com.hsr.railfocus.ui.journal.preloadJournalTextures
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailColors
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.railPress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -153,7 +154,7 @@ fun CompletionOverlay(
                     translationY = (1f - t) * 72.dp.toPx()
                 },
             color = colors.surfaceContainerLow,
-            shape = RoundedCornerShape(36.dp),
+            shape = RailSmoothShape(36.dp),
         ) {
             Column {
                 // 长站名、大字体和展开的手账都只滚动正文，底部操作保持可见。
@@ -217,7 +218,7 @@ fun CompletionOverlay(
                     onClick = onBackHome,
                     interactionSource = source,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
-                        .fillMaxWidth().heightIn(min = 54.dp).pressScale(source),
+                        .fillMaxWidth().heightIn(min = 54.dp).railPress(source, CircleShape),
                     shape = CircleShape,
                 ) {
                     Text(

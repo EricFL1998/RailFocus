@@ -82,19 +82,16 @@ private fun shouldReduceMotion(context: Context): Boolean {
     return powerManager?.isPowerSaveMode == true
 }
 
-/**
- * 统一按压反馈：0.965 缩放 + 过冲回弹。
- * 替换各组件散落的 scale 逻辑。
- */
+/** 轻量按压反馈。保留控件自身的状态提示，减弱动效时关闭位移与缩放。 */
 fun Modifier.pressScale(
     source: MutableInteractionSource,
     pressedScale: Float = 0.965f,
 ): Modifier = composed {
+    if (LocalReduceMotion.current) return@composed Modifier
     val pressed by source.collectIsPressedAsState()
-    val reduceMotion = LocalReduceMotion.current
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = if (reduceMotion) tween(Motion.Instant) else Motion.press,
+        animationSpec = Motion.press,
         label = "press_scale",
     )
     graphicsLayer { scaleX = scale; scaleY = scale }

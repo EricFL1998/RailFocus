@@ -1,7 +1,6 @@
 package com.hsr.railfocus.ui.settings
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -13,31 +12,31 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +53,8 @@ import kotlinx.coroutines.launch
 import com.hsr.railfocus.data.repository.UpdateCheckResult
 import com.hsr.railfocus.ui.account.UserAvatar
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railPress
 import java.text.DateFormat
 import java.util.Date
 
@@ -220,7 +220,7 @@ fun SettingsScreen(
                         shape = CircleShape,
                         modifier = Modifier
                             .padding(start = 8.dp)
-                            .pressScale(backSource),
+                            .railPress(backSource, CircleShape),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -247,8 +247,9 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // 顶部独立账户信息块（已登录：头像 + 昵称，点击进入账户设置；未登录：显示未登录，点击去登录）
             SettingsAccountCard(
@@ -295,32 +296,41 @@ fun SettingsScreen(
                 }
             }
 
-            // 声音设置：车厢环境音与到站发车提示音合为一个面板
-            CombinedSoundSection(
-                ambientEnabled = ambientEnabled,
-                onAmbientToggle = viewModel::setAmbientSoundEnabled,
-                ambientVolume = ambientVolume,
-                onVolumeChange = viewModel::setAmbientSoundVolume,
-                announcementEnabled = stationAnnouncementEnabled,
-                onAnnouncementToggle = viewModel::setStationAnnouncementEnabled,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-
-            SoundToggleSection(
-                icon = Icons.Default.BrightnessHigh,
-                titleRes = R.string.settings_keep_screen_on,
-                summaryRes = R.string.settings_keep_screen_on_summary,
-                enabled = keepScreenOnEnabled,
-                onToggle = viewModel::setKeepScreenOnEnabled,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-
-            PassengerSyncSection(
-                isLoggedIn = authState is AuthState.LoggedIn,
-                enabled = passengerSyncEnabled,
-                onToggle = viewModel::setPassengerSyncEnabled,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            SettingsSection(modifier = Modifier.padding(horizontal = 16.dp)) {
+                SettingsToggleRow(
+                    icon = Icons.AutoMirrored.Filled.VolumeUp,
+                    title = stringResource(R.string.settings_ambient_sound),
+                    summary = stringResource(R.string.settings_ambient_sound_summary),
+                    checked = ambientEnabled,
+                    onToggle = viewModel::setAmbientSoundEnabled,
+                )
+                AnimatedVisibility(
+                    visible = ambientEnabled,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    AmbientVolumeSlider(ambientVolume, viewModel::setAmbientSoundVolume)
+                }
+                SettingsToggleRow(
+                    icon = Icons.Default.Notifications,
+                    title = stringResource(R.string.settings_station_announcement),
+                    summary = stringResource(R.string.settings_station_announcement_summary),
+                    checked = stationAnnouncementEnabled,
+                    onToggle = viewModel::setStationAnnouncementEnabled,
+                )
+                SettingsToggleRow(
+                    icon = Icons.Default.BrightnessHigh,
+                    title = stringResource(R.string.settings_keep_screen_on),
+                    summary = stringResource(R.string.settings_keep_screen_on_summary),
+                    checked = keepScreenOnEnabled,
+                    onToggle = viewModel::setKeepScreenOnEnabled,
+                )
+                PassengerSyncSection(
+                    isLoggedIn = authState is AuthState.LoggedIn,
+                    enabled = passengerSyncEnabled,
+                    onToggle = viewModel::setPassengerSyncEnabled,
+                )
+            }
 
             // 专注页密度设置
             SettingsChoiceSection(
@@ -482,38 +492,31 @@ private fun PermissionsReminderSection(
     onRequestPermission: (PermissionType) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
-        ),
-        shape = RoundedCornerShape(20.dp),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.GppMaybe,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(32.dp)
-                )
-                Text(
-                    text = stringResource(R.string.settings_permissions_missing_hint),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
-            }
-            // 每个未开启的权限单独一行，点按即发起对应的开启流程
-            missingPermissions.forEach { state ->
-                PermissionReminderRow(
-                    state = state,
-                    onClick = { onRequestPermission(state.type) },
-                )
-            }
+    SettingsSection(modifier) {
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.GppMaybe,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp)
+            )
+            Text(
+                text = stringResource(R.string.settings_permissions_missing_hint),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        // 每个未开启的权限单独一行，点按即发起对应的开启流程
+        missingPermissions.forEach { state ->
+            PermissionReminderRow(
+                state = state,
+                onClick = { onRequestPermission(state.type) },
+            )
         }
     }
 }
@@ -526,36 +529,36 @@ private fun PermissionReminderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Icon(
             imageVector = permissionIcon(state.type.icon),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
-            modifier = Modifier.size(22.dp)
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp)
         )
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = stringResource(state.type.titleRes),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onErrorContainer
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = stringResource(state.type.descriptionRes),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Text(
             text = stringResource(R.string.perm_state_grant),
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.error
+            color = MaterialTheme.colorScheme.primary
         )
     }
 }
@@ -571,26 +574,12 @@ private fun permissionIcon(name: String): ImageVector = when (name) {
     else -> Icons.Default.GppMaybe
 }
 
+private val SettingsGroupShape = RailSmoothShape(28.dp)
+private val ChoiceShape = RailSmoothShape(20.dp)
+
 @Composable
-private fun SettingsIconBadge(
-    icon: ImageVector,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-    contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
-) {
-    Surface(
-        modifier = Modifier.size(40.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = containerColor,
-        contentColor = contentColor,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
+private fun SettingsIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary) {
+    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
 }
 
 @Composable
@@ -604,8 +593,8 @@ private fun ClearDataSection(
         interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .pressScale(interactionSource),
-        shape = RoundedCornerShape(28.dp),
+            .railPress(interactionSource, SettingsGroupShape),
+        shape = SettingsGroupShape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -616,13 +605,9 @@ private fun ClearDataSection(
                 .padding(horizontal = 20.dp, vertical = 16.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SettingsIconBadge(
-                icon = Icons.Default.DeleteForever,
-                containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
-                contentColor = MaterialTheme.colorScheme.error,
-            )
+            SettingsIcon(Icons.Default.DeleteForever, tint = MaterialTheme.colorScheme.onErrorContainer)
             Text(
                 text = stringResource(R.string.settings_clear_data),
                 style = MaterialTheme.typography.titleMedium,
@@ -634,129 +619,37 @@ private fun ClearDataSection(
 }
 
 @Composable
-private fun CombinedSoundSection(
-    ambientEnabled: Boolean,
-    onAmbientToggle: (Boolean) -> Unit,
-    ambientVolume: Int,
-    onVolumeChange: (Int) -> Unit,
-    announcementEnabled: Boolean,
-    onAnnouncementToggle: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
+private fun AmbientVolumeSlider(ambientVolume: Int, onVolumeChange: (Int) -> Unit) {
+    val label = stringResource(R.string.settings_ambient_volume)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 58.dp, end = 20.dp, bottom = 6.dp),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // 1. 车厢环境音
-            Row(
-                modifier = Modifier
-                    .padding(horizontal = 20.dp, vertical = 18.dp)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                SettingsIconBadge(icon = Icons.AutoMirrored.Filled.VolumeUp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_ambient_sound),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_ambient_sound_summary),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = ambientEnabled,
-                    onCheckedChange = onAmbientToggle,
-                )
-            }
-
-            // 环境音量滑块
-            AnimatedVisibility(
-                visible = ambientEnabled,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
-                ) {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        thickness = 0.5.dp,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_ambient_volume),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "${ambientVolume}%",
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Slider(
-                        value = ambientVolume.toFloat(),
-                        onValueChange = { onVolumeChange(it.toInt()) },
-                        valueRange = 0f..100f,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-
-            // 两个声音设置项之间的分割线
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                thickness = 0.5.dp,
-                modifier = Modifier.padding(horizontal = 20.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            // 2. 到站发车提示音
-            Row(
-                modifier = Modifier
-                    .padding(horizontal = 20.dp, vertical = 18.dp)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                SettingsIconBadge(icon = Icons.Default.Notifications)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_station_announcement),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_station_announcement_summary),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = announcementEnabled,
-                    onCheckedChange = onAnnouncementToggle,
-                )
-            }
+            Text(
+                text = "${ambientVolume}%",
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
+        Slider(
+            value = ambientVolume.toFloat(),
+            onValueChange = { onVolumeChange(it.toInt()) },
+            valueRange = 0f..100f,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+        )
     }
 }
 
@@ -767,124 +660,36 @@ internal fun PassengerSyncSection(
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SettingsSection(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            SettingsIconBadge(icon = Icons.Default.Groups)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.settings_passenger_sync_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = stringResource(
-                        if (isLoggedIn) R.string.settings_passenger_sync_summary
-                        else R.string.settings_passenger_sync_need_login,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (isLoggedIn) {
-                Switch(checked = enabled, onCheckedChange = onToggle)
-            }
-        }
-    }
+    SettingsToggleRow(
+        icon = Icons.Default.Groups,
+        title = stringResource(R.string.settings_passenger_sync_title),
+        summary = stringResource(
+            if (isLoggedIn) R.string.settings_passenger_sync_summary
+            else R.string.settings_passenger_sync_need_login,
+        ),
+        checked = enabled,
+        onToggle = if (isLoggedIn) onToggle else null,
+        modifier = modifier,
+    )
 }
 
 @Composable
-private fun SoundToggleSection(
+private fun SettingsToggleRow(
     icon: ImageVector,
-    @androidx.annotation.StringRes titleRes: Int,
-    @androidx.annotation.StringRes summaryRes: Int,
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-    volume: Int? = null,
-    onVolumeChange: ((Int) -> Unit)? = null,
+    title: String,
+    summary: String,
+    checked: Boolean,
+    onToggle: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .padding(horizontal = 20.dp, vertical = 18.dp)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                SettingsIconBadge(icon = icon)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(titleRes),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(summaryRes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = onToggle,
-                )
-            }
-
-            if (volume != null && onVolumeChange != null) {
-                AnimatedVisibility(
-                    visible = enabled,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
-                    ) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                            thickness = 0.5.dp,
-                            modifier = Modifier.padding(bottom = 12.dp)
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_ambient_volume),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "${volume}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Slider(
-                            value = volume.toFloat(),
-                            onValueChange = { onVolumeChange(it.toInt()) },
-                            valueRange = 0f..100f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
+    val rowModifier = if (onToggle != null) {
+        modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onToggle)
+    } else {
+        modifier
+    }
+    SettingsRow(icon, title, summary, rowModifier) {
+        if (onToggle != null) {
+            Switch(checked = checked, onCheckedChange = null)
         }
     }
 }
@@ -912,14 +717,14 @@ private fun SettingsChoiceSection(
 ) {
     SettingsSection(modifier = modifier) {
         Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                SettingsIconBadge(icon = icon)
+                SettingsIcon(icon = icon)
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             Row(
@@ -928,14 +733,18 @@ private fun SettingsChoiceSection(
             ) {
                 options.forEach { (key, label, optionIcon) ->
                     val selected = key == selectedKey
+                    val source = remember { MutableInteractionSource() }
                     Surface(
                         selected = selected,
                         onClick = { onSelect(key) },
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                        interactionSource = source,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .railPress(source, ChoiceShape),
+                        shape = ChoiceShape,
+                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                     ) {
                         Column(
@@ -943,7 +752,11 @@ private fun SettingsChoiceSection(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
                         ) {
-                            Icon(optionIcon, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Icon(
+                                imageVector = if (selected) Icons.Default.Check else optionIcon,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
                             Text(
                                 text = stringResource(label),
                                 style = MaterialTheme.typography.labelLarge,
@@ -990,9 +803,9 @@ internal fun FactsSyncSection(
     SettingsSection(modifier) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SettingsIconBadge(icon = Icons.Default.Lightbulb)
+            SettingsIcon(icon = Icons.Default.Lightbulb)
             Column(modifier = Modifier.weight(1f)) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -1000,7 +813,10 @@ internal fun FactsSyncSection(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.padding(end = 8.dp)) {
+                    Column(
+                        modifier = Modifier.padding(end = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
                         Text(
                             text = stringResource(R.string.facts_sync_title),
                             style = MaterialTheme.typography.titleMedium,
@@ -1053,7 +869,7 @@ private fun SettingsSection(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = SettingsGroupShape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1073,34 +889,64 @@ private fun SettingsClickableItem(
     summaryColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onClick: () -> Unit
 ) {
+    SettingsRow(
+        icon = icon,
+        title = title,
+        summary = summary,
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+        summaryColor = summaryColor,
+    ) {
+        SettingsChevron()
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    modifier: Modifier = Modifier,
+    summaryColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    trailing: @Composable () -> Unit,
+) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .heightIn(min = 72.dp)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        SettingsIconBadge(icon = icon)
-        Column(modifier = Modifier.weight(1f)) {
+        SettingsIcon(icon)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = summaryColor
-            )
+            if (summary.isNotBlank() && summary != title) {
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = summaryColor,
+                )
+            }
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-            modifier = Modifier.size(18.dp)
-        )
+        trailing()
     }
+}
+
+@Composable
+private fun SettingsChevron() {
+    Icon(
+        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(20.dp),
+    )
 }
 
 @Composable
@@ -1116,11 +962,11 @@ internal fun SettingsAccountCard(
         interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .pressScale(interactionSource),
-        shape = RoundedCornerShape(28.dp),
+            .railPress(interactionSource, SettingsGroupShape),
+        shape = SettingsGroupShape,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ),
     ) {
         Row(
@@ -1136,19 +982,19 @@ internal fun SettingsAccountCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 if (user != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
+                        itemVerticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = user.displayName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
                         )
                         if (user.isPro()) {
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RailSmoothShape(8.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
                             ) {
                                 Text(
@@ -1170,8 +1016,7 @@ internal fun SettingsAccountCard(
                     Text(
                         text = user.email.ifBlank { stringResource(R.string.account_uid_format, user.uid) },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
                     )
                 } else {
                     Text(
@@ -1182,16 +1027,11 @@ internal fun SettingsAccountCard(
                     Text(
                         text = stringResource(R.string.account_not_logged_in_summary),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
                     )
                 }
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.size(18.dp),
-            )
+            SettingsChevron()
         }
     }
 }

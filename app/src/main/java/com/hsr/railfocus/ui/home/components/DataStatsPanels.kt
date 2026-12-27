@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
+import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import java.text.NumberFormat
@@ -91,7 +92,7 @@ private fun DataPanel(
         label = "panel chevron",
     )
     val state = stringResource(if (expanded) R.string.data_panel_open else R.string.data_panel_closed)
-    Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerLow) {
+    Surface(shape = RailSmoothShape(28.dp), color = colors.surfaceContainerLow) {
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth()
@@ -103,7 +104,7 @@ private fun DataPanel(
             ) {
                 Icon(
                     icon, null, tint = colors.onPrimaryContainer,
-                    modifier = Modifier.background(colors.primaryContainer, RoundedCornerShape(12.dp))
+                    modifier = Modifier.background(colors.primaryContainer, RailSmoothShape(12.dp))
                         .padding(8.dp).size(18.dp),
                 )
                 Column(Modifier.weight(1f)) {

@@ -76,6 +76,7 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.HistoryViewModel
+import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import java.time.LocalDate
 import java.time.YearMonth
@@ -173,7 +174,7 @@ fun DataBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         modifier = Modifier.fillMaxHeight(),
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        shape = RailSmoothShape(32.dp, topOnly = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
@@ -221,7 +222,7 @@ private fun MonthlyJourneyHeatmapCard(
 
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(28.dp),
+        shape = RailSmoothShape(28.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -243,7 +244,7 @@ private fun MonthlyJourneyHeatmapCard(
                 ) {
                     Surface(
                         modifier = Modifier.size(34.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RailSmoothShape(12.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     ) {

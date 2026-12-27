@@ -105,6 +105,7 @@ fun TrainTicketCard(
         interactionSource = interactionSource,
         indication = null,
         onClick = { onClick?.invoke() },
+        onLongClickLabel = if (ticket.isCompleted) stringResource(R.string.ticket_share) else null,
         onLongClick = {
             if (ticket.isCompleted && !shareRequested) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -152,13 +153,15 @@ private fun TrainTicketFace(
         else stringResource(R.string.history_status_cancelled)
     }
 
+    val isSleeper = ticket.trainSeries == TrainSeries.SLEEPER
+    val darkPaper = isDark || isSleeper
     val statusColor = when (displayStatus) {
-        statusPending -> if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
-        statusCheckedIn -> if (isDark) Color(0xFF81C784) else Color(0xFF388E3C)
-        else -> if (isDark) {
-            if (ticket.isCompleted) Color(0xFF81C784) else Color(0xFFEF5350)
+        statusPending -> if (darkPaper) Color(0xFF38BDF8) else Color(0xFF026EAA)
+        statusCheckedIn -> if (darkPaper) Color(0xFF81C784) else Color(0xFF2E7039)
+        else -> if (darkPaper) {
+            if (ticket.isCompleted) Color(0xFF81C784) else Color(0xFFFF8981)
         } else {
-            if (ticket.isCompleted) Color(0xFF4CAF50) else Color(0xFFF44336)
+            if (ticket.isCompleted) Color(0xFF2E7039) else Color(0xFFC62828)
         }
     }
 
@@ -207,38 +210,32 @@ private fun TrainTicketFace(
         TrainTicketShape(isPunched = isPunched, pocketInset = pocketInset)
     }
 
-    val isSleeper = ticket.trainSeries == TrainSeries.SLEEPER
-    val primaryTextColor = if (isDark || isSleeper) Color(0xFFF1F5F2) else Color.Black
-    val secondaryTextColor = if (isDark || isSleeper) Color(0xFF9EABA2) else Color.Gray
-    val labelTextColor = if (isDark || isSleeper) Color(0xFF88988E) else Color.LightGray
-    val trackLineColor = if (isDark || isSleeper) Color(0xFF384A5D) else Color.LightGray
-    val dividerColor = if (isDark || isSleeper) Color(0xFF25314D) else Color(0xFFEEEEEE)
-    val trainIconTint = if (isDark) {
+    val primaryTextColor = if (darkPaper) Color(0xFFF1F5F2) else Color.Black
+    val secondaryTextColor = if (darkPaper) Color(0xFFB1BFB7) else Color(0xFF536159)
+    val labelTextColor = if (darkPaper) Color(0xFFA2B2A8) else Color(0xFF616D65)
+    val trackLineColor = if (darkPaper) Color(0xFF384A5D) else Color.LightGray
+    val dividerColor = if (darkPaper) Color(0xFF25314D) else Color(0xFFEEEEEE)
+    val trainIconTint = if (darkPaper) {
         if (ticket.isCompleted) seriesBadgeColor else Color(0xFF88988E)
     } else {
         seriesBadgeColor.copy(alpha = 0.7f)
     }
 
-    val seatClassContainer = if (isDark) {
+    val seatClassContainer = if (darkPaper) {
         Color(0xFF1B5E20).copy(alpha = 0.45f)
     } else {
         RailColors.Primary.copy(alpha = 0.1f)
     }
-    val seatClassTextColor = if (isDark) Color(0xFF81C784) else RailColors.Primary
+    val seatClassTextColor = if (darkPaper) Color(0xFF81C784) else RailColors.Primary
 
-    val seatInfoContainer = if (isDark) Color(0xFF253328) else MaterialTheme.colorScheme.surfaceVariant
-    val seatInfoTextColor = if (isDark) Color(0xFFD4DDD6) else MaterialTheme.colorScheme.onSurfaceVariant
+    val seatInfoContainer = if (darkPaper) Color(0xFF253328) else MaterialTheme.colorScheme.surfaceVariant
+    val seatInfoTextColor = if (darkPaper) Color(0xFFD4DDD6) else MaterialTheme.colorScheme.onSurfaceVariant
 
     val arrivalTextColor = if (ticket.isCompleted || ticket.isMysteryDestination) {
         primaryTextColor
     } else {
-        if (isDark) Color(0xFF5A6960) else Color.LightGray
+        secondaryTextColor
     }
-
-    val shareButtonBg = if (isDark) Color(0xFF253328) else Color(0xFFF5F5F5)
-    val shareButtonTint = if (isDark) Color(0xFFD4DDD6) else Color.DarkGray
-
-    val pageBgColor = if (ticket.completionStatus == statusPending || ticket.completionStatus == statusCheckedIn) Color(0xFF0B111A) else MaterialTheme.colorScheme.background
 
     Box(modifier = modifier) {
         Card(
@@ -262,7 +259,7 @@ private fun TrainTicketFace(
                     modifier = Modifier
                         .matchParentSize()
                         .drawWithCache {
-                            val grainPoints = if (!isDark && !isSleeper) {
+                            val grainPoints = if (!darkPaper) {
                                 val paperRandom = java.util.Random(ticket.record.id.hashCode().toLong())
                                 List(52) {
                                     Offset(
@@ -397,6 +394,7 @@ private fun TrainTicketFace(
             ) {
                 Text(
                     text = ticket.ticketDate,
+                    modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = secondaryTextColor,
                 )
@@ -553,20 +551,20 @@ private fun TrainTicketFace(
                     Text(
                         text = stringResource(R.string.history_status_delayed, ticket.delayMinutes),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isDark) Color(0xFFEF5350) else Color(0xFFD32F2F),
+                        color = if (darkPaper) Color(0xFFFF8981) else Color(0xFFAD2424),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
-                            .background((if (isDark) Color(0xFFEF5350) else Color(0xFFF44336)).copy(alpha = 0.15f), TicketBadgeShape)
+                            .background((if (darkPaper) Color(0xFFEF5350) else Color(0xFFF44336)).copy(alpha = 0.15f), TicketBadgeShape)
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 } else if (ticket.isCompleted && ticket.completionStatus != statusCheckedIn && ticket.completionStatus != statusPending) {
                     Text(
                         text = stringResource(R.string.history_status_on_time),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isDark) Color(0xFF81C784) else Color(0xFF388E3C),
+                        color = if (darkPaper) Color(0xFF81C784) else Color(0xFF276335),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
-                            .background((if (isDark) Color(0xFF81C784) else Color(0xFF4CAF50)).copy(alpha = 0.15f), TicketBadgeShape)
+                            .background((if (darkPaper) Color(0xFF81C784) else Color(0xFF4CAF50)).copy(alpha = 0.15f), TicketBadgeShape)
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
@@ -589,7 +587,7 @@ private fun TrainTicketFace(
                 if (showStamp) {
                     JourneyStatusStamp(
                         ticket = ticket,
-                        isDark = isDark,
+                        isDark = darkPaper,
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .graphicsLayer { rotationZ = -10f },
@@ -603,22 +601,23 @@ private fun TrainTicketFace(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(horizontalAlignment = Alignment.Start) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                     Text(stringResource(R.string.history_departure), style = MaterialTheme.typography.labelSmall, color = labelTextColor)
                     Text(ticket.departureTime, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = primaryTextColor)
                 }
 
                 val distanceText = ticket.distanceOverride
                     ?: ("${ticket.record.path.totalDistanceKm.toInt()} " + stringResource(R.string.history_unit_km))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.history_distance), style = MaterialTheme.typography.labelSmall, color = labelTextColor)
-                    Text(distanceText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = primaryTextColor)
+                    Text(distanceText, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = primaryTextColor)
                 }
 
-                Column(horizontalAlignment = Alignment.End) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                     Text(stringResource(R.string.history_arrival), style = MaterialTheme.typography.labelSmall, color = labelTextColor)
                     Text(
                         ticket.arrivalTime,
+                        textAlign = TextAlign.End,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = arrivalTextColor

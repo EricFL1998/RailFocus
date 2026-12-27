@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -60,12 +60,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -78,6 +82,7 @@ import com.hsr.railfocus.ui.theme.ContextLine
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailColors
+import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.TimerDisplay
 import java.time.Instant
 import java.time.ZoneId
@@ -277,6 +282,7 @@ fun FocusHud(
     val compactTimer: @Composable () -> Unit = {
         ExpressiveCountdownText(
             remainingSeconds = seconds,
+            countingUp = state.isJustGo,
             reduceMotion = reduceMotion,
             color = MaterialTheme.colorScheme.onSurface,
             fontSizeSp = 32f,
@@ -285,10 +291,10 @@ fun FocusHud(
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(if (compact) 22.dp else 32.dp),
+        shape = RailSmoothShape(if (compact) 22.dp else 32.dp),
         color = cardColor,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = if (compact) 2.dp else 6.dp,
+        shadowElevation = if (compact) 2.dp else 4.dp,
         tonalElevation = 2.dp,
     ) {
         Column(
@@ -319,6 +325,7 @@ fun FocusHud(
                         val fittedSize = with(LocalDensity.current) { (maxWidth / (digits * 0.6f + 0.32f)).toSp() }
                         ExpressiveCountdownText(
                             remainingSeconds = seconds,
+                            countingUp = state.isJustGo,
                             reduceMotion = reduceMotion,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontSizeSp = minOf(66f, fittedSize.value),
@@ -487,6 +494,7 @@ fun FocusHud(
 @Composable
 private fun ExpressiveCountdownText(
     remainingSeconds: Int,
+    countingUp: Boolean,
     reduceMotion: Boolean,
     color: Color,
     fontSizeSp: Float = 66f,
@@ -513,25 +521,26 @@ private fun ExpressiveCountdownText(
         return
     }
 
-    // 仅对个位/十位使用轻量垂直过渡，避免无谓的整体重排
+    // 读屏始终拿到完整时间。滚动方向取决于计时模式，跨分钟进位也不会反向。
+    val label = remember(safeSec) { AnnotatedString(formatMmSs(safeSec)) }
     Row(
-        modifier = modifier,
+        modifier = modifier.clearAndSetSemantics { text = label },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         if (minutes >= 100) {
-            AnimatedDigit(digit = minutes / 100, style = style, color = color)
+            AnimatedDigit(digit = minutes / 100, style = style, color = color, countingUp = countingUp)
         }
-        AnimatedDigit(digit = (minutes / 10) % 10, style = style, color = color)
-        AnimatedDigit(digit = minutes % 10, style = style, color = color)
+        AnimatedDigit(digit = (minutes / 10) % 10, style = style, color = color, countingUp = countingUp)
+        AnimatedDigit(digit = minutes % 10, style = style, color = color, countingUp = countingUp)
         Text(
             text = ":",
             style = style,
             color = color.copy(alpha = 0.72f),
             modifier = Modifier.padding(horizontal = 2.dp),
         )
-        AnimatedDigit(digit = seconds / 10, style = style, color = color)
-        AnimatedDigit(digit = seconds % 10, style = style, color = color)
+        AnimatedDigit(digit = seconds / 10, style = style, color = color, countingUp = countingUp)
+        AnimatedDigit(digit = seconds % 10, style = style, color = color, countingUp = countingUp)
     }
 }
 
@@ -540,14 +549,15 @@ private fun AnimatedDigit(
     digit: Int,
     style: androidx.compose.ui.text.TextStyle,
     color: Color,
+    countingUp: Boolean,
 ) {
+    val direction = if (countingUp) 1 else -1
     AnimatedContent(
         targetState = digit,
         transitionSpec = {
-            (slideInVertically(tween(Motion.Fast, easing = FastOutSlowInEasing)) { -it / 3 } +
-                fadeIn(tween(Motion.Fast))) togetherWith
-                (slideOutVertically(tween(Motion.Fast, easing = FastOutSlowInEasing)) { it / 3 } +
-                    fadeOut(tween(Motion.Instant)))
+            val settle = spring<IntOffset>(dampingRatio = 0.9f, stiffness = 800f)
+            (slideInVertically(settle) { direction * it / 3 } + fadeIn(tween(Motion.Fast))) togetherWith
+                (slideOutVertically(settle) { -direction * it / 3 } + fadeOut(tween(Motion.Instant)))
         },
         label = "focus_digit",
     ) { d ->
@@ -888,11 +898,12 @@ fun PureFocusHud(
     isPaused: Boolean,
     onExitPureMode: () -> Unit,
     modifier: Modifier = Modifier,
+    countingUp: Boolean = false,
 ) {
     val reduceMotion = LocalReduceMotion.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(36.dp),
+        shape = RailSmoothShape(36.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 6.dp,
@@ -904,12 +915,17 @@ fun PureFocusHud(
                 .padding(horizontal = 24.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                // 两侧对称预留退出键的空间，三位分钟数与放大字体也不会盖住按钮。
+                val digits = (remainingSeconds / 60).toString().length.coerceAtLeast(2) + 2
+                val available = (maxWidth - 96.dp).coerceAtLeast(1.dp)
+                val fittedSize = with(LocalDensity.current) { (available / (digits * 0.6f + 0.32f)).toSp() }
                 ExpressiveCountdownText(
                     remainingSeconds = remainingSeconds,
+                    countingUp = countingUp,
                     reduceMotion = reduceMotion,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSizeSp = 58f,
+                    fontSizeSp = minOf(58f, fittedSize.value),
                     modifier = Modifier.align(Alignment.Center),
                 )
                 IconButton(

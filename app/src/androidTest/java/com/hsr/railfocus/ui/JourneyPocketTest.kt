@@ -1,5 +1,8 @@
 package com.hsr.railfocus.ui
 
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -120,6 +123,8 @@ class JourneyPocketTest {
         assertTrue(sample(1f, 275).red > 0.9f)
     }
 
+    private lateinit var backDispatcher: OnBackPressedDispatcher
+
     private fun showJourneys(
         count: Int,
         dark: Boolean,
@@ -165,6 +170,7 @@ class JourneyPocketTest {
         compose.setContent {
             RailFocusTheme(darkTheme = dark) {
                 CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+                    backDispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
                     val collection = tickets.take(collectionSize())
                     MyJourneysContent(
                         uiState = HistoryUiState(
@@ -308,6 +314,26 @@ class JourneyPocketTest {
         cover.performTouchInput { up() }
         compose.onNodeWithText("中国铁路足迹").assertIsDisplayed()
         assertEquals(before, held)
+    }
+
+    @Test
+    fun cancellingPredictiveBackRestoresTheLiftedTicket() {
+        showJourneys(count = 4, dark = false)
+        compose.onNodeWithText("车票夹").performClick()
+        val ticket = compose.onNodeWithText("D266").performClick()
+        val lifted = ticket.fetchSemanticsNode().boundsInRoot
+        fun event(progress: Float) = BackEventCompat(0f, 0f, progress, BackEventCompat.EDGE_LEFT)
+        compose.runOnIdle {
+            backDispatcher.dispatchOnBackStarted(event(0f))
+            backDispatcher.dispatchOnBackProgressed(event(0.65f))
+        }
+        compose.waitForIdle()
+        assertTrue(ticket.fetchSemanticsNode().boundsInRoot.top > lifted.top)
+        compose.runOnIdle { backDispatcher.dispatchOnBackCancelled() }
+        compose.onNodeWithText("收起").assertIsDisplayed()
+        assertEquals(lifted.top, ticket.fetchSemanticsNode().boundsInRoot.top, 1f)
+        compose.runOnIdle { backDispatcher.onBackPressed() }
+        compose.onNodeWithText("收起").assertDoesNotExist()
     }
 
     @Test

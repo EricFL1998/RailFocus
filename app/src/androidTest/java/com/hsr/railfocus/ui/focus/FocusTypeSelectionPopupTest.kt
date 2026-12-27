@@ -7,6 +7,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hsr.railfocus.domain.model.MembershipTier
 import com.hsr.railfocus.domain.model.Station
@@ -25,6 +28,7 @@ class FocusTypeSelectionPopupTest {
     private fun showPicker(
         tier: MembershipTier,
         dark: Boolean = false,
+        onDismiss: () -> Unit = {},
         onSelected: (FocusType, String, String) -> Unit = { _, _, _ -> },
     ) {
         val start = Station(id = "泉州南", name = "泉州南")
@@ -37,7 +41,7 @@ class FocusTypeSelectionPopupTest {
                     destination = route,
                     membershipTier = tier,
                     onFocusTypeSelected = onSelected,
-                    onDismiss = {},
+                    onDismiss = onDismiss,
                 )
             }
         }
@@ -70,6 +74,20 @@ class FocusTypeSelectionPopupTest {
         assertEquals("阅读", type.displayName)
         assertEquals("05F", seat)
         compose.onNodeWithText("${carriage.padStart(2, '0')}车厢", substring = true).assertExists()
+    }
+
+    @Test
+    fun aShortDragSettlesBackAndADeliberatePullDismissesOnce() {
+        var dismissals = 0
+        showPicker(MembershipTier.CLASSIC, onDismiss = { dismissals++ })
+        val header = compose.onNodeWithText("泉州南 → 厦门北")
+        val start = header.fetchSemanticsNode().boundsInRoot.top
+        header.performTouchInput { swipe(center, center.copy(y = center.y + 90f), 500) }
+        assertEquals(start, header.fetchSemanticsNode().boundsInRoot.top, 1f)
+        compose.runOnIdle { assertEquals(0, dismissals) }
+        val distance = with(compose.density) { 320.dp.toPx() }
+        header.performTouchInput { swipe(center, center.copy(y = center.y + distance), 350) }
+        compose.runOnIdle { assertEquals(1, dismissals) }
     }
 
     @Test

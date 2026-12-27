@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Spring
 import androidx.compose.ui.graphics.Color
@@ -69,7 +71,9 @@ import com.hsr.railfocus.ui.focus.FocusSessionViewModel
 import com.hsr.railfocus.ui.focus.FocusTypeSelectionPopup
 import com.hsr.railfocus.ui.focus.TicketCheckInScreen
 import com.hsr.railfocus.ui.focus.rememberCarriageMode
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.util.TicketFeedbackHelper
 import com.hsr.railfocus.ui.home.components.DataBottomSheet
 import com.hsr.railfocus.ui.home.components.LocationHeader
@@ -397,10 +401,6 @@ fun HomeScreen(
                     onStartJourney = { phase = HomePhase.JourneySelection },
                     onMyJourneysClick = { phase = HomePhase.MyJourneys },
                     onDataClick = { phase = HomePhase.Data },
-                    onSettingsClick = {
-                        phase = HomePhase.None
-                        onSettingsClick()
-                    },
                 )
             }
 
@@ -698,7 +698,6 @@ private fun HomeState(
     onStartJourney: () -> Unit,
     onMyJourneysClick: () -> Unit,
     onDataClick: () -> Unit,
-    onSettingsClick: () -> Unit,
 ) {
     // 按当前所在站点经纬度每分钟实时刷新当地天文日出日落，保证跨日落瞬间“下午好+太阳”同步变为“晚上好+月亮”
     val headerLifecycleOwner = LocalLifecycleOwner.current
@@ -760,7 +759,6 @@ private fun HomeState(
                 onStartJourney = onStartJourney,
                 onMyJourneysClick = onMyJourneysClick,
                 onDataClick = onDataClick,
-                onSettingsClick = onSettingsClick,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope
             )
@@ -769,11 +767,10 @@ private fun HomeState(
 }
 
 @Composable
-private fun HomeMenuContent(
+internal fun HomeMenuContent(
     onStartJourney: () -> Unit,
     onMyJourneysClick: () -> Unit,
     onDataClick: () -> Unit,
-    onSettingsClick: () -> Unit,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -786,22 +783,23 @@ private fun HomeMenuContent(
     val myPressed by myJourneysInteractionSource.collectIsPressedAsState()
     val dataPressed by dataInteractionSource.collectIsPressedAsState()
 
+    val reduceMotion = LocalReduceMotion.current
     val startRadius by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (startPressed) 20.dp else 32.dp,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+        targetValue = if (startPressed && !reduceMotion) 20.dp else 32.dp,
+        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.74f, stiffness = 560f),
         label = "home_start_radius",
     )
-    val myRadius by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (myPressed) 16.dp else 28.dp,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
-        label = "home_my_radius",
+    val startShape = RailSmoothShape(startRadius)
+    // 两个次入口共用一行宽度，按住时只调整内侧边界，外沿始终与主操作对齐。
+    val balance by animateFloatAsState(
+        targetValue = when {
+            reduceMotion || myPressed == dataPressed -> 0f
+            myPressed -> 0.055f
+            else -> -0.055f
+        },
+        animationSpec = if (reduceMotion) snap() else Motion.settle,
+        label = "home_action_balance",
     )
-    val dataRadius by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (dataPressed) 16.dp else 28.dp,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
-        label = "home_data_radius",
-    )
-
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -809,6 +807,7 @@ private fun HomeMenuContent(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, bottom = 18.dp)
+                .widthIn(max = 520.dp)
                 .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -821,28 +820,27 @@ private fun HomeMenuContent(
                         onStartJourney()
                     },
                     interactionSource = startInteractionSource,
-                    modifier = (if (animatedVisibilityScope != null) {
-                        Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                            .sharedBounds(
-                                rememberSharedContentState(key = "start-journey-button"),
-                                animatedVisibilityScope = animatedVisibilityScope,
-                                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-                                boundsTransform = { _, _ -> spring(stiffness = 300f, dampingRatio = 0.8f) }
-                            )
-                    } else {
-                        Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                    }).pressScale(startInteractionSource),
-                    shape = RoundedCornerShape(startRadius),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .then(
+                            if (animatedVisibilityScope != null && !reduceMotion) {
+                                Modifier.sharedBounds(
+                                    rememberSharedContentState(key = "start-journey-button"),
+                                    animatedVisibilityScope = animatedVisibilityScope,
+                                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+                                    boundsTransform = { _, _ -> spring(stiffness = 300f, dampingRatio = 0.8f) },
+                                )
+                            } else Modifier
+                        )
+                        .railPress(startInteractionSource, startShape),
+                    shape = startShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary
                     ),
                     elevation = ButtonDefaults.buttonElevation(
-                        defaultElevation = 6.dp,
-                        pressedElevation = 2.dp
+                        defaultElevation = 4.dp,
+                        pressedElevation = 1.dp
                     )
                 ) {
                     Row(
@@ -864,76 +862,54 @@ private fun HomeMenuContent(
                 }
             }
 
-            // 下方：双子并排入口卡片（轻量优雅，去列表分割线）
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                // 左侧：“我的”色调胶囊按钮（与主按钮完全同构的次级填充样式，去边框）
-                FilledTonalButton(
-                    onClick = {
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                        onMyJourneysClick()
-                    },
-                    interactionSource = myJourneysInteractionSource,
-                    shape = RoundedCornerShape(myRadius),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                        .pressScale(myJourneysInteractionSource)
-                ) {
-                    BulletTrainIcon(
-                        contentDescription = null,
-                        size = 22.dp,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.home_my_journeys),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                // 右侧：“数据”色调胶囊按钮（与主按钮完全同构的次级填充样式，去边框）
-                FilledTonalButton(
-                    onClick = {
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                        onDataClick()
-                    },
-                    interactionSource = dataInteractionSource,
-                    shape = RoundedCornerShape(dataRadius),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                        .pressScale(dataInteractionSource)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Public,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.home_data),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                HomeSecondaryAction(
+                    label = stringResource(R.string.home_my_journeys),
+                    icon = Icons.Default.ConfirmationNumber,
+                    source = myJourneysInteractionSource,
+                    shape = RoundedCornerShape(28.dp, 10.dp, 10.dp, 28.dp),
+                    modifier = Modifier.weight(1f + balance),
+                    onClick = onMyJourneysClick,
+                )
+                HomeSecondaryAction(
+                    label = stringResource(R.string.home_data),
+                    icon = Icons.Default.QueryStats,
+                    source = dataInteractionSource,
+                    shape = RoundedCornerShape(10.dp, 28.dp, 28.dp, 10.dp),
+                    modifier = Modifier.weight(1f - balance),
+                    onClick = onDataClick,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun HomeSecondaryAction(
+    label: String,
+    icon: ImageVector,
+    source: MutableInteractionSource,
+    shape: Shape,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    FilledTonalButton(
+        onClick = {
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        interactionSource = source,
+        shape = shape,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = modifier.heightIn(min = 54.dp).fillMaxHeight().railPress(source, shape),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
 }
 

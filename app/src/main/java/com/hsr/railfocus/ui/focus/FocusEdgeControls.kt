@@ -71,7 +71,8 @@ import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railPress
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
@@ -145,10 +146,12 @@ internal fun FocusOptionsMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    val menuSource = remember { MutableInteractionSource() }
     Box(modifier) {
         Surface(
             onClick = { expanded = true },
-            modifier = Modifier.size(48.dp),
+            interactionSource = menuSource,
+            modifier = Modifier.size(48.dp).railPress(menuSource, CircleShape),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 3.dp,
@@ -160,7 +163,7 @@ internal fun FocusOptionsMenu(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = RoundedCornerShape(24.dp),
+            shape = RailSmoothShape(24.dp),
         ) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.focus_ambient_playing)) },
@@ -224,10 +227,10 @@ internal fun FocusJourneyControls(
                 onPauseToggle()
             },
             interactionSource = pauseSource,
-            shape = RoundedCornerShape(26.dp, 10.dp, 10.dp, 26.dp),
+            shape = PauseActionShape,
             color = pauseColor,
             contentColor = pauseContent,
-            modifier = Modifier.fillMaxHeight().widthIn(min = 60.dp).pressScale(pauseSource),
+            modifier = Modifier.fillMaxHeight().widthIn(min = 60.dp).railPress(pauseSource, PauseActionShape),
         ) {
             FocusActionLabel(
                 icon = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
@@ -236,12 +239,14 @@ internal fun FocusJourneyControls(
         }
 
         if (canAlightNow) {
+            val alightSource = remember { MutableInteractionSource() }
             Surface(
                 onClick = onAlight,
+                interactionSource = alightSource,
                 shape = EndActionShape,
                 color = colors.primary,
                 contentColor = colors.onPrimary,
-                modifier = Modifier.fillMaxHeight(),
+                modifier = Modifier.fillMaxHeight().railPress(alightSource, EndActionShape),
             ) {
                 FocusActionLabel(
                     icon = Icons.AutoMirrored.Filled.ExitToApp,
@@ -254,6 +259,7 @@ internal fun FocusJourneyControls(
     }
 }
 
+private val PauseActionShape = RoundedCornerShape(26.dp, 10.dp, 10.dp, 26.dp)
 private val EndActionShape = RoundedCornerShape(10.dp, 26.dp, 26.dp, 10.dp)
 
 @Composable

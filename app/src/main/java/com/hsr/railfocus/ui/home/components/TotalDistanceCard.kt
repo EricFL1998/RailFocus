@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
@@ -34,7 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
+import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.railPress
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -50,7 +52,7 @@ internal fun TotalDistanceCard(
     // 顶部留给车头，插画与圆角底板分层，避免上沿将列车裁掉。
     Box(modifier.fillMaxWidth()) {
         Column(
-            Modifier.fillMaxWidth().padding(top = 20.dp).clip(RoundedCornerShape(28.dp))
+            Modifier.fillMaxWidth().padding(top = 20.dp).clip(RailSmoothShape(28.dp))
                 .background(
                     Brush.horizontalGradient(
                         listOf(
@@ -131,7 +133,7 @@ private fun JourneyMapButton(onClick: () -> Unit) {
     Button(
         onClick = onClick,
         interactionSource = source,
-        modifier = Modifier.pressScale(source).semantics { contentDescription = label },
+        modifier = Modifier.railPress(source, CircleShape).semantics { contentDescription = label },
         contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 16.dp, vertical = 9.dp),
     ) {
         Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -18,9 +18,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,9 +49,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +73,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -90,6 +92,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -101,6 +104,8 @@ import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.history.TrainTicketHelper
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.ui.theme.pressScale
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -220,28 +225,30 @@ fun FocusTypeSelectionPopup(
         }
     }
 
-    val offsetY = remember { Animatable(if (reduceMotion) 0f else 900f) }
-    val scrimAlpha = remember { Animatable(if (reduceMotion) 0.38f else 0f) }
+    // 面板自身高度为一个完整行程。拖动时同步更新位置，松手后才交给弹簧。
+    val slide = remember { Animatable(if (reduceMotion) 0f else 1f) }
     val sheetScale = remember { Animatable(1f) }
+    var sheetHeight by remember { mutableFloatStateOf(1f) }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+    var dismissing by remember { mutableStateOf(false) }
+    fun fraction() = (dragFraction ?: slide.value).coerceIn(0f, 1f)
 
     LaunchedEffect(Unit) {
-        if (!reduceMotion) {
-            launch { scrimAlpha.animateTo(0.38f, tween(220, easing = FastOutSlowInEasing)) }
-            launch {
-                offsetY.animateTo(
-                    targetValue = 0f,
-                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
-                )
-            }
-        }
+        if (!reduceMotion) slide.animateTo(0f, Motion.settle)
     }
 
-    fun dismissSmoothly() {
-        if (isProceedingToSession) return
+    fun dismissSmoothly(velocity: Float = 0f) {
+        if (isProceedingToSession || dismissing) return
+        dismissing = true
         scope.launch {
             if (!reduceMotion) {
-                launch { scrimAlpha.animateTo(0f, tween(220, easing = FastOutSlowInEasing)) }
-                offsetY.animateTo(1800f, tween(260, easing = FastOutSlowInEasing))
+                slide.snapTo(fraction())
+                dragFraction = null
+                slide.animateTo(
+                    1f,
+                    spring(dampingRatio = 1f, stiffness = 520f, visibilityThreshold = 0.002f),
+                    initialVelocity = velocity / sheetHeight,
+                )
             }
             onDismiss()
         }
@@ -255,18 +262,44 @@ fun FocusTypeSelectionPopup(
         }
     }
 
-    val draggableState = rememberDraggableState { delta ->
-        if (selectedSeat != null) return@rememberDraggableState
-        val next = offsetY.value + delta
-        if (next >= 0f) {
-            scope.launch { offsetY.snapTo(next) }
+    val contentScroll = rememberScrollState()
+    val closeSheet by rememberUpdatedState(::dismissSmoothly)
+    val sheetScroll = remember(contentScroll, density, reduceMotion) {
+        object : NestedScrollConnection {
+            // 内容仍能向下拖时优先滚列表。到顶后才把剩余手势交给面板，反向时先复位。
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || selectedSeat != null ||
+                    dismissing || isProceedingToSession || contentScroll.canScrollBackward
+                ) return Offset.Zero
+                val current = fraction()
+                val next = (current + available.y / sheetHeight).coerceIn(0f, 1f)
+                if (next == current) return Offset.Zero
+                dragFraction = next
+                return Offset(0f, (next - current) * sheetHeight)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                val position = dragFraction ?: return Velocity.Zero
+                if (dismissing || isProceedingToSession) return Velocity.Zero
+                val velocity = available.y
+                val fling = with(density) { 650.dp.toPx() }
+                if (position > 0f && (velocity > fling || (position > 0.30f && velocity > -fling))) {
+                    closeSheet(velocity)
+                } else {
+                    slide.snapTo(if (reduceMotion) 0f else position)
+                    dragFraction = null
+                    if (position == 0f) return Velocity.Zero
+                    if (!reduceMotion) slide.animateTo(0f, Motion.settle, initialVelocity = velocity / sheetHeight)
+                }
+                return Velocity(0f, velocity)
+            }
         }
     }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = scrimAlpha.value))
+            .drawBehind { drawRect(Color.Black, alpha = 0.38f * (1f - fraction())) }
             .onGloballyPositioned { containerOffset = it.positionInRoot() }
             .clickable(
                 enabled = !isProceedingToSession,
@@ -287,35 +320,23 @@ fun FocusTypeSelectionPopup(
                 .fillMaxWidth()
                 .wrapContentHeight()
                 .heightIn(max = maxHeight * 0.90f)
-                .offset { IntOffset(0, offsetY.value.roundToInt()) }
+                .onSizeChanged { sheetHeight = it.height.coerceAtLeast(1).toFloat() }
+                .offset { IntOffset(0, (fraction() * sheetHeight).roundToInt()) }
                 .graphicsLayer {
                     scaleX = sheetScale.value
                     scaleY = sheetScale.value
                     transformOrigin = TransformOrigin(0.5f, 1f)
                 }
-                .draggable(
-                    state = draggableState,
-                    orientation = Orientation.Vertical,
-                    enabled = selectedSeat == null,
-                    onDragStopped = { velocity ->
-                        if (offsetY.value > 220f || velocity > 800f) {
-                            dismissSmoothly()
-                        } else {
-                            scope.launch {
-                                offsetY.animateTo(0f, Motion.settle)
-                            }
-                        }
-                    },
-                )
+                .nestedScroll(sheetScroll)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {},
                 ),
-            shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+            shape = RailSmoothShape(36.dp, topOnly = true),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 4.dp,
-            shadowElevation = 14.dp,
+            shadowElevation = 6.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -323,7 +344,7 @@ fun FocusTypeSelectionPopup(
                     .animateContentSize(
                         animationSpec = if (reduceMotion) tween(Motion.Instant) else SizeSettleSpec,
                     )
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(contentScroll, overscrollEffect = null)
                     .padding(horizontal = 22.dp)
                     .navigationBarsPadding()
                     .padding(bottom = 20.dp),
@@ -448,10 +469,9 @@ fun FocusTypeSelectionPopup(
                                 onFocusTypeSelected(type, seat.code, shortCarriage)
                                 scope.launch {
                                     if (!reduceMotion) {
-                                        launch { scrimAlpha.animateTo(0f, tween(190, easing = FastOutSlowInEasing)) }
                                         launch { sheetScale.animateTo(0.95f, tween(200, easing = FastOutSlowInEasing)) }
-                                        offsetY.animateTo(
-                                            1500f,
+                                        slide.animateTo(
+                                            1f,
                                             tween(230, easing = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0f, 0.2f, 1f)),
                                         )
                                     }
@@ -583,7 +603,7 @@ private fun HsrCabinMap(
 
     // 5 列各 48dp，另留 36dp 过道、两侧车窗和内边距，宽屏上也保持纵向车厢比例。
     val cabinMaxWidth = 328.dp
-    val cabinShape = RoundedCornerShape(28.dp)
+    val cabinShape = RailSmoothShape(28.dp)
 
     Column(
         modifier = Modifier
@@ -857,10 +877,10 @@ private fun FocusSceneAnchoredPopup(
                     indication = null,
                     onClick = {},
                 ),
-            shape = RoundedCornerShape(30.dp),
+            shape = RailSmoothShape(30.dp),
             color = cardColor,
             tonalElevation = 0.dp,
-            shadowElevation = 18.dp,
+            shadowElevation = 8.dp,
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),
@@ -980,9 +1000,9 @@ private fun ExpressiveTypeChip(
         interactionSource = interactionSource,
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
-            .pressScale(interactionSource, pressedScale = 0.95f),
-        shape = RoundedCornerShape(20.dp),
+            .heightIn(min = 50.dp)
+            .railPress(interactionSource, RailSmoothShape(20.dp)),
+        shape = RailSmoothShape(20.dp),
         // 专注场景保留各自原始配色，纯色调表面无多余边框
         color = type.containerColor,
         contentColor = type.color,

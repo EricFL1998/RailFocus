@@ -7,14 +7,12 @@ import kotlin.math.absoluteValue
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.DecayAnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.TargetedFlingBehavior
@@ -36,20 +34,26 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.res.stringResource
 import com.hsr.railfocus.R
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
+import com.hsr.railfocus.ui.theme.RailSmoothShape
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -58,7 +62,7 @@ import kotlin.math.roundToInt
  * 横向滚动数字刻度条时间选择器
  *
  * 每页对应 1 分钟；主刻度（每 5 分钟）标签显示在刻度下方。
- * 绿色药丸显示在顶部中央，并随滑动实时更新。
+ * 选中时长在刻度上方实时更新。
  */
 @Composable
 fun TimeDurationPicker(
@@ -70,9 +74,9 @@ fun TimeDurationPicker(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val reduceMotion = LocalReduceMotion.current
     val snapStep = 1
-    val tickSpacing = 20.dp // 增加间距 (从 14dp -> 20dp)，提供更大的精细调节空间
-    val tickSpacingPx = with(density) { tickSpacing.toPx() }
+    val tickSpacing = 20.dp
 
     fun indexToDuration(index: Int): Int = minDuration + (index * snapStep)
     fun durationToIndex(duration: Int): Int = (duration - minDuration) / snapStep
@@ -125,42 +129,62 @@ fun TimeDurationPicker(
         }
     }
 
+    val selectedMinutes = indexToDuration(pagerState.currentPage)
+    val durationText = formatDurationFull(selectedMinutes)
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics {
+                stateDescription = durationText
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = selectedMinutes.toFloat(),
+                    range = minDuration.toFloat()..maxDuration.toFloat(),
+                    steps = (totalSnapCount - 2).coerceAtLeast(0),
+                )
+                setProgress { value ->
+                    val target = durationToIndex(value.roundToInt().coerceIn(minDuration, maxDuration))
+                    if (target == pagerState.currentPage) return@setProgress false
+                    coroutineScope.launch { pagerState.scrollToPage(target) }
+                    true
+                }
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         val pillCornerRadius by animateDpAsState(
-            targetValue = if (pagerState.isScrollInProgress) 14.dp else 24.dp,
+            targetValue = if (pagerState.isScrollInProgress && !reduceMotion) 14.dp else 24.dp,
             animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
             label = "duration_pill_radius",
         )
 
-        // 当前选中时间药丸：独立置于上方，阴影完整不被裁切，滑动时圆角弹性形变
         Surface(
-            shape = RoundedCornerShape(pillCornerRadius),
-            color = MaterialTheme.colorScheme.primary,
-            tonalElevation = 3.dp,
-            shadowElevation = 6.dp,
+            shape = RailSmoothShape(pillCornerRadius),
+            color = MaterialTheme.colorScheme.secondaryContainer,
             modifier = Modifier
-                .pointerInput(totalSnapCount) {
+                .pointerInput(totalSnapCount, reduceMotion) {
                     detectTapGestures {
                         val page = pagerState.currentPage
                         if (page in 0 until totalSnapCount) {
                             coroutineScope.launch {
-                                pagerState.animateScrollToPage(
-                                    page,
-                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
-                                )
+                                if (reduceMotion) {
+                                    pagerState.scrollToPage(page)
+                                } else {
+                                    pagerState.animateScrollToPage(
+                                        page,
+                                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                                    )
+                                }
                             }
                         }
                     }
                 },
         ) {
             AnimatedContent(
-                targetState = indexToDuration(pagerState.currentPage),
+                targetState = selectedMinutes,
                 transitionSpec = {
-                    if (targetState > initialState) {
+                    if (reduceMotion || pagerState.isScrollInProgress) {
+                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                    } else if (targetState > initialState) {
                         (slideInVertically { it / 2 } + fadeIn(tween(140))).togetherWith(
                             slideOutVertically { -it / 2 } + fadeOut(tween(140))
                         )
@@ -175,7 +199,7 @@ fun TimeDurationPicker(
                 Text(
                     text = formatDurationFull(durationVal),
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                 )
@@ -184,11 +208,12 @@ fun TimeDurationPicker(
 
         val snapFlingBehavior = rememberNearestTickFlingBehavior(pagerState)
 
-        // 刻度滚轮：无底框直融地图，两侧柔和渐变淡出，视觉通透不叠框
+        val lineHeight = MaterialTheme.typography.labelSmall.lineHeight
+        val labelHeight = with(density) { lineHeight.toDp() }
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .height(36.dp + labelHeight),
         ) {
             // 第一帧就按实际宽度居中，避免先铺满一屏刻度再重新测量。
             val centerPadding = ((maxWidth - tickSpacing) / 2).coerceAtLeast(0.dp)
@@ -215,17 +240,16 @@ fun TimeDurationPicker(
                     },
             ) { page ->
                 val duration = indexToDuration(page)
-                val isSelected = page == pagerState.currentPage
                 val isMajor = isMajorTick(duration)
                 val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
                 val proximity = (1f - (pageOffset / 2.5f)).coerceIn(0f, 1f)
 
                 ScaleTick(
                     duration = duration,
-                    isSelected = isSelected,
                     isMajor = isMajor,
                     proximity = proximity,
-                    tickSpacing = tickSpacingPx,
+                    tickSpacing = tickSpacing,
+                    labelHeight = labelHeight,
                 )
             }
 
@@ -325,19 +349,18 @@ private const val ConsumedTolerancePx = 0.5f
 @Composable
 private fun ScaleTick(
     duration: Int,
-    isSelected: Boolean,
     isMajor: Boolean,
     proximity: Float,
-    tickSpacing: Float,
+    tickSpacing: Dp,
+    labelHeight: Dp,
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
     val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f)
-    val haloColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
     val tickColor = if (proximity > 0.05f) {
         androidx.compose.ui.graphics.lerp(inactiveColor, activeColor, proximity)
     } else inactiveColor
 
-    // 刻度带 (22dp) + 间距 (2dp) + 标签带 (16dp) = 40dp，在 52dp 容器内上下各留 6dp 严格居中；
+    // 刻度带高 22dp，标签高度随字号变化，上下各留 6dp。
     // 所有主/次刻度围绕同一条水平中轴线对称伸展，呈精密表盘视觉平衡感。
     val baseHeight = if (isMajor) 13.dp else 7.dp
     val peakHeight = if (isMajor) 20.dp else 11.dp
@@ -345,7 +368,7 @@ private fun ScaleTick(
 
     Column(
         modifier = Modifier
-            .width(with(LocalDensity.current) { tickSpacing.toDp() })
+            .width(tickSpacing)
             .fillMaxHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -365,10 +388,9 @@ private fun ScaleTick(
 
         Spacer(modifier = Modifier.height(2.dp))
 
-        // 固定 16dp 高度的标签带（带浅底柔光晕，无底框直融地图依然清晰可读）
         Box(
             modifier = Modifier
-                .height(16.dp)
+                .height(labelHeight)
                 .wrapContentWidth(unbounded = true),
             contentAlignment = Alignment.Center,
         ) {
@@ -377,14 +399,7 @@ private fun ScaleTick(
                 Text(
                     text = formatDurationShort(duration),
                     color = if (proximity > 0.6f) activeColor else MaterialTheme.colorScheme.onSurface.copy(alpha = labelAlpha),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFeatureSettings = "tnum",
-                        shadow = Shadow(
-                            color = haloColor,
-                            offset = Offset.Zero,
-                            blurRadius = 6f,
-                        ),
-                    ),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = if (proximity > 0.6f) FontWeight.ExtraBold else FontWeight.SemiBold,
                     maxLines = 1,
                     softWrap = false,
