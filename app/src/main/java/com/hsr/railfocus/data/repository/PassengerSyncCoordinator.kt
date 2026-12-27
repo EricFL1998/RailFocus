@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -41,7 +42,7 @@ import javax.inject.Singleton
  * 专注旅程的异步同车乘客同步协调器。
  *
  * 规则：
- * 1. 未登录账号严格进入 [PassengerSyncState.RequiresLogin]，不发起匿名同步；
+ * 1. 关闭同步时只显示站序，开启但未登录时进入 [PassengerSyncState.RequiresLogin]，不发起匿名同步；
  * 2. 弱网/断网优雅降级为 [PassengerSyncState.Offline] 并指数退避，绝不干扰本地专注计时；
  * 3. 切站时立即触发一次 `segment_change` 同步（防抖 2s），其余时间遵从服务端 `nextPollSec` 心跳；
  * 4. 旅程结束或取消时尽力发送 `alight` 立即离车，不留僵尸人数。
@@ -97,11 +98,11 @@ class PassengerSyncCoordinator internal constructor(
     val syncState: StateFlow<PassengerSyncState> = _syncState.asStateFlow()
 
     private val activeContext = MutableStateFlow<JourneySyncContext?>(null)
-    // 首次读取本机开关前保持关闭。手动刷新、长轮询和重试也必须检查该值。
-    private val syncEnabled = if (syncEnabledFlow is StateFlow<Boolean>) {
+    // 本机设置尚未读出时不发起同步，也不把加载中误报为用户已关闭。
+    private val syncEnabled: StateFlow<Boolean?> = if (syncEnabledFlow is StateFlow<Boolean>) {
         syncEnabledFlow
     } else {
-        syncEnabledFlow.stateIn(scope, SharingStarted.Lazily, false)
+        syncEnabledFlow.stateIn(scope, SharingStarted.Lazily, null)
     }
     private var watcherJob: Job? = null
     private var heartbeatJob: Job? = null
@@ -235,7 +236,7 @@ class PassengerSyncCoordinator internal constructor(
     fun requestImmediateSync() {
         val ctx = activeContext.value ?: return
         if (authStateFlow.value !is AuthState.LoggedIn) return
-        if (!syncEnabled.value) return
+        if (syncEnabled.value != true) return
         scope.launch {
             if (activeContext.value?.sessionId == ctx.sessionId) {
                 performSyncOnce(action = "heartbeat")
@@ -246,7 +247,7 @@ class PassengerSyncCoordinator internal constructor(
     private fun ensureWatcherRunning() {
         if (watcherJob?.isActive == true) return
         watcherJob = scope.launch {
-            combine(authStateFlow, syncEnabled, activeContext) { auth, enabled, ctx ->
+            combine(authStateFlow, syncEnabled.filterNotNull(), activeContext) { auth, enabled, ctx ->
                 Triple(auth, enabled, ctx)
             }.collect { (auth, enabled, ctx) ->
                 if (ctx == null) {
@@ -254,16 +255,16 @@ class PassengerSyncCoordinator internal constructor(
                     return@collect
                 }
                 when {
-                    auth !is AuthState.LoggedIn -> {
-                        stopHeartbeat()
-                        _syncState.value = PassengerSyncState.RequiresLogin
-                    }
                     !enabled -> {
                         if (heartbeatJob != null) sendAlight(ctx)
                         stopHeartbeat()
                         lastSnapshot = null
                         lastPeersById = emptyMap()
                         _syncState.value = PassengerSyncState.Disabled
+                    }
+                    auth !is AuthState.LoggedIn -> {
+                        stopHeartbeat()
+                        _syncState.value = PassengerSyncState.RequiresLogin
                     }
                     else -> {
                         startHeartbeatIfNeeded()
@@ -318,13 +319,14 @@ class PassengerSyncCoordinator internal constructor(
         val watching = revision > 0L
         val previous = lastSnapshot
         val ctx = activeContext.value ?: return
+        if (syncEnabled.value != true) return
         val loggedIn = authStateFlow.value as? AuthState.LoggedIn
         if (loggedIn == null) {
             _syncState.value = PassengerSyncState.RequiresLogin
             return
         }
 
-        fun canShare(): Boolean = syncEnabled.value &&
+        fun canShare(): Boolean = syncEnabled.value == true &&
             activeContext.value?.sessionId == ctx.sessionId &&
             (authStateFlow.value as? AuthState.LoggedIn)?.user?.id == loggedIn.user.id
 

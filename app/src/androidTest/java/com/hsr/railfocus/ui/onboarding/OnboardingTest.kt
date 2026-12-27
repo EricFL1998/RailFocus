@@ -105,7 +105,7 @@ class OnboardingTest {
     fun welcomeFlagsAreDistinctAndStableAcrossReordering() {
         val flags = welcomePageFlags(InstrumentationRegistry.getInstrumentation().targetContext)
         assertEquals("welcome.e5b7acd6", flags["welcome"])
-        assertEquals("companions.8bc51466", flags[COMPANIONS_PAGE_ID])
+        assertEquals("companions.666d17f4", flags[COMPANIONS_PAGE_ID])
         assertEquals(flags.size, flags.values.toSet().size)
     }
 

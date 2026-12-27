@@ -26,7 +26,7 @@ class PassengerSyncSectionTest {
             }
         }
         compose.onNode(isToggleable()).assertDoesNotExist()
-        compose.onNodeWithText("需登录账号后开启同车同步").assertIsDisplayed()
+        compose.onNodeWithText("登录后可使用同车同步").assertIsDisplayed()
         compose.onNodeWithText("显示欢迎页").assertDoesNotExist()
     }
 

@@ -68,7 +68,7 @@ class PassengerSyncCoordinatorTest {
     }
 
     @Test
-    fun `logged out user stays in RequiresLogin and never calls gateway`() = runTest {
+    fun `logged out users see the login prompt only when sharing is enabled`() = runTest {
         val gateway = FakeGateway()
         val authFlow = MutableStateFlow<AuthState>(AuthState.LoggedOut)
         val enabledFlow = MutableStateFlow(true)
@@ -85,11 +85,15 @@ class PassengerSyncCoordinatorTest {
         runCurrent()
 
         assertEquals(PassengerSyncState.RequiresLogin, coord.syncState.value)
+        enabledFlow.value = false
+        runCurrent()
+        coord.performSyncOnce("heartbeat")
+        assertEquals(PassengerSyncState.Disabled, coord.syncState.value)
         assertTrue(gateway.syncRequests.isEmpty())
     }
 
     @Test
-    fun `refresh and quick stop never contact the server without an explicit opt-in`() = runTest {
+    fun `refresh and quick stop wait for the local setting and respect a saved opt-out`() = runTest {
         val gateway = FakeGateway()
         val enabled = MutableSharedFlow<Boolean>()
         val auth = AuthState.LoggedIn(AccountUser(id = "u1", uid = 10001, avatarSeed = 1))
@@ -101,6 +105,7 @@ class PassengerSyncCoordinatorTest {
         coord.startSession("南京南", "上海虹桥", null, null, null, null)
         coord.requestImmediateSync()
         runCurrent()
+        assertEquals(PassengerSyncState.Connecting, coord.syncState.value)
         coord.stopSession()
         runCurrent()
 

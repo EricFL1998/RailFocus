@@ -22,12 +22,12 @@ class UserPreferencesRepositoryTest {
     }
 
     @Test
-    fun `passenger sharing defaults off and only the local choice survives a restore`() = runTest {
+    fun `passenger sharing defaults on and only the local choice survives a restore`() = runTest {
         val preferences = UserPreferencesRepository(store)
 
-        assertFalse(preferences.passengerSyncEnabled.first())
-        preferences.restoreBackupPreferences(BackupPreferences(passengerSyncEnabled = true))
-        assertFalse(preferences.passengerSyncEnabled.first())
+        assertTrue(preferences.passengerSyncEnabled.first())
+        preferences.restoreBackupPreferences(BackupPreferences(passengerSyncEnabled = false))
+        assertTrue(preferences.passengerSyncEnabled.first())
 
         preferences.setPassengerSyncEnabled(true)
         preferences.restoreBackupPreferences(BackupPreferences(passengerSyncEnabled = false))
@@ -36,6 +36,6 @@ class UserPreferencesRepositoryTest {
 
         preferences.setPassengerSyncEnabled(false)
         preferences.restoreBackupPreferences(BackupPreferences(passengerSyncEnabled = true))
-        assertFalse(preferences.passengerSyncEnabled.first())
+        assertFalse(UserPreferencesRepository(store).passengerSyncEnabled.first())
     }
 }

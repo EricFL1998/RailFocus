@@ -340,8 +340,8 @@
     <string name="onboarding_feature_recall_desc">每年的同一天再次经过，当年的手账会静静唤醒。未来三天内是重逢的期许，错过的日子里也有熟悉的问候。</string>
     <string name="onboarding_companions_tag">账号 · 同车同步</string>
     <string name="onboarding_companions_title">这一程，有人同行</string>
-    <string name="onboarding_companions_desc">在设置中开启同车同步，就能看到全车人数。同区间、同席别的旅客还能看到彼此的形象和专注名称。</string>
-    <string name="onboarding_companions_hint">同车同步需要登录，跳过也能独自专注。</string>
+    <string name="onboarding_companions_desc">同车同步默认开启，登录后可查看全车人数。同区间、同席别的旅客能看到彼此的形象和专注名称。</string>
+    <string name="onboarding_companions_hint">可在设置中关闭同步。跳过登录也能独自专注。</string>
     <string name="onboarding_skip">跳过</string>
     <string name="onboarding_restore_title">恢复核心权限</string>
     <string name="onboarding_restore_desc">开启以下必需权限后，即可继续你的高铁专注旅程</string>
@@ -636,8 +636,8 @@
     <string name="focus_name_legacy_hint">同车气泡只显示前 %1$d 个字</string>
     <string name="focus_name_too_long">名称最多 %1$d 个字，请缩短后保存</string>
     <string name="focus_name_length">%1$d/%2$d</string>
-    <string name="settings_passenger_sync_need_login">需登录账号后开启同车同步</string>
-    <string name="companion_login_prompt">登录后可在设置中开启同车同步</string>
+    <string name="settings_passenger_sync_need_login">登录后可使用同车同步</string>
+    <string name="companion_login_prompt">登录后查看同车旅客</string>
     <string name="companion_syncing">正在连接同车车厢…</string>
     <string name="companion_offline">同车同步暂离线</string>
     <string name="companion_count_format">%1$s · %2$d 人同乘</string>

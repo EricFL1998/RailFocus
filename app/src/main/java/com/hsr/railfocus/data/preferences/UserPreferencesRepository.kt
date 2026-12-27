@@ -596,9 +596,9 @@ class UserPreferencesRepository internal constructor(
         }
     }
 
-    /** 同车共享默认关闭，仅在本机主动开启且已登录后生效。 */
+    /** 没有本机选择时默认开启，已保存的关闭选择优先。仅登录后同步。 */
     val passengerSyncEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
-        preferences[Keys.PASSENGER_SYNC_ENABLED] == true
+        preferences[Keys.PASSENGER_SYNC_ENABLED] ?: true
     }.distinctUntilChanged()
 
     suspend fun setPassengerSyncEnabled(enabled: Boolean) {
