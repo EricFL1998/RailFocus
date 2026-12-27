@@ -68,7 +68,6 @@ fun SettingsScreen(
     onNavigateToFocusTypeSettings: (() -> Unit)? = null,
     onNavigateToAuth: (() -> Unit)? = null,
     onNavigateToAccountSettings: (() -> Unit)? = null,
-    onShowWelcome: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -320,7 +319,6 @@ fun SettingsScreen(
                 isLoggedIn = authState is AuthState.LoggedIn,
                 enabled = passengerSyncEnabled,
                 onToggle = viewModel::setPassengerSyncEnabled,
-                onShowWelcome = onShowWelcome,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 
@@ -767,7 +765,6 @@ internal fun PassengerSyncSection(
     isLoggedIn: Boolean,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
-    onShowWelcome: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     SettingsSection(modifier = modifier) {
@@ -795,12 +792,6 @@ internal fun PassengerSyncSection(
             if (isLoggedIn) {
                 Switch(checked = enabled, onCheckedChange = onToggle)
             }
-        }
-        FilledTonalButton(
-            onClick = onShowWelcome,
-            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
-        ) {
-            Text(stringResource(R.string.settings_show_welcome))
         }
     }
 }

@@ -294,7 +294,7 @@ class FocusTimerWidget : GlanceAppWidget() {
                     Spacer(modifier = GlanceModifier.height(2.dp))
                     Text(
                         text = if (snapshot.todayTrips > 0) {
-                            "今日 ${snapshot.todayTrips} 趟 · 连续 ${snapshot.streakDays.coerceAtLeast(1)} 天"
+                            "今日专注 ${snapshot.todayTrips} 趟"
                         } else {
                             "选一座车站，开启专注旅程"
                         },

@@ -46,6 +46,7 @@ class BackupRestoreUseCaseTest {
     private lateinit var focusTypeDataAccess: FocusTypeDataAccess
     private lateinit var journalDataAccess: JournalDataAccess
     private lateinit var preferencesRepository: UserPreferencesRepository
+    private lateinit var importUseCase: ImportUserDataUseCase
 
     @Before
     fun setup() {
@@ -65,6 +66,15 @@ class BackupRestoreUseCaseTest {
         focusTypeDataAccess = mockk(relaxed = true)
         journalDataAccess = mockk(relaxed = true)
         preferencesRepository = mockk(relaxed = true)
+        importUseCase = ImportUserDataUseCase(
+            context = context,
+            userDatabase = userDatabase,
+            journeyDataAccess = journeyDataAccess,
+            visitedStationDataAccess = visitedStationDataAccess,
+            focusTypeDataAccess = focusTypeDataAccess,
+            journalDataAccess = journalDataAccess,
+            preferencesRepository = preferencesRepository,
+        )
     }
 
     @After
@@ -117,9 +127,6 @@ class BackupRestoreUseCaseTest {
         val prefs = BackupPreferences(
             themeMode = "dark",
             preferredLocationProvider = "native",
-            dailyGoalMin = 90,
-            todayFocusMin = 60,
-            todayFocusDate = "2026-12-26",
             ambientSoundEnabled = false,
             ambientSoundVolume = 55,
             stationAnnouncementEnabled = false,
@@ -177,16 +184,6 @@ class BackupRestoreUseCaseTest {
             )
         } returns Unit
 
-        val importUseCase = ImportUserDataUseCase(
-            context = context,
-            userDatabase = userDatabase,
-            journeyDataAccess = journeyDataAccess,
-            visitedStationDataAccess = visitedStationDataAccess,
-            focusTypeDataAccess = focusTypeDataAccess,
-            journalDataAccess = journalDataAccess,
-            preferencesRepository = preferencesRepository,
-        )
-
         val importResult = importUseCase.importFromStream(ByteArrayInputStream(zipBytes.toByteArray()))
         assertTrue(importResult.isSuccess)
         val summary = importResult.getOrThrow()
@@ -219,7 +216,37 @@ class BackupRestoreUseCaseTest {
             preferencesRepository.restoreStatistics(
                 lifetimeMin = 1280,
                 tierName = "GOLD",
-                streakDays = 0,
+                lastFocusTimestamp = 1_700_000_000_000L,
+            )
+        }
+    }
+
+    @Test
+    fun `旧备份忽略每日目标与打卡字段并保留常客统计和其他偏好`() = runTest {
+        val legacyJson = """
+            {
+              "exportVersion": 3,
+              "preferences": {
+                "themeMode": "dark",
+                "dailyGoalMin": 90,
+                "todayFocusMin": 60,
+                "todayFocusDate": "2026-12-26"
+              },
+              "statistics": {
+                "lifetimeFocusMin": 1280,
+                "focusStreak": 3,
+                "membershipTier": "GOLD",
+                "lastFocusTimestamp": 1700000000000
+              }
+            }
+        """.trimIndent()
+
+        importUseCase.importFromStream(legacyJson.byteInputStream()).getOrThrow()
+        coVerify {
+            preferencesRepository.restoreBackupPreferences(BackupPreferences(themeMode = "dark"), emptyMap())
+            preferencesRepository.restoreStatistics(
+                lifetimeMin = 1280,
+                tierName = "GOLD",
                 lastFocusTimestamp = 1_700_000_000_000L,
             )
         }
@@ -256,16 +283,6 @@ class BackupRestoreUseCaseTest {
 
         val insertedFocusTypes = mutableListOf<FocusTypeEntity>()
         coEvery { focusTypeDataAccess.insert(capture(insertedFocusTypes)) } returns Unit
-
-        val importUseCase = ImportUserDataUseCase(
-            context = context,
-            userDatabase = userDatabase,
-            journeyDataAccess = journeyDataAccess,
-            visitedStationDataAccess = visitedStationDataAccess,
-            focusTypeDataAccess = focusTypeDataAccess,
-            journalDataAccess = journalDataAccess,
-            preferencesRepository = preferencesRepository,
-        )
 
         val result = importUseCase.importFromStream(ByteArrayInputStream(legacyJson.toByteArray(Charsets.UTF_8)))
         assertTrue(result.isSuccess)

@@ -23,7 +23,6 @@ import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.MembershipTier
 import com.hsr.railfocus.domain.model.factCityKey
 import com.hsr.railfocus.domain.model.stationFactUnlockKeys
-import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -83,9 +82,6 @@ class UserPreferencesRepository @Inject constructor(
         val LAST_CITY = stringPreferencesKey("last_city")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val PREFERRED_LOCATION_PROVIDER = stringPreferencesKey("preferred_location_provider")
-        val DAILY_GOAL_MIN = intPreferencesKey("daily_goal_min")
-        val TODAY_FOCUS_MIN = intPreferencesKey("today_focus_min")
-        val TODAY_DATE = stringPreferencesKey("today_focus_date")
         val AMBIENT_SOUND_ENABLED = booleanPreferencesKey("ambient_sound_enabled")
         val AMBIENT_SOUND_VOLUME = intPreferencesKey("ambient_sound_volume")
         val STATION_ANNOUNCEMENT_ENABLED = booleanPreferencesKey("station_announcement_enabled")
@@ -202,7 +198,6 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun restoreStatistics(
         lifetimeMin: Int,
         tierName: String,
-        streakDays: Int = 0,
         lastFocusTimestamp: Long = 0L,
     ) {
         context.dataStore.edit { preferences ->
@@ -252,9 +247,6 @@ class UserPreferencesRepository @Inject constructor(
         val backupPrefs = BackupPreferences(
             themeMode = preferences[Keys.THEME_MODE] ?: "auto",
             preferredLocationProvider = preferences[Keys.PREFERRED_LOCATION_PROVIDER] ?: "auto",
-            dailyGoalMin = preferences[Keys.DAILY_GOAL_MIN] ?: DEFAULT_DAILY_GOAL_MIN,
-            todayFocusMin = preferences[Keys.TODAY_FOCUS_MIN] ?: 0,
-            todayFocusDate = preferences[Keys.TODAY_DATE],
             ambientSoundEnabled = preferences[Keys.AMBIENT_SOUND_ENABLED] ?: true,
             ambientSoundVolume = preferences[Keys.AMBIENT_SOUND_VOLUME] ?: 30,
             stationAnnouncementEnabled = preferences[Keys.STATION_ANNOUNCEMENT_ENABLED] ?: true,
@@ -284,14 +276,6 @@ class UserPreferencesRepository @Inject constructor(
         context.dataStore.edit { preferences ->
             preferences[Keys.THEME_MODE] = backupPrefs.themeMode
             preferences[Keys.PREFERRED_LOCATION_PROVIDER] = backupPrefs.preferredLocationProvider
-            preferences[Keys.DAILY_GOAL_MIN] = backupPrefs.dailyGoalMin.coerceAtLeast(1)
-            if (!backupPrefs.todayFocusDate.isNullOrBlank()) {
-                preferences[Keys.TODAY_DATE] = backupPrefs.todayFocusDate
-                preferences[Keys.TODAY_FOCUS_MIN] = backupPrefs.todayFocusMin.coerceAtLeast(0)
-            } else {
-                preferences.remove(Keys.TODAY_DATE)
-                preferences.remove(Keys.TODAY_FOCUS_MIN)
-            }
             preferences[Keys.AMBIENT_SOUND_ENABLED] = backupPrefs.ambientSoundEnabled
             preferences[Keys.AMBIENT_SOUND_VOLUME] = backupPrefs.ambientSoundVolume.coerceIn(0, 100)
             preferences[Keys.STATION_ANNOUNCEMENT_ENABLED] = backupPrefs.stationAnnouncementEnabled
@@ -458,45 +442,11 @@ class UserPreferencesRepository @Inject constructor(
     }.distinctUntilChanged()
 
     /**
-     * 每日专注目标状态。
-     * 跨天时当日的累计分钟会自动归零显示。
-     */
-    val dailyGoalState: Flow<DailyGoalState> = context.dataStore.data.map { preferences ->
-        val today = LocalDate.now().toString()
-        val todayMin = if (preferences[Keys.TODAY_DATE] == today) {
-            preferences[Keys.TODAY_FOCUS_MIN] ?: 0
-        } else {
-            0
-        }
-        DailyGoalState(
-            goalMin = preferences[Keys.DAILY_GOAL_MIN] ?: DEFAULT_DAILY_GOAL_MIN,
-            todayFocusMin = todayMin,
-        )
-    }.distinctUntilChanged()
-
-    /**
-     * 设置每日专注目标（分钟）
-     */
-    suspend fun setDailyGoal(minutes: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[Keys.DAILY_GOAL_MIN] = minutes
-        }
-    }
-
-    /**
      * 记录一次已完成的专注时长（分钟）。
      */
     suspend fun recordFocusMinutes(minutes: Int) {
         if (minutes <= 0) return
-        val today = LocalDate.now()
-        val todayStr = today.toString()
         context.dataStore.edit { preferences ->
-            val storedDate = preferences[Keys.TODAY_DATE]
-            val base = if (storedDate == todayStr) preferences[Keys.TODAY_FOCUS_MIN] ?: 0 else 0
-            val newTotal = base + minutes
-            preferences[Keys.TODAY_FOCUS_MIN] = newTotal
-            preferences[Keys.TODAY_DATE] = todayStr
-
             // 累计常客里程与保级刷新
             val currentLifetime = preferences[Keys.TOTAL_LIFETIME_FOCUS_MIN] ?: 0
             val newLifetime = currentLifetime + minutes
@@ -657,17 +607,6 @@ class UserPreferencesRepository @Inject constructor(
         }
     }
 }
-
-/** 每日专注目标默认 45 分钟 */
-const val DEFAULT_DAILY_GOAL_MIN = 45
-
-/**
- * 每日专注目标状态
- */
-data class DailyGoalState(
-    val goalMin: Int,
-    val todayFocusMin: Int,
-)
 
 /**
  * 保存的位置信息

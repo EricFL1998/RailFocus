@@ -10,7 +10,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,7 +39,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -60,9 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -76,7 +71,6 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
-import com.hsr.railfocus.data.preferences.DailyGoalState
 import androidx.compose.runtime.LaunchedEffect
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
@@ -85,19 +79,15 @@ import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import java.time.LocalDate
 import java.time.YearMonth
-import java.util.Locale
 
 /**
  * 数据 内容面板（纯粹的运行与专注数据报表）
  *
  * 展示总里程、近期旅程热力图、统计数据及热门目的地。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DataContent(
     uiState: HistoryUiState,
-    dailyGoal: DailyGoalState = DailyGoalState(45, 0),
-    onGoalSelected: (Int) -> Unit = {},
     onAllJourneysClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -166,7 +156,6 @@ fun DataBottomSheet(
         skipPartiallyExpanded = false,
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val dailyGoal by viewModel.dailyGoalState.collectAsStateWithLifecycle()
 
     // 地图开始拉远时同步收起，保留原生抽屉的手势和退出曲线。
     val reduceMotion = LocalReduceMotion.current
@@ -194,160 +183,9 @@ fun DataBottomSheet(
         WeatherPanel {
             DataContent(
                 uiState = uiState,
-                dailyGoal = dailyGoal,
-                onGoalSelected = viewModel::setDailyGoal,
                 onAllJourneysClick = onAllJourneysClick,
                 modifier = Modifier.fillMaxWidth(),
             )
-        }
-    }
-}
-
-@Composable
-private fun DailyGoalCard(
-    dailyGoal: DailyGoalState,
-    onGoalSelected: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val targetProgress = (dailyGoal.todayFocusMin.toFloat() / dailyGoal.goalMin).coerceIn(0f, 1f)
-    val goalAchieved = dailyGoal.todayFocusMin >= dailyGoal.goalMin
-    val animProgress = remember { Animatable(0f) }
-
-    LaunchedEffect(targetProgress) {
-        animProgress.animateTo(
-            targetValue = targetProgress,
-            animationSpec = tween(900, easing = FastOutSlowInEasing)
-        )
-    }
-
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                // 环形进度
-                Box(
-                    modifier = Modifier.size(84.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val ringColor = if (goalAchieved) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                    }
-                    val trackColor = MaterialTheme.colorScheme.surfaceVariant
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val stroke = 8.dp.toPx()
-                        drawArc(
-                            color = trackColor,
-                            startAngle = 0f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            topLeft = Offset(stroke / 2, stroke / 2),
-                            size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
-                            style = Stroke(width = stroke),
-                        )
-                        drawArc(
-                            color = ringColor,
-                            startAngle = -90f,
-                            sweepAngle = 360f * animProgress.value,
-                            useCenter = false,
-                            topLeft = Offset(stroke / 2, stroke / 2),
-                            size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
-                            style = Stroke(width = stroke, cap = StrokeCap.Round),
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = dailyGoal.todayFocusMin.toString(),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Black,
-                            color = if (goalAchieved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "/ " + dailyGoal.goalMin.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        )
-                    }
-                }
-
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.EmojiEvents,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = if (goalAchieved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = if (goalAchieved) {
-                                stringResource(R.string.data_daily_goal_done)
-                            } else {
-                                stringResource(R.string.data_daily_goal)
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-
-                }
-            }
-
-            // 目标档位：四档等宽排布，不会再换行
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(30, 45, 60, 90).forEach { goal ->
-                    val selected = goal == dailyGoal.goalMin
-                    Surface(
-                        onClick = { onGoalSelected(goal) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
-                    ) {
-                        Text(
-                            text = goal.toString(),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                        )
-                    }
-                }
-            }
         }
     }
 }
@@ -798,7 +636,6 @@ data class DataStats(
     val equatorLoops: Double,
     val chinaCrossings: Double,
     val averageFocusMinutes: Int,
-    val streakDays: Int,
     val monthlyHeatmap: Map<YearMonth, MonthlyHeatmapMonth>,
     val topDestinations: List<Pair<String, Int>>,
 )
@@ -825,22 +662,6 @@ private fun calculateDataStats(records: List<com.hsr.railfocus.domain.model.Jour
         .take(3)
         .toList()
 
-    val dayFmt = java.text.SimpleDateFormat("yyyyMMdd", Locale.CHINA)
-    val daySet = records.map { dayFmt.format(java.util.Date(it.completedAt ?: it.createdAt)) }.toSet()
-    fun dayStr(backDays: Int): String {
-        val cal = java.util.Calendar.getInstance()
-        cal.add(java.util.Calendar.DAY_OF_YEAR, -backDays)
-        return dayFmt.format(cal.time)
-    }
-    var streakDays = 0
-    var back = if (daySet.contains(dayStr(0))) 0 else 1
-    if (daySet.contains(dayStr(back))) {
-        while (daySet.contains(dayStr(back))) {
-            streakDays++
-            back++
-        }
-    }
-
     return DataStats(
         totalJourneys = totalJourneys,
         totalFocusMinutes = totalFocusMinutes,
@@ -851,7 +672,6 @@ private fun calculateDataStats(records: List<com.hsr.railfocus.domain.model.Jour
         equatorLoops = equatorLoops,
         chinaCrossings = chinaCrossings,
         averageFocusMinutes = averageFocusMinutes,
-        streakDays = streakDays,
         monthlyHeatmap = monthlyHeatmap,
         topDestinations = topDestinations,
     )

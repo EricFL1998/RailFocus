@@ -171,16 +171,11 @@
     <string name="data_heatmap_day_empty">%1$d月%2$d日 · 当日未出发</string>
     <string name="data_heatmap_day_summary">%1$d月%2$d日 · %3$d 趟 · %4$d 分钟 · %5$d km</string>
     <string name="data_heatmap_day_new_province">%1$s</string>
-    <string name="data_daily_goal">今日专注目标</string>
-    <string name="data_daily_goal_done">今日目标已达成</string>
-    <string name="data_streak_days">连续打卡 %1$d 天</string>
     <string name="data_provinces_title">省份打卡</string>
     <string name="data_provinces_progress">已点亮 %1$d/%2$d</string>
     <string name="data_provinces_percent">%1$d%%</string>
     <string name="data_provinces_summary">已点亮 %1$d/%2$d · %3$d%%</string>
     <string name="data_provinces_hint">去过的省份会自动点亮</string>
-    <string name="data_stat_streak">连续专注</string>
-    <string name="data_unit_days">天</string>
     <string name="data_distance_equiv">≈ 京沪高铁 %1$s 趟</string>
     <string name="scale_jingguang">≈ 京广高铁 %1$s 趟</string>
     <string name="scale_yangtze">≈ 长江 %1$s 倍</string>
@@ -236,9 +231,9 @@
     <string name="settings_keep_screen_on">专注时屏幕常亮</string>
     <string name="settings_keep_screen_on_summary">在专注旅程进行期间保持屏幕常亮不熄屏</string>
     <string name="widget_focus_timer_label">高铁实时行程</string>
-    <string name="widget_focus_timer_desc">实时展示进行中的高铁专注行程、倒计时与今日进度</string>
-    <string name="widget_mileage_label">里程与连胜</string>
-    <string name="widget_mileage_desc">M3E 色块方卡，展示累计专注里程、连续打卡与点亮城市</string>
+    <string name="widget_focus_timer_desc">查看当前旅程、倒计时和今日专注时长</string>
+    <string name="widget_mileage_label">里程与足迹</string>
+    <string name="widget_mileage_desc">查看累计里程、旅程趟数和到访城市</string>
     <string name="widget_quick_depart_label">快捷发车条</string>
     <string name="widget_quick_depart_desc">单行极简胶囊条，查看行程状态并一键发车专注</string>
     <string name="data_no_data">暂无数据</string>
@@ -304,9 +299,9 @@
     <string name="completion_write_new_journal">记录本次旅行手账</string>
     <string name="completion_journal_sealed">手账已封存进时间胶囊</string>
     <string name="settings_export_data">导出数据备份</string>
-    <string name="settings_export_data_summary">导出全部旅程、专注模式、手账媒体、打卡记录与偏好设置为 ZIP 压缩包</string>
+    <string name="settings_export_data_summary">导出全部旅程、专注模式、手账媒体、车站足迹与偏好设置为 ZIP 压缩包</string>
     <string name="settings_import_data">导入数据备份</string>
-    <string name="settings_import_data_summary">从 ZIP 备份文件恢复旅程、专注模式、手账媒体、打卡记录与偏好设置</string>
+    <string name="settings_import_data_summary">从 ZIP 备份文件恢复旅程、专注模式、手账媒体、车站足迹与偏好设置</string>
     <string name="settings_export_success">数据导出成功</string>
     <string name="settings_export_failed">数据导出失败：%1$s</string>
     <string name="perm_title_notifications">通知权限</string>
@@ -636,7 +631,6 @@
 
     <!-- 同车乘客同步与车厢泡泡 -->
     <string name="settings_passenger_sync_title">同车同步</string>
-    <string name="settings_show_welcome">显示欢迎页</string>
     <string name="settings_passenger_sync_summary">查看全车人数，与同区间、同席别的旅客互相展示形象和专注名称</string>
     <string name="focus_name_visibility">开启同车同步后，同席别旅客可见名称</string>
     <string name="focus_name_legacy_hint">同车气泡只显示前 %1$d 个字</string>

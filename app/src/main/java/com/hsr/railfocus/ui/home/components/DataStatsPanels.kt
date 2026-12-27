@@ -21,13 +21,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -137,7 +135,6 @@ private data class Metric(val label: Int, val value: String, val unit: Int)
 
 @Composable
 private fun JourneyStatistics(stats: DataStats) {
-    val colors = MaterialTheme.colorScheme
     val format = remember { NumberFormat.getIntegerInstance(Locale.CHINA) }
     val metrics = remember(stats) {
         listOf(
@@ -165,23 +162,6 @@ private fun JourneyStatistics(stats: DataStats) {
                 ) {
                     row.forEach { MetricValue(it, Modifier.weight(1f)) }
                 }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(colors.tertiaryContainer).padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.Default.Whatshot, null, tint = colors.onTertiaryContainer, modifier = Modifier.size(19.dp))
-                Text(
-                    stringResource(R.string.data_stat_streak), Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelLarge, color = colors.onTertiaryContainer,
-                )
-                Text(
-                    stringResource(R.string.data_panel_streak, stats.streakDays),
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                    color = colors.onTertiaryContainer,
-                )
             }
         }
     }

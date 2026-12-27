@@ -76,7 +76,7 @@ class AnnualSummaryCalculatorTest {
     }
 
     @Test
-    fun `ties are stable and streaks bridge leap day but count repeated days once`() {
+    fun `ties are stable and two journeys on leap day count as one active day`() {
         val records = listOf(
             trip("a", "2024-02-28T11:30").copy(focusType = "阅读", seatNumber = "1F"),
             trip("b", "2024-02-29T11:30", nanjing).copy(focusType = "学习", seatNumber = "3B"),
@@ -86,7 +86,6 @@ class AnnualSummaryCalculatorTest {
         val result = summary(*records.toTypedArray())
 
         assertEquals(result, summary(*records.reversed().toTypedArray()))
-        assertEquals(3, result.longestStreakDays)
         assertEquals(3, result.activeDaysCount)
         assertEquals(2, result.funFacts.busiestDayTrips)
         assertEquals(90, result.funFacts.busiestDayMinutes)
@@ -95,6 +94,15 @@ class AnnualSummaryCalculatorTest {
         assertEquals("阅读", result.topFocusType)
         assertEquals("01 F", result.funFacts.favoriteSeat)
         assertEquals(result.firstJourney, result.longestJourney)
+    }
+
+    @Test
+    fun `two weeks of morning trains keep the morning traveler title`() {
+        val trips = (10..23).map { day -> trip("morning-$day", "2024-04-${day}T07:00") }
+        val result = summary(*trips.toTypedArray())
+
+        assertEquals(14, result.activeDaysCount)
+        assertEquals("晨光旅人", result.travelerTitle)
     }
 
     @Test

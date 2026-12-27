@@ -39,8 +39,8 @@ import com.hsr.railfocus.MainActivity
 import com.hsr.railfocus.R
 
 /**
- * 小组件 2：里程与连胜数据卡（Material 3 Expressive 2×2 方卡 / 4×2 宽卡自适应）
- * - 2×2 紧凑模式：饱满色调底卡 + 醒目大号里程 + 连续天数徽章 + 城市/趟数胶囊
+ * 小组件 2：里程与足迹数据卡（Material 3 Expressive 2×2 方卡 / 4×2 宽卡自适应）
+ * - 2×2 紧凑模式：饱满色调底卡 + 醒目大号里程 + 旅人称号 + 城市/趟数胶囊
  * - 4×2 宽卡模式：M3E 多色块拼图（左总里程卡 + 右今日专注 & 足迹版图双色块）
  */
 class RailMileageWidget : GlanceAppWidget() {
@@ -79,7 +79,7 @@ class RailMileageWidget : GlanceAppWidget() {
                 .clickable(actionStartActivity<MainActivity>())
                 .padding(14.dp),
         ) {
-            // 顶行：圆形主色列车徽标 + 连胜胶囊
+            // 顶行：圆形主色列车徽标 + 旅人称号
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -102,7 +102,7 @@ class RailMileageWidget : GlanceAppWidget() {
                 Spacer(modifier = GlanceModifier.defaultWeight())
 
                 Text(
-                    text = if (snapshot.streakDays > 0) "连胜 ${snapshot.streakDays}天" else snapshot.memberRank,
+                    text = snapshot.memberRank,
                     style = TextStyle(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -230,7 +230,7 @@ class RailMileageWidget : GlanceAppWidget() {
                     .defaultWeight()
                     .fillMaxHeight(),
             ) {
-                // 上块：今日专注与连胜
+                // 上块：今日专注时长与趟数
                 Column(
                     modifier = GlanceModifier
                         .fillMaxWidth()
@@ -241,11 +241,7 @@ class RailMileageWidget : GlanceAppWidget() {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = if (snapshot.todayDurationMin > 0) {
-                            WidgetSnapshotLoader.formatDurationCompact(snapshot.todayDurationMin)
-                        } else {
-                            "今日待发"
-                        },
+                        text = WidgetSnapshotLoader.formatDurationCompact(snapshot.todayDurationMin),
                         style = TextStyle(
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
@@ -254,7 +250,7 @@ class RailMileageWidget : GlanceAppWidget() {
                         maxLines = 1,
                     )
                     Text(
-                        text = if (snapshot.streakDays > 0) "连续专注 ${snapshot.streakDays} 天" else "开启今日打卡",
+                        text = "今日专注 ${snapshot.todayTrips} 趟",
                         style = TextStyle(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,

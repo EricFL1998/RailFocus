@@ -90,7 +90,6 @@ class AnnualSummaryTest {
             record("prev", shanghai, hangzhou, 175.0, 45, epoch(2025, 12, 31, 23, 59)),
             // 2026/01/01 —— 应计入 2026
             record("j1", shanghai, hangzhou, 175.0, 50, epoch(2026, 1, 1, 8, 30), focusType = "学习"),
-            // 2026/01/02 —— 连续第 2 天
             record("j2", hangzhou, nanjing, 260.0, 75, epoch(2026, 1, 2, 14, 0), focusType = "编程"),
             // 2026/12/31 晚间 —— 应计入 2026（最晚到 12/31）
             record("j3", shanghai, nanjing, 295.0, 90, epoch(2026, 12, 31, 23, 30), focusType = "编程"),
@@ -119,7 +118,6 @@ class AnnualSummaryTest {
         assertEquals(730.0, summary.totalDistanceKm, 0.01)
         assertEquals(215, summary.totalDurationMin)
         assertEquals(3, summary.activeDaysCount)
-        assertEquals(2, summary.longestStreakDays)
         assertEquals(3, summary.visitedCitiesCount)
         assertEquals(3, summary.visitedProvincesCount)
         assertEquals("南京南", summary.topDestinationStation)
@@ -156,6 +154,8 @@ class AnnualSummaryTest {
         )
         assertFalse(summary.hasJourneys)
         assertEquals(0, summary.totalJourneys)
+        assertEquals(0, summary.activeDaysCount)
+        assertEquals(0, summary.visitedProvincesCount)
         assertNull(summary.peakMonth)
         assertNull(summary.topDestinationStation)
         assertEquals(12, summary.monthlyMinutes.size)

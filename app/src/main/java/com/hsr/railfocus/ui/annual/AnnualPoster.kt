@@ -200,8 +200,10 @@ private fun TicketPrint(summary: AnnualSummary, palette: TicketPalette) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 TicketNumber("沿途城市", "${summary.visitedCitiesCount} 座", ink)
+                if (summary.visitedProvincesCount > 0) {
+                    TicketNumber("途经省份", "${summary.visitedProvincesCount} 个", ink)
+                }
                 TicketNumber("专注天数", "${summary.activeDaysCount} 天", ink)
-                TicketNumber("最长连续", "${summary.longestStreakDays} 天", ink)
             }
         } else {
             Text(

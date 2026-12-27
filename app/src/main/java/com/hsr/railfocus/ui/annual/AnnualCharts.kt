@@ -158,7 +158,7 @@ internal fun MonthlyChapter(summary: AnnualSummary) {
                 "当天完成 ${facts.busiestDayTrips} 趟旅程",
             )
         }
-        Caption("全年专注 ${summary.activeDaysCount} 天，最长连续 ${summary.longestStreakDays} 天。")
+        Caption("全年专注 ${summary.activeDaysCount} 天。")
     }
 }
 

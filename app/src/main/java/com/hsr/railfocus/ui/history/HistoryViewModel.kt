@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hsr.railfocus.R
-import com.hsr.railfocus.data.preferences.DailyGoalState
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.data.repository.AuthRepository
 import com.hsr.railfocus.domain.model.AuthState
@@ -24,7 +23,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -52,19 +50,11 @@ class HistoryViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(HistoryUiState())
     val uiState: StateFlow<HistoryUiState> = _uiState.asStateFlow()
 
-    /** 每日专注目标与连续打卡状态 */
-    val dailyGoalState: StateFlow<DailyGoalState> = preferencesRepository.dailyGoalState
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DailyGoalState(45, 0))
-
     val frequentFlyerState: StateFlow<FrequentFlyerState> = preferencesRepository.frequentFlyerState
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FrequentFlyerState())
 
     val unlockedCityFacts: StateFlow<Set<String>> = preferencesRepository.unlockedCityFacts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
-
-    fun setDailyGoal(minutes: Int) {
-        viewModelScope.launch { preferencesRepository.setDailyGoal(minutes) }
-    }
 
     init {
         observeHistory()

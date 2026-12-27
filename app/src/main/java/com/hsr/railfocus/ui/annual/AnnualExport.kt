@@ -36,11 +36,7 @@ internal fun annualShareText(summary: AnnualSummary, appName: String): String = 
         append("列车驶过 ${annualDistance(totalDistanceKm)}")
         if (visitedCitiesCount > 0) append("，途经 $visitedCitiesCount 座城市")
         append("。")
-        if (activeDaysCount > 1) {
-            append("\n有 $activeDaysCount 天，我坐上了专注列车")
-            if (longestStreakDays > 1) append("，最长连续 $longestStreakDays 天")
-            append("。")
-        }
+        if (activeDaysCount > 1) append("\n有 $activeDaysCount 天，我坐上了专注列车。")
     }
 }
 

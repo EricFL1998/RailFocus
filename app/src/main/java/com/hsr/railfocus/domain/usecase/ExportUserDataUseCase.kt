@@ -103,7 +103,6 @@ class ExportUserDataUseCase @Inject constructor(
 
         val stats = BackupStatistics(
             lifetimeFocusMin = prefSnapshot.lifetimeFocusMin,
-            focusStreak = 0,
             membershipTier = prefSnapshot.membershipTier,
             lastFocusTimestamp = prefSnapshot.lastFocusTimestamp,
         )

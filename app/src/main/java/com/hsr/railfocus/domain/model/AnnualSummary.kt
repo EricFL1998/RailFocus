@@ -115,7 +115,6 @@ data class AnnualSummary(
     val totalDistanceKm: Double = 0.0,
     val totalDurationMin: Int = 0,
     val activeDaysCount: Int = 0,
-    val longestStreakDays: Int = 0,
     val visitedCitiesCount: Int = 0,
     val visitedProvincesCount: Int = 0,
     val visitedProvinces: List<String> = emptyList(),

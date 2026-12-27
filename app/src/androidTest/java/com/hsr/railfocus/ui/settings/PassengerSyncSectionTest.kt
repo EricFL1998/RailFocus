@@ -15,26 +15,23 @@ class PassengerSyncSectionTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun guestCanOpenWelcomeWithoutChangingSync() {
-        var opens = 0
+    fun guestSeesLoginHintWithoutSyncOrWelcomeControls() {
         compose.setContent {
             RailFocusTheme {
                 PassengerSyncSection(
                     isLoggedIn = false,
                     enabled = true,
                     onToggle = { error("Guest cannot change sync") },
-                    onShowWelcome = { opens++ },
                 )
             }
         }
         compose.onNode(isToggleable()).assertDoesNotExist()
-        compose.onNodeWithText("显示欢迎页").assertIsDisplayed().performClick()
-        compose.runOnIdle { assertEquals(1, opens) }
+        compose.onNodeWithText("需登录账号后开启同车同步").assertIsDisplayed()
+        compose.onNodeWithText("显示欢迎页").assertDoesNotExist()
     }
 
     @Test
-    fun openingWelcomeAndTogglingSyncAreIndependent() {
-        var opens = 0
+    fun signedInPassengerCanStillToggleSync() {
         val changes = mutableListOf<Boolean>()
         compose.setContent {
             RailFocusTheme {
@@ -42,15 +39,12 @@ class PassengerSyncSectionTest {
                     isLoggedIn = true,
                     enabled = true,
                     onToggle = { changes.add(it) },
-                    onShowWelcome = { opens++ },
                 )
             }
         }
-        compose.onNodeWithText("显示欢迎页").performClick()
-        compose.runOnIdle { assertEquals(emptyList<Boolean>(), changes) }
+        compose.onNodeWithText("显示欢迎页").assertDoesNotExist()
         compose.onNode(isToggleable()).assertIsOn().performClick()
         compose.runOnIdle {
-            assertEquals(1, opens)
             assertEquals(listOf(false), changes)
         }
     }

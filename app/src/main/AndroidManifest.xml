@@ -99,7 +99,7 @@
                 android:resource="@xml/focus_timer_widget_info" />
         </receiver>
 
-        <!-- 桌面小组件 2：里程与连胜数据卡（2×2 / 4×2 响应） -->
+        <!-- 桌面小组件 2：里程与足迹数据卡（2×2 / 4×2 响应） -->
         <receiver
             android:name=".ui.widget.RailMileageWidgetReceiver"
             android:label="@string/widget_mileage_label"

@@ -289,12 +289,11 @@ class ImportUserDataUseCase @Inject constructor(
             preferencesRepository.restoreStatistics(
                 lifetimeMin = stats.lifetimeFocusMin,
                 tierName = stats.membershipTier,
-                streakDays = stats.focusStreak,
                 lastFocusTimestamp = stats.lastFocusTimestamp,
             )
         }
 
-        // 6. 合并各专注模式附带的“暂停应用”配置 + 应用偏好设置（含城市图鉴知识、主题、声音、目标等）
+        // 6. 合并各专注模式附带的“暂停应用”配置与应用偏好设置
         val mergedPausedApps = linkedMapOf<String, MutableSet<String>>()
         backup.preferences?.pausedAppsByScene?.forEach { (sceneId, pkgs) ->
             if (pkgs.isNotEmpty()) {

@@ -17,7 +17,8 @@ import com.hsr.railfocus.util.appJson
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -95,7 +96,7 @@ class ExportUserDataUseCaseTest {
         coEvery { focusTypeDataAccess.getAllList() } returns listOf(dummyType)
         coEvery { journalDataAccess.getAllJournals() } returns listOf(dummyJournal)
         coEvery { preferencesRepository.readBackupSnapshot() } returns BackupPreferencesSnapshot(
-            preferences = BackupPreferences(dailyGoalMin = 60, todayFocusMin = 30),
+            preferences = BackupPreferences(themeMode = "dark"),
             lifetimeFocusMin = 3600,
             membershipTier = MembershipTier.PLATINUM.name,
             lastFocusTimestamp = 2000L,
@@ -125,7 +126,14 @@ class ExportUserDataUseCaseTest {
         }
 
         assertNotNull("导出的 ZIP 中必须包含 data.json", jsonString)
-        val backupData: AppBackupData = appJson.decodeFromString(jsonString!!)
+        val json = appJson.parseToJsonElement(jsonString!!).jsonObject
+        assertFalse("focusStreak" in json.getValue("statistics").jsonObject)
+        val preferences = json.getValue("preferences").jsonObject
+        assertFalse("dailyGoalMin" in preferences)
+        assertFalse("todayFocusMin" in preferences)
+        assertFalse("todayFocusDate" in preferences)
+
+        val backupData: AppBackupData = appJson.decodeFromJsonElement(json)
 
         assertEquals("1.8", backupData.appVersion)
         assertEquals(1, backupData.journeys.size)
@@ -135,7 +143,7 @@ class ExportUserDataUseCaseTest {
         assertEquals(1, backupData.journals.size)
         assertEquals("京沪线飞驰，手账留念。", backupData.journals.first().content)
         assertEquals(3600, backupData.statistics?.lifetimeFocusMin)
-        assertEquals(0, backupData.statistics?.focusStreak)
+        assertEquals("dark", backupData.preferences?.themeMode)
         assertEquals("PLATINUM", backupData.statistics?.membershipTier)
     }
 }

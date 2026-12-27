@@ -31,7 +31,6 @@ import androidx.navigation.toRoute
 
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
 import com.hsr.railfocus.ui.home.HomeScreen
-import com.hsr.railfocus.ui.onboarding.COMPANIONS_PAGE_ID
 import com.hsr.railfocus.ui.onboarding.OnboardingScreen
 import com.hsr.railfocus.ui.timeselection.TimeSelectionScreen
 
@@ -151,11 +150,6 @@ fun RailFocusNavGraph(
                     onNavigateToFocusTypeSettings = { navController.navigate(Screen.FocusTypeSettings) },
                     onNavigateToAuth = { navController.navigate(Screen.Auth) },
                     onNavigateToAccountSettings = { navController.navigate(Screen.AccountSettings) },
-                    onShowWelcome = {
-                        navController.navigate(Screen.Onboarding(pageIds = listOf(COMPANIONS_PAGE_ID))) {
-                            launchSingleTop = true
-                        }
-                    },
                 )
             }
 
