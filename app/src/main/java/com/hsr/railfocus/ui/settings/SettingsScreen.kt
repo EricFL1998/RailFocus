@@ -65,6 +65,8 @@ import java.util.Date
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenTerms: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     onNavigateToFocusTypeSettings: (() -> Unit)? = null,
     onNavigateToAuth: (() -> Unit)? = null,
     onNavigateToAccountSettings: (() -> Unit)? = null,
@@ -373,10 +375,16 @@ fun SettingsScreen(
                     onClick = { viewModel.checkForUpdate(appVersion) },
                 )
                 SettingsClickableItem(
+                    icon = Icons.Default.Description,
+                    title = stringResource(R.string.legal_terms),
+                    summary = stringResource(R.string.legal_terms_summary),
+                    onClick = onOpenTerms,
+                )
+                SettingsClickableItem(
                     icon = Icons.Default.Policy,
                     title = stringResource(R.string.settings_privacy),
-                    summary = stringResource(R.string.settings_privacy),
-                    onClick = { /* TODO */ },
+                    summary = stringResource(R.string.legal_privacy_summary),
+                    onClick = onOpenPrivacy,
                 )
             }
 

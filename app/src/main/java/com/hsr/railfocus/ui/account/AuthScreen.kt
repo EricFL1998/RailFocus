@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +32,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -57,6 +57,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -64,11 +70,16 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.theme.pressScale
 
@@ -77,12 +88,16 @@ import com.hsr.railfocus.ui.theme.pressScale
 fun AuthScreen(
     onBack: () -> Unit,
     onAuthSuccess: () -> Unit,
+    onOpenTerms: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     viewModel: AuthViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(uiState.authCompleted) {
-        if (uiState.authCompleted) {
+    // 请求期间可能打开了协议，等表单回到前台再退出，避免提前弹出阅读页。
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    LaunchedEffect(uiState.authCompleted, lifecycleState) {
+        if (uiState.authCompleted && lifecycleState == Lifecycle.State.RESUMED) {
             onAuthSuccess()
         }
     }
@@ -95,6 +110,9 @@ fun AuthScreen(
         onOtpCodeChange = viewModel::onOtpCodeChanged,
         onPasswordChange = viewModel::onPasswordChanged,
         onNicknameChange = viewModel::onNicknameChanged,
+        onConsentChange = viewModel::onConsentChanged,
+        onOpenTerms = onOpenTerms,
+        onOpenPrivacy = onOpenPrivacy,
         onSendOtp = viewModel::sendOtp,
         onSubmit = viewModel::submit,
         onDismissPricingNotice = viewModel::dismissPricingNotice,
@@ -111,11 +129,24 @@ internal fun AuthScreenContent(
     onOtpCodeChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onNicknameChange: (String) -> Unit,
+    onConsentChange: (Boolean) -> Unit,
+    onOpenTerms: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     onSendOtp: () -> Unit,
     onSubmit: () -> Unit,
     onDismissPricingNotice: () -> Unit,
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
+    val needsOtp = uiState.mode != AuthMode.LOGIN
+    val consent: @Composable () -> Unit = {
+        AuthConsent(
+            checked = uiState.hasAgreedToTerms,
+            needsOtp = needsOtp,
+            onCheckedChange = onConsentChange,
+            onOpenTerms = onOpenTerms,
+            onOpenPrivacy = onOpenPrivacy,
+        )
+    }
 
     if (uiState.showPricingNotice && uiState.mode != AuthMode.RESET_PASSWORD) {
         AlertDialog(
@@ -277,9 +308,10 @@ internal fun AuthScreenContent(
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    AnimatedVisibility(
-                        visible = uiState.mode == AuthMode.REGISTER || uiState.mode == AuthMode.RESET_PASSWORD,
-                    ) {
+                    // 将协议放在首次联网操作之前，获取验证码也需要先同意。
+                    if (needsOtp) consent()
+
+                    AnimatedVisibility(visible = needsOtp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -308,7 +340,7 @@ internal fun AuthScreenContent(
                             )
                             FilledTonalButton(
                                 onClick = onSendOtp,
-                                enabled = !uiState.isSendingOtp && uiState.otpCooldownSec == 0,
+                                enabled = uiState.canSendOtp,
                                 shape = RoundedCornerShape(18.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp),
                                 modifier = Modifier
@@ -422,7 +454,7 @@ internal fun AuthScreenContent(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(2.dp))
+                    if (!needsOtp) consent()
 
                     val actionLabel = when (uiState.mode) {
                         AuthMode.LOGIN -> stringResource(R.string.account_action_login)
@@ -432,7 +464,7 @@ internal fun AuthScreenContent(
 
                     Button(
                         onClick = onSubmit,
-                        enabled = !uiState.isSubmitting,
+                        enabled = uiState.canSubmit,
                         shape = RoundedCornerShape(20.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -470,6 +502,54 @@ internal fun AuthScreenContent(
                     AuthMode.REGISTER -> Unit
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AuthConsent(
+    checked: Boolean,
+    needsOtp: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    onOpenTerms: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+) {
+    val links = TextLinkStyles(
+        style = SpanStyle(
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            textDecoration = TextDecoration.Underline,
+        ),
+    )
+    val prefix = stringResource(R.string.account_consent_prefix)
+    val terms = stringResource(R.string.legal_terms)
+    val and = stringResource(R.string.account_consent_and)
+    val privacy = stringResource(R.string.settings_privacy)
+    val label = buildAnnotatedString {
+        append(prefix)
+        withLink(LinkAnnotation.Clickable("terms", links) { onOpenTerms() }) { append(terms) }
+        append(and)
+        withLink(LinkAnnotation.Clickable("privacy", links) { onOpenPrivacy() }) { append(privacy) }
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = label.text },
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(text = label, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = stringResource(
+                    if (needsOtp && !checked) R.string.account_consent_otp_hint
+                    else R.string.account_consent_offline_hint,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

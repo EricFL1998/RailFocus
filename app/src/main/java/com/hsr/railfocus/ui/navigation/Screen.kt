@@ -1,5 +1,6 @@
 package com.hsr.railfocus.ui.navigation
 
+import com.hsr.railfocus.ui.legal.LegalDocument
 import kotlinx.serialization.Serializable
 
 /**
@@ -34,6 +35,9 @@ sealed interface Screen {
     /** 登录 / 注册 / 找回密码页 */
     @Serializable
     data object Auth : Screen
+
+    @Serializable
+    data class Legal(val document: LegalDocument) : Screen
 
     /** 账户设置页（头像配色、昵称、权益码、登出、注销） */
     @Serializable

@@ -75,6 +75,7 @@ import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.domain.model.PermissionsOverview
 import com.hsr.railfocus.ui.components.HsrPixelSpiritFullBody
 import com.hsr.railfocus.ui.components.SpiritAppearance
+import com.hsr.railfocus.ui.legal.LegalLinks
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.pressScale
 import kotlinx.coroutines.launch
@@ -193,6 +194,8 @@ internal fun welcomePageFlags(context: Context): Map<String, String> = ONBOARDIN
 fun OnboardingScreen(
     startAtPermissions: Boolean,
     onLogin: () -> Unit,
+    onOpenTerms: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     onComplete: () -> Unit,
     onPageShown: (String) -> Unit,
     pageIds: List<String> = emptyList(),
@@ -290,6 +293,8 @@ fun OnboardingScreen(
                 // 老用户因必需权限被系统关闭而回来：只精简展示缺失的核心必需权限，不重复打扰
                 RestoreRequiredPermissionsView(
                     overview = state.overview,
+                    onOpenTerms = onOpenTerms,
+                    onOpenPrivacy = onOpenPrivacy,
                     onRequestPermission = requestPermission,
                     onContinue = { viewModel.completeOnboarding() },
                 )
@@ -297,6 +302,8 @@ fun OnboardingScreen(
                 OnboardingPagerFlow(
                     overview = if (reviewingPages) PermissionsOverview.from(emptyList()) else state.overview,
                     isLoggedIn = authState is AuthState.LoggedIn,
+                    onOpenTerms = onOpenTerms,
+                    onOpenPrivacy = onOpenPrivacy,
                     onLogin = {
                         pendingLogin = true
                         onLogin()
@@ -340,6 +347,8 @@ internal fun OnboardingPagerFlow(
     overview: PermissionsOverview,
     isLoggedIn: Boolean,
     onLogin: () -> Unit,
+    onOpenTerms: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     onRequestPermission: (PermissionType) -> Unit,
     onComplete: () -> Unit,
     onPageShown: (String) -> Unit,
@@ -418,12 +427,12 @@ internal fun OnboardingPagerFlow(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            // 保留固定高度，翻页时内容不会随返回键的显隐上下跳动。
+            // 首次请求权限前即可查阅，也可在后续各页返回查看。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
-                    .height(44.dp),
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AnimatedVisibility(
@@ -456,6 +465,8 @@ internal fun OnboardingPagerFlow(
                         )
                     }
                 }
+                Spacer(Modifier.weight(1f))
+                LegalLinks(onOpenTerms, onOpenPrivacy)
             }
 
             // 慢拖约四分之一屏即可翻页，仍由 Pager 区分横滑和页内上下滚动。
@@ -738,6 +749,8 @@ private fun OnboardingStepPage(
 @Composable
 private fun RestoreRequiredPermissionsView(
     overview: PermissionsOverview,
+    onOpenTerms: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     onRequestPermission: (PermissionType) -> Unit,
     onContinue: () -> Unit,
 ) {
@@ -747,7 +760,7 @@ private fun RestoreRequiredPermissionsView(
     }
     val firstMissing = requiredStates.firstOrNull { it.status != PermissionStatus.GRANTED }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -756,10 +769,13 @@ private fun RestoreRequiredPermissionsView(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            LegalLinks(onOpenTerms, onOpenPrivacy, Modifier.align(Alignment.End))
             Spacer(modifier = Modifier.weight(0.7f))
 
             OnboardingHeroArt(

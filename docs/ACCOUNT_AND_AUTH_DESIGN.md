@@ -90,6 +90,7 @@ CREATE TABLE otp_codes (
     created_at      INTEGER NOT NULL
 );
 CREATE INDEX idx_otp_target ON otp_codes(target, created_at);
+CREATE INDEX idx_otp_created_at ON otp_codes(created_at);
 
 -- 4. 长效刷新令牌表（支持多设备管理 & 远程踢下线）
 CREATE TABLE refresh_tokens (
@@ -123,9 +124,10 @@ CREATE TABLE redeem_codes (
    - **Refresh Token（32 字节加密随机数，有效期 90 天）**：服务端只存 SHA-256 哈希；Access Token 过期时客户端静默调用 `/v1/auth/refresh` 换新并滚动续期，用户日常完全无感。
 2. **防刷验证码护栏（关键！）**：
    - 同一个邮箱 **60 秒内** 只能发 1 封验证码；
-   - 同一个邮箱每天最多 **8 封**；
-   - 同一个 IP 每小时最多 **15 封**；
+   - 同一个邮箱在滚动 **24 小时** 内最多 **8 封**，注册和重置密码合并计数，已使用或过期的验证码也计入限额。
+   - 发码接口按 IP 使用令牌桶限流，容量 5，每 20 秒补充 1 个令牌。
    - 单个验证码 10 分钟有效，输错 **5 次** 立刻失效。
+   - 服务启动时及之后每小时清理一次 `otp_codes`，删除创建超过 24 小时的记录。正常运行时记录保留约 24 至 25 小时。
 3. **Android 端安全存储**：
    - Token 仅存于应用私有加密存储（Android Keystore + AES-GCM 加密写入 DataStore，不存明文 SharedPreferences，且绝不导出到 `ExportUserDataUseCase` 的本地备份 JSON 中！）。
 
@@ -143,7 +145,7 @@ CREATE TABLE redeem_codes (
 | `/v1/auth/logout` | `POST` | 吊销当前设备的 `refreshToken` |
 | `/v1/account/me` | `GET` | 拉取当前最新用户信息、会员等级 `tier` 与 `proExpiresAt` |
 | `/v1/account/profile` | `PATCH` | 更新昵称、`avatarSeed` 等基础资料 |
-| `/v1/account/delete` | `DELETE` | **账号注销**（合规必备：需二次确认密码，软/硬清理账号并吊销所有 Token） |
+| `/v1/account/delete` | `DELETE` | 校验密码后，在同一事务内删除绑定邮箱的所有验证码记录、账号、身份绑定和刷新令牌。任一步失败则回滚。 |
 | `/v1/account/redeem` | `POST` | *(V2 商业化预留)* 核销 Pro 激活码并立即刷新 `tier` |
 
 ---

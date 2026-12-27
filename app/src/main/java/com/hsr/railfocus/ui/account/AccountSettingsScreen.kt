@@ -70,13 +70,17 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.ui.components.HsrPixelSpiritFullBody
 import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.components.SpiritBody
 import com.hsr.railfocus.ui.components.SpiritHeadwear
+import com.hsr.railfocus.ui.legal.LegalLinks
 import com.hsr.railfocus.ui.theme.pressScale
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -87,19 +91,24 @@ import java.util.Locale
 fun AccountSettingsScreen(
     onBack: () -> Unit,
     onSignedOut: () -> Unit,
+    onOpenTerms: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     viewModel: AccountSettingsViewModel = hiltViewModel(),
 ) {
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(uiState.signedOut) {
-        if (uiState.signedOut) onSignedOut()
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    LaunchedEffect(uiState.signedOut, lifecycleState) {
+        if (uiState.signedOut && lifecycleState == Lifecycle.State.RESUMED) onSignedOut()
     }
 
     AccountSettingsContent(
         authState = authState,
         uiState = uiState,
         onBack = onBack,
+        onOpenTerms = onOpenTerms,
+        onOpenPrivacy = onOpenPrivacy,
         onClearFeedback = viewModel::clearFeedback,
         onUpdateAvatarSeed = viewModel::updateAvatarSeed,
         onRedeemCode = viewModel::redeemCode,
@@ -114,6 +123,8 @@ internal fun AccountSettingsContent(
     authState: AuthState,
     uiState: AccountSettingsUiState,
     onBack: () -> Unit,
+    onOpenTerms: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     onClearFeedback: () -> Unit = {},
     onUpdateAvatarSeed: (Int) -> Unit = {},
     onRedeemCode: (String) -> Unit = {},
@@ -360,7 +371,8 @@ internal fun AccountSettingsContent(
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            LegalLinks(onOpenTerms, onOpenPrivacy, Modifier.align(Alignment.CenterHorizontally))
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 

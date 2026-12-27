@@ -21,6 +21,8 @@ class OnboardingTest {
 
     private var logins = 0
     private var completions = 0
+    private var termsOpened = 0
+    private var privacyOpened = 0
     private val shown = mutableListOf<String>()
 
     private fun showWelcome(isLoggedIn: Boolean, pageIds: List<String> = emptyList()) {
@@ -30,12 +32,27 @@ class OnboardingTest {
                     overview = PermissionsOverview.from(emptyList()),
                     isLoggedIn = isLoggedIn,
                     onLogin = { logins++ },
+                    onOpenTerms = { termsOpened++ },
+                    onOpenPrivacy = { privacyOpened++ },
                     onRequestPermission = { error("Unexpected permission request") },
                     onComplete = { completions++ },
                     pageIds = pageIds,
                     onPageShown = { shown.add(it) },
                 )
             }
+        }
+    }
+
+    @Test
+    fun guestCanReadBothDocumentsBeforeRequestingPermissions() {
+        showWelcome(isLoggedIn = false)
+        compose.onNodeWithText("隐私政策").assertIsDisplayed().performClick()
+        compose.onNodeWithText("用户协议").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(1, termsOpened)
+            assertEquals(1, privacyOpened)
+            assertEquals(0, logins)
+            assertEquals(0, completions)
         }
     }
 
@@ -88,7 +105,7 @@ class OnboardingTest {
     fun welcomeFlagsAreDistinctAndStableAcrossReordering() {
         val flags = welcomePageFlags(InstrumentationRegistry.getInstrumentation().targetContext)
         assertEquals("welcome.e5b7acd6", flags["welcome"])
-        assertEquals("companions.789be7b3", flags[COMPANIONS_PAGE_ID])
+        assertEquals("companions.8bc51466", flags[COMPANIONS_PAGE_ID])
         assertEquals(flags.size, flags.values.toSet().size)
     }
 

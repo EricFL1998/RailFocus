@@ -92,6 +92,7 @@ class JourneyArrivalTest {
                     AccountSettingsContent(
                         AuthState.LoggedIn(AccountUser(id = "test", uid = 10001, nickname = "窗边旅客", avatarSeed = 0)),
                         AccountSettingsUiState(), onBack = {}, onUpdateAvatarSeed = { saves += it },
+                        onOpenTerms = {}, onOpenPrivacy = {},
                     )
                 }
             }

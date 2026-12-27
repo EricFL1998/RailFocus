@@ -3,7 +3,9 @@ package com.hsr.railfocus.ui.account
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -33,6 +35,9 @@ class AuthPricingNoticeTest {
                     onOtpCodeChange = {},
                     onPasswordChange = {},
                     onNicknameChange = {},
+                    onConsentChange = { error("关闭说明不应代表同意条款") },
+                    onOpenTerms = { error("关闭说明不应打开协议") },
+                    onOpenPrivacy = { error("关闭说明不应打开隐私政策") },
                     onSendOtp = { error("关闭说明不应发送验证码") },
                     onSubmit = { error("关闭说明不应提交表单") },
                 )
@@ -66,6 +71,7 @@ class AuthPricingNoticeTest {
         val dismiss = compose.onNodeWithText(context.getString(R.string.account_pricing_notice_dismiss))
         assertEquals(center, dismiss.fetchSemanticsNode().boundsInRoot.center.x, 2f)
         dismiss.performClick()
+        compose.onNode(isToggleable()).assertIsOff()
         compose.onNodeWithText(context.getString(R.string.account_tab_register)).performClick()
         compose.onNodeWithText(context.getString(R.string.account_auth_register_title)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.account_pricing_notice_title)).assertDoesNotExist()

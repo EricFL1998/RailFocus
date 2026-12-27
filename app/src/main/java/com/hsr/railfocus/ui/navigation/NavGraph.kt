@@ -31,6 +31,8 @@ import androidx.navigation.toRoute
 
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
 import com.hsr.railfocus.ui.home.HomeScreen
+import com.hsr.railfocus.ui.legal.LegalDocument
+import com.hsr.railfocus.ui.legal.LegalDocumentScreen
 import com.hsr.railfocus.ui.onboarding.OnboardingScreen
 import com.hsr.railfocus.ui.timeselection.TimeSelectionScreen
 
@@ -49,6 +51,8 @@ fun RailFocusNavGraph(
     val isSplashReady by startDestinationViewModel.isSplashReady.collectAsStateWithLifecycle()
 
     startDestination?.let { initialRoute ->
+        val openTerms = { navController.navigate(Screen.Legal(LegalDocument.TERMS)) { launchSingleTop = true } }
+        val openPrivacy = { navController.navigate(Screen.Legal(LegalDocument.PRIVACY)) { launchSingleTop = true } }
         NavHost(
             navController = navController,
             startDestination = initialRoute,
@@ -61,6 +65,8 @@ fun RailFocusNavGraph(
                     pageIds = route.pageIds,
                     initialPageId = startDestinationViewModel.initialWelcomePage.takeIf { route.pageIds.isEmpty() },
                     onPageShown = startDestinationViewModel::onWelcomePageShown,
+                    onOpenTerms = openTerms,
+                    onOpenPrivacy = openPrivacy,
                     onLogin = { navController.navigate(Screen.Auth) { launchSingleTop = true } },
                     onComplete = {
                         if (route.pageIds.isNotEmpty()) {
@@ -147,6 +153,8 @@ fun RailFocusNavGraph(
             ) {
                 com.hsr.railfocus.ui.settings.SettingsScreen(
                     onBack = { navController.popBackStack() },
+                    onOpenTerms = openTerms,
+                    onOpenPrivacy = openPrivacy,
                     onNavigateToFocusTypeSettings = { navController.navigate(Screen.FocusTypeSettings) },
                     onNavigateToAuth = { navController.navigate(Screen.Auth) },
                     onNavigateToAccountSettings = { navController.navigate(Screen.AccountSettings) },
@@ -188,6 +196,18 @@ fun RailFocusNavGraph(
                 com.hsr.railfocus.ui.account.AuthScreen(
                     onBack = { navController.popBackStack() },
                     onAuthSuccess = { navController.popBackStack() },
+                    onOpenTerms = openTerms,
+                    onOpenPrivacy = openPrivacy,
+                )
+            }
+
+            composable<Screen.Legal>(
+                enterTransition = { pagePushEnter() },
+                popExitTransition = { pagePopExit() },
+            ) { entry ->
+                LegalDocumentScreen(
+                    document = entry.toRoute<Screen.Legal>().document,
+                    onBack = { navController.popBackStack() },
                 )
             }
 
@@ -201,6 +221,8 @@ fun RailFocusNavGraph(
                 com.hsr.railfocus.ui.account.AccountSettingsScreen(
                     onBack = { navController.popBackStack() },
                     onSignedOut = { navController.popBackStack() },
+                    onOpenTerms = openTerms,
+                    onOpenPrivacy = openPrivacy,
                 )
             }
         }

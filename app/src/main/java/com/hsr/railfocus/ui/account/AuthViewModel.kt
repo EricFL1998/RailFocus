@@ -28,6 +28,7 @@ data class AuthUiState(
     val password: String = "",
     val otpCode: String = "",
     val nickname: String = "",
+    val hasAgreedToTerms: Boolean = false,
     val isSubmitting: Boolean = false,
     val isSendingOtp: Boolean = false,
     val otpCooldownSec: Int = 0,
@@ -35,7 +36,12 @@ data class AuthUiState(
     val infoMessage: String? = null,
     val authCompleted: Boolean = false,
     val showPricingNotice: Boolean = false,
-)
+) {
+    val canSendOtp: Boolean
+        get() = hasAgreedToTerms && mode != AuthMode.LOGIN && !isSendingOtp && otpCooldownSec == 0
+    val canSubmit: Boolean
+        get() = hasAgreedToTerms && !isSubmitting
+}
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
@@ -62,6 +68,11 @@ class AuthViewModel @Inject constructor(
 
     fun dismissPricingNotice() {
         _uiState.update { it.copy(showPricingNotice = false) }
+    }
+
+    // 仅在本次账号页内有效，不随收费提示的已读标记持久化。
+    fun onConsentChanged(agreed: Boolean) {
+        _uiState.update { it.copy(hasAgreedToTerms = agreed) }
     }
 
     fun setMode(mode: AuthMode) {
@@ -95,7 +106,7 @@ class AuthViewModel @Inject constructor(
 
     fun sendOtp() {
         val state = _uiState.value
-        if (state.isSendingOtp || state.otpCooldownSec > 0) return
+        if (!state.canSendOtp) return
         val email = state.email.trim()
         if (!email.contains('@') || !email.contains('.')) {
             _uiState.update { it.copy(errorMessage = "请输入有效的邮箱地址") }
@@ -129,7 +140,7 @@ class AuthViewModel @Inject constructor(
 
     fun submit() {
         val state = _uiState.value
-        if (state.isSubmitting) return
+        if (!state.canSubmit) return
 
         val email = state.email.trim()
         if (!email.contains('@') || !email.contains('.')) {

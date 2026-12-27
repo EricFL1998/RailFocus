@@ -262,7 +262,7 @@
     <string name="settings_update_found">发现新版本 %1$s</string>
     <string name="settings_privacy">隐私政策</string>
     <string name="settings_clear_data">清除数据</string>
-    <string name="settings_clear_data_confirm">确定要清除所有旅程记录和偏好设置吗？此操作不可撤销。</string>
+    <string name="settings_clear_data_confirm">将删除本机旅程、手账及媒体、车站足迹、专注场景和上次车站。账号、部分偏好和已导出的备份会保留。此操作不可撤销。</string>
     <string name="settings_cancel">取消</string>
     <string name="settings_confirm_clear">确定清除</string>
     <string name="settings_add_scene">添加场景</string>
@@ -299,7 +299,7 @@
     <string name="completion_write_new_journal">记录本次旅行手账</string>
     <string name="completion_journal_sealed">手账已封存进时间胶囊</string>
     <string name="settings_export_data">导出数据备份</string>
-    <string name="settings_export_data_summary">导出全部旅程、专注模式、手账媒体、车站足迹与偏好设置为 ZIP 压缩包</string>
+    <string name="settings_export_data_summary">备份旅程、手账媒体、足迹、专注场景和偏好设置。ZIP 文件未加密，请妥善保管</string>
     <string name="settings_import_data">导入数据备份</string>
     <string name="settings_import_data_summary">从 ZIP 备份文件恢复旅程、专注模式、手账媒体、车站足迹与偏好设置</string>
     <string name="settings_export_success">数据导出成功</string>
@@ -309,13 +309,13 @@
     <string name="perm_title_overlay">悬浮窗权限</string>
     <string name="perm_desc_overlay">用于在其他应用上方显示专注计时器，随时查看进度</string>
     <string name="perm_title_dnd">勿扰模式权限</string>
-    <string name="perm_desc_dnd">专注时自动开启勿扰模式，避免打扰</string>
+    <string name="perm_desc_dnd">允许管理系统勿扰模式。当前版本仅检查授权状态，可暂不开启</string>
     <string name="perm_title_usage_stats">应用使用统计</string>
-    <string name="perm_desc_usage_stats">检测您是否使用分心应用，帮助保持专注</string>
+    <string name="perm_desc_usage_stats">专注时在本机识别前台应用，判断是否需要显示暂停提醒</string>
     <string name="perm_title_mic">麦克风权限</string>
     <string name="perm_desc_mic">用于在旅行手账中录制语音留念，封存当年的原声</string>
     <string name="perm_title_location">位置权限</string>
-    <string name="perm_desc_location">用于定位当前所在车站，推荐附近可到达的目的地</string>
+    <string name="perm_desc_location">用你的位置在本机匹配附近车站，大致位置即可。不开启也能使用默认车站</string>
     <string name="perm_state_required">必需</string>
     <string name="perm_state_granted">已授予</string>
     <string name="perm_state_grant">授予</string>
@@ -331,7 +331,7 @@
     <string name="onboarding_feature_journey_desc">听着列车声专注，抵达时有到站播报。切到后台，也能通过通知和悬浮窗查看进度。</string>
     <string name="onboarding_feature_focus_title">打造专属静音车厢</string>
     <string name="onboarding_feature_focus_subtitle">场景勿扰 · 远离分心</string>
-    <string name="onboarding_feature_focus_desc">学习或工作时，发车自动开启勿扰。打开容易分心的应用时，会收到提醒。</string>
+    <string name="onboarding_feature_focus_desc">选好专注时想暂时放下的应用。旅程中打开这些应用，会看到暂停提醒。</string>
     <string name="onboarding_feature_journal_title">记下走过的每一程</string>
     <string name="onboarding_feature_journal_subtitle">旅行手账 · 常客里程</string>
     <string name="onboarding_feature_journal_desc">每次到站都能累积里程，点亮足迹。写句话、放张照片，或录一段 60 秒语音，留给「那年今日」。</string>
@@ -340,8 +340,8 @@
     <string name="onboarding_feature_recall_desc">每年的同一天再次经过，当年的手账会静静唤醒。未来三天内是重逢的期许，错过的日子里也有熟悉的问候。</string>
     <string name="onboarding_companions_tag">账号 · 同车同步</string>
     <string name="onboarding_companions_title">这一程，有人同行</string>
-    <string name="onboarding_companions_desc">同车同步时，可以看到全车人数。同区间、同席别的旅客还能看到彼此的头像和专注名称。</string>
-    <string name="onboarding_companions_hint">登录后默认开启，跳过也能独自专注。</string>
+    <string name="onboarding_companions_desc">在设置中开启同车同步，就能看到全车人数。同区间、同席别的旅客还能看到彼此的形象和专注名称。</string>
+    <string name="onboarding_companions_hint">同车同步需要登录，跳过也能独自专注。</string>
     <string name="onboarding_skip">跳过</string>
     <string name="onboarding_restore_title">恢复核心权限</string>
     <string name="onboarding_restore_desc">开启以下必需权限后，即可继续你的高铁专注旅程</string>
@@ -623,7 +623,7 @@
     <string name="account_delete">注销账号</string>
     <string name="account_delete_summary">永久删除云端账号与绑定信息</string>
     <string name="account_delete_confirm_title">确认注销账号？</string>
-    <string name="account_delete_confirm_msg">该操作不可撤销，云端账号及绑定信息将被永久清除。请输入登录密码确认。</string>
+    <string name="account_delete_confirm_msg">云端账号、绑定信息和绑定邮箱的验证码记录将被永久删除，账号权益无法恢复。本机旅程和手账会保留。请输入登录密码确认。</string>
     <string name="account_profile_updated">资料已更新</string>
     <string name="account_save">保存</string>
     <string name="account_cancel">取消</string>
@@ -631,13 +631,13 @@
 
     <!-- 同车乘客同步与车厢泡泡 -->
     <string name="settings_passenger_sync_title">同车同步</string>
-    <string name="settings_passenger_sync_summary">查看全车人数，与同区间、同席别的旅客互相展示形象和专注名称</string>
+    <string name="settings_passenger_sync_summary">开启后，匹配的旅客可见模拟起终站、席别、形象和专注类别。同区间、同席别的旅客还可见专注名称。本机记住此选择</string>
     <string name="focus_name_visibility">开启同车同步后，同席别旅客可见名称</string>
     <string name="focus_name_legacy_hint">同车气泡只显示前 %1$d 个字</string>
     <string name="focus_name_too_long">名称最多 %1$d 个字，请缩短后保存</string>
     <string name="focus_name_length">%1$d/%2$d</string>
     <string name="settings_passenger_sync_need_login">需登录账号后开启同车同步</string>
-    <string name="companion_login_prompt">登录查看同车旅客</string>
+    <string name="companion_login_prompt">登录后可在设置中开启同车同步</string>
     <string name="companion_syncing">正在连接同车车厢…</string>
     <string name="companion_offline">同车同步暂离线</string>
     <string name="companion_count_format">%1$s · %2$d 人同乘</string>
