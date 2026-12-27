@@ -79,6 +79,49 @@ class StartDestinationViewModelTest {
     )
 
     @Test
+    fun existingPassengerConsumesIntroOnlyWhenShownAndOnlyOnce() = runTest(testDispatcher) {
+        val permissions = mockk<CheckPermissionsUseCase>()
+        val prefs = mockk<UserPreferencesRepository>(relaxUnitFun = true)
+        coEvery { permissions() } returns allGrantedOverview
+        coEvery { prefs.readStartupSnapshot() } returns StartupPreferencesSnapshot("auto", true, null)
+        every { prefs.themeMode } returns flowOf("auto")
+
+        val vm = createViewModel(permissions, prefs)
+        runCurrent()
+        assertEquals(Screen.Home, vm.startDestination.value)
+        assertTrue(vm.offerCompanionsIntro.value)
+        coVerify(exactly = 0) { prefs.markCompanionsIntroSeen() }
+
+        vm.onCompanionsIntroShown()
+        vm.onCompanionsIntroShown()
+        runCurrent()
+        assertFalse(vm.offerCompanionsIntro.value)
+        coVerify(exactly = 1) { prefs.markCompanionsIntroSeen() }
+
+        coEvery { prefs.readStartupSnapshot() } returns StartupPreferencesSnapshot(
+            "auto", true, null, companionsIntroSeen = true,
+        )
+        val restarted = createViewModel(permissions, prefs)
+        runCurrent()
+        assertFalse(restarted.offerCompanionsIntro.value)
+    }
+
+    @Test
+    fun restoringPermissionsDoesNotConsumeUnseenIntro() = runTest(testDispatcher) {
+        val permissions = mockk<CheckPermissionsUseCase>()
+        val prefs = mockk<UserPreferencesRepository>()
+        coEvery { permissions() } returns missingRequiredOverview
+        coEvery { prefs.readStartupSnapshot() } returns StartupPreferencesSnapshot("auto", true, null)
+        every { prefs.themeMode } returns flowOf("auto")
+
+        val vm = createViewModel(permissions, prefs)
+        runCurrent()
+        assertEquals(Screen.Onboarding(startAtPermissions = true), vm.startDestination.value)
+        assertTrue(vm.offerCompanionsIntro.value)
+        coVerify(exactly = 0) { prefs.markCompanionsIntroSeen() }
+    }
+
+    @Test
     fun homeDestination_holdsSplashUntilBothMapAndWeatherAreReady_andPrefetchesSavedStationAndWeather() = runTest(testDispatcher) {
         val checkPermissions = mockk<CheckPermissionsUseCase>()
         val prefs = mockk<UserPreferencesRepository>()
@@ -154,6 +197,7 @@ class StartDestinationViewModelTest {
 
         assertTrue(vm.isBootstrapReady.value)
         assertEquals(Screen.Onboarding(startAtPermissions = false), vm.startDestination.value)
+        assertFalse(vm.offerCompanionsIntro.value)
         assertTrue(vm.isSplashReady.value)
     }
 

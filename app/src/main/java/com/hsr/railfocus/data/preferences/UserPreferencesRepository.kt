@@ -82,6 +82,7 @@ class UserPreferencesRepository @Inject constructor(
         val TOTAL_LIFETIME_FOCUS_MIN = intPreferencesKey("total_lifetime_focus_min")
         val LAST_FOCUS_TIMESTAMP = longPreferencesKey("last_focus_timestamp")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val COMPANIONS_INTRO_SEEN = booleanPreferencesKey("companions_intro_seen")
         val AUTH_PRICING_NOTICE_SHOWN = booleanPreferencesKey("auth_pricing_notice_shown")
         val UNLOCKED_CITY_FACTS = stringSetPreferencesKey("unlocked_city_facts")
         val FOCUS_DENSITY = stringPreferencesKey("focus_density")
@@ -127,8 +128,17 @@ class UserPreferencesRepository @Inject constructor(
      */
     suspend fun setOnboardingCompleted() {
         context.dataStore.edit { preferences ->
+            // 完整引导以同车页收尾。补权限不会经过该页。
+            if (preferences[Keys.ONBOARDING_COMPLETED] != true) {
+                preferences[Keys.COMPANIONS_INTRO_SEEN] = true
+            }
             preferences[Keys.ONBOARDING_COMPLETED] = true
         }
+    }
+
+    /** 只记在本机，不随账号、旅程备份迁移。 */
+    suspend fun markCompanionsIntroSeen() {
+        context.dataStore.edit { it[Keys.COMPANIONS_INTRO_SEEN] = true }
     }
 
     /** 登录与注册共用本机首次进入标记，不随账号、旅程备份迁移。 */
@@ -573,6 +583,7 @@ class UserPreferencesRepository @Inject constructor(
             themeMode = preferences[Keys.THEME_MODE] ?: "auto",
             onboardingCompleted = preferences[Keys.ONBOARDING_COMPLETED] ?: false,
             lastLocation = lastLocation,
+            companionsIntroSeen = preferences[Keys.COMPANIONS_INTRO_SEEN] ?: false,
         )
     }
 
@@ -660,6 +671,7 @@ data class StartupPreferencesSnapshot(
     val themeMode: String,
     val onboardingCompleted: Boolean,
     val lastLocation: SavedLocation?,
+    val companionsIntroSeen: Boolean = false,
 )
 
 /**

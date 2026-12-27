@@ -20,6 +20,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
@@ -31,6 +33,7 @@ import androidx.navigation.toRoute
 
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
 import com.hsr.railfocus.ui.home.HomeScreen
+import com.hsr.railfocus.ui.onboarding.CompanionsIntro
 import com.hsr.railfocus.ui.onboarding.OnboardingScreen
 import com.hsr.railfocus.ui.timeselection.TimeSelectionScreen
 
@@ -67,6 +70,21 @@ fun RailFocusNavGraph(
                 )
             }
 
+            composable<Screen.CompanionsIntro> {
+                LifecycleEventEffect(Lifecycle.Event.ON_START) {
+                    startDestinationViewModel.onCompanionsIntroShown()
+                }
+                CompanionsIntro(
+                    onLogin = {
+                        navController.navigate(Screen.Auth) {
+                            popUpTo<Screen.CompanionsIntro> { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
+                    onComplete = { navController.popBackStack() },
+                )
+            }
+
             // 首页
             composable<Screen.Home>(
                 // 二级页面从右侧推进来时，首页轻微左移淡出；返回时再滑回来
@@ -77,7 +95,12 @@ fun RailFocusNavGraph(
                     if (initialState.destination.isSlidePage()) pagePopEnter() else null
                 },
             ) {
+                val offerIntro by startDestinationViewModel.offerCompanionsIntro.collectAsStateWithLifecycle()
                 HomeScreen(
+                    offerCompanionsIntro = offerIntro,
+                    onShowCompanionsIntro = {
+                        navController.navigate(Screen.CompanionsIntro) { launchSingleTop = true }
+                    },
                     onSettingsClick = { navController.navigate(Screen.Settings) },
                     onFocusTypeSettingsClick = { navController.navigate(Screen.FocusTypeSettings) },
                     onAnnualSummaryClick = { navController.navigate(Screen.AnnualSummary) },

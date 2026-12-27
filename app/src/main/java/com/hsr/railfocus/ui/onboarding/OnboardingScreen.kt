@@ -167,6 +167,25 @@ private val ONBOARDING_STEPS = listOf(
     ),
 )
 
+private val COMPANIONS_ONLY = ONBOARDING_STEPS.filter { it.heroKind == OnboardingHeroKind.COMPANIONS }
+
+@Composable
+internal fun CompanionsIntro(
+    onLogin: () -> Unit,
+    onComplete: () -> Unit,
+    viewModel: OnboardingViewModel = hiltViewModel(),
+) {
+    val authState by viewModel.authState.collectAsStateWithLifecycle()
+    OnboardingPagerFlow(
+        overview = PermissionsOverview.from(emptyList()),
+        isLoggedIn = authState is AuthState.LoggedIn,
+        onLogin = onLogin,
+        onRequestPermission = {},
+        onComplete = onComplete,
+        companionsOnly = true,
+    )
+}
+
 @Composable
 fun OnboardingScreen(
     startAtPermissions: Boolean,
@@ -309,8 +328,10 @@ internal fun OnboardingPagerFlow(
     onLogin: () -> Unit,
     onRequestPermission: (PermissionType) -> Unit,
     onComplete: () -> Unit,
+    companionsOnly: Boolean = false,
 ) {
-    val pageCount = ONBOARDING_STEPS.size
+    val steps = if (companionsOnly) COMPANIONS_ONLY else ONBOARDING_STEPS
+    val pageCount = steps.size
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { pageCount })
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -318,7 +339,7 @@ internal fun OnboardingPagerFlow(
         overview.permissions.associateBy { it.type }
     }
 
-    val currentStep = ONBOARDING_STEPS[pagerState.currentPage]
+    val currentStep = steps[pagerState.currentPage]
     val targetGlowColor = when (currentStep.tone) {
         OnboardingTone.PRIMARY -> MaterialTheme.colorScheme.primaryContainer
         OnboardingTone.SECONDARY -> MaterialTheme.colorScheme.secondaryContainer
@@ -415,7 +436,7 @@ internal fun OnboardingPagerFlow(
                     snapPositionalThreshold = 0.25f,
                 ),
             ) { pageIndex ->
-                val step = ONBOARDING_STEPS[pageIndex]
+                val step = steps[pageIndex]
                 val pageOffset = abs(pagerState.getOffsetDistanceInPages(pageIndex)).coerceIn(0f, 1f)
                 val stepPermissionStates = if (step.heroKind == OnboardingHeroKind.COMPANIONS) {
                     missingRequiredOverall
@@ -472,10 +493,14 @@ internal fun OnboardingPagerFlow(
                     return@Row
                 }
 
-                ExpressivePageIndicator(
-                    pageCount = pageCount,
-                    currentPage = pagerState.currentPage,
-                )
+                if (pageCount > 1) {
+                    ExpressivePageIndicator(
+                        pageCount = pageCount,
+                        currentPage = pagerState.currentPage,
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
 
                 val ctaSource = remember { MutableInteractionSource() }
                 val primaryPermissionToRequest: PermissionType? = when {
@@ -485,7 +510,7 @@ internal fun OnboardingPagerFlow(
                 }
 
                 val ctaLabel = when {
-                    isFirstPage -> stringResource(R.string.onboarding_welcome_cta)
+                    isFirstPage && !isLastPage -> stringResource(R.string.onboarding_welcome_cta)
                     primaryPermissionToRequest != null -> {
                         if (isLastPage) {
                             stringResource(R.string.onboarding_grant_required)

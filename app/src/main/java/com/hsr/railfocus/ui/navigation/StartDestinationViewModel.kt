@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 /**
@@ -65,6 +66,9 @@ class StartDestinationViewModel internal constructor(
     private val _initialSavedLocation = MutableStateFlow<SavedLocation?>(null)
     val initialSavedLocation: StateFlow<SavedLocation?> = _initialSavedLocation.asStateFlow()
 
+    private val _offerCompanionsIntro = MutableStateFlow(false)
+    val offerCompanionsIntro = _offerCompanionsIntro.asStateFlow()
+
     private val _startDestination = MutableStateFlow<Any?>(null)
     val startDestination: StateFlow<Any?> = _startDestination.asStateFlow()
 
@@ -96,6 +100,7 @@ class StartDestinationViewModel internal constructor(
             val snapshot = snapshotDeferred.await()
             _themeMode.value = snapshot.themeMode
             _initialSavedLocation.value = snapshot.lastLocation
+            _offerCompanionsIntro.value = snapshot.onboardingCompleted && !snapshot.companionsIntroSeen
 
             // 拿到上次位置的第一时间即启动天气与单站预取（与 MapLibre 渲染完全并行，不等待 HomeScreen 组合）
             snapshot.lastLocation?.let { loc ->
@@ -146,6 +151,18 @@ class StartDestinationViewModel internal constructor(
         splashTimeoutJob = viewModelScope.launch {
             delay(SPLASH_HOLD_TIMEOUT_MS)
             completeSplash()
+        }
+    }
+
+    /** 看到同车页才消费，避免在恢复旅程或补权限时提前标记。 */
+    fun onCompanionsIntroShown() {
+        if (!_offerCompanionsIntro.compareAndSet(expect = true, update = false)) return
+        viewModelScope.launch {
+            try {
+                userPreferencesRepository.markCompanionsIntroSeen()
+            } catch (_: IOException) {
+                // 本次启动不再打扰，磁盘写入失败可在下次启动重试。
+            }
         }
     }
 

@@ -13,6 +13,9 @@ sealed interface Screen {
     data object Home : Screen
 
     @Serializable
+    data object CompanionsIntro : Screen
+
+    @Serializable
     data object TimeSelection : Screen
 
     @Serializable

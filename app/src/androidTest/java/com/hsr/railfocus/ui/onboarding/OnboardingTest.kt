@@ -22,7 +22,7 @@ class OnboardingTest {
     private var logins = 0
     private var completions = 0
 
-    private fun showWelcome(isLoggedIn: Boolean) {
+    private fun showWelcome(isLoggedIn: Boolean, companionsOnly: Boolean = false) {
         compose.setContent {
             RailFocusTheme {
                 OnboardingPagerFlow(
@@ -31,6 +31,7 @@ class OnboardingTest {
                     onLogin = { logins++ },
                     onRequestPermission = { error("Unexpected permission request") },
                     onComplete = { completions++ },
+                    companionsOnly = companionsOnly,
                 )
             }
         }
@@ -42,6 +43,30 @@ class OnboardingTest {
         repeat(4) { compose.onNodeWithText("继续").performClick() }
         compose.onNodeWithText("6 / 6").assertDoesNotExist()
         compose.onNodeWithText("这一程，有人同行").assertIsDisplayed()
+    }
+
+    @Test
+    fun returningGuestSeesOnlyTheOriginalCompanionsPage() {
+        showWelcome(isLoggedIn = false, companionsOnly = true)
+        compose.onNodeWithText("这一程，有人同行").assertIsDisplayed()
+        compose.onRoot().performTouchInput { swipeRight() }
+        compose.onNodeWithText("账号 · 同车同步").assertIsDisplayed()
+        compose.onNodeWithText("开启旅程").assertDoesNotExist()
+        compose.onNodeWithText("登录").assertIsDisplayed().performClick()
+        compose.onNodeWithText("跳过").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(1, logins)
+            assertEquals(1, completions)
+        }
+    }
+
+    @Test
+    fun returningSignedInPassengerCanContinueFromSinglePage() {
+        showWelcome(isLoggedIn = true, companionsOnly = true)
+        compose.onNodeWithText("这一程，有人同行").assertIsDisplayed()
+        compose.onNodeWithText("登录").assertDoesNotExist()
+        compose.onNodeWithText("开始第一段旅程").performClick()
+        compose.runOnIdle { assertEquals(1, completions) }
     }
 
     @Test
