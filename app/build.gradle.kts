@@ -66,6 +66,36 @@ android {
     }
 }
 
+// Keep signing secrets out of Gradle and its configuration cache. The signing
+// task consumes AGP's unsigned release APK and writes a separate, verified APK.
+androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+    val unsignedApks = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK)
+    val signedApks = layout.buildDirectory.dir("outputs/railfocus/release")
+    val script = rootProject.layout.projectDirectory.file("scripts/sign_release.ps1")
+    val sdk = androidComponents.sdkComponents.sdkDirectory
+    val javaHome = providers.systemProperty("java.home")
+    val signRelease = tasks.register<Exec>("signRailFocusRelease") {
+        group = "build"
+        description = "Sign and verify Rail Focus with the Android 13 signing key rotation."
+        inputs.dir(unsignedApks)
+        inputs.file(script)
+        outputs.dir(signedApks)
+        outputs.upToDateWhen { false }
+        commandLine(
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", script.asFile, "-ApkDir", unsignedApks.get().asFile,
+            "-OutDir", signedApks.get().asFile, "-SdkRoot", sdk.get().asFile,
+            "-JavaHome", javaHome.get(),
+        )
+    }
+    val localAppData = providers.environmentVariable("LOCALAPPDATA").orNull
+    if (localAppData != null && File(localAppData, "RailFocus/signing").isDirectory) {
+        tasks.matching { it.name == "assembleRelease" }.configureEach {
+            dependsOn(signRelease)
+        }
+    }
+}
+
 dependencies {
     // Compose BOM
     implementation(platform(libs.androidx.compose.bom))

@@ -12,6 +12,8 @@ local.properties
 *.aab
 *.keystore
 *.jks
+*.dpapi
+*.lineage
 keystore.properties
 .vscode/
 
