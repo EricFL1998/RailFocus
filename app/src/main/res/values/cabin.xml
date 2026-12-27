@@ -1,0 +1,4 @@
+<resources>
+    <string name="cabin_tunnel">隧道中</string>
+    <string name="cabin_route">当前行驶区间</string>
+</resources>

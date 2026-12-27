@@ -38,13 +38,14 @@ class CarriagePlatformSceneTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun bothCanopyBracesFollowThePillarWhenTheWindowsWiden() {
+    fun wideningTheWindowsKeepsBothCanopyBracesAndThePillarInPlace() {
         val normal = CarriageLayout(5, HsrCoachClass.SECOND)
-        val wide = CarriageLayout(5, HsrCoachClass.SECOND, normal.width + 5f * SEAT_PITCH)
+        val wide = normal.forLandscape(804f)
         val cabin = mutableStateOf(normal)
         compose.setContent {
             val layout = cabin.value
-            val pillar = SEATS_START + (3 * SEAT_PITCH - 3f) * layout.pitch / SEAT_PITCH
+            // 画稿第一根立柱所在的位置。只观察站厅，吊牌单独验证。
+            val pillar = 143f
             CompositionLocalProvider(LocalDensity provides Density(1f), LocalReduceMotion provides true) {
                 Box(Modifier.size(144.dp, 80.dp).clipToBounds().testTag("canopy")) {
                     Box(
@@ -54,26 +55,27 @@ class CarriagePlatformSceneTest {
                         CarriageWindows(
                             layout, WeatherCondition.UNKNOWN, isNight = true, darkTheme = true,
                             tilt = { Offset.Zero }, travel = { 0f }, scroll = { 0f }, clock = { 0L },
-                            platform = CarriagePlatform("上海虹桥站", 0f), isRunning = false, leftward = false,
+                            platform = CarriagePlatform("", 0f), isRunning = false, leftward = false,
                         )
                     }
                 }
             }
         }
-        // 第二扇窗中央的斜撑向两侧展开。按座位间距还原坐标，两边应在相同高度穿过同一位置。
-        for (layout in listOf(normal, wide)) {
-            compose.runOnIdle { cabin.value = layout }
-            val pixels = compose.onNodeWithTag("canopy").captureToImage().toPixelMap()
-            val scale = layout.pitch / SEAT_PITCH
+        fun canopy() = compose.onNodeWithTag("canopy").captureToImage().toPixelMap()
+        // 等待站台对齐，比较同一根立柱在不同车窗宽度下的轮廓。
+        compose.waitUntil(timeoutMillis = 5_000) { canopy()[72, 42].red > 0.8f }
+        val original = canopy()
+        compose.runOnIdle { cabin.value = wide }
+        val wider = canopy()
+        for (pixels in listOf(original, wider)) {
             for (side in listOf(-1, 1)) {
-                for (y in 45..50) {
-                    val expected = (59f - y - 0.5f) * 21f / 18f
-                    val x = (72 + side * expected * scale).toInt()
-                    val peak = (x - 2..x + 2).maxOf { pixels[it, y - 32].luminance() }
-                    val background = pixels[(72 + side * 25 * scale).toInt(), y - 32].luminance()
-                    assertTrue("斜撑未对齐，倍率 $scale，方向 $side，高度 $y", peak > background + 0.025f)
-                }
+                val arm = 72 + side * 10
+                assertTrue(pixels[arm, 19].luminance() > pixels[72, 19].luminance() + 0.1f)
+                assertTrue(pixels[72, 42].luminance() > pixels[arm, 42].luminance() + 0.1f)
             }
+        }
+        for (x in 55..89) for (y in 14..60) {
+            assertEquals(original[x, y].luminance(), wider[x, y].luminance(), 0.02f)
         }
     }
 

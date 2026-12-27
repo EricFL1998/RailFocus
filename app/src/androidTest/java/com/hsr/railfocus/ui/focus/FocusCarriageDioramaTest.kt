@@ -171,7 +171,8 @@ class FocusCarriageDioramaTest {
         val panel = compose.onNodeWithTag("journey").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val counter = compose.onNodeWithText("全车 8 人").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val exit = compose.onNodeWithContentDescription("返回竖屏专注页").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertEquals(frame.top + 8f, panel.top, 1f)
+        // 540 × 270 的横屏在灯槽下留出 28px，内嵌屏另有 2.5px 的边框。
+        assertEquals(frame.top + 30.5f, panel.top, 1f)
         assertTrue(panel.left in frame.left..(frame.left + frame.width * 0.25f))
         assertTrue(panel.right < counter.left && counter.right <= exit.left)
         listOf("南京南站", "上海虹桥站", "25:12", "285 km/h").forEach {
@@ -470,14 +471,15 @@ class FocusCarriageDioramaTest {
         val night = mutableStateOf(false)
         showCarriage(peers, dark = false, weather = { weather.value }, isNight = { night.value })
         fun sample() = compose.onNodeWithTag("carriage").captureToImage().toPixelMap().let { pixels ->
-            // 在车厢坐标中分别取第一扇窗、车顶和第一排阅读灯的颜色。
+            // 在车厢坐标中分别取第一扇窗、车顶和连续灯带中心的颜色。
             val scale = pixels.height / CABIN_HEIGHT
             val inset = carriageTopInset(with(compose.density) { scale.toDp() })
-            val wall = CarriageCamera(0f, Offset.Zero, topInset = inset).wall(scale)
+            val cabin = CarriageLayout(5, HsrCoachClass.SECOND)
+            val wall = CarriageCamera(0f, Offset.Zero, wallZ = cabin.wallZ, topInset = inset).wall(scale)
             fun at(y: Float) = wall.map(Offset(seatCenter(0) + 7f, y) * scale).let {
                 pixels[it.x.toInt(), it.y.toInt()]
             }
-            Triple(at(41f), at(5f), at(16.5f))
+            Triple(at(41f), at(5f), at(7.35f))
         }
         val clear = sample()
         compose.runOnIdle { weather.value = WeatherCondition.HEAVY_RAIN }
@@ -917,16 +919,17 @@ class FocusCarriageDioramaTest {
             CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(240f, 240f), draw)
             return IntArray(240 * 240).also { image.asAndroidBitmap().getPixels(it, 0, 240, 0, 0, 240, 240) }
         }
-        for (sign in listOf(-1f, 1f)) {
+        val narrowPitch = CarriageLayout(5, HsrCoachClass.SECOND).forLandscape(759f).pitch
+        for (pitch in listOf(SEAT_PITCH, narrowPitch)) for (sign in listOf(-1f, 1f)) {
             for (tilt in listOf(0f, 0.5f, 1f)) {
                 val view = CarriageCamera(220f, Offset(sign, tilt), viewWidth = 440f)
-                val x = 220f + sign * 205f - SEAT_PITCH * 0.5f
-                val center = view.point(x + SEAT_PITCH * 0.5f, -40f, NEAR_Z)
+                val x = 220f + sign * 205f - pitch * 0.5f
+                val center = view.point(x + pitch * 0.5f, -40f, NEAR_Z)
                 fun silhouette(draw: DrawScope.() -> Unit) = mask {
                     scale(2f, 2f, Offset.Zero) { translate(60f - center.x, 60f - center.y, draw) }
                 }
                 val seat = silhouette {
-                    val chair = model(view, x + SEAT_PITCH, 0f, NEAR_Z, 1f)
+                    val chair = model(view, x + pitch, 0f, NEAR_Z, 1f)
                     chair.drawSeat(palette, false)
                     chair.drawArmrest(palette)
                 }

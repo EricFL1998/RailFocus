@@ -248,6 +248,7 @@ internal fun FocusSessionScreen(
             onRetry = viewModel::refreshCompanionRoom,
             landscape = mode.landscape,
             onRotate = mode.onRotate,
+            mapPanel = { tunnel -> CabinRouteMap(uiState, tunnel) },
             journeyPanel = {
                 FocusHud(
                     state = uiState,

@@ -45,6 +45,8 @@ internal class CarriageCamera(
     private val sp = sin(pitch)
     private val cp = cos(pitch)
     private val inverseDistance = reveal / 685f
+    // 观察点在车厢长轴上的投影。即使没有偏航，俯视时画面两端的遮挡关系也相反。
+    val eyeX = if (inverseDistance > 0f) center - cp * sy / inverseDistance else center
     // 三种席别共用同一个视口，浅车厢不必像 3+2 那样拉远。
     private val depth = ((-wallZ - 88f) / 76f).coerceIn(0f, 1f)
     val zoom = 1f - (0.13f + 0.065f * depth + 0.095f * abs(tilt.x)) * reveal

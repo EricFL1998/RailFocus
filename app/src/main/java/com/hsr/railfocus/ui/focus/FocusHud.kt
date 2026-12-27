@@ -258,7 +258,7 @@ fun FocusHud(
     } else if (state.isJustGo) {
         state.isApproachingStation && !state.isPaused && !state.isDwelling
     } else {
-        state.overallProgress > 0.9f && !state.isPaused
+        state.overallProgress > 0.9f && !state.isPaused && !state.isDwelling
     }
 
     val cardColor by animateColorAsState(
@@ -294,8 +294,8 @@ fun FocusHud(
         shape = RailSmoothShape(if (compact) 22.dp else 32.dp),
         color = cardColor,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = if (compact) 2.dp else 4.dp,
-        tonalElevation = 2.dp,
+        shadowElevation = if (compact) 0.dp else 4.dp,
+        tonalElevation = if (compact) 0.dp else 2.dp,
     ) {
         Column(
             modifier = Modifier

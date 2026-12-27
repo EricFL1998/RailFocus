@@ -20,6 +20,31 @@ class WindowLandscapeTest {
         WindowLandscape.CITY, WindowLandscape.FIELDS, WindowLandscape.TUNNEL, WindowLandscape.COAST,
     )
 
+    @Test
+    fun cabinLightingUsesTheSameBoundariesAsTheWindowScene() {
+        val track = WindowTrack(samples)
+        for ((index, terrain) in samples.withIndex()) {
+            val phase = (index + 0.5f) * SAMPLE_WIDTH / SCENERY_WIDTH
+            val inTunnel = terrain == WindowLandscape.TUNNEL
+            assertEquals(inTunnel, track.isTunnelAt(phase))
+            assertEquals(inTunnel, track.isTunnelAt(track.stationaryPhase(phase)))
+        }
+        val step = SAMPLE_WIDTH / SCENERY_WIDTH
+        assertTrue(!track.isTunnelAt(1.999f * step))
+        assertTrue(track.isTunnelAt(2.001f * step))
+        assertTrue(track.isTunnelAt(2.999f * step))
+        assertTrue(!track.isTunnelAt(3.001f * step))
+    }
+
+    @Test
+    fun cabinLightingHandlesMissingTrackAndRoutesEndingInsideATunnel() {
+        assertTrue(!WindowTrack(emptyList()).isTunnelAt(0f))
+        val track = WindowTrack(listOf(WindowLandscape.WATERSIDE, WindowLandscape.TUNNEL))
+        assertTrue(!track.isTunnelAt(Float.NaN))
+        assertTrue(!track.isTunnelAt(-1f))
+        assertTrue(track.isTunnelAt(2f * SAMPLE_WIDTH / SCENERY_WIDTH))
+    }
+
     private fun assertContinuous(pieces: List<WindowPiece>) {
         assertTrue(pieces.isNotEmpty())
         for (piece in pieces) {
@@ -33,15 +58,13 @@ class WindowLandscapeTest {
     }
 
     private fun assertTerrain(track: WindowTrack, from: WindowLandscape, to: WindowLandscape) {
-        for (depth in SceneryDepth.entries) {
-            val strip = track.strip(depth)
-            assertContinuous(strip)
-            assertTrue(strip.first().x < 0f)
-            assertTrue(strip.last().x + strip.last().width > 0f)
-            assertEquals(from, strip.first().from)
-            assertEquals(to, strip.last().to)
-            assertTrue(strip.none { it.from == WindowLandscape.TUNNEL || it.to == WindowLandscape.TUNNEL })
-        }
+        val strip = track.strip
+        assertContinuous(strip)
+        assertTrue(strip.first().x < 0f)
+        assertTrue(strip.last().x + strip.last().width > 0f)
+        assertEquals(from, strip.first().from)
+        assertEquals(to, strip.last().to)
+        assertTrue(strip.none { it.from == WindowLandscape.TUNNEL || it.to == WindowLandscape.TUNNEL })
     }
 
     @Test

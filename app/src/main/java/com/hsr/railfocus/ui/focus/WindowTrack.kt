@@ -61,7 +61,7 @@ internal class WindowRoute(
 
 /**
  * 在行程坐标中排好整条风景带。每次换地貌都留出一段独立的画布，左右分别接上相邻地貌。
- * 比例按景深计算，远山、田埂、树和洞口分别以不同的速度经过车窗。
+ * 地貌分界只跟中景走。远、近景在各自的区段内滚动，不能按各自速度另算分界。
  */
 internal class WindowTrack(samples: List<WindowLandscape>) {
     private data class Run(val start: Int, val end: Int, val terrain: WindowLandscape)
@@ -79,8 +79,22 @@ internal class WindowTrack(samples: List<WindowLandscape>) {
     // 隧道是紧贴车窗的遮挡物。山体及地表在洞壁后继续滚动，进出两端都能看到洞外。
     private val open = runs.filter { it.terrain != TUNNEL }
     private val length = samples.size
-    private val strips = SceneryDepth.entries.associateWith { buildStrip(it) }
-    fun strip(depth: SceneryDepth): List<WindowPiece> = strips.getValue(depth)
+    val strip = buildStrip()
+    val landscapes = strip.mapTo(mutableSetOf()) { it.from }
+
+    // 与窗外卷轴使用同一组里程样本，车厢的照明和区间提示随列车进入洞口。
+    fun isTunnelAt(phase: Float): Boolean {
+        if (runs.isEmpty() || !phase.isFinite()) return false
+        val sample = (phase * SCENERY_WIDTH / SAMPLE_WIDTH).toInt().coerceIn(0, length - 1)
+        val index = runs.binarySearch { run ->
+            when {
+                run.end <= sample -> -1
+                run.start > sample -> 1
+                else -> 0
+            }
+        }
+        return runs.getOrNull(index)?.terrain == TUNNEL
+    }
 
     /** 减弱动效时，同一片地貌只显示一帧，避免随计时器每秒跳动。 */
     fun stationaryPhase(phase: Float): Float {
@@ -90,8 +104,8 @@ internal class WindowTrack(samples: List<WindowLandscape>) {
         return (run.start + run.end) * 0.5f * SAMPLE_WIDTH / SCENERY_WIDTH
     }
 
-    private fun buildStrip(depth: SceneryDepth) = buildList {
-        val scale = SAMPLE_WIDTH * depth.speed
+    private fun buildStrip() = buildList {
+        val scale = SAMPLE_WIDTH * SceneryDepth.MIDDLE.speed
         var left = -OVERHANG
         var land = open.firstOrNull()?.terrain ?: MOUNTAINS
         for ((a, b) in open.zipWithNext()) {

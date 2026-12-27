@@ -15,16 +15,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import com.hsr.railfocus.domain.model.WeatherCondition
 
 // 车厢尺寸以侧视状态为基准。
 // 斜看时，前一座的近侧头枕和这一座远侧的电脑屏幕之间仍需留出空隙。
 internal const val SEAT_PITCH = 86f
+private const val MIN_LANDSCAPE_PITCH = 79f
+private const val MAX_LANDSCAPE_PITCH = 88f
 internal const val CABIN_HEIGHT = 288f
 private const val VESTIBULE_WIDTH = 94f
 private const val LUGGAGE_WIDTH = 48f
@@ -47,20 +50,47 @@ internal class SuitcaseSlot(
     val color: Color? = null,
 )
 
-internal class CarriageLayout(val columnCount: Int, val coach: HsrCoachClass, minWidth: Float = 0f) {
+internal class CarriageLayout(
+    val columnCount: Int,
+    val coach: HsrCoachClass,
+    minWidth: Float = 0f,
+    luggageWidth: Float = LUGGAGE_WIDTH,
+) {
     val lanes = coach.seatLanes()
     val wallZ = lanes.first().let { it.z - it.width / 2f - 8f }
     val seatCount = columnCount * lanes.size
-    private val windowCount = (columnCount + 1) / 2
-    // 乘客面朝车头（+x）。返程时视口整体镜像，两端门厅和行李区都保持原宽。
-    val width = maxOf(2f * VESTIBULE_WIDTH + columnCount * SEAT_PITCH + LUGGAGE_WIDTH, minWidth)
+    val fittedToScreen = minWidth > 0f
+    // 横屏补座后仍保留宽景窗。窗柱落在两排座椅之间，余下的排数均分给前几扇窗。
+    private val windowCount = if (fittedToScreen && columnCount >= 7) (columnCount + 2) / 3 else (columnCount + 1) / 2
+    // 乘客面朝车头（+x）。返程时视口整体镜像，两端门厅都保持原宽。
+    private val minimumPitch = if (fittedToScreen) MIN_LANDSCAPE_PITCH else SEAT_PITCH
+    val width = maxOf(2f * VESTIBULE_WIDTH + columnCount * minimumPitch + luggageWidth, minWidth)
     val rearDoorX = DOOR_INSET
     val frontDoorX = width - DOOR_INSET
     private val luggageEnd = width - VESTIBULE_WIDTH
-    private val seatsEnd = luggageEnd - LUGGAGE_WIDTH
+    private val seatsEnd = luggageEnd - luggageWidth
     val pitch = (seatsEnd - SEATS_START) / columnCount
-    val windowStarts = FloatArray(windowCount) { SEATS_START + 4f + it * pitch * 2 }
-    fun windowWidth(x: Float) = minOf(pitch * 2f - 12f, seatsEnd - 8f - x)
+    val windowStarts = FloatArray(windowCount) { i ->
+        val firstRow = i * (columnCount / windowCount) + minOf(i, columnCount % windowCount)
+        SEATS_START + 4f + firstRow * pitch
+    }
+    fun windowWidth(x: Float): Float {
+        val next = windowStarts.getOrNull(windowStarts.binarySearch(x) + 1) ?: (seatsEnd + 4f)
+        return next - x - 12f
+    }
+
+    /** 横屏只在画面末端添空排，原始车厢和每位旅客的座次不变。 */
+    fun forLandscape(viewWidth: Float): CarriageLayout {
+        val sceneWidth = viewWidth + 2f * VESTIBULE_WIDTH
+        val available = viewWidth - LUGGAGE_WIDTH
+        val fitting = (available / MIN_LANDSCAPE_PITCH).toInt()
+        if (fitting < columnCount || sceneWidth == width) return this
+        val desired = kotlin.math.ceil(available / MAX_LANDSCAPE_PITCH).toInt()
+        val columns = desired.coerceIn(columnCount, fitting)
+        // 余量不足以容纳完整一排时留给行李区，不拉开前面的座位。
+        val extra = (available - columns * MAX_LANDSCAPE_PITCH).coerceAtLeast(0f)
+        return CarriageLayout(columns, coach, sceneWidth, LUGGAGE_WIDTH + extra)
+    }
 
     // 仅把座位区内的座位和散步目标映射到加宽后的场景，门的位置直接取两端门厅中心。
     fun sceneX(x: Float): Float {
@@ -96,28 +126,46 @@ internal fun doorOpening(centerX: Float) = RoundRect(
     bottomLeftCornerRadius = CornerRadius(4f), bottomRightCornerRadius = CornerRadius(4f),
 )
 
-/** 车厢和状态胶囊共用专注页色板。 */
-internal class CarriagePalette(colors: ColorScheme) {
+/** 隧道里保留浅色内饰，靠暖光和阴影表现天色；夜间仍使用深色内饰。 */
+internal class CarriagePalette(
+    colors: ColorScheme,
+    tunnel: Float = 0f,
+    weather: WeatherCondition? = null,
+    val embedded: Boolean = false,
+    canopy: Float = 0f,
+) {
     val dark = colors.background.luminance() < 0.5f
-    val wall = if (dark) lerp(colors.surfaceContainerHigh, Color(0xFF1B2231), 0.56f) else colors.surfaceContainerHigh
-    val floor = if (dark) lerp(colors.surfaceContainer, wall, 0.45f) else colors.surfaceContainer
-    val aisle = if (dark) lerp(floor, AisleLight, 0.075f) else lerp(colors.surfaceContainerLow, colors.secondary, 0.11f)
-    val door = if (dark) colors.surfaceContainerHighest else lerp(wall, colors.secondary, 0.15f)
-    val handle = lerp(door, colors.onSurfaceVariant, 0.3f)
-    val edge = colors.outline
+    val tunnel = tunnel.coerceIn(0f, 1f)
+    private fun finish(day: Color, passage: Color, night: Color) =
+        if (dark) night else lerp(day, passage, this.tunnel)
+
+    val sun = if (dark) 0f else (1f - this.tunnel) * (1f - canopy * 0.72f) * when (weather) {
+        WeatherCondition.CLEAR -> 1f
+        WeatherCondition.CLOUDY -> 0.46f
+        null, WeatherCondition.UNKNOWN -> 0.75f
+        else -> 0f
+    }
+    val wall = finish(Color(0xFFEEE8DC), Color(0xFFE3CDB4), Color(0xFF35373D))
+    val wainscot = finish(Color(0xFFA2AD98), Color(0xFF707B7D), Color(0xFF303B3F))
+    val floor = finish(Color(0xFFB8AEA1), Color(0xFF8F8075), Color(0xFF312F33))
+    val aisle = lerp(floor, AisleLight, if (dark) 0.06f else 0.19f)
+    val door = lerp(wall, wainscot, 0.62f)
+    val handle = lerp(door, colors.onSurfaceVariant, 0.45f)
+    val edge = AisleLight
     val accent = colors.primary
-    val seat = lerp(wall, colors.secondary, if (dark) 0.32f else 0.65f)
-    val seatBase = lerp(seat, if (dark) colors.surfaceContainerLowest else colors.secondary, 0.36f)
-    val headrest = if (dark) lerp(seat, AisleLight, 0.62f) else colors.surfaceContainerLowest
+    val seat = finish(Color(0xFF8BA276), Color(0xFF7F945F), Color(0xFF52674C))
+    val seatBase = finish(Color(0xFF54664A), Color(0xFF4E593D), Color(0xFF2D3933))
+    val headrest = finish(Color(0xFFFEFDF8), Color(0xFFF7E9D7), Color(0xFFB6B3A0))
     val rearHeadrest = lerp(headrest, seat, 0.28f)
     val rearSeat = lerp(seat, floor, 0.24f)
-    val armrest = lerp(seat, colors.onSurface, if (dark) 0.23f else 0.31f)
+    val armrest = finish(Color(0xFF647B56), Color(0xFF5F7447), Color(0xFF40543E))
     val shadow = colors.scrim.copy(alpha = if (dark) 0.20f else 0.08f)
 
     val bubble = colors.surfaceContainerLowest
     val bubbleText = colors.onSurfaceVariant
     val selfBubble = colors.primaryContainer
     val selfText = colors.onPrimaryContainer
+    val shell = CarriageShell(this)
 }
 
 /** 静态车厢和乘客分层绘制，避免乘客动画带动整幅背景重绘。 */
@@ -131,64 +179,6 @@ internal fun CarriageCanvas(cabin: CarriageLayout, draw: DrawScope.() -> Unit) {
 internal fun DrawScope.panel(color: Color, x: Float, y: Float, w: Float, h: Float, r: Float = 0f) {
     if (r == 0f) drawRect(color, Offset(x, y), Size(w, h))
     else drawRoundRect(color, Offset(x, y), Size(w, h), CornerRadius(r))
-}
-
-internal fun DrawScope.drawFloor(p: CarriagePalette, cabin: CarriageLayout, camera: CarriageCamera) {
-    panel(p.wall, 0f, 0f, cabin.width, CABIN_HEIGHT)
-    onPlane(camera.horizontal(0f)) {
-        val extent = cabin.width + 800f
-        panel(p.floor, -400f, camera.wallZ, extent, 1300f)
-        panel(p.aisle, -400f, -AISLE_HALF, extent, 2f * AISLE_HALF)
-        val trim = p.handle.copy(alpha = 0.46f)
-        panel(trim, -400f, -AISLE_HALF, extent, 1.3f)
-        panel(trim, -400f, AISLE_HALF - 1f, extent, 1.3f)
-        val seam = p.handle.copy(alpha = camera.reveal * 0.19f)
-        for (x in cabin.windowStarts) {
-            panel(seam, x - 6f, camera.wallZ, 0.9f, -AISLE_HALF - camera.wallZ)
-            panel(seam, x - 6f, AISLE_HALF, 0.9f, 220f)
-        }
-        if (p.dark) {
-            // 两侧坐席的光斑落在地板平面上，俯视时跟随座椅展开。
-            repeat(cabin.columnCount) { column ->
-                val x = cabin.sceneX(seatCenter(column)) + 12f
-                lightPool(x, camera.wallZ * 0.5f, 51f, -camera.wallZ * 0.58f, 0.15f)
-                lightPool(x, NEAR_Z, 52f, 86f, 0.18f)
-            }
-        }
-    }
-}
-
-// 复用局部坐标下的同一束暖光，避免每一排、每一帧重建着色器。
-private val readingGlow = Brush.radialGradient(
-    0f to CabinLight,
-    0.38f to CabinLight.copy(alpha = 0.47f),
-    0.74f to CabinLight.copy(alpha = 0.12f),
-    1f to CabinLight.copy(alpha = 0f),
-    center = Offset.Zero,
-    radius = 1f,
-)
-
-private fun DrawScope.lightPool(x: Float, y: Float, rx: Float, ry: Float, alpha: Float) {
-    translate(x, y) {
-        scale(rx, ry, Offset.Zero) { drawCircle(readingGlow, 1f, Offset.Zero, alpha = alpha) }
-    }
-}
-
-internal fun DrawScope.drawCabinShell(p: CarriagePalette, cabin: CarriageLayout) {
-    if (p.dark) {
-        // 阅读灯与每排座椅对齐。近处灯槽更亮，漫反射沿车窗内侧向下渐淡。
-        repeat(cabin.columnCount) { column ->
-            val x = cabin.sceneX(seatCenter(column)) + 7f
-            lightPool(x, 20f, 62f, 85f, 0.22f)
-            lightPool(x, 16.5f, 37f, 13f, 0.46f)
-            panel(CabinLight, x - 14f, 14.5f, 28f, 4f, 2f)
-            panel(AisleLight, x - 12.5f, 15f, 25f, 2f, 1f)
-        }
-        return
-    }
-    repeat(cabin.columnCount) { column ->
-        panel(p.headrest, cabin.sceneX(seatCenter(column)) + 7f - 17f, 15f, 34f, 3f, 1.5f)
-    }
 }
 
 private val bagColors = listOf(
@@ -218,12 +208,12 @@ internal fun DrawScope.drawLuggageRack(p: CarriagePalette, cabin: CarriageLayout
             if (second || index % 3 == 1) {
                 // 背包的提环、主袋和带拉链的前袋。
                 block(-4f, -21f, 4f, -17f, -2f, 2f, trim, 1.2f)
-                block(-8f, -19f, 8f, 0f, -7f, 5f, shell, 3.3f)
-                block(-6.5f, -10f, 6.5f, -1f, 4f, 8f, trim, 1.8f)
+                block(-8f, -19f, 8f, 0f, -7f, 5f, shell, 3.3f, finish = CabinFinish.CUSHION)
+                block(-6.5f, -10f, 6.5f, -1f, 4f, 8f, trim, 1.8f, finish = CabinFinish.CUSHION)
                 front(8f) { panel(shell, -5f, -8f, 10f, 1f) }
             } else {
                 // 横放的小旅行箱，绑带绕过箱顶。
-                block(-12f, -15f, 12f, 0f, -7f, 7f, shell, 2f)
+                block(-12f, -15f, 12f, 0f, -7f, 7f, shell, 2f, finish = CabinFinish.ENAMEL)
                 for (side in -1..1 step 2) {
                     val strap = 7f * side
                     block(strap - 1f, -15.5f, strap + 1f, 0f, -7.5f, 7.5f, trim, 0.5f)
@@ -242,53 +232,76 @@ internal fun DrawScope.drawCabinLuggage(p: CarriagePalette, cabin: CarriageLayou
         if (!view.visible(slot.x, slot.z)) continue
         val scale = slot.scale * (count - index).coerceAtMost(1f)
         onPlane(view.horizontal(0f)) {
-            drawOval(
-                p.shadow, Offset(slot.x - 21f * scale, slot.z - 13f * scale),
-                Size(42f * scale, 28f * scale),
-            )
+            contactShadow(slot.x - 2f * scale, slot.z, 26f * scale, 23f * scale)
         }
         val shell = slot.color?.let { lerp(it, p.wall, if (p.dark) 0.26f else 0.10f) }
-            ?: lerp(p.seat, p.accent, 0.24f)
+            ?: lerp(p.seat, p.seatBase, 0.4f)
         val suitcase = model(view, slot.x, 0f, slot.z, scale).turned(0f, 0f, roll = 0f, yaw = slot.yaw)
         suitcase.drawSuitcase(p, shell)
     }
 }
 
-private fun CarriageModel.drawSuitcase(p: CarriagePalette, shell: Color) {
-    val trim = lerp(p.seatBase, p.floor, 0.48f)
+internal fun CarriageModel.drawSuitcase(p: CarriagePalette, shell: Color) {
+    val trim = lerp(shell, Color(0xFF1C2520), 0.58f)
+    val metal = lerp(p.handle, p.headrest, 0.36f)
+    val rubber = Color(0xFF252824)
     for (side in -1..1 step 2) {
         val wheelX = 11f * side
         for (axle in -1..1 step 2) {
             val wheelZ = 6f * axle
-            block(wheelX - 2.5f, -6f, wheelX + 2.5f, 0f, wheelZ - 2f, wheelZ + 2f, trim, 1.6f)
+            block(wheelX - 2.5f, -5.2f, wheelX + 2.5f, 0f, wheelZ - 2.4f, wheelZ + 2.4f,
+                rubber, 2.4f, trim, rubber, finish = CabinFinish.ENAMEL)
+            front(wheelZ + 2.4f) { drawCircle(metal, 1.35f, Offset(wheelX, -2.6f)) }
         }
     }
     // 箱壳、中间的拉链和正面的压纹。
-    block(-16f, -46f, 16f, -4f, -10f, -1f, shell, 3.2f)
+    block(-16f, -46f, 16f, -4f, -10f, -1f, shell, 3.2f, finish = CabinFinish.ENAMEL)
     block(-15.6f, -45.5f, 15.6f, -4.5f, -2f, 1.5f, trim, 1.2f)
-    block(-16f, -46f, 16f, -4f, 1f, 10f, shell, 3.2f)
-    for (rib in -1..1) {
-        val ribX = rib * 7f
-        block(ribX - 1.2f, -33f, ribX + 1.2f, -10f, 9f, 11f, shell, 0.8f)
+    block(-16f, -46f, 16f, -4f, 1f, 10f, shell, 3.8f, finish = CabinFinish.BACK)
+    front(10f) {
+        for (rib in -1..1) {
+            val ribX = rib * 7f
+            panel(Color(0x1F141E1A), ribX - 0.6f, -32f, 1f, 22f, 0.5f)
+            panel(Color(0x26FFFFE9), ribX + 0.35f, -32f, 0.6f, 22f, 0.3f)
+        }
     }
-    block(-11f, -41f, -2f, -37f, 9f, 11f, p.headrest, 0.9f)
+    block(-4.5f, -40f, 4.5f, -37f, 9f, 11f, p.headrest, 0.9f, finish = CabinFinish.ENAMEL)
 
     // 两根伸缩杆嵌入后半箱壳，提手装在顶部。
     for (side in -1..1 step 2) {
         val rodX = side * 6f
-        block(rodX - 1f, -65f, rodX + 1f, -45f, -7f, -5f, p.rearHeadrest, 0.6f)
+        block(rodX - 0.8f, -65f, rodX + 0.8f, -45f, -7f, -5f, metal, 0.6f, finish = CabinFinish.BACK)
     }
-    block(-8.5f, -68f, 8.5f, -64f, -8f, -4f, p.handle, 1.5f)
-    block(-6f, -48.5f, 6f, -45.5f, 2f, 6f, trim, 1.2f)
+    block(-8.5f, -68f, 8.5f, -64f, -8f, -4f, trim, 1.5f, finish = CabinFinish.ENAMEL)
+    block(-6f, -47.8f, 6f, -45.5f, 2f, 6f, trim, 1.2f, finish = CabinFinish.ENAMEL)
 }
 
 internal fun DrawScope.drawCabinDoor(centerX: Float, open: Float, p: CarriagePalette) {
     // 同车视图跨车厢，门上方只保留开门灯。门玻璃和座位旁的车窗透出同一片风景。
     val doorOpening = doorOpening(centerX)
-    panel(lerp(p.headrest, p.accent, open), centerX - 17f, 15f, 34f, 3f, 1.5f)
-    clipPath(Path().apply { addRoundRect(doorOpening) }) {
-        panel(p.floor, doorOpening.left, WINDOW_BOTTOM, doorOpening.width, DOOR_BOTTOM - WINDOW_BOTTOM)
-        panel(p.headrest, doorOpening.left, 153f, doorOpening.width, 3f)
+    val outline = Path().apply { addRoundRect(doorOpening) }
+    panel(p.shell.lining, centerX - 15f, 34f, 30f, 4f, 2f)
+    panel(lerp(AisleLight, p.accent, open), centerX - 14f, 35f, 28f, 2f, 1f)
+    drawPath(outline, p.shell.recess, style = Stroke(6f))
+    drawPath(outline, p.shell.lining, style = Stroke(2f))
+    clipPath(outline) {
+        if (open > 0f) {
+            // 门开启时延续窗外的站台地砖，踏步下留出与车体之间的暗缝。
+            val slab = if (p.dark) Color(0xFF736B69) else Color(0xFFF0E9DE)
+            drawRect(
+                Brush.verticalGradient(listOf(slab, lerp(slab, p.floor, 0.7f)), WINDOW_BOTTOM, 178f),
+                Offset(doorOpening.left, WINDOW_BOTTOM), Size(doorOpening.width, DOOR_BOTTOM - WINDOW_BOTTOM),
+            )
+            val joint = p.shadow.copy(alpha = 0.3f)
+            for (i in -1..1) {
+                drawLine(joint, Offset(centerX + i * 27f, WINDOW_BOTTOM), Offset(centerX + i * 37f, 178f), 0.7f)
+            }
+            panel(joint, doorOpening.left, 154f, doorOpening.width, 0.9f)
+            panel(Color(0xFF353D3C), doorOpening.left, 178f, doorOpening.width, 8f)
+            panel(p.handle, doorOpening.left, 185f, doorOpening.width, 10f)
+            panel(Color(0xFFF2BF57), doorOpening.left, 184f, doorOpening.width, 2f)
+            repeat(3) { panel(p.headrest, doorOpening.left, 187f + it * 2.5f, doorOpening.width, 0.72f) }
+        }
         if (open == 0f) panel(p.handle, centerX - 1f, doorOpening.top, 2f, doorOpening.height)
         for (side in intArrayOf(-1, 1)) {
             val x = (if (side < 0) doorOpening.left else centerX + 0.75f) + side * DOOR_HALF * open
@@ -299,37 +312,75 @@ internal fun DrawScope.drawCabinDoor(centerX: Float, open: Float, p: CarriagePal
                     addRect(Rect(x, doorOpening.top, x + DOOR_HALF - 0.75f, DOOR_BOTTOM))
                     addRoundRect(glass)
                 },
-                p.door,
+                p.shell.slidingDoor,
             )
-            panel(p.door.copy(alpha = 0.20f), glass.left, glass.top, glass.width, glass.height, 8f)
-            panel(p.handle, x + if (side < 0) 29f else 5f, 125f, 3.5f, 16f, 1.75f)
+            drawRoundRect(
+                p.shell.lining, Offset(glass.left, glass.top), Size(glass.width, glass.height),
+                CornerRadius(8f), style = Stroke(1.6f),
+            )
+            panel(p.door.copy(alpha = 0.12f), glass.left, glass.top, glass.width, glass.height, 8f)
+            val grip = x + if (side < 0) 29f else 5f
+            panel(p.shell.lining, grip - 0.7f, 124.2f, 4.9f, 17.8f, 2.45f)
+            panel(p.handle, grip, 125f, 3.5f, 16f, 1.75f)
+            panel(p.headrest, grip + 0.3f, 125.7f, 0.65f, 13f, 0.3f)
         }
     }
 }
 
-/** 座椅有独立的转座、两侧扶手和全宽软包，乘客坐在两个扶手之间。 */
-internal fun CarriageModel.drawSeat(p: CarriagePalette, rear: Boolean, own: Boolean = false, outerEdge: Boolean = true) {
-    val fabric = if (rear) p.rearSeat else p.seat
-    val pad = when {
-        own -> p.accent
-        rear -> p.rearHeadrest
-        else -> p.headrest
-    }
-    val base = lerp(p.seatBase, p.floor, 0.32f)
-    val top = if (p.dark) lerp(fabric, CabinLight, 0.36f) else lerp(fabric, pad, 0.44f)
+private const val SEAT_TOP = -22.3f
+private const val HEADREST_BOTTOM = -55.5f
+private const val BACK_FACE_X = -10.8f
+private const val BACK_LEAN = -4.2f
+// 扶手沿 z = ±20 的分界线对称布置，两排共用。软包在扶手的内侧收边。
+private const val ARM_HALF_WIDTH = 2.2f
+private const val PAD_HALF_WIDTH = 20f - ARM_HALF_WIDTH
 
-    block(-15f, -4f, 11f, 0f, -15f, 15f, base, 1.8f, p.seatBase)
-    block(-9f, -16f, 4f, -3f, -10f, 10f, p.seatBase, 1.6f)
-    block(-22f, -16f, 14f, -11f, -20.2f, 20.2f, base, 0.65f, p.seatBase)
-    block(-21.5f, -68f, -13f, -15f, -20.2f, 20.2f, base, 0.65f, top, base, lean = -6f)
-    block(-22f, -70f, -11f, -15f, -20f, 20f, fabric, 3f, top, base, lean = -6f)
-    block(-28f, -74f, -16f, -59f, -19f, 19f, fabric, 3.6f, top, base, lean = -1f)
-    block(-27.8f, -74.8f, -14.8f, -62f, -15f, 15f, pad, 2.9f, lerp(pad, Color.White, 0.26f))
-    block(-18f, -22f, 15f, -14f, -20f, 20f, fabric, 2.2f, top, base)
+internal fun CarriageModel.backrestFacesViewer(): Boolean =
+    leftFacesViewer(BACK_FACE_X, SEAT_TOP, BACK_LEAN / (HEADREST_BOTTOM - SEAT_TOP))
+
+/** 相机在椅面上方、车厢近侧。底座、远扶手、坐垫和靠背依次绘制，靠背可延后遮住乘客。 */
+internal fun CarriageModel.drawSeat(
+    p: CarriagePalette,
+    rear: Boolean,
+    own: Boolean = false,
+    outerEdge: Boolean = true,
+    deferBackrest: Boolean = false,
+) {
+    if (!seatVisible) return
+    val fabric = if (rear) p.rearSeat else p.seat
+    val pad = if (rear) p.rearHeadrest else p.headrest
+    val base = p.seatBase
+    val lit = lerp(fabric, if (p.dark) CabinLight else pad, if (p.dark) 0.27f else 0.34f)
+    val edge = lerp(fabric, base, 0.42f)
+
+    top(0f) { contactShadow(-2f, 2f, 26f, 36f) }
+    block(-14.6f, -12.8f, 10.6f, 0f, -13f, 13f, base, 1.8f, base, base, finish = CabinFinish.BASE)
+    block(-21f, -14.4f, 13.6f, -12.8f, -20f, 20f, base, 0.7f, edge, base)
     if (outerEdge) drawArmrest(p, -20f)
+    // 软包只占据靠背以下的空间。俯视时坐垫不能越过上方的靠背和头枕。
+    block(-22f, SEAT_TOP, 15f, -14.4f, -PAD_HALF_WIDTH, PAD_HALF_WIDTH, fabric, 3.4f, lit, edge,
+        finish = CabinFinish.CUSHION)
+    if (!deferBackrest) drawBackrest(p, rear, own)
+}
+
+internal fun CarriageModel.drawBackrest(p: CarriagePalette, rear: Boolean, own: Boolean = false) {
+    if (!seatVisible) return
+    val fabric = if (rear) p.rearSeat else p.seat
+    val pad = if (rear) p.rearHeadrest else p.headrest
+    val edge = lerp(fabric, p.seatBase, 0.42f)
+    block(-22.6f, HEADREST_BOTTOM, BACK_FACE_X, SEAT_TOP, -PAD_HALF_WIDTH, PAD_HALF_WIDTH,
+        fabric, 2.2f, fabric, edge, lean = BACK_LEAN, finish = CabinFinish.BACK)
+    // 白色靠巾与蒙布贴合，俯视时依然能辨认自己座位的绿色标记。
+    val linen = if (own) lerp(pad, p.accent, reveal * 0.65f) else pad
+    block(-27.9f, -74.8f, -14.6f, HEADREST_BOTTOM, -PAD_HALF_WIDTH, PAD_HALF_WIDTH, linen, 4.1f, pad, linen,
+        lean = -0.9f, finish = CabinFinish.CUSHION)
 }
 
 internal fun CarriageModel.drawArmrest(p: CarriagePalette, z: Float = 20f, own: Boolean = false) {
-    block(-14f, -30f, -9f, -17f, z - 1.7f, z + 1.7f, p.seatBase, 1f)
-    block(-20f, -32f, 8f, -26f, z - 2.6f, z + 2.6f, if (own) p.accent else p.armrest, 1.8f, lerp(p.armrest, p.headrest, 0.6f))
+    if (!seatVisible) return
+    val support = p.seatBase
+    val cover = if (own) lerp(p.armrest, p.accent, 0.32f) else p.armrest
+    block(-14.4f, -25.7f, -10f, -14.4f, z - 1.5f, z + 1.5f, support, 1f, support, support, finish = CabinFinish.BASE)
+    block(-20f, -32f, 8f, -25.7f, z - ARM_HALF_WIDTH, z + ARM_HALF_WIDTH, cover, 2.1f,
+        lerp(cover, p.headrest, 0.46f), support, finish = CabinFinish.CUSHION)
 }

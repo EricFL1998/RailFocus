@@ -96,7 +96,7 @@ class CarriageWeatherMatrixTest {
                 }
             }
         }
-        // 晴天时只在有建筑的场景出现灯笼和福字，且控制装饰面积。
+        // 城市道旗、屋檐和帆船各有节日变化，湖面与隧道保持干净，装饰面积受限。
         compose.runOnIdle { weather.value = WeatherCondition.CLEAR }
         compose.mainClock.advanceTimeBy(850L)
         val holiday = capture().toPixelMap()
@@ -111,7 +111,7 @@ class CarriageWeatherMatrixTest {
                         if (holiday[x, y] != normal[x, y]) changed++
                     }
                 }
-                val decorated = scene == WindowLandscape.CITY || scene == WindowLandscape.WATERSIDE
+                val decorated = scene != WindowLandscape.TUNNEL && scene != WindowLandscape.WATERSIDE
                 assertEquals("春节装饰位置 $column $row", decorated, changed > 0)
                 assertTrue("过多装饰 $column $row ($changed px)", changed < width * height / 22)
             }
