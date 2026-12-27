@@ -16,6 +16,28 @@ class JourneyLiveUpdateTest {
     }
 
     @Test
+    fun resumeResetsTheSystemClockEvenAfterAShortPause() {
+        for (countUp in listOf(false, true)) {
+            val running = JourneyNotificationClock.from(60, countUp, false, 200_000L)
+            val paused = JourneyNotificationClock.from(60, countUp, true, 200_100L, running)
+            val resumed = JourneyNotificationClock.from(60, countUp, false, 201_000L, paused)
+            assertEquals(running.anchorMillis + 1_000L, resumed.anchorMillis)
+            val next = JourneyNotificationClock.from(if (countUp) 61 else 59, countUp, false, 202_100L, resumed)
+            assertEquals(resumed.anchorMillis, next.anchorMillis)
+        }
+    }
+
+    @Test
+    fun clockCorrectsWallTimeChangesWithoutCountingTimeSpentPaused() {
+        val running = JourneyNotificationClock.from(120, false, false, 10_000L)
+        val paused = JourneyNotificationClock.from(110, false, true, 20_000L, running)
+        val resumed = JourneyNotificationClock.from(110, false, false, 300_000L, paused)
+        assertEquals(410_000L, resumed.anchorMillis)
+        val adjusted = JourneyNotificationClock.from(100, false, false, 370_000L, resumed)
+        assertEquals(470_000L, adjusted.anchorMillis)
+    }
+
+    @Test
     fun countdownKeepsSecondsAndAddsHoursWhenNeeded() {
         assertEquals("1:03:18", formatLiveCountdown(3798))
         assertEquals("1:00:00", formatLiveCountdown(3600))

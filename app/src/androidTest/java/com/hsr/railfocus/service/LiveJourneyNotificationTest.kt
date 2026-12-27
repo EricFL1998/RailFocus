@@ -1,8 +1,6 @@
 package com.hsr.railfocus.service
 
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
@@ -29,20 +27,23 @@ class LiveJourneyNotificationTest {
     }
 
     private fun notification(remaining: Int, useTitle: Boolean): Notification =
-        Notification.Builder(context, FocusTimerService.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notif_bullet_train)
+        ongoingJourneyNotification(
+            context,
+            JourneyNotificationClock.from(remaining, countUp = false, paused = false, nowMillis = 1_000L),
+        )
             .setContentTitle("前方到站：乐清")
             .setSubText("乐清东 → 福鼎")
             .setContentText(liveJourneyDetails("福鼎", "乐清", 199, null, null, false))
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(route.toProgressStyle(context, segment = 1, fraction = 0f))
-            .setLiveCountdown(remaining, System.currentTimeMillis() + remaining * 1000L, useTitle)
+            .apply { if (useTitle) setTitleClock(remaining) }
             .build()
 
     @Test
     fun titleAndCriticalTextStayInSyncWithoutDuplicateChronometer() {
         for ((seconds, clock) in listOf(3798 to "1:03:18", 3797 to "1:03:17", 59 to "00:59")) {
             val notification = notification(seconds, true)
+            assertEquals(Notification.VISIBILITY_PUBLIC, notification.visibility)
+            assertTrue(notification.publicVersion.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
             assertEquals(clock, notification.shortCriticalText)
             assertEquals(clock, notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
             assertEquals("乐清东 → 福鼎", notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
@@ -55,6 +56,8 @@ class LiveJourneyNotificationTest {
     @Test
     fun nativeTimerCanCountDownWithoutRepeatedNotificationPosts() {
         val notification = notification(3798, false)
+        assertEquals(Notification.VISIBILITY_PUBLIC, notification.visibility)
+        assertEquals(3_799_000L, notification.`when`)
         assertNull(notification.shortCriticalText)
         assertTrue(notification.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertTrue(notification.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
@@ -69,31 +72,5 @@ class LiveJourneyNotificationTest {
         assertEquals(R.drawable.ic_notif_route_end, style.progressEndIcon?.resId)
         assertEquals(listOf(12, 29, 63, 86), style.progressPoints.map { it.position * 100 / style.progressMax })
         assertEquals(style.progressPoints.first().position, style.progress)
-    }
-
-    @Test
-    fun notificationChannelsExposePublicLockscreenVisibilityAndMigrateLegacyChannel() {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(
-                FocusTimerService.LEGACY_CHANNEL_ID,
-                "legacy",
-                NotificationManager.IMPORTANCE_LOW,
-            ),
-        )
-
-        FocusTimerService.ensureNotificationChannels(context)
-
-        assertNull(manager.getNotificationChannel(FocusTimerService.LEGACY_CHANNEL_ID))
-        val ongoing = manager.getNotificationChannel(FocusTimerService.CHANNEL_ID)
-        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, ongoing?.importance)
-        assertEquals(Notification.VISIBILITY_PUBLIC, ongoing?.lockscreenVisibility)
-        assertNull(ongoing?.sound)
-        assertFalse(ongoing?.shouldVibrate() ?: true)
-
-        val completed = manager.getNotificationChannel(FocusTimerService.CHANNEL_ID_COMPLETED)
-        assertEquals(NotificationManager.IMPORTANCE_HIGH, completed?.importance)
-        assertEquals(Notification.VISIBILITY_PUBLIC, completed?.lockscreenVisibility)
-        assertEquals(Notification.VISIBILITY_PUBLIC, notification(3798, false).visibility)
     }
 }

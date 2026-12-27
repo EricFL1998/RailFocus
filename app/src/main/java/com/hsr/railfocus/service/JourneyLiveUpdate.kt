@@ -5,6 +5,31 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** 系统通知正计时使用开始时间，倒计时使用结束时间。更新车站时沿用原值，暂停后恢复时重新校准。 */
+internal data class JourneyNotificationClock(
+    val seconds: Int,
+    val countUp: Boolean,
+    val paused: Boolean,
+    val anchorMillis: Long,
+) {
+    companion object {
+        fun from(
+            seconds: Int,
+            countUp: Boolean,
+            paused: Boolean,
+            nowMillis: Long,
+            previous: JourneyNotificationClock? = null,
+        ): JourneyNotificationClock {
+            val durationMillis = seconds * 1000L
+            val expected = if (countUp) nowMillis - durationMillis else nowMillis + durationMillis
+            val anchor = previous?.takeIf {
+                !it.paused && !paused && it.countUp == countUp && abs(it.anchorMillis - expected) <= 2_000L
+            }?.anchorMillis ?: expected
+            return JourneyNotificationClock(seconds, countUp, paused, anchor)
+        }
+    }
+}
+
 /** 起终点使用专用图标，中途站与列车共用按区间里程计算的坐标。 */
 internal class LiveRoute(path: PathResult? = null) {
     companion object {
