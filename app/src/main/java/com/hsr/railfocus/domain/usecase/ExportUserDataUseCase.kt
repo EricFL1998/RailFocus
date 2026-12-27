@@ -1,5 +1,6 @@
 package com.hsr.railfocus.domain.usecase
 
+import com.hsr.railfocus.BuildConfig
 import com.hsr.railfocus.data.local.dataaccess.FocusTypeDataAccess
 import com.hsr.railfocus.data.local.dataaccess.JournalDataAccess
 import com.hsr.railfocus.data.local.dataaccess.JourneyDataAccess
@@ -29,7 +30,7 @@ class ExportUserDataUseCase @Inject constructor(
     private val journalDataAccess: JournalDataAccess,
     private val preferencesRepository: UserPreferencesRepository,
 ) {
-    suspend fun generateBackupData(appVersion: String = "3.3"): AppBackupData = withContext(Dispatchers.IO) {
+    suspend fun generateBackupData(appVersion: String = BuildConfig.VERSION_NAME): AppBackupData = withContext(Dispatchers.IO) {
         val journeys = journeyDataAccess.getAllRecords().map { entity ->
             BackupJourneyRecord(
                 id = entity.id,
@@ -121,7 +122,7 @@ class ExportUserDataUseCase @Inject constructor(
         )
     }
 
-    suspend fun exportToStream(outputStream: OutputStream, appVersion: String = "3.3"): Result<Int> = withContext(Dispatchers.IO) {
+    suspend fun exportToStream(outputStream: OutputStream, appVersion: String = BuildConfig.VERSION_NAME): Result<Int> = withContext(Dispatchers.IO) {
         try {
             val data = generateBackupData(appVersion)
             val jsonString = appJson.encodeToString(data)

@@ -1,5 +1,6 @@
 package com.hsr.railfocus.domain.usecase
 
+import com.hsr.railfocus.BuildConfig
 import com.hsr.railfocus.data.local.dataaccess.FocusTypeDataAccess
 import com.hsr.railfocus.data.local.dataaccess.JournalDataAccess
 import com.hsr.railfocus.data.local.dataaccess.JourneyDataAccess
@@ -102,8 +103,10 @@ class ExportUserDataUseCaseTest {
             lastFocusTimestamp = 2000L,
         )
 
+        assertEquals(BuildConfig.VERSION_NAME, useCase.generateBackupData().appVersion)
+        assertEquals("1.8", useCase.generateBackupData("1.8").appVersion)
         val outputStream = ByteArrayOutputStream()
-        val result = useCase.exportToStream(outputStream, "1.8")
+        val result = useCase.exportToStream(outputStream)
 
         assertTrue(result.isSuccess)
         assertEquals(1, result.getOrNull())
@@ -135,7 +138,7 @@ class ExportUserDataUseCaseTest {
 
         val backupData: AppBackupData = appJson.decodeFromJsonElement(json)
 
-        assertEquals("1.8", backupData.appVersion)
+        assertEquals(BuildConfig.VERSION_NAME, backupData.appVersion)
         assertEquals(1, backupData.journeys.size)
         assertEquals("j_001", backupData.journeys.first().id)
         assertEquals(2, backupData.visitedStationIds.size)
