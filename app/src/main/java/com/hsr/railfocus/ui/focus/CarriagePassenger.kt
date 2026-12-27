@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import com.hsr.railfocus.domain.model.PassengerActivity
 import com.hsr.railfocus.domain.model.PassengerPeer
 import com.hsr.railfocus.ui.components.SpiritAppearance
@@ -47,7 +48,9 @@ internal fun DrawScope.drawPassenger(
     val listening = seated && peer.activity == PassengerActivity.MUSIC
     val beat = if (listening) sin(activityMs.phase(780) * 2f * PI.toFloat()) else 0f
     if (!seated) {
-        figure.top(35.6f) { panel(Color(0x460F1827), 4f, -5f, 18f, 10f, 5f) }
+        figure.top(35.6f) { contactShadow(13f, 0f, 11.5f, 7.4f, 0.72f) }
+    } else {
+        figure.top(29.5f) { contactShadow(12.5f, 0f, 8.2f, 8.6f, 0.66f) }
     }
     for (i in 0..1) {
         val side = 2f * i - 1f
@@ -58,19 +61,22 @@ internal fun DrawScope.drawPassenger(
         with(figure) {
             if (seated) block(12f, 26.8f, knee + 3f, 30f, z - 1.8f, z + 1.8f, dark, 0.8f, paint[2])
             block(knee, 27.6f + lift, knee + 3f, toe + 1f, z - 1.7f, z + 1.7f, paint[1], 0.6f, paint[2], dark)
-            block(knee, toe, knee + 5.2f, toe + 3f, z - 2f, z + 2f, body.boot, 0.65f, paint[2])
+            block(knee, toe, knee + 5.2f, toe + 3f, z - 2f, z + 2f, body.boot, 0.8f, paint[2],
+                finish = CabinFinish.ENAMEL)
             front(z + 2f) { panel(body.bootHi, knee + 3f, toe + 1f, 1.6f, 0.85f) }
         }
     }
     with(torso) {
-        block(7.6f, 18.4f, 18.4f, 29.6f, -5.3f, 5.3f, paint[2], 1.5f, paint[3], dark)
+        block(7.6f, 18.4f, 18.4f, 29.6f, -5.3f, 5.3f, paint[2], 1.8f, paint[3], dark,
+            finish = CabinFinish.ENAMEL)
         front(5.3f) {
             panel(body.stripe, 7.7f, 23.3f, 10.7f, 1.2f)
             panel(body.led, 16.4f, 25.5f, 1.6f, 1.2f)
         }
         val handX = if (seated) 14.5f else 9f - step * 3.2f
-        block(9f, 21f, 13f, 27f, 5f, 8f, paint[1], 0.9f, paint[2], dark)
-        block(minOf(9f, handX), 25f, maxOf(12f, handX + 2.5f), 27.6f, 5f, 8f, paint[2], 0.8f, paint[3])
+        block(9f, 21f, 13f, 27f, 5f, 8f, paint[1], 1.2f, paint[2], dark, finish = CabinFinish.ENAMEL)
+        block(minOf(9f, handX), 25f, maxOf(12f, handX + 2.5f), 27.6f, 5f, 8f, paint[2], 1f, paint[3],
+            finish = CabinFinish.ENAMEL)
         block(handX, 25f, handX + 2.6f, 27.5f, 5f, 8.1f, paint[3], 0.7f)
         // 看向道具时眼睛先动，头部稍后跟上。真正转头张望时抬起视线，避免两套动作叠加。
         val animated = seated && !reduceMotion
@@ -107,6 +113,12 @@ private val visorReflection = Brush.radialGradient(
     center = Offset(15.5f, 20f), radius = 11.5f,
 )
 
+private val visorGlass = Brush.linearGradient(
+    0f to Color(0xFF505F6F), 0.20f to Color(0xFF202B37),
+    0.52f to Color(0xFF0E141E), 0.92f to Color(0xFF131824), 1f to Color(0xFF333C43),
+    start = Offset(11f, 9f), end = Offset(14f, 18f),
+)
+
 /** 头壳随身体转动，LED 表情贴在风挡上，耳机卡在侧边，头饰落在顶面。 */
 private fun CarriageModel.drawHead(
     appearance: SpiritAppearance,
@@ -131,14 +143,15 @@ private fun CarriageModel.drawHead(
             val band = if (left) 4.5f else 20f
             block(band, 6f, band + 1.5f, 13f, 0f, 3.6f, ink, 0.5f)
         }
-        block(x0, 10.2f, x1, 17.1f, -1.5f, 4.9f, shell, 0.85f)
+        block(x0, 10.2f, x1, 17.1f, -1.5f, 4.9f, shell, 0.95f, finish = CabinFinish.ENAMEL)
         block(x0 + 0.45f, 11.6f, x1 - 0.45f, 15.8f, 4.7f, 5.4f, stud, 0.3f)
         front(5.4f) { panel(Color.White, x0 + 0.5f, 11.8f, 0.7f, 0.75f) }
     }
     // 头壳挡住远侧耳罩，转头或拖动镜头时都不会盖住眼睛。
     val leftNear = leftFacesViewer(13f)
     drawEar(!leftNear)
-    block(5.1f, 6.4f, 20.9f, 20f, -6.5f, 6.5f, paint[2], 2.25f, paint[4], paint[1])
+    block(5.1f, 6.4f, 20.9f, 20f, -6.5f, 6.5f, paint[2], 2.4f, paint[4],
+        lerp(paint[1], paint[2], 0.42f), finish = CabinFinish.ENAMEL)
     top(6.4f) {
         panel(paint[3], 8f, -4.4f, 10f, 8.8f, 1.3f)
         panel(paint[4], 8.7f, -3.7f, 8.6f, 7.4f, 1f)
@@ -151,7 +164,7 @@ private fun CarriageModel.drawHead(
         panel(paint[3], 8.1f, 18.8f, 1f, 0.8f)
         panel(paint[3], 9.7f, 18.8f, 1f, 0.8f)
         panel(trim, 7.15f, 8.75f, 13.5f, 9.5f, 2f)
-        panel(Color(0xFF131920), 7.65f, 9.25f, 12.6f, 8.5f, 1.75f)
+        drawRoundRect(visorGlass, Offset(7.65f, 9.25f), Size(12.6f, 8.5f), CornerRadius(1.75f))
         if (reflected > 0f) {
             // 绘在头部局部平面，照亮下沿与玻璃，像素表情仍留在最上层。
             drawRoundRect(
@@ -190,7 +203,8 @@ private fun CarriageModel.drawHat(wear: SpiritHeadwear) {
         SpiritHeadwear.RAIL_CAP -> {
             block(5f, 5.4f, 21f, 6.9f, -6.5f, 7.3f, black, 0.6f)
             block(6f, 4.6f, 20f, 5.6f, -5.7f, 5.8f, gold, 0.35f)
-            block(6f, 1.9f, 20f, 4.7f, -5.7f, 5.7f, Color(0xFF1D2F4A), 0.8f, Color(0xFF405D86))
+            block(6f, 1.9f, 20f, 4.7f, -5.7f, 5.7f, Color(0xFF1D2F4A), 0.8f, Color(0xFF405D86),
+                finish = CabinFinish.ENAMEL)
             front(5.8f) {
                 panel(gold, 11.2f, 2.65f, 3.6f, 1.3f)
                 panel(red, 12.4f, 2.95f, 1.2f, 0.75f)
@@ -215,8 +229,8 @@ private fun CarriageModel.drawHat(wear: SpiritHeadwear) {
         }
         SpiritHeadwear.BOW -> {
             val pink = Color(0xFFEC6F9A)
-            block(13f, 3.2f, 16f, 7.5f, 3.8f, 6.4f, pink, 0.4f)
-            block(17.8f, 3.2f, 20.8f, 7.5f, 3.8f, 6.4f, pink, 0.4f)
+            block(13f, 3.2f, 16f, 7.5f, 3.8f, 6.4f, pink, 0.65f, finish = CabinFinish.ENAMEL)
+            block(17.8f, 3.2f, 20.8f, 7.5f, 3.8f, 6.4f, pink, 0.65f, finish = CabinFinish.ENAMEL)
             block(15.7f, 4.1f, 18.1f, 6.8f, 3.5f, 7f, Color(0xFFB53C66), 0.4f)
         }
         SpiritHeadwear.FLOWER -> {

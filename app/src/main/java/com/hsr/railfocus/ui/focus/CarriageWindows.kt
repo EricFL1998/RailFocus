@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -37,7 +38,7 @@ import kotlin.random.Random
 internal data class WindowScenery(
     val weather: WeatherCondition,
     val night: Boolean,
-    private val darkTheme: Boolean,
+    val darkTheme: Boolean,
     val zodiac: SpringZodiac? = null,
     val leftward: Boolean = false,
 ) {
@@ -90,11 +91,17 @@ internal data class WindowScenery(
                 lerp(tone(Color(0xFFA6BFCB), Color(0xFF20363F)), tone(Color(0xFFDCE5E6), Color(0xFF50616B)), mist)
             else -> lerp(tone(Color(0xFFC7CBC8), Color(0xFF302F32)), tone(Color(0xFFC3B198), Color(0xFF625648)), mist)
         }
-        else -> tone(if (clear) RailColors.MapWaterDeep else RailColors.MapWater, RailColors.MapNightWater)
+        cloudy -> tone(Color(0xFF83BDDF), Color(0xFF1C3550))
+        weather == WeatherCondition.UNKNOWN -> tone(Color(0xFFABCADA), Color(0xFF233544))
+        else -> tone(Color(0xFF84CEFC), RailColors.MapNightWater)
     }
     val horizon = lerp(
-        sky, tone(RailColors.MapPark, RailColors.DarkSecondaryContainer),
-        if (lowClouds) 0.30f else 0.54f * (1f - mist),
+        sky, tone(if (lowClouds) RailColors.MapPark else Color(0xFFFFFAEB), RailColors.DarkSecondaryContainer),
+        when {
+            lowClouds -> 0.30f
+            night -> 0.54f * (1f - mist)
+            else -> 0.82f * (1f - mist)
+        },
     )
     private val mountains = if (night) RailColors.DarkSecondary else RailColors.Secondary
     private val distance = when {
@@ -131,8 +138,9 @@ internal fun CarriageWindows(
     zodiac: SpringZodiac? = null,
     firework: Int? = null,
 ) {
-    val weatherPalette = remember(weather, isNight, darkTheme) {
-        WindowScenery(weather ?: WeatherCondition.UNKNOWN, isNight, darkTheme)
+    val condition = weather ?: WeatherCondition.UNKNOWN
+    val weatherPalette = remember(condition, isNight, darkTheme) {
+        WindowScenery(condition, isNight, darkTheme)
     }
     val reduceMotion = LocalReduceMotion.current
     // 切换天气只改变窗外光色，两个过渡图层共用同一个停车位置。
@@ -156,18 +164,23 @@ internal fun CarriageWindows(
         // 天气只负责天色与降水，沿途各段地形都在同一卷轴上。
         Crossfade(weatherPalette, animationSpec = tween(if (reduceMotion) 0 else 680), label = "carriage_weather") { palette ->
             val sky = remember(palette, zodiac, leftward) {
-                if (zodiac == null) palette else palette.copy(zodiac = zodiac, leftward = leftward)
+                palette.copy(zodiac = zodiac, leftward = leftward)
             }
             CarriageCanvas(cabin) { drawSky(cabin, sky) }
+            if (sky.cloudy || sky.lowClouds || (sky.clear && !sky.night)) {
+                CarriageCanvas(cabin) {
+                    drawCloudBanks(cabin.width, sky, if (reduceMotion) 0f else scroll())
+                }
+            }
             if (firework != null && sky.springFestival && !reduceMotion && sky.night &&
                 sky.mist == 0f && sky.rain == 0 && sky.snow <= 1
             ) {
                 FestivalFirework(firework, cabin, anchor, scroll, clock)
             }
             if (track != null) {
-                for (depth in SceneryDepth.entries) {
-                    WindowStrip(track.strip(depth), sky, cabin, anchor, tilt, travel, scroll, depth)
-                }
+                ParallaxStrip(track, sky, cabin, anchor, tilt, travel, scroll, SceneryDepth.FAR)
+                WindowStrip(track.strip, sky, cabin, anchor, tilt, travel, scroll, SceneryDepth.MIDDLE)
+                ParallaxStrip(track, sky, cabin, anchor, tilt, travel, scroll, SceneryDepth.NEAR)
             }
             if (sky.thunder && !reduceMotion) {
                 CarriageCanvas(cabin) {
@@ -213,22 +226,18 @@ private fun Modifier.outsideStation(phase: State<Float>?): Modifier {
     }
 }
 
+private fun CarriageLayout.lightX(): Float {
+    val window = windowStarts[1]
+    return window + minOf(79f, windowWidth(window) * 0.3f)
+}
+
 private fun DrawScope.drawSky(cabin: CarriageLayout, sky: WindowScenery) {
     drawRect(
         Brush.verticalGradient(listOf(sky.sky, sky.horizon), startY = WINDOW_TOP, endY = 94f),
         Offset(0f, WINDOW_TOP), Size(cabin.width, WINDOW_BOTTOM - WINDOW_TOP),
     )
-    val window = cabin.windowStarts[1]
-    val lightX = window + minOf(79f, cabin.windowWidth(window) * 0.3f)
-    if (sky.clear && !sky.night) {
-        val center = Offset(lightX, WINDOW_TOP)
-        drawCircle(
-            Brush.radialGradient(listOf(Color(0x91FFF0BF), Color.Transparent), center, 115f),
-            115f, center,
-        )
-    }
     if (sky.night && sky.clear) {
-        translate(lightX, 45f) {
+        translate(cabin.lightX(), 45f) {
             drawPath(
                 Path().apply {
                     moveTo(0f, 0f)
@@ -245,21 +254,6 @@ private fun DrawScope.drawSky(cabin: CarriageLayout, sky: WindowScenery) {
                 val star = Offset(x + 16f + i * 24f + random.nextFloat() * 9f, 41f + random.nextFloat() * 18f)
                 drawCircle(sky.light, 0.5f + random.nextFloat() * 0.45f, star, alpha = 0.8f)
             }
-        }
-    }
-    if (sky.cloudy || sky.lowClouds) {
-        val cloud = sky.light.copy(alpha = when {
-            sky.night -> 0.16f
-            sky.lowClouds -> 0.30f
-            else -> 0.70f
-        })
-        val random = Random(145)
-        for (x in cabin.windowStarts) {
-            val left = x + 12f + random.nextFloat() * 32f
-            val top = 43f + random.nextFloat() * 11f
-            val width = 40f + random.nextFloat() * 24f
-            panel(cloud, left, top, width, 5f, 2.5f)
-            panel(cloud, left + width * 0.6f, top - 7f, width * 0.5f, 3f, 1.5f)
         }
     }
 }

@@ -2,13 +2,13 @@ package com.hsr.railfocus.ui.focus
 
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -35,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -98,6 +102,7 @@ internal fun CarriageViewport(
     counter: @Composable () -> Unit,
     landscape: Boolean = false,
     journeyPanel: (@Composable () -> Unit)? = null,
+    mapPanel: (@Composable () -> Unit)? = null,
     rotateButton: @Composable () -> Unit = {},
     content: @Composable BoxWithConstraintsScope.(
         orbit: () -> CarriageOrbit,
@@ -154,16 +159,16 @@ internal fun CarriageViewport(
             }
         }
     }
-    CarriageFrame(modifier, journeyPanel, counter, rotateButton) {
+    CarriageFrame(modifier, palette, journeyPanel, mapPanel, counter, rotateButton) {
         val columns = ((maxWidth.value - SEATS_START) / SEAT_PITCH).roundToInt().coerceIn(4, cabin.columnCount)
         val naturalWidth = if (columns == cabin.columnCount) cabin.width else SEATS_START + columns * SEAT_PITCH
         // 取景范围由屏幕比例决定。横屏时两端各留一段门厅可以滑入，不让短车厢恰好卡在一屏。
         if (constraints.maxHeight == 0) return@CarriageFrame
-        val viewWidth = if (landscape) maxOf(naturalWidth, maxWidth / maxHeight * CABIN_HEIGHT) else naturalWidth
+        // 横屏按可用高度等比投影，较窄的屏幕可横向浏览，同样铺满地板。
+        val viewWidth = if (landscape) maxWidth / maxHeight * CABIN_HEIGHT else naturalWidth
         val panInset = if (landscape) SEATS_START else 0f
-        val minWidth = viewWidth + 2f * panInset
-        val scene = remember(cabin, minWidth) {
-            if (cabin.width >= minWidth) cabin else CarriageLayout(cabin.columnCount, cabin.coach, minWidth)
+        val scene = remember(cabin, landscape, viewWidth) {
+            if (landscape) cabin.forLandscape(viewWidth) else cabin
         }
         val unit = if (landscape) maxWidth / viewWidth else minOf(maxWidth / viewWidth, 1.2.dp)
         val currentOrbit = { orbit }
@@ -171,7 +176,9 @@ internal fun CarriageViewport(
         // 只在切换视口或本人座位时定位。旅客增减、车厢扩编不应打断横滑。
         LaunchedEffect(ownColumn, leftward, landscape, viewWidth, unitPx) {
             val ownX = scene.sceneX(seatCenter(ownColumn))
-            val start = if (ownColumn < columns || scene.width == minWidth) panInset else ownX - viewWidth / 2f
+            val start = if (scene.width == viewWidth + 2f * panInset ||
+                ((landscape || ownColumn < columns) && ownX + scene.pitch / 2f <= viewWidth + panInset)
+            ) panInset else ownX - viewWidth / 2f
             scroll.scrollTo((start * unitPx).roundToInt())
         }
         Surface(
@@ -238,7 +245,9 @@ internal fun CarriageViewport(
 @Composable
 private fun CarriageFrame(
     modifier: Modifier,
+    palette: CarriagePalette,
     journeyPanel: (@Composable () -> Unit)?,
+    mapPanel: (@Composable () -> Unit)?,
     counter: @Composable () -> Unit,
     rotateButton: @Composable () -> Unit,
     scene: @Composable BoxWithConstraintsScope.() -> Unit,
@@ -256,17 +265,41 @@ private fun CarriageFrame(
     } else {
         maxOf(cutout.calculateLeftPadding(direction), cutout.calculateRightPadding(direction))
     }
-    Column(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize().background(palette.wall)) {
+        val density = LocalDensity.current
+        val top = minOf(maxHeight * 0.119f, maxWidth * 0.052f, 54.dp)
+        val sideMargin = maxOf(side + 8.dp, maxWidth * 0.054f)
+        val gap = minOf(maxWidth * 0.022f, 24.dp)
+        var faceHeight by remember { mutableStateOf(70.dp) }
+        // 车顶上方延伸到控件背后。给实际文字留高度，避免停靠提示压住车窗。
+        BoxWithConstraints(
+            Modifier.fillMaxSize().padding(top = faceHeight + 5.dp).background(palette.floor),
+            contentAlignment = Alignment.TopCenter, content = scene,
+        )
+        CabinCeiling(palette, top, Modifier.fillMaxWidth().height(top + faceHeight + 4.dp))
+        val showMap = mapPanel != null && maxWidth - sideMargin * 2 >= 442.dp
+        val endGap = if (showMap && maxWidth > 735.dp) gap * 3f else gap
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = side + 8.dp).padding(top = 8.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().offset(y = top).padding(horizontal = sideMargin),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.weight(1f).padding(end = 8.dp)) {
-                Box(Modifier.widthIn(max = 356.dp)) { journeyPanel() }
+            Box(Modifier.weight(if (showMap) 1.22f else 1f)) {
+                CabinDisplay(
+                    palette,
+                    Modifier.widthIn(max = 460.dp).onSizeChanged {
+                        faceHeight = with(density) { it.height.toDp() }
+                    },
+                ) { journeyPanel() }
             }
+            if (mapPanel != null && showMap) {
+                Spacer(Modifier.width(gap))
+                Box(Modifier.weight(1f)) {
+                    CabinDisplay(palette, Modifier.widthIn(max = 380.dp).height(faceHeight)) { mapPanel() }
+                }
+            }
+            Spacer(Modifier.width(endGap))
             counter()
             rotateButton()
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center, content = scene)
     }
 }

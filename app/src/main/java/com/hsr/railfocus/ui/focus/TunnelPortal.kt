@@ -10,46 +10,39 @@ import androidx.compose.ui.graphics.lerp
 import com.hsr.railfocus.domain.model.WindowLandscape
 
 private const val PORTAL_BASE = WINDOW_BOTTOM + 8f
+private const val PORTAL_TOP = WINDOW_TOP - 8f
 
-/** 从侧窗掠过的路堑、翼墙和洞门。左端露出原来的窗景，右端接洞内衬砌。 */
+/** 从侧窗只看到路堑和一侧拱脚。出洞时由卷轴左右翻转，里程始终对齐拱脚内缘。 */
 internal fun DrawScope.drawTunnelPortal(outside: WindowLandscape, sky: WindowScenery) {
     cutting(outside, sky)
-    val concrete = sky.ink(0xFFA6AFA9, 0xFF384753)
-    val shade = sky.ink(0xFF738080, 0xFF253441)
-    val coping = sky.snowOn(sky.ink(0xFFD8D9C9, 0xFF687681))
-    wingWall(sky, concrete, shade, coping)
+    val concrete = sky.ink(0xFFB4C3C1, 0xFF46596B)
+    val shade = sky.ink(0xFF758B91, 0xFF2F4155)
+    val coping = sky.snowOn(sky.ink(0xFFE1E6D8, 0xFF718494))
+    wingWall(concrete, shade, coping)
 
-    // 洞内图块提前一条施工缝入画，把第一盏灯留在洞口。右端的缝距与下一块对齐。
-    clipRect(146f, 24f, PORTAL_WIDTH + 0.5f, PORTAL_BASE) {
-        translate(left = PORTAL_WIDTH + 48f - SCENERY_WIDTH) {
-            drawLandscapeTile(WindowLandscape.TUNNEL, sky, SceneryDepth.NEAR, landmark = false)
-        }
+    // 取完整衬砌末段，末端与下块起点同色同高。多铺两格到拱脚后，避免弧线边缘透出室外。
+    clipRect(PORTAL_FOOT - 2f, PORTAL_TOP, PORTAL_WIDTH + 1f, PORTAL_BASE) {
+        translate(left = PORTAL_WIDTH - SCENERY_WIDTH) { tunnel(sky) }
     }
 
-    // 只能看见靠窗这一侧的拱脚。外缘有天光，内缘被拱顶遮住。
-    val shadow = sky.tone(Color(0xFF172332), Color(0xFF0D1422))
-    portalRib(0f, 49f, shadow)
-    portalRib(0f, 35f, lerp(shade, shadow, 0.52f))
-    portalRib(0f, 23f, concrete)
-    portalRib(0f, 4f, coping)
-    drawLine(shade, Offset(124f, 51f), Offset(143f, 55f), 1.1f)
-    drawLine(shade, Offset(115f, 75f), Offset(134f, 77f), 1.1f)
-    drawLine(shade, Offset(112f, 124f), Offset(131f, 124f), 1.1f)
+    val shadow = sky.tone(Color(0xFF17263D), Color(0xFF101B30))
+    portalRib(0f, shadow)
+    portalRib(10f, shade)
+    portalRib(20f, concrete)
+    portalRib(40f, coping)
 
-    val amber = sky.tone(Color(0xFFFFC64C), CabinLight)
-    panel(shadow, 115f, 86f, 11f, 33f, 1f)
-    repeat(3) { i ->
-        val y = 92f + i * 10f
+    // 反光标只装在向阳面，越过拱脚就是完整的洞内色块。
+    val amber = sky.tone(Color(0xFFFFCC70), Color(0xFFE3B25F))
+    panel(shadow, 112f, 86f, 12f, 30f, 3f)
+    repeat(2) { i ->
+        val y = 95f + i * 11f
         shape(amber) {
-            moveTo(116f, y)
-            lineTo(125f, y - 4f)
-            lineTo(125f, y + 1f)
-            lineTo(116f, y + 5f)
+            moveTo(113f, y)
+            lineTo(123f, y - 5f)
+            lineTo(123f, y)
+            lineTo(113f, y + 5f)
+            close()
         }
-    }
-    for (y in listOf(84f, 109f, 134f)) {
-        panel(shadow, 134f, y - 2f, 5f, 5f, 1f)
-        panel(amber, 135f, y - 1f, 3f, 2f, 0.6f)
     }
 }
 
@@ -64,14 +57,11 @@ private fun DrawScope.cutting(outside: WindowLandscape, sky: WindowScenery) {
     val face = lerp(rock, sky.ink(0xFF283F43, 0xFF0C1823), 0.39f)
     val slope = Path().apply {
         moveTo(0f, PORTAL_BASE)
-        quadraticTo(10f, 125f, 32f, 114f)
-        lineTo(58f, 87f)
-        lineTo(75f, 84f)
-        lineTo(105f, 54f)
-        lineTo(121f, 50f)
-        lineTo(145f, 24f)
-        lineTo(150f, 24f)
-        lineTo(150f, PORTAL_BASE)
+        quadraticTo(10f, 125f, 29f, 114f)
+        cubicTo(63f, 94f, 47f, 83f, 82f, 71f)
+        cubicTo(112f, 61f, 109f, 41f, 141f, PORTAL_TOP)
+        lineTo(PORTAL_FOOT, PORTAL_TOP)
+        lineTo(PORTAL_FOOT, PORTAL_BASE)
         close()
     }
     if (sky.snow > 0 && sky.rain == 0) {
@@ -80,12 +70,7 @@ private fun DrawScope.cutting(outside: WindowLandscape, sky: WindowScenery) {
     drawPath(slope, rock)
     shape(face) {
         moveTo(28f, PORTAL_BASE)
-        lineTo(58f, 87f)
-        lineTo(75f, 84f)
-        lineTo(63f, 105f)
-        lineTo(93f, 83f)
-        lineTo(105f, 54f)
-        lineTo(121f, 50f)
+        cubicTo(40f, 91f, 91f, 106f, 124f, 45f)
         lineTo(130f, PORTAL_BASE)
         close()
     }
@@ -94,34 +79,20 @@ private fun DrawScope.cutting(outside: WindowLandscape, sky: WindowScenery) {
             for (i in 0..2) panel(face, 39f + i * 21f, 112f - i * 15f, 17f, 2f)
         }
         WindowLandscape.CITY -> {
-            for (i in 0..4) panel(face, 49f + i * 17f, 85f - i * 10f, 2f, 17f)
-            drawLine(sky.snowOn(face), Offset(49f, 85f), Offset(119f, 44f), 2f)
+            for (i in 0..3) panel(face, 49f + i * 22f, 85f - i * 13f, 3f, 17f)
+            drawLine(sky.snowOn(face), Offset(49f, 85f), Offset(118f, 44f), 3f)
         }
-        WindowLandscape.MOUNTAINS -> {
-            for (i in 0..4) {
-                val x = 34f + i * 17f
-                val y = 112f - i * 13f
-                shape(face) {
-                    moveTo(x, y - 26f)
-                    lineTo(x + 10f, y + 5f)
-                    lineTo(x - 10f, y + 5f)
-                }
-                shape(sky.snowOn(face)) {
-                    moveTo(x, y - 32f)
-                    lineTo(x + 7f, y - 13f)
-                    lineTo(x - 7f, y - 13f)
-                }
-            }
-        }
-        else -> {
-            poplar(sky, 37f, 119f, 33f)
-            poplar(sky, 49f, 111f, 44f)
-            poplar(sky, 81f, 85f, 33f)
+        else -> shape(sky.snowOn(face)) {
+            moveTo(18f, 123f)
+            quadraticTo(25f, 106f, 40f, 107f)
+            cubicTo(42f, 91f, 58f, 88f, 65f, 95f)
+            quadraticTo(70f, 74f, 86f, 73f)
+            lineTo(89f, 112f)
         }
     }
 }
 
-private fun DrawScope.wingWall(sky: WindowScenery, concrete: Color, shade: Color, coping: Color) {
+private fun DrawScope.wingWall(concrete: Color, shade: Color, coping: Color) {
     shape(concrete) {
         moveTo(24f, PORTAL_BASE)
         lineTo(24f, 131f)
@@ -129,27 +100,25 @@ private fun DrawScope.wingWall(sky: WindowScenery, concrete: Color, shade: Color
         lineTo(132f, PORTAL_BASE)
         close()
     }
-    drawLine(shade, Offset(24f, 135f), Offset(132f, 75f), 4f)
+    drawLine(shade, Offset(24f, 136f), Offset(132f, 76f), 6f)
     drawLine(coping, Offset(24f, 131f), Offset(132f, 71f), 4f)
-    repeat(4) { i ->
-        val x = 42f + i * 18f
-        val y = 126f - i * 10f
-        panel(shade, x, y, 1.2f, PORTAL_BASE - y)
-        if (sky.rain > 0) {
-            panel(shade.copy(alpha = 0.12f * sky.rain), x + 6f, y + 4f, 4f, 11f, 2f)
-        }
-        drawCircle(shade, 2f, Offset(x + 8f, y + 4f))
+    repeat(2) { i ->
+        val x = 51f + i * 36f
+        val y = 121f - i * 20f
+        panel(shade, x, y, 2f, PORTAL_BASE - y)
     }
 }
 
-private fun DrawScope.portalRib(start: Float, end: Float, color: Color) {
+private fun DrawScope.portalRib(inset: Float, color: Color) {
+    val outer = PORTAL_FOOT - 44f
+    val inner = PORTAL_FOOT - inset
     shape(color) {
-        moveTo(108f + start, PORTAL_BASE)
-        lineTo(108f + start, 104f)
-        quadraticTo(108f + start, 48f, 145f + start, 24f)
-        lineTo(145f + end, 24f)
-        quadraticTo(108f + end, 48f, 108f + end, 104f)
-        lineTo(108f + end, PORTAL_BASE)
+        moveTo(outer, PORTAL_BASE)
+        lineTo(outer, 104f)
+        quadraticTo(outer, 48f, outer + 37f, PORTAL_TOP)
+        lineTo(inner + 37f, PORTAL_TOP)
+        quadraticTo(inner, 48f, inner, 104f)
+        lineTo(inner, PORTAL_BASE)
         close()
     }
 }

@@ -17,10 +17,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import com.hsr.railfocus.domain.model.WindowLandscape.CITY
 import com.hsr.railfocus.domain.model.WindowLandscape.TUNNEL
 import kotlin.math.floor
-import kotlin.math.roundToInt
 
 /** 整段风景固定在沿线坐标中。每跨过一块画布才更新可见列表，其余帧只平移已绘制的图层。 */
 @Composable
@@ -35,31 +33,26 @@ internal fun WindowStrip(
     depth: SceneryDepth? = null,
 ) {
     if (pieces.isEmpty()) return
-    val speed = depth?.speed ?: PORTAL_SPEED
     val offset by rememberUpdatedState {
-        scroll() * SCENERY_WIDTH * speed - anchor +
-            (tilt().x * 12f - travel() * 0.28f) / speed
+        depth?.offset(scroll(), anchor, tilt().x, travel())
+            ?: (scroll() * SCENERY_WIDTH * PORTAL_SPEED - anchor + tilt().x * 2f - travel() * 0.02f)
     }
     val page by remember { derivedStateOf { floor(offset() / SCENERY_WIDTH).toInt() } }
     val visible = remember(pieces, page, cabin.width) {
         val start = page * SCENERY_WIDTH
         val end = start + SCENERY_WIDTH + cabin.width
-        val i = pieces.binarySearch { it.x.compareTo(start) }
-        var first = if (i >= 0) i else (-i - 2).coerceAtLeast(0)
-        if (pieces[first].x + pieces[first].width <= start) first++
-        var last = first
-        while (last < pieces.size && pieces[last].x < end) last++
-        pieces.subList(first, last)
+        pieces.visibleIndices(start, end)
     }
     if (visible.isEmpty()) return
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val unit = maxWidth / cabin.width
-        for (piece in visible) {
+        for (index in visible) {
+            val piece = pieces[index]
             key(piece) {
                 Canvas(
                     Modifier.fillMaxHeight().width(unit * (piece.width + 1f)).graphicsLayer {
                         translationX = unit.toPx() * (piece.x - offset())
-                        translationY = -tilt().y * unit.toPx() * (7f / speed)
+                        translationY = -tilt().y * unit.toPx() * (depth?.turn ?: 2f) * 0.3f
                     },
                 ) {
                     scale(unit.toPx(), unit.toPx(), Offset.Zero) {
@@ -73,12 +66,16 @@ internal fun WindowStrip(
         // 反光相对车窗静止，洞口经过哪扇窗，就只在那一部分玻璃上映出车内灯。
         CarriageCanvas(cabin) {
             val left = offset()
-            for (piece in visible) {
+            for (index in visible) {
+                val piece = pieces[index]
                 val start = piece.x - left
                 val x1 = start + if (piece.from == TUNNEL) 0f else PORTAL_FOOT
                 val x2 = start + piece.width - if (piece.to == TUNNEL) 0f else PORTAL_FOOT
                 if (x2 > 0f && x1 < cabin.width) {
-                    clipRect(x1, WINDOW_TOP, x2, WINDOW_BOTTOM) { drawTunnelReflection(cabin) }
+                    clipRect(x1, WINDOW_TOP, x2, WINDOW_BOTTOM) {
+                        drawTunnelServices(cabin, left)
+                        drawTunnelReflection(cabin)
+                    }
                 }
             }
         }
@@ -92,15 +89,6 @@ private fun DrawScope.drawPiece(piece: WindowPiece, palette: WindowScenery, dept
         palette.copy(zodiac = null)
     } else palette
     when {
-        // 短城市段按实际宽度选取整栋楼，避免把整片天际线挤成一串细线。
-        piece.from == CITY && piece.to == CITY && depth == SceneryDepth.FAR && piece.width < SCENERY_WIDTH -> {
-            val buildings = (piece.width / 32f).roundToInt().coerceAtLeast(1)
-            clipRect(left = -0.5f, right = piece.width + 0.5f) {
-                scale(piece.width / (32f * buildings), 1f, Offset.Zero) {
-                    drawLandscapeTile(CITY, sky, depth, piece.landmark)
-                }
-            }
-        }
         piece.from == piece.to -> scale(piece.width / SCENERY_WIDTH, 1f, Offset.Zero) {
             drawLandscapeTile(piece.from, sky, depth, piece.landmark)
         }
@@ -109,7 +97,16 @@ private fun DrawScope.drawPiece(piece: WindowPiece, palette: WindowScenery, dept
             drawTunnelPortal(piece.to, sky)
         }
         else -> scale(piece.width / JUNCTION_WIDTH, 1f, Offset.Zero) {
-            drawLandscapeJunction(piece.from, piece.to, sky, depth)
+            drawLandscapeJunction(piece.from, piece.to, sky, origin = piece.x)
         }
     }
+}
+
+internal fun List<WindowPiece>.visibleIndices(start: Float, end: Float): IntRange {
+    val i = this.binarySearch { it.x.compareTo(start) }
+    var first = if (i >= 0) i else (-i - 2).coerceAtLeast(0)
+    if (this[first].x + this[first].width <= start) first++
+    var last = first
+    while (last < this.size && this[last].x < end) last++
+    return first until last
 }

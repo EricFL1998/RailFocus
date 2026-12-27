@@ -12,7 +12,12 @@ import kotlin.math.abs
 import kotlin.random.Random
 
 /** +1 在车头前方，0 对齐站台，-1 已从车尾驶离。 */
-internal data class CarriagePlatform(val name: String, val phase: Float, val signSeed: Int = name.hashCode()) {
+internal data class CarriagePlatform(
+    val name: String,
+    val phase: Float,
+    val signSeed: Int = name.hashCode(),
+    val continuous: State<Float>? = null,
+) {
     val signVisible: Boolean get() = name.isNotBlank() && abs(phase) < PLATFORM_CANOPY_REACH
 }
 
@@ -60,6 +65,7 @@ internal fun rememberPlatformPhase(
     isRunning: Boolean,
     reduceMotion: Boolean,
 ): State<Float> {
+    if (station.continuous != null && !reduceMotion) return station.continuous
     val target = when {
         !reduceMotion -> station.phase
         abs(station.phase) <= 0.5f -> 0f
@@ -68,7 +74,9 @@ internal fun rememberPlatformPhase(
     val phase = remember(station.signSeed) { Animatable(target) }
     LaunchedEffect(phase, target, isRunning, reduceMotion) {
         when {
-            reduceMotion || target == 0f || abs(target - phase.value) > 0.35f -> phase.snapTo(target)
+            reduceMotion || target == 0f -> phase.snapTo(target)
+            // 末段补齐减速，迟到的定位更新也不让整座候车厅突然出现在窗前。
+            isRunning && abs(target - phase.value) > 0.35f -> phase.animateTo(target, tween(360, easing = LinearEasing))
             // 暂停取消进行中的插值，恢复时从原位置接续。计时器每秒报告一次位置。
             isRunning -> phase.animateTo(target, tween(1_000, easing = LinearEasing))
         }

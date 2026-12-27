@@ -29,7 +29,13 @@ internal class CarriageModel(
         strokeJoin = Paint.Join.ROUND
     },
     private val path: Path = Path(),
+    private val laneZ: Float = 0f,
 ) {
+    // F 座始终在最前排。侧视时同列的 3–5 把椅子重合，抬高视角才显出各自的轮廓。
+    val seatVisible: Boolean get() = laneZ >= NEAR_Z || camera.reveal > 0f
+
+    val reveal: Float get() = camera.reveal
+
     fun turned(x: Float, y: Float, roll: Float, yaw: Float = 0f): CarriageModel {
         val c = cos(roll)
         val s = sin(roll)
@@ -38,7 +44,7 @@ internal class CarriageModel(
         val u = tilted * cos(yaw) + zAxis * -sin(yaw)
         val w = tilted * sin(yaw) + zAxis * cos(yaw)
         val pivot = origin + xAxis * x + yAxis * y
-        return CarriageModel(scope, camera, pivot + u * -x + v * -y, u, v, w, mirrored, scale, brush, path)
+        return CarriageModel(scope, camera, pivot + u * -x + v * -y, u, v, w, mirrored, scale, brush, path, laneZ)
     }
 
     fun point(x: Float, y: Float, z: Float) = camera.project(
@@ -60,11 +66,11 @@ internal class CarriageModel(
         scope.onPlane(camera.plane(origin + yAxis * y, xAxis, zAxis), draw)
     }
 
-    // 按视角判断局部 -x 面是否朝向镜头，反向车也使用同一套遮挡顺序。
-    fun leftFacesViewer(x: Float): Boolean {
-        val a = point(x, 0f, 0f)
-        val b = point(x, 0f, 1f) - a
-        val c = point(x, 1f, 0f) - a
+    // 取局部平面两条切线的投影绕序。斜面按实际后倾量计算，视口两端的结果可能不同。
+    fun leftFacesViewer(x: Float, y: Float = 0f, dxPerY: Float = 0f): Boolean {
+        val a = point(x, y, 0f)
+        val b = point(x, y, 8f) - a
+        val c = point(x + 8f * dxPerY, y + 8f, 0f) - a
         return (b.x * c.y - b.y * c.x > 0f) != mirrored
     }
 
@@ -76,9 +82,14 @@ internal class CarriageModel(
     }
 
     // 按投影后的绕序选面，转过正侧视时，两端的可见性自动交换。
-    private fun face(a: Offset, b: Offset, c: Offset, d: Offset, color: Color) {
+    private fun face(a: Offset, b: Offset, c: Offset, d: Offset, color: Color, finish: CabinFinish? = null) {
         val cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
         if ((cross < 0f) != mirrored || cross == 0f) return
+        val canvas = scope.drawContext.canvas.nativeCanvas
+        if (finish != null) {
+            finish.draw(canvas, path, brush, a, b, c, d, color)
+            return
+        }
         path.rewind()
         path.moveTo(a.x, a.y)
         path.lineTo(b.x, b.y)
@@ -86,7 +97,7 @@ internal class CarriageModel(
         path.lineTo(d.x, d.y)
         path.close()
         brush.color = color.toArgb()
-        scope.drawContext.canvas.nativeCanvas.drawPath(path, brush)
+        canvas.drawPath(path, brush)
     }
 
     /** 八个角点共享六个面。圆角内缩后再沿投影边缘扫圆，避免各面接缝和悬空的顶面。 */
@@ -96,6 +107,7 @@ internal class CarriageModel(
         cap: Color = lerp(color, Color.White, 0.24f),
         end: Color = lerp(color, Color.Black, 0.25f),
         lean: Float = 0f,
+        finish: CabinFinish? = null,
     ) {
         val r = minOf(radius, (right - left) * 0.48f, (bottom - top) * 0.48f, (near - far) * 0.48f)
         val x0 = left + r
@@ -111,12 +123,12 @@ internal class CarriageModel(
         val g = point(x1, y1, far + r)
         val h = point(x0, y1, far + r)
         brush.strokeWidth = 2f * r * camera.zoom * scale / origin.w
-        face(e, h, g, f, color)
+        face(e, h, g, f, color, finish)
         face(d, c, g, h, end)
-        face(e, a, d, h, end)
-        face(b, f, g, c, end)
-        face(e, f, b, a, cap)
-        face(a, b, c, d, color)
+        face(e, a, d, h, end, finish)
+        face(b, f, g, c, end, finish)
+        face(e, f, b, a, cap, if (camera.reveal > 0.1f) finish else null)
+        face(a, b, c, d, color, finish)
     }
 }
 
@@ -125,5 +137,5 @@ internal fun DrawScope.model(
     depthScale: Float = scale,
 ) = CarriageModel(
     this, camera, camera.origin(x, y, z), camera.along * (if (mirrored) -scale else scale),
-    camera.vertical * scale, camera.across * depthScale, mirrored, scale,
+    camera.vertical * scale, camera.across * depthScale, mirrored, scale, laneZ = z,
 )

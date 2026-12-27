@@ -1664,7 +1664,7 @@ private fun addDestinationMarker(
     }
 }
 
-private fun addRoutePolyline(
+internal fun addRoutePolyline(
     style: Style,
     stations: List<Station>,
     routeSegments: List<List<GeoPoint>>,
@@ -2265,7 +2265,7 @@ private fun createPillBitmap(
     return bitmap
 }
 
-private fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0f): String {
+internal fun createMinimalOSMStyle(isDarkMode: Boolean, labelOpacity: Float = 1.0f): String {
     // 矢量底图 v2：浅色为纸感（暖底 + 提亮铁路 + 植被），暗色为夜行地图。
     // 铁路是产品语义核心，与公路拉开色阶；地名可降透明度退到背景。
     val bgColor = baseMapColor(isDarkMode)
