@@ -68,6 +68,7 @@ fun SettingsScreen(
     onNavigateToFocusTypeSettings: (() -> Unit)? = null,
     onNavigateToAuth: (() -> Unit)? = null,
     onNavigateToAccountSettings: (() -> Unit)? = null,
+    onShowCompanionsIntro: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -315,24 +316,11 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 
-            // 同车乘客异步同步（需登录账号方可开启）
-            val isLoggedIn = authState is AuthState.LoggedIn
-            SoundToggleSection(
-                icon = Icons.Default.Groups,
-                titleRes = R.string.settings_passenger_sync_title,
-                summaryRes = if (isLoggedIn) {
-                    R.string.settings_passenger_sync_summary
-                } else {
-                    R.string.settings_passenger_sync_need_login
-                },
-                enabled = isLoggedIn && passengerSyncEnabled,
-                onToggle = { enabled ->
-                    if (isLoggedIn) {
-                        viewModel.setPassengerSyncEnabled(enabled)
-                    } else {
-                        onNavigateToAuth?.invoke()
-                    }
-                },
+            PassengerSyncSection(
+                isLoggedIn = authState is AuthState.LoggedIn,
+                enabled = passengerSyncEnabled,
+                onToggle = viewModel::setPassengerSyncEnabled,
+                onShowWelcome = onShowCompanionsIntro,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 
@@ -770,6 +758,49 @@ private fun CombinedSoundSection(
                     onCheckedChange = onAnnouncementToggle,
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun PassengerSyncSection(
+    isLoggedIn: Boolean,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onShowWelcome: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SettingsSection(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            SettingsIconBadge(icon = Icons.Default.Groups)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_passenger_sync_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(
+                        if (isLoggedIn) R.string.settings_passenger_sync_summary
+                        else R.string.settings_passenger_sync_need_login,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (isLoggedIn) {
+                Switch(checked = enabled, onCheckedChange = onToggle)
+            }
+        }
+        FilledTonalButton(
+            onClick = onShowWelcome,
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+        ) {
+            Text(stringResource(R.string.settings_show_welcome))
         }
     }
 }

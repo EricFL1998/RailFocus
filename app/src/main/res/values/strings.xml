@@ -636,6 +636,7 @@
 
     <!-- 同车乘客同步与车厢泡泡 -->
     <string name="settings_passenger_sync_title">同车同步</string>
+    <string name="settings_show_welcome">显示欢迎页</string>
     <string name="settings_passenger_sync_summary">查看全车人数，与同区间、同席别的旅客互相展示形象和专注名称</string>
     <string name="focus_name_visibility">开启同车同步后，同席别旅客可见名称</string>
     <string name="focus_name_legacy_hint">同车气泡只显示前 %1$d 个字</string>

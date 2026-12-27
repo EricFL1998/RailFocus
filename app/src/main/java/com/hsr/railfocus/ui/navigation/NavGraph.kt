@@ -75,12 +75,7 @@ fun RailFocusNavGraph(
                     startDestinationViewModel.onCompanionsIntroShown()
                 }
                 CompanionsIntro(
-                    onLogin = {
-                        navController.navigate(Screen.Auth) {
-                            popUpTo<Screen.CompanionsIntro> { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    },
+                    onLogin = { navController.navigate(Screen.Auth) { launchSingleTop = true } },
                     onComplete = { navController.popBackStack() },
                 )
             }
@@ -161,6 +156,9 @@ fun RailFocusNavGraph(
                     onNavigateToFocusTypeSettings = { navController.navigate(Screen.FocusTypeSettings) },
                     onNavigateToAuth = { navController.navigate(Screen.Auth) },
                     onNavigateToAccountSettings = { navController.navigate(Screen.AccountSettings) },
+                    onShowCompanionsIntro = {
+                        navController.navigate(Screen.CompanionsIntro) { launchSingleTop = true }
+                    },
                 )
             }
 
@@ -198,7 +196,14 @@ fun RailFocusNavGraph(
             ) {
                 com.hsr.railfocus.ui.account.AuthScreen(
                     onBack = { navController.popBackStack() },
-                    onAuthSuccess = { navController.popBackStack() },
+                    onAuthSuccess = {
+                        // 取消登录时保留同车欢迎页，登录成功后再一起出栈。
+                        if (navController.previousBackStackEntry?.destination?.hasRoute<Screen.CompanionsIntro>() == true) {
+                            navController.popBackStack<Screen.CompanionsIntro>(inclusive = true)
+                        } else {
+                            navController.popBackStack()
+                        }
+                    },
                 )
             }
 
