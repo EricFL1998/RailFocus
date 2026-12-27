@@ -159,15 +159,6 @@ class MainActivity : ComponentActivity() {
                 }
             })
         }
-        runCatching { splashView.iconView }
-            .getOrNull()
-            ?.animate()
-            ?.scaleX(1.05f)
-            ?.scaleY(1.05f)
-            ?.setDuration(SPLASH_EXIT_DURATION_MS)
-            ?.setInterpolator(interpolator)
-            ?.start()
-
         splashFadeAnimator = fadeOut
         fadeOut.start()
     }
