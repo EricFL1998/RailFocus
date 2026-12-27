@@ -44,6 +44,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -90,6 +91,8 @@ fun HomeScreen(
     onSettingsClick: () -> Unit,
     onFocusTypeSettingsClick: () -> Unit = {},
     onAnnualSummaryClick: () -> Unit = {},
+    offerWelcome: Boolean = false,
+    onShowWelcome: () -> Unit = {},
     initialSavedLocation: com.hsr.railfocus.data.preferences.SavedLocation? = null,
     isSplashReady: Boolean = true,
     onMapRendered: () -> Unit = {},
@@ -119,6 +122,15 @@ fun HomeScreen(
     }
 
     var phase by rememberSaveable { mutableStateOf(HomePhase.None) }
+    val startedIdle by focusSessionViewModel.startedIdle.collectAsStateWithLifecycle()
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val homeResumed = lifecycleState == Lifecycle.State.RESUMED
+    // 等恢复检查和开屏结束。通知唤起的旅程、到站车票及其他页面优先。
+    val openWelcome = offerWelcome && startedIdle && homeResumed && isSplashReady &&
+        phase == HomePhase.None && !focusUiState.isRestored && !focusUiState.isCompleted
+    LaunchedEffect(openWelcome) {
+        if (openWelcome) onShowWelcome()
+    }
     // 抽屉收起时地图已在运动，等抽屉自身的退场结束再移除它。
     var closingData by remember { mutableStateOf(false) }
     val overviewVisible = phase == HomePhase.Overview
@@ -581,7 +593,7 @@ fun HomeScreen(
             val pendingUpdate by viewModel.pendingUpdate.collectAsStateWithLifecycle()
             var dismissedUpdateVersion by remember { mutableStateOf<String?>(null) }
             pendingUpdate?.let { updateInfo ->
-                if (dismissedUpdateVersion != updateInfo.version) {
+                if (homeResumed && !offerWelcome && dismissedUpdateVersion != updateInfo.version) {
                     UpdateAvailableDialog(
                         info = updateInfo,
                         onDismissed = {

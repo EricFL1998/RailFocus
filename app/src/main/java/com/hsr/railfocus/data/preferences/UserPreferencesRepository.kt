@@ -26,6 +26,17 @@ import javax.inject.Singleton
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "user_preferences")
 
+// 逐页记录上线前的六页文案，固定在此以免跨版本升级时把新增页误判为已读。
+internal fun legacyWelcomeFlags(onboardingCompleted: Boolean): Set<String> =
+    if (onboardingCompleted) {
+        setOf(
+            "welcome.e5b7acd6", "location.83ce60e7", "journey.4b4473b6",
+            "focus_guard.8395578a", "journal.7629571f", "club.c58a2208",
+        )
+    } else {
+        emptySet()
+    }
+
 /**
  * 用户偏好存储
  *
@@ -57,6 +68,7 @@ class UserPreferencesRepository @Inject constructor(
         val TOTAL_LIFETIME_FOCUS_MIN = intPreferencesKey("total_lifetime_focus_min")
         val LAST_FOCUS_TIMESTAMP = longPreferencesKey("last_focus_timestamp")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val SEEN_WELCOME_PAGES = stringSetPreferencesKey("seen_welcome_pages")
         val UNLOCKED_CITY_FACTS = stringSetPreferencesKey("unlocked_city_facts")
         val FOCUS_DENSITY = stringPreferencesKey("focus_density")
         const val PAUSED_APPS_PREFIX = "paused_apps."
@@ -95,14 +107,22 @@ class UserPreferencesRepository @Inject constructor(
         preferences[Keys.ONBOARDING_COMPLETED] ?: false
     }.distinctUntilChanged()
 
-    /**
-     * 标记引导已完成
-     */
+    private fun Preferences.seenWelcomePages(): Set<String> =
+        this[Keys.SEEN_WELCOME_PAGES] ?: legacyWelcomeFlags(this[Keys.ONBOARDING_COMPLETED] == true)
+
     suspend fun setOnboardingCompleted() {
         context.dataStore.edit { preferences ->
+            // 先固定逐页记录，完成引导或补权限本身不代表看过任何一页。
+            preferences[Keys.SEEN_WELCOME_PAGES] = preferences.seenWelcomePages()
             preferences[Keys.ONBOARDING_COMPLETED] = true
         }
+    }
 
+    /** 只记在本机，不随账号、旅程备份迁移。 */
+    suspend fun markWelcomePageSeen(flag: String) {
+        context.dataStore.edit { preferences ->
+            preferences[Keys.SEEN_WELCOME_PAGES] = preferences.seenWelcomePages() + flag
+        }
     }
 
     /**
@@ -520,6 +540,7 @@ class UserPreferencesRepository @Inject constructor(
         return StartupPreferencesSnapshot(
             themeMode = preferences[Keys.THEME_MODE] ?: "auto",
             onboardingCompleted = preferences[Keys.ONBOARDING_COMPLETED] ?: false,
+            seenWelcomePages = preferences.seenWelcomePages(),
             lastLocation = lastLocation,
         )
     }
@@ -597,6 +618,7 @@ data class StartupPreferencesSnapshot(
     val themeMode: String,
     val onboardingCompleted: Boolean,
     val lastLocation: SavedLocation?,
+    val seenWelcomePages: Set<String> = emptySet(),
 )
 
 /**

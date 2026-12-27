@@ -58,11 +58,18 @@ fun RailFocusNavGraph(
                 val route = it.toRoute<Screen.Onboarding>()
                 OnboardingScreen(
                     startAtPermissions = route.startAtPermissions,
+                    pageIds = route.pageIds,
+                    initialPageId = startDestinationViewModel.initialWelcomePage.takeIf { route.pageIds.isEmpty() },
+                    onPageShown = startDestinationViewModel::onWelcomePageShown,
                     onComplete = {
-                        navController.navigate(Screen.Home) {
-                            popUpTo<Screen.Onboarding> { inclusive = true }
+                        if (route.pageIds.isNotEmpty()) {
+                            navController.popBackStack()
+                        } else {
+                            navController.navigate(Screen.Home) {
+                                popUpTo<Screen.Onboarding> { inclusive = true }
+                            }
                         }
-                    }
+                    },
                 )
             }
 
@@ -76,7 +83,12 @@ fun RailFocusNavGraph(
                     if (initialState.destination.isSlidePage()) pagePopEnter() else null
                 },
             ) {
+                val pendingPages by startDestinationViewModel.pendingWelcomePages.collectAsStateWithLifecycle()
                 HomeScreen(
+                    offerWelcome = pendingPages.isNotEmpty(),
+                    onShowWelcome = {
+                        navController.navigate(Screen.Onboarding(pageIds = pendingPages)) { launchSingleTop = true }
+                    },
                     onSettingsClick = { navController.navigate(Screen.Settings) },
                     onFocusTypeSettingsClick = { navController.navigate(Screen.FocusTypeSettings) },
                     onAnnualSummaryClick = { navController.navigate(Screen.AnnualSummary) },

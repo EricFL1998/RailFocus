@@ -71,6 +71,10 @@ class FocusSessionViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(FocusSessionUiState())
     val uiState: StateFlow<FocusSessionUiState> = _uiState.asStateFlow()
 
+    // 初始空状态不代表旅程恢复检查已结束。
+    private val _startedIdle = MutableStateFlow(false)
+    val startedIdle: StateFlow<Boolean> = _startedIdle.asStateFlow()
+
     val hasJournalEntries = journalRepository.observeHasEntries()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), false)
 
@@ -131,6 +135,8 @@ class FocusSessionViewModel @Inject constructor(
             } else if (timerService.state.value !is JourneyTimerService.TimerState.Idle) {
                 // 3. Check if timer service is already running (e.g. returning to Home while session is active)
                 recoverExistingSession()
+            } else {
+                _startedIdle.value = true
             }
         }
         observeTimer()
