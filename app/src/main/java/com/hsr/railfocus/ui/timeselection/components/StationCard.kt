@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Train
@@ -24,8 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.domain.model.Station
-import com.hsr.railfocus.ui.theme.RailSmoothShape
-import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.pressScale
 
 /**
  * 车站卡片 - Material 3 Expressive 风格
@@ -37,19 +37,18 @@ fun StationCard(
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val cardShape = RailSmoothShape(20.dp)
     Card(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .railPress(interactionSource, cardShape),
+            .pressScale(interactionSource),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
-        shape = cardShape
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 2.dp),
+        shape = RoundedCornerShape(22.dp)
     ) {
         Row(
             modifier = Modifier
@@ -60,8 +59,8 @@ fun StationCard(
         ) {
             Surface(
                 modifier = Modifier.size(40.dp),
-                shape = RailSmoothShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
                 Box(contentAlignment = Alignment.Center) {

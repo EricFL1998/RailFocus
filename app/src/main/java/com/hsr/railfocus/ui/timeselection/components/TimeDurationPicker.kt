@@ -30,6 +30,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -53,7 +55,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
-import com.hsr.railfocus.ui.theme.RailSmoothShape
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -158,8 +159,10 @@ fun TimeDurationPicker(
         )
 
         Surface(
-            shape = RailSmoothShape(pillCornerRadius),
-            color = MaterialTheme.colorScheme.secondaryContainer,
+            shape = RoundedCornerShape(pillCornerRadius),
+            color = MaterialTheme.colorScheme.primary,
+            tonalElevation = 3.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .pointerInput(totalSnapCount, reduceMotion) {
                     detectTapGestures {
@@ -182,7 +185,7 @@ fun TimeDurationPicker(
             AnimatedContent(
                 targetState = selectedMinutes,
                 transitionSpec = {
-                    if (reduceMotion || pagerState.isScrollInProgress) {
+                    if (reduceMotion) {
                         (EnterTransition.None togetherWith ExitTransition.None).using(null)
                     } else if (targetState > initialState) {
                         (slideInVertically { it / 2 } + fadeIn(tween(140))).togetherWith(
@@ -199,7 +202,7 @@ fun TimeDurationPicker(
                 Text(
                     text = formatDurationFull(durationVal),
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = MaterialTheme.colorScheme.onPrimary,
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                 )
@@ -356,6 +359,7 @@ private fun ScaleTick(
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
     val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f)
+    val haloColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
     val tickColor = if (proximity > 0.05f) {
         androidx.compose.ui.graphics.lerp(inactiveColor, activeColor, proximity)
     } else inactiveColor
@@ -399,7 +403,14 @@ private fun ScaleTick(
                 Text(
                     text = formatDurationShort(duration),
                     color = if (proximity > 0.6f) activeColor else MaterialTheme.colorScheme.onSurface.copy(alpha = labelAlpha),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFeatureSettings = "tnum",
+                        shadow = Shadow(
+                            color = haloColor,
+                            offset = Offset.Zero,
+                            blurRadius = 6f,
+                        ),
+                    ),
                     fontWeight = if (proximity > 0.6f) FontWeight.ExtraBold else FontWeight.SemiBold,
                     maxLines = 1,
                     softWrap = false,

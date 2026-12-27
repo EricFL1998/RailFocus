@@ -2,14 +2,16 @@ package com.hsr.railfocus.ui.timeselection.components
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -36,8 +38,7 @@ import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
-import com.hsr.railfocus.ui.theme.RailSmoothShape
-import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.ui.timeselection.TimeSelectionUiState
 import org.maplibre.android.geometry.LatLng
 
@@ -69,7 +70,7 @@ fun JourneySelectionContent(
     val focusManager = LocalFocusManager.current
     var bottomPanelHeightWithMargin by remember { mutableIntStateOf(8) }
     var topPanelHeightWithMargin by remember { mutableIntStateOf(8) }
-    
+
     // 搜索状态管理
     var isSearchActive by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
@@ -126,12 +127,12 @@ fun JourneySelectionContent(
                         if (reduceMotion) {
                             (EnterTransition.None togetherWith ExitTransition.None).using(null)
                         } else {
-                            (fadeIn(tween(160)) + expandHorizontally(
+                            (fadeIn(tween(300)) + expandHorizontally(
                                 expandFrom = Alignment.End,
-                                animationSpec = spring(stiffness = 520f, dampingRatio = 0.85f),
-                            )) togetherWith (fadeOut(tween(120)) + shrinkHorizontally(
+                                animationSpec = spring(stiffness = Spring.StiffnessLow, dampingRatio = 0.8f),
+                            )) togetherWith (fadeOut(tween(200)) + shrinkHorizontally(
                                 shrinkTowards = Alignment.End,
-                                animationSpec = tween(180),
+                                animationSpec = tween(250),
                             ))
                         }
                     },
@@ -158,11 +159,11 @@ fun JourneySelectionContent(
                                     }
                                 }
                             },
-                            shape = RailSmoothShape(28.dp),
+                            shape = RoundedCornerShape(30.dp),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
                                 focusedTextColor = MaterialTheme.colorScheme.onSurface,
                                 unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                                 cursorColor = MaterialTheme.colorScheme.primary,
@@ -188,7 +189,7 @@ fun JourneySelectionContent(
                                     shape = CircleShape,
                                     modifier = Modifier.size(48.dp),
                                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
                                         contentColor = MaterialTheme.colorScheme.onSurface,
                                     ),
                                 ) {
@@ -208,12 +209,13 @@ fun JourneySelectionContent(
                                 onClick = { isSearchActive = true },
                                 interactionSource = searchBtnSource,
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                                 tonalElevation = 3.dp,
                                 shadowElevation = 4.dp,
                                 modifier = Modifier
                                     .size(50.dp)
-                                    .railPress(searchBtnSource, CircleShape)
+                                    .pressScale(searchBtnSource)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -232,16 +234,17 @@ fun JourneySelectionContent(
             // 联想结果列表 (仅在搜索激活且输入了内容时展开显示，无输入时完全隐藏下方空白)
             AnimatedVisibility(
                 visible = isSearchActive && searchQuery.isNotEmpty(),
-                enter = if (reduceMotion) EnterTransition.None else fadeIn() + expandVertically(),
-                exit = if (reduceMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+                enter = if (reduceMotion) EnterTransition.None else fadeIn(tween(200)) + expandVertically(animationSpec = tween(250)),
+                exit = if (reduceMotion) ExitTransition.None else fadeOut(tween(150)) + shrinkVertically(animationSpec = tween(200)),
             ) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 400.dp),
-                    shape = RailSmoothShape(28.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
                     contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     tonalElevation = 4.dp,
                     shadowElevation = 8.dp
                 ) {
@@ -257,8 +260,8 @@ fun JourneySelectionContent(
                         }
                     } else {
                         LazyColumn(
-                            contentPadding = PaddingValues(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            contentPadding = PaddingValues(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(searchResults, key = { it.id }) { station ->
                                 StationCard(
@@ -284,11 +287,10 @@ fun JourneySelectionContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .statusBarsPadding()
-                .padding(top = 84.dp)
+                .padding(top = 84.dp),
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .onSizeChanged { size ->
                         if (size.height > 0) {
@@ -298,23 +300,15 @@ fun JourneySelectionContent(
                         }
                     }
                     .padding(bottom = 16.dp)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp),
+                    .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 横向刻度和车站共用一张实色面板。短屏或大字时仅滚动选择区，主操作常驻。
-                Surface(
-                    modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
-                    shape = RailSmoothShape(32.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shadowElevation = 2.dp,
-                ) {
+                // 时间尺与目的地直接叠在地图上，短屏只滚动选择区，保留下方出发按钮。
+                Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
                     WeatherPanel {
                         Column(
-                            modifier = Modifier
-                                .verticalScroll(rememberScrollState())
-                                .padding(vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             TimeDurationPicker(
                                 minDuration = uiState.minDuration,
@@ -337,12 +331,11 @@ fun JourneySelectionContent(
                 val startBtnSource = remember { MutableInteractionSource() }
                 val startBtnPressed by startBtnSource.collectIsPressedAsState()
                 val startBtnRadius by animateDpAsState(
-                    targetValue = if (startBtnPressed && !reduceMotion) 20.dp else 30.dp,
+                    targetValue = if (startBtnPressed && !reduceMotion) 18.dp else 30.dp,
                     animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
                     label = "selection_start_radius",
                 )
 
-                val startShape = RailSmoothShape(startBtnRadius)
                 Button(
                     onClick = {
                         val selected = uiState.selectedDestination
@@ -353,6 +346,7 @@ fun JourneySelectionContent(
                     interactionSource = startBtnSource,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
                         .heightIn(min = 60.dp)
                         .then(
                             if (!reduceMotion && sharedTransitionScope != null && animatedVisibilityScope != null) {
@@ -367,9 +361,9 @@ fun JourneySelectionContent(
                                 Modifier
                             }
                         )
-                        .railPress(startBtnSource, startShape),
+                        .pressScale(startBtnSource),
                     enabled = uiState.selectedDuration != null && uiState.selectedDestination != null,
-                    shape = startShape,
+                    shape = RoundedCornerShape(startBtnRadius),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary
                     ),

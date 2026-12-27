@@ -1,15 +1,18 @@
 package com.hsr.railfocus.ui.timeselection.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,13 +21,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -32,8 +37,7 @@ import androidx.compose.ui.res.stringResource
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
-import com.hsr.railfocus.ui.theme.RailSmoothShape
-import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.pressScale
 import kotlin.math.absoluteValue
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -78,10 +82,11 @@ fun DestinationList(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
-                shape = RailSmoothShape(20.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                shape = RoundedCornerShape(24.dp),
             ) {
                 Text(
                     text = stringResource(R.string.dest_empty_hint),
@@ -111,8 +116,7 @@ private fun DestinationSnapPicker(
     onIndexSelected: (Int) -> Unit,
 ) {
     val reduceMotion = LocalReduceMotion.current
-    // 随字号增宽，同时保留两侧车站的露出区域，提示左右滑动。
-    val boxWidth = (112.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))
+    val boxWidth = (92.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))
         .coerceAtMost(viewportWidth * 0.75f)
     val spacing = 8.dp
     val centerPadding = ((viewportWidth - boxWidth) / 2).coerceAtLeast(0.dp)
@@ -181,16 +185,32 @@ private fun DestinationSnapPicker(
             modifier = Modifier
                 .width(boxWidth)
                 .graphicsLayer {
-                    val offset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                    val scale = if (reduceMotion) 1f else 1f - offset.absoluteValue.coerceAtMost(1f) * 0.055f
+                    // 绘制阶段计算视差、缩放与旋转：使用 Offscreen 合成确保半透明滑动期间圆角与填充整体平滑，不出现内部矩形重影
+                    val pageOffset = if (reduceMotion) 0f else (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                    val distance = pageOffset.absoluteValue
+                    val scale = 1f - (distance * 0.08f).coerceIn(0f, 0.08f)
+                    val targetAlpha = 1f - (distance * 0.35f).coerceIn(0f, 0.35f)
                     scaleX = scale
                     scaleY = scale
+                    alpha = targetAlpha
+                    translationX = pageOffset * size.width * 0.08f
+                    rotationZ = (pageOffset * 2f).coerceIn(-2f, 2f)
+                    compositingStrategy = if (targetAlpha < 0.995f) {
+                        CompositingStrategy.Offscreen
+                    } else {
+                        CompositingStrategy.Auto
+                    }
                 },
         )
     }
 }
 
-/** 目的地卡片按内容增高，站名、时长和里程分别排版。 */
+/**
+ * 紧凑目的地方块卡片
+ *
+ * 透明背景、带半透明背景或选中态的圆角方块，包含车站名、时长、距离。
+ * 选中态使用品牌主色填充，未选中态使用半透明表面色。
+ */
 @Composable
 fun DestinationBox(
     destination: DestinationOption,
@@ -200,40 +220,65 @@ fun DestinationBox(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val reduceMotion = LocalReduceMotion.current
-    val animatedCorner by animateDpAsState(
-        targetValue = if (isSelected) 24.dp else 16.dp,
-        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.82f, stiffness = 520f),
-        label = "dest_corner",
+    val animatedScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.03f else 0.98f,
+        animationSpec = if (reduceMotion) snap() else spring(
+            dampingRatio = 0.68f,
+            stiffness = 500f
+        ),
+        label = "dest_scale"
     )
-    val cardShape = RailSmoothShape(animatedCorner)
+    val animatedCorner by animateDpAsState(
+        targetValue = if (isSelected) 26.dp else 18.dp,
+        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 520f),
+        label = "dest_corner"
+    )
+    val cardShape = RoundedCornerShape(animatedCorner)
 
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer
+            MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
         },
         animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = 800f),
         label = "dest_container",
     )
     val contentColor by animateColorAsState(
         targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
+            MaterialTheme.colorScheme.onPrimary
         } else {
             MaterialTheme.colorScheme.onSurface
         },
         animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = 800f),
         label = "dest_content",
     )
+    val secondaryContentColor = if (isSelected) {
+        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
+    // 使用无硬件投影的扁平 Surface + 显式圆角裁剪，避免半透明滑动时硬件阴影/双层描边透底形成直角伪影
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier = modifier
             .semantics { selected = isSelected }
-            .railPress(interactionSource, cardShape),
+            .graphicsLayer {
+                scaleX = animatedScale
+                scaleY = animatedScale
+            }
+            .pressScale(interactionSource)
+            .clip(cardShape),
         color = containerColor,
         contentColor = contentColor,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
+        border = if (isSelected) null else BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        ),
         shape = cardShape,
     ) {
         val unknownMark = stringResource(R.string.just_go_unknown_mark)
@@ -249,38 +294,46 @@ fun DestinationBox(
             String.format(java.util.Locale.CHINA, "%.0f", destination.distance) + stringResource(R.string.history_unit_km)
         }
 
-        val stationLineHeight = MaterialTheme.typography.titleMedium.lineHeight
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 97.dp)
                 .padding(horizontal = 8.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // 保留两行站名的高度，滑过长站名时避免触发地图重新取景。
-            Box(
-                modifier = Modifier.heightIn(min = with(LocalDensity.current) { stationLineHeight.toDp() * 2 }),
-                contentAlignment = Alignment.Center,
+            // 车站名称
+            Text(
+                text = stationLabel,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                color = contentColor,
+                textAlign = TextAlign.Center,
+            )
+
+            // 时长 + 距离（等宽数字对齐）
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = stationLabel,
-                    style = MaterialTheme.typography.titleMedium,
+                    text = durationLabel,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center,
-                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                )
+                Text(
+                    text = distanceLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = secondaryContentColor,
+                    textAlign = TextAlign.Center,
                 )
             }
-            Text(
-                text = durationLabel,
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                textAlign = TextAlign.Center,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = distanceLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                textAlign = TextAlign.Center,
-                color = if (isSelected) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
