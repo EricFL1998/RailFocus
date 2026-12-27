@@ -71,9 +71,12 @@ internal fun Set<String>.withCloudFactKeys(records: Collection<CloudFactRecord>)
  * - 上次选择的城市
  */
 @Singleton
-class UserPreferencesRepository @Inject constructor(
-    @param:ApplicationContext private val context: Context,
+class UserPreferencesRepository internal constructor(
+    private val dataStore: DataStore<Preferences>,
 ) {
+    @Inject
+    constructor(@ApplicationContext context: Context) : this(context.dataStore)
+
     private object Keys {
         val LAST_LATITUDE = doublePreferencesKey("last_latitude")
         val LAST_LONGITUDE = doublePreferencesKey("last_longitude")
@@ -99,8 +102,8 @@ class UserPreferencesRepository @Inject constructor(
         const val PAUSED_APPS_PREFIX = "paused_apps."
     }
 
-    // 包名只对当前设备有意义，单独保存在本机，不随旅程导出。
-    val pausedAppsByScene: Flow<Map<String, Set<String>>> = context.dataStore.data.map { prefs ->
+    // 分场景保存暂停应用包名，手动导出备份时一并保存。
+    val pausedAppsByScene: Flow<Map<String, Set<String>>> = dataStore.data.map { prefs ->
         buildMap {
             for (key in prefs.asMap().keys) {
                 if (!key.name.startsWith(Keys.PAUSED_APPS_PREFIX)) continue
@@ -112,13 +115,13 @@ class UserPreferencesRepository @Inject constructor(
 
     suspend fun setPausedApps(sceneId: String, packages: Set<String>) {
         val key = stringSetPreferencesKey(Keys.PAUSED_APPS_PREFIX + sceneId)
-        context.dataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             if (packages.isEmpty()) prefs.remove(key) else prefs[key] = packages
         }
     }
 
     suspend fun clearPausedApps() {
-        context.dataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             for (key in prefs.asMap().keys.filter { it.name.startsWith(Keys.PAUSED_APPS_PREFIX) }) {
                 prefs.remove(key)
             }
@@ -128,7 +131,7 @@ class UserPreferencesRepository @Inject constructor(
     /**
      * 是否已完成新版功能引导
      */
-    val onboardingCompleted: Flow<Boolean> = context.dataStore.data.map { preferences ->
+    val onboardingCompleted: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[Keys.ONBOARDING_COMPLETED] ?: false
     }.distinctUntilChanged()
 
@@ -139,7 +142,7 @@ class UserPreferencesRepository @Inject constructor(
         )
 
     suspend fun setOnboardingCompleted() {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             // 先固定逐页记录，完成引导或补权限本身不代表看过任何一页。
             preferences[Keys.SEEN_WELCOME_PAGES] = preferences.seenWelcomePages()
             preferences[Keys.ONBOARDING_COMPLETED] = true
@@ -148,7 +151,7 @@ class UserPreferencesRepository @Inject constructor(
 
     /** 只记在本机，不随账号、旅程备份迁移。 */
     suspend fun markWelcomePageSeen(flag: String) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[Keys.SEEN_WELCOME_PAGES] = preferences.seenWelcomePages() + flag
         }
     }
@@ -156,7 +159,7 @@ class UserPreferencesRepository @Inject constructor(
     /** 登录与注册共用本机首次进入标记，不随账号、旅程备份迁移。 */
     suspend fun consumeAuthPricingNotice(): Boolean {
         var firstVisit = false
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             if (preferences[Keys.AUTH_PRICING_NOTICE_SHOWN] != true) {
                 preferences[Keys.AUTH_PRICING_NOTICE_SHOWN] = true
                 firstVisit = true
@@ -169,7 +172,7 @@ class UserPreferencesRepository @Inject constructor(
      * 已解锁的城市知识：完成旅程时展示的知识会记录为已解锁。
      * 保留「城市|内容」并为云端条目附加城市限定的稳定键，二者随同一份备份恢复。
      */
-    val unlockedCityFacts: Flow<Set<String>> = context.dataStore.data.map { preferences ->
+    val unlockedCityFacts: Flow<Set<String>> = dataStore.data.map { preferences ->
         preferences[Keys.UNLOCKED_CITY_FACTS] ?: emptySet()
     }.distinctUntilChanged()
 
@@ -177,7 +180,7 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun unlockCityFact(city: String, content: String, factKey: String = "") {
         val keys = stationFactUnlockKeys(city, content, factKey)
         if (keys.isEmpty()) return
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val current = preferences[Keys.UNLOCKED_CITY_FACTS] ?: emptySet()
             preferences[Keys.UNLOCKED_CITY_FACTS] = current + keys
         }
@@ -185,7 +188,7 @@ class UserPreferencesRepository @Inject constructor(
 
     suspend fun backfillUnlockedFactKeys(records: Collection<CloudFactRecord>) {
         if (records.isEmpty()) return
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val current = preferences[Keys.UNLOCKED_CITY_FACTS] ?: return@edit
             val updated = current.withCloudFactKeys(records)
             if (updated != current) preferences[Keys.UNLOCKED_CITY_FACTS] = updated
@@ -200,7 +203,7 @@ class UserPreferencesRepository @Inject constructor(
         tierName: String,
         lastFocusTimestamp: Long = 0L,
     ) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[Keys.TOTAL_LIFETIME_FOCUS_MIN] = lifetimeMin.coerceAtLeast(0)
             preferences[Keys.LAST_FOCUS_TIMESTAMP] =
                 if (lastFocusTimestamp > 0L) lastFocusTimestamp else System.currentTimeMillis()
@@ -219,7 +222,7 @@ class UserPreferencesRepository @Inject constructor(
      * 读取用于数据备份的全部用户偏好与常客统计快照
      */
     suspend fun readBackupSnapshot(): BackupPreferencesSnapshot {
-        val preferences = context.dataStore.data.first()
+        val preferences = dataStore.data.first()
         val pausedApps = buildMap<String, List<String>> {
             for (key in preferences.asMap().keys) {
                 if (!key.name.startsWith(Keys.PAUSED_APPS_PREFIX)) continue
@@ -255,7 +258,6 @@ class UserPreferencesRepository @Inject constructor(
             unlockedCityFacts = (preferences[Keys.UNLOCKED_CITY_FACTS] ?: emptySet()).sorted(),
             pausedAppsByScene = pausedApps,
             lastLocation = lastLocation,
-            passengerSyncEnabled = preferences[Keys.PASSENGER_SYNC_ENABLED] ?: true,
         )
 
         return BackupPreferencesSnapshot(
@@ -267,13 +269,14 @@ class UserPreferencesRepository @Inject constructor(
     }
 
     /**
-     * 从备份一次性原子恢复全部用户偏好设置、城市图鉴知识与分场景暂停应用名单
+     * 从备份恢复偏好、城市图鉴知识与分场景暂停应用名单。
+     * 同车共享仅以本机选择为准，忽略旧备份中的 passengerSyncEnabled。
      */
     suspend fun restoreBackupPreferences(
         backupPrefs: BackupPreferences,
         pausedAppsOverride: Map<String, Set<String>>? = null,
     ) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[Keys.THEME_MODE] = backupPrefs.themeMode
             preferences[Keys.PREFERRED_LOCATION_PROVIDER] = backupPrefs.preferredLocationProvider
             preferences[Keys.AMBIENT_SOUND_ENABLED] = backupPrefs.ambientSoundEnabled
@@ -305,16 +308,13 @@ class UserPreferencesRepository @Inject constructor(
                 preferences[Keys.LAST_STATION_NAME] = loc.stationName
                 preferences[Keys.LAST_CITY] = loc.city
             }
-            backupPrefs.passengerSyncEnabled?.let { enabled ->
-                preferences[Keys.PASSENGER_SYNC_ENABLED] = enabled
-            }
         }
     }
 
     /**
      * 专注旅程进行时是否保持屏幕常亮
      */
-    val keepScreenOnEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+    val keepScreenOnEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[Keys.KEEP_SCREEN_ON_ENABLED] ?: true
     }.distinctUntilChanged()
 
@@ -322,7 +322,7 @@ class UserPreferencesRepository @Inject constructor(
      * 设置专注常亮开关
      */
     suspend fun setKeepScreenOnEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[Keys.KEEP_SCREEN_ON_ENABLED] = enabled
         }
     }
@@ -330,7 +330,7 @@ class UserPreferencesRepository @Inject constructor(
     /**
      * 列车进出站时是否播放站台播报
      */
-    val stationAnnouncementEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+    val stationAnnouncementEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[Keys.STATION_ANNOUNCEMENT_ENABLED] ?: true
     }.distinctUntilChanged()
 
@@ -338,7 +338,7 @@ class UserPreferencesRepository @Inject constructor(
      * 设置站台播报开关
      */
     suspend fun setStationAnnouncementEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[Keys.STATION_ANNOUNCEMENT_ENABLED] = enabled
         }
     }
@@ -346,7 +346,7 @@ class UserPreferencesRepository @Inject constructor(
     /**
      * 专注时是否播放车厢环境音（白噪音）
      */
-    val ambientSoundEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+    val ambientSoundEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[Keys.AMBIENT_SOUND_ENABLED] ?: true
     }.distinctUntilChanged()
 
@@ -354,7 +354,7 @@ class UserPreferencesRepository @Inject constructor(
      * 设置专注环境音开关
      */
     suspend fun setAmbientSoundEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[Keys.AMBIENT_SOUND_ENABLED] = enabled
         }
     }
@@ -362,7 +362,7 @@ class UserPreferencesRepository @Inject constructor(
     /**
      * 白噪音环境音量 (0..100)
      */
-    val ambientSoundVolume: Flow<Int> = context.dataStore.data.map { preferences ->
+    val ambientSoundVolume: Flow<Int> = dataStore.data.map { preferences ->
         preferences[Keys.AMBIENT_SOUND_VOLUME] ?: 30
     }.distinctUntilChanged()
 
@@ -371,7 +371,7 @@ class UserPreferencesRepository @Inject constructor(
      */
     suspend fun setAmbientSoundVolume(volume: Int) {
         val clamped = volume.coerceIn(0, 100)
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[Keys.AMBIENT_SOUND_VOLUME] = clamped
         }
     }
@@ -380,7 +380,7 @@ class UserPreferencesRepository @Inject constructor(
      * 检查并持久化超期降级状态
      */
     suspend fun checkAndPersistDowngrade() {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val lastTimestamp = preferences[Keys.LAST_FOCUS_TIMESTAMP] ?: 0L
             val rawTierName = preferences[Keys.MEMBERSHIP_TIER] ?: MembershipTier.CLASSIC.name
             val currentTier = try {
@@ -400,7 +400,7 @@ class UserPreferencesRepository @Inject constructor(
     /**
      * 铁道常客俱乐部会员状态（支持航司级定级里程与掉级机制）
      */
-    val frequentFlyerState: Flow<FrequentFlyerState> = context.dataStore.data.map { preferences ->
+    val frequentFlyerState: Flow<FrequentFlyerState> = dataStore.data.map { preferences ->
         val totalMinutes = preferences[Keys.TOTAL_LIFETIME_FOCUS_MIN] ?: 0
         val lastTimestamp = preferences[Keys.LAST_FOCUS_TIMESTAMP] ?: 0L
         val rawTierName = preferences[Keys.MEMBERSHIP_TIER] ?: MembershipTier.CLASSIC.name
@@ -446,7 +446,7 @@ class UserPreferencesRepository @Inject constructor(
      */
     suspend fun recordFocusMinutes(minutes: Int) {
         if (minutes <= 0) return
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             // 累计常客里程与保级刷新
             val currentLifetime = preferences[Keys.TOTAL_LIFETIME_FOCUS_MIN] ?: 0
             val newLifetime = currentLifetime + minutes
@@ -480,7 +480,7 @@ class UserPreferencesRepository @Inject constructor(
     /**
      * 上次保存的位置信息
      */
-    val lastLocation: Flow<SavedLocation?> = context.dataStore.data.map { preferences ->
+    val lastLocation: Flow<SavedLocation?> = dataStore.data.map { preferences ->
         val lat = preferences[Keys.LAST_LATITUDE]
         val lng = preferences[Keys.LAST_LONGITUDE]
         val stationId = preferences[Keys.LAST_STATION_ID]
@@ -504,7 +504,7 @@ class UserPreferencesRepository @Inject constructor(
      * 保存当前位置
      */
     suspend fun saveLastLocation(location: SavedLocation) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[Keys.LAST_LATITUDE] = location.latitude
             preferences[Keys.LAST_LONGITUDE] = location.longitude
             preferences[Keys.LAST_STATION_ID] = location.stationId
@@ -517,7 +517,7 @@ class UserPreferencesRepository @Inject constructor(
      * 清除保存的位置信息（恢复为首次使用状态）
      */
     suspend fun clearLastLocation() {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences.remove(Keys.LAST_LATITUDE)
             preferences.remove(Keys.LAST_LONGITUDE)
             preferences.remove(Keys.LAST_STATION_ID)
@@ -530,7 +530,7 @@ class UserPreferencesRepository @Inject constructor(
      * 一次性读取冷启动所需的全部偏好快照，避免启动期多次串行订阅 DataStore。
      */
     suspend fun readStartupSnapshot(): StartupPreferencesSnapshot {
-        val preferences = context.dataStore.data.first()
+        val preferences = dataStore.data.first()
         val lat = preferences[Keys.LAST_LATITUDE]
         val lng = preferences[Keys.LAST_LONGITUDE]
         val stationId = preferences[Keys.LAST_STATION_ID]
@@ -556,7 +556,7 @@ class UserPreferencesRepository @Inject constructor(
     /**
      * 当前主题模式
      */
-    val themeMode: Flow<String> = context.dataStore.data.map { preferences ->
+    val themeMode: Flow<String> = dataStore.data.map { preferences ->
         preferences[Keys.THEME_MODE] ?: "auto"
     }.distinctUntilChanged()
 
@@ -564,7 +564,7 @@ class UserPreferencesRepository @Inject constructor(
      * 设置主题模式
      */
     suspend fun setThemeMode(mode: String) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[Keys.THEME_MODE] = mode
         }
     }
@@ -572,7 +572,7 @@ class UserPreferencesRepository @Inject constructor(
     /**
      * 偏好的定位提供商 ("gms", "native", "auto")
      */
-    val preferredLocationProvider: Flow<String> = context.dataStore.data.map { preferences ->
+    val preferredLocationProvider: Flow<String> = dataStore.data.map { preferences ->
         preferences[Keys.PREFERRED_LOCATION_PROVIDER] ?: "auto"
     }.distinctUntilChanged()
 
@@ -580,29 +580,29 @@ class UserPreferencesRepository @Inject constructor(
      * 设置偏好的定位提供商
      */
     suspend fun setPreferredLocationProvider(provider: String) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[Keys.PREFERRED_LOCATION_PROVIDER] = provider
         }
     }
 
     /** 专注页信息密度："pure" / "standard" / "full" */
-    val focusDensity: Flow<String> = context.dataStore.data.map { preferences ->
+    val focusDensity: Flow<String> = dataStore.data.map { preferences ->
         preferences[Keys.FOCUS_DENSITY] ?: "standard"
     }.distinctUntilChanged()
 
     suspend fun setFocusDensity(density: String) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[Keys.FOCUS_DENSITY] = density
         }
     }
 
-    /** 同车乘客异步同步开关（默认开启，仅登录后生效） */
-    val passengerSyncEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
-        preferences[Keys.PASSENGER_SYNC_ENABLED] ?: true
+    /** 同车共享默认关闭，仅在本机主动开启且已登录后生效。 */
+    val passengerSyncEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[Keys.PASSENGER_SYNC_ENABLED] == true
     }.distinctUntilChanged()
 
     suspend fun setPassengerSyncEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[Keys.PASSENGER_SYNC_ENABLED] = enabled
         }
     }

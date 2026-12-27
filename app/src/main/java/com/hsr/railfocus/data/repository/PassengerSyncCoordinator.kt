@@ -26,9 +26,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -49,7 +51,7 @@ class PassengerSyncCoordinator internal constructor(
     private val gateway: PassengerSyncGateway,
     private val authStateFlow: StateFlow<AuthState>,
     private val accessTokenProvider: suspend (forceRefresh: Boolean) -> String?,
-    private val syncEnabledFlow: Flow<Boolean>,
+    syncEnabledFlow: Flow<Boolean>,
     private val nowProvider: () -> Long,
     private val scope: CoroutineScope,
 ) {
@@ -95,11 +97,19 @@ class PassengerSyncCoordinator internal constructor(
     val syncState: StateFlow<PassengerSyncState> = _syncState.asStateFlow()
 
     private val activeContext = MutableStateFlow<JourneySyncContext?>(null)
+    // 首次读取本机开关前保持关闭。手动刷新、长轮询和重试也必须检查该值。
+    private val syncEnabled = if (syncEnabledFlow is StateFlow<Boolean>) {
+        syncEnabledFlow
+    } else {
+        syncEnabledFlow.stateIn(scope, SharingStarted.Lazily, false)
+    }
     private var watcherJob: Job? = null
     private var heartbeatJob: Job? = null
     private var segmentTriggerJob: Job? = null
 
     private val writeMutex = Mutex()
+    // 仅在写锁内读写。只有实际发起过共享的旅程才需要发送下车请求。
+    private var sharedSessionId: String? = null
     @Volatile private var lastSnapshot: TrainRoomSnapshot? = null
     private var lastPeersById: Map<String, PassengerPeer> = emptyMap()
     private var consecutiveFailures: Int = 0
@@ -177,7 +187,7 @@ class PassengerSyncCoordinator internal constructor(
         lastPeersById = emptyMap()
         consecutiveFailures = 0
 
-        if (ending == null || _syncState.value is PassengerSyncState.Disabled) return
+        if (ending == null) return
         sendAlight(ending) { finalCount ->
             if (onCompanions == null) return@sendAlight
             // 缺少回执时只用已确认的累计数，不能把最后一个区间的人数当成全程人数。
@@ -196,7 +206,10 @@ class PassengerSyncCoordinator internal constructor(
         val owner = (authStateFlow.value as? AuthState.LoggedIn)?.user?.id ?: return
         scope.launch {
             val count = writeMutex.withLock {
+                if (sharedSessionId != ending.sessionId) return@launch
+                sharedSessionId = null
                 val token = accessTokenProvider(false) ?: return@withLock null
+                if ((authStateFlow.value as? AuthState.LoggedIn)?.user?.id != owner) return@launch
                 gateway.alight(token, ending.sessionId)
             }
             if ((authStateFlow.value as? AuthState.LoggedIn)?.user?.id == owner) onResult?.invoke(count)
@@ -222,7 +235,7 @@ class PassengerSyncCoordinator internal constructor(
     fun requestImmediateSync() {
         val ctx = activeContext.value ?: return
         if (authStateFlow.value !is AuthState.LoggedIn) return
-        if (_syncState.value is PassengerSyncState.Disabled) return
+        if (!syncEnabled.value) return
         scope.launch {
             if (activeContext.value?.sessionId == ctx.sessionId) {
                 performSyncOnce(action = "heartbeat")
@@ -233,7 +246,7 @@ class PassengerSyncCoordinator internal constructor(
     private fun ensureWatcherRunning() {
         if (watcherJob?.isActive == true) return
         watcherJob = scope.launch {
-            combine(authStateFlow, syncEnabledFlow, activeContext) { auth, enabled, ctx ->
+            combine(authStateFlow, syncEnabled, activeContext) { auth, enabled, ctx ->
                 Triple(auth, enabled, ctx)
             }.collect { (auth, enabled, ctx) ->
                 if (ctx == null) {
@@ -297,7 +310,7 @@ class PassengerSyncCoordinator internal constructor(
 
     internal suspend fun performSyncOnce(action: String) {
         writeMutex.withLock {
-            if (_syncState.value !is PassengerSyncState.Disabled) syncOnce(action, 0L)
+            syncOnce(action, 0L)
         }
     }
 
@@ -311,7 +324,13 @@ class PassengerSyncCoordinator internal constructor(
             return
         }
 
+        fun canShare(): Boolean = syncEnabled.value &&
+            activeContext.value?.sessionId == ctx.sessionId &&
+            (authStateFlow.value as? AuthState.LoggedIn)?.user?.id == loggedIn.user.id
+
+        if (!canShare()) return
         val token = accessTokenProvider(false)
+        if (!canShare()) return
         if (token.isNullOrBlank()) {
             handleFailure()
             return
@@ -332,9 +351,11 @@ class PassengerSyncCoordinator internal constructor(
             includePeers = true,
         )
 
+        if (!watching) sharedSessionId = ctx.sessionId
         var result = gateway.sync(token, req)
-        if (result is PresenceApiResult.Unauthorized) {
+        if (result is PresenceApiResult.Unauthorized && canShare()) {
             val refreshed = accessTokenProvider(true)
+            if (!canShare()) return
             result = if (!refreshed.isNullOrBlank()) {
                 gateway.sync(refreshed, req)
             } else {
@@ -344,9 +365,7 @@ class PassengerSyncCoordinator internal constructor(
 
         // 确保旅程在等待网络期间未被终止或切换
         currentCoroutineContext().ensureActive()
-        if (activeContext.value?.sessionId != ctx.sessionId ||
-            _syncState.value is PassengerSyncState.Disabled || authStateFlow.value !is AuthState.LoggedIn
-        ) return
+        if (!canShare()) return
         if (watching && (lastSnapshot !== previous || activeContext.value?.segmentKey != ctx.segmentKey)) return
         if (result is PresenceApiResult.Failure && result.code == "inactive_session" && watching) {
             performSyncOnce("heartbeat")

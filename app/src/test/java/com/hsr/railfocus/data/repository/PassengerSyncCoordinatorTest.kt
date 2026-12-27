@@ -16,13 +16,12 @@ import com.hsr.railfocus.domain.model.TrainRoomSnapshot
 import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.components.SpiritBody
 import com.hsr.railfocus.ui.components.SpiritHeadwear
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -87,6 +86,70 @@ class PassengerSyncCoordinatorTest {
 
         assertEquals(PassengerSyncState.RequiresLogin, coord.syncState.value)
         assertTrue(gateway.syncRequests.isEmpty())
+    }
+
+    @Test
+    fun `refresh and quick stop never contact the server without an explicit opt-in`() = runTest {
+        val gateway = FakeGateway()
+        val enabled = MutableSharedFlow<Boolean>()
+        val auth = AuthState.LoggedIn(AccountUser(id = "u1", uid = 10001, avatarSeed = 1))
+        val coord = PassengerSyncCoordinator(
+            gateway, MutableStateFlow(auth), { error("Should not request a token") }, enabled,
+            { testScheduler.currentTime }, backgroundScope,
+        )
+
+        coord.startSession("南京南", "上海虹桥", null, null, null, null)
+        coord.requestImmediateSync()
+        runCurrent()
+        coord.stopSession()
+        runCurrent()
+
+        enabled.emit(false)
+        coord.startSession("南京南", "上海虹桥", null, null, null, null)
+        coord.requestImmediateSync()
+        coord.stopSession()
+        runCurrent()
+
+        coord.startSession("南京南", "上海虹桥", null, null, null, null)
+        runCurrent()
+        assertEquals(PassengerSyncState.Disabled, coord.syncState.value)
+        coord.requestImmediateSync()
+        coord.performSyncOnce("heartbeat")
+        coord.stopSession()
+        runCurrent()
+        assertTrue(gateway.syncRequests.isEmpty())
+        assertTrue(gateway.alightedSessions.isEmpty())
+    }
+
+    @Test
+    fun `turning sharing off during token refresh prevents retries and leaves once`() = runTest {
+        val gateway = FakeGateway()
+        val enabled = MutableStateFlow(true)
+        val refreshed = CompletableDeferred<String>()
+        val auth = AuthState.LoggedIn(AccountUser(id = "u1", uid = 10001, avatarSeed = 1))
+        val coord = PassengerSyncCoordinator(
+            gateway, MutableStateFlow(auth), { force -> if (force) refreshed.await() else "jwt" },
+            enabled, { testScheduler.currentTime }, backgroundScope,
+        )
+        coord.startSession("南京南", "上海虹桥", null, null, null, null)
+        runCurrent()
+        val session = gateway.syncRequests.single().second.sessionId
+        gateway.nextSyncResult = { PresenceApiResult.Unauthorized }
+        coord.requestImmediateSync()
+        runCurrent()
+        assertEquals(2, gateway.syncRequests.size)
+
+        enabled.value = false
+        coord.requestImmediateSync()
+        runCurrent()
+        refreshed.complete("new-jwt")
+        runCurrent()
+        assertEquals(PassengerSyncState.Disabled, coord.syncState.value)
+        advanceTimeBy(120_000)
+        coord.stopSession()
+        runCurrent()
+        assertEquals(listOf("board", "heartbeat"), gateway.syncRequests.map { it.second.action })
+        assertEquals(listOf(session), gateway.alightedSessions)
     }
 
     @Test
