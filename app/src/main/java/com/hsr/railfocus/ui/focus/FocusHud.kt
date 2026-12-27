@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -64,11 +65,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -319,18 +323,13 @@ fun FocusHud(
 
                 // 2. 主控与计时器共用一行，窄屏大字号下才分行。
                 val countdown: @Composable (Modifier) -> Unit = { timerModifier ->
-                    BoxWithConstraints(timerModifier.graphicsLayer { alpha = timerAlpha }) {
-                        // 为等宽数字、冒号和额外的分钟位预留空间，避免末位被按钮挤掉。
-                        val digits = (seconds / 60).toString().length.coerceAtLeast(2) + 2
-                        val fittedSize = with(LocalDensity.current) { (maxWidth / (digits * 0.6f + 0.32f)).toSp() }
-                        ExpressiveCountdownText(
-                            remainingSeconds = seconds,
-                            countingUp = state.isJustGo,
-                            reduceMotion = reduceMotion,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSizeSp = minOf(66f, fittedSize.value),
-                        )
-                    }
+                    ExpressiveCountdownText(
+                        remainingSeconds = seconds,
+                        countingUp = state.isJustGo,
+                        reduceMotion = reduceMotion,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = timerModifier.graphicsLayer { alpha = timerAlpha },
+                    )
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     val minRowWidth = 176.dp + with(LocalDensity.current) { 72.sp.toDp() }
@@ -500,74 +499,85 @@ private fun ExpressiveCountdownText(
     fontSizeSp: Float = 66f,
     modifier: Modifier = Modifier,
 ) {
-    val safeSec = remainingSeconds.coerceAtLeast(0)
-    val minutes = safeSec / 60
-    val seconds = safeSec % 60
-    val style = remember(fontSizeSp) {
+    val label = remember(remainingSeconds) { AnnotatedString(formatMmSs(remainingSeconds.coerceAtLeast(0))) }
+    val baseStyle = remember(fontSizeSp) {
         TimerDisplay.copy(
             fontSize = fontSizeSp.sp,
             lineHeight = (fontSizeSp + 4f).sp,
-            letterSpacing = (-2f).sp,
+            letterSpacing = 0.sp,
         )
     }
-
-    if (reduceMotion) {
-        Text(
-            text = formatMmSs(safeSec),
-            style = style,
-            color = color,
-            modifier = modifier,
-        )
-        return
-    }
-
-    // 读屏始终拿到完整时间。滚动方向取决于计时模式，跨分钟进位也不会反向。
-    val label = remember(safeSec) { AnnotatedString(formatMmSs(safeSec)) }
-    Row(
-        modifier = modifier.clearAndSetSemantics { text = label },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        if (minutes >= 100) {
-            AnimatedDigit(digit = minutes / 100, style = style, color = color, countingUp = countingUp)
+    // 系统回退字体未必支持 tnum。按最宽数字和冒号的实际字宽分配空间，换秒时不重测。
+    val measurer = rememberTextMeasurer(cacheSize = 11)
+    val widths by remember(measurer, baseStyle) {
+        derivedStateOf {
+            fun width(char: Char) = measurer.measure(char.toString(), baseStyle, maxLines = 1).size.width
+            (('0'..'9').maxOf { width(it) } + 1) to width(':')
         }
-        AnimatedDigit(digit = (minutes / 10) % 10, style = style, color = color, countingUp = countingUp)
-        AnimatedDigit(digit = minutes % 10, style = style, color = color, countingUp = countingUp)
-        Text(
-            text = ":",
-            style = style,
-            color = color.copy(alpha = 0.72f),
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
-        AnimatedDigit(digit = seconds / 10, style = style, color = color, countingUp = countingUp)
-        AnimatedDigit(digit = seconds % 10, style = style, color = color, countingUp = countingUp)
+    }
+
+    BoxWithConstraints(modifier = modifier.clearAndSetSemantics { text = label }) {
+        val (digitPx, colonPx) = widths
+        val density = LocalDensity.current
+        val gapPx = with(density) { 2.dp.roundToPx() }
+        val available = constraints.maxWidth - colonPx - 2 * gapPx
+        val slotPx = (available / (label.length - 1)).coerceIn(1, digitPx)
+        val slot = with(density) { slotPx.toDp() }
+        val style = if (slotPx == digitPx) baseStyle else with(density) {
+            val fitted = (baseStyle.fontSize.toPx() * slotPx / digitPx).toSp()
+            baseStyle.copy(fontSize = fitted, lineHeight = (fitted.value + 4f).sp)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            label.text.forEach { char ->
+                if (char == ':') {
+                    Text(
+                        text = ":",
+                        style = style,
+                        color = color.copy(alpha = 0.72f),
+                        modifier = Modifier.padding(horizontal = 2.dp),
+                    )
+                } else {
+                    AnimatedDigit(char, slot, style, color, countingUp, reduceMotion)
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun AnimatedDigit(
-    digit: Int,
-    style: androidx.compose.ui.text.TextStyle,
+    digit: Char,
+    slot: Dp,
+    style: TextStyle,
     color: Color,
     countingUp: Boolean,
+    reduceMotion: Boolean,
 ) {
+    val drawDigit: @Composable (Char) -> Unit = { value ->
+        Text(
+            text = value.toString(),
+            modifier = Modifier.width(slot),
+            style = style,
+            color = color,
+            textAlign = TextAlign.Center,
+            softWrap = false,
+        )
+    }
+    if (reduceMotion) {
+        drawDigit(digit)
+        return
+    }
     val direction = if (countingUp) 1 else -1
     AnimatedContent(
         targetState = digit,
         transitionSpec = {
             val settle = spring<IntOffset>(dampingRatio = 0.9f, stiffness = 800f)
-            (slideInVertically(settle) { direction * it / 3 } + fadeIn(tween(Motion.Fast))) togetherWith
-                (slideOutVertically(settle) { -direction * it / 3 } + fadeOut(tween(Motion.Instant)))
+            val enter = slideInVertically(settle) { direction * it / 3 } + fadeIn(tween(Motion.Fast))
+            val exit = slideOutVertically(settle) { -direction * it / 3 } + fadeOut(tween(Motion.Instant))
+            (enter togetherWith exit).using(null)
         },
         label = "focus_digit",
-    ) { d ->
-        Text(
-            text = d.toString(),
-            style = style,
-            color = color,
-            textAlign = TextAlign.Center,
-        )
-    }
+    ) { drawDigit(it) }
 }
 
 @Composable
@@ -915,18 +925,15 @@ fun PureFocusHud(
                 .padding(horizontal = 24.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.fillMaxWidth()) {
                 // 两侧对称预留退出键的空间，三位分钟数与放大字体也不会盖住按钮。
-                val digits = (remainingSeconds / 60).toString().length.coerceAtLeast(2) + 2
-                val available = (maxWidth - 96.dp).coerceAtLeast(1.dp)
-                val fittedSize = with(LocalDensity.current) { (available / (digits * 0.6f + 0.32f)).toSp() }
                 ExpressiveCountdownText(
                     remainingSeconds = remainingSeconds,
                     countingUp = countingUp,
                     reduceMotion = reduceMotion,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSizeSp = minOf(58f, fittedSize.value),
-                    modifier = Modifier.align(Alignment.Center),
+                    fontSizeSp = 58f,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 48.dp),
                 )
                 IconButton(
                     onClick = onExitPureMode,
