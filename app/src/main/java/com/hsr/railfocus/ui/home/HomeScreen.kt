@@ -287,6 +287,7 @@ fun HomeScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         val inFocus = phase == HomePhase.FocusSession
+        val isPanelActive = phase == HomePhase.MyJourneys || phase == HomePhase.Data
         val carriageMode = if (inFocus) rememberCarriageMode(focusUiState) else CarriageMode()
         val phaseTransition = updateTransition(phase, label = "home_phase_content")
         // 全屏车厢用自己的窗景，跳过背后的地图取景和天气动画。
@@ -370,7 +371,6 @@ fun HomeScreen(
             )
         }
 
-        val isPanelActive = phase == HomePhase.MyJourneys || phase == HomePhase.Data
             // 首页层不能一离开 HomePhase.None 就退出组合：那样 location-header /
             // start-journey-button / menu-panel 的 sharedBounds 会瞬间失去形变起点，
             // 只剩一张空地图，路线面板随后才淡入，观感上就是闪现。
