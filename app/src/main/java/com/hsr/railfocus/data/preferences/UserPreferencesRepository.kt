@@ -29,6 +29,18 @@ import javax.inject.Singleton
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "user_preferences")
 
+// 固定为逐页记录上线前的文案版本，不能从当前欢迎页列表推导，否则跨版本升级会漏掉新内容。
+internal fun legacyWelcomeFlags(onboardingCompleted: Boolean, companionsSeen: Boolean): Set<String> = buildSet {
+    if (onboardingCompleted) {
+        add("welcome.e5b7acd6")
+        add("location.edea1ca2")
+        add("journey.93730941")
+        add("focus_guard.f4ce78f1")
+        add("journal.36a97f3c")
+    }
+    if (companionsSeen) add("companions.789be7b3")
+}
+
 /** 在旧版正文被替换之前，用旧缓存补上已解锁条目的稳定键。 */
 internal fun Set<String>.withCloudFactKeys(records: Collection<CloudFactRecord>): Set<String> {
     if (isEmpty() || records.isEmpty()) return this
@@ -83,6 +95,7 @@ class UserPreferencesRepository @Inject constructor(
         val LAST_FOCUS_TIMESTAMP = longPreferencesKey("last_focus_timestamp")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val COMPANIONS_INTRO_SEEN = booleanPreferencesKey("companions_intro_seen")
+        val SEEN_WELCOME_PAGES = stringSetPreferencesKey("seen_welcome_pages")
         val AUTH_PRICING_NOTICE_SHOWN = booleanPreferencesKey("auth_pricing_notice_shown")
         val UNLOCKED_CITY_FACTS = stringSetPreferencesKey("unlocked_city_facts")
         val FOCUS_DENSITY = stringPreferencesKey("focus_density")
@@ -123,22 +136,25 @@ class UserPreferencesRepository @Inject constructor(
         preferences[Keys.ONBOARDING_COMPLETED] ?: false
     }.distinctUntilChanged()
 
-    /**
-     * 标记引导已完成
-     */
+    private fun Preferences.seenWelcomePages(): Set<String> =
+        this[Keys.SEEN_WELCOME_PAGES] ?: legacyWelcomeFlags(
+            onboardingCompleted = this[Keys.ONBOARDING_COMPLETED] == true,
+            companionsSeen = this[Keys.COMPANIONS_INTRO_SEEN] == true,
+        )
+
     suspend fun setOnboardingCompleted() {
         context.dataStore.edit { preferences ->
-            // 完整引导以同车页收尾。补权限不会经过该页。
-            if (preferences[Keys.ONBOARDING_COMPLETED] != true) {
-                preferences[Keys.COMPANIONS_INTRO_SEEN] = true
-            }
+            // 先固定逐页记录，完成引导或补权限本身不代表看过任何一页。
+            preferences[Keys.SEEN_WELCOME_PAGES] = preferences.seenWelcomePages()
             preferences[Keys.ONBOARDING_COMPLETED] = true
         }
     }
 
     /** 只记在本机，不随账号、旅程备份迁移。 */
-    suspend fun markCompanionsIntroSeen() {
-        context.dataStore.edit { it[Keys.COMPANIONS_INTRO_SEEN] = true }
+    suspend fun markWelcomePageSeen(flag: String) {
+        context.dataStore.edit { preferences ->
+            preferences[Keys.SEEN_WELCOME_PAGES] = preferences.seenWelcomePages() + flag
+        }
     }
 
     /** 登录与注册共用本机首次进入标记，不随账号、旅程备份迁移。 */
@@ -583,7 +599,7 @@ class UserPreferencesRepository @Inject constructor(
             themeMode = preferences[Keys.THEME_MODE] ?: "auto",
             onboardingCompleted = preferences[Keys.ONBOARDING_COMPLETED] ?: false,
             lastLocation = lastLocation,
-            companionsIntroSeen = preferences[Keys.COMPANIONS_INTRO_SEEN] ?: false,
+            seenWelcomePages = preferences.seenWelcomePages(),
         )
     }
 
@@ -671,7 +687,7 @@ data class StartupPreferencesSnapshot(
     val themeMode: String,
     val onboardingCompleted: Boolean,
     val lastLocation: SavedLocation?,
-    val companionsIntroSeen: Boolean = false,
+    val seenWelcomePages: Set<String> = emptySet(),
 )
 
 /**

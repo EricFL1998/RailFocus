@@ -21,8 +21,9 @@ class OnboardingTest {
 
     private var logins = 0
     private var completions = 0
+    private val shown = mutableListOf<String>()
 
-    private fun showWelcome(isLoggedIn: Boolean, companionsOnly: Boolean = false) {
+    private fun showWelcome(isLoggedIn: Boolean, pageIds: List<String> = emptyList()) {
         compose.setContent {
             RailFocusTheme {
                 OnboardingPagerFlow(
@@ -31,7 +32,8 @@ class OnboardingTest {
                     onLogin = { logins++ },
                     onRequestPermission = { error("Unexpected permission request") },
                     onComplete = { completions++ },
-                    companionsOnly = companionsOnly,
+                    pageIds = pageIds,
+                    onPageShown = { shown.add(it) },
                 )
             }
         }
@@ -47,7 +49,7 @@ class OnboardingTest {
 
     @Test
     fun returningGuestSeesOnlyTheOriginalCompanionsPage() {
-        showWelcome(isLoggedIn = false, companionsOnly = true)
+        showWelcome(isLoggedIn = false, pageIds = listOf(COMPANIONS_PAGE_ID))
         compose.onNodeWithText("这一程，有人同行").assertIsDisplayed()
         compose.onRoot().performTouchInput { swipeRight() }
         compose.onNodeWithText("账号 · 同车同步").assertIsDisplayed()
@@ -62,11 +64,32 @@ class OnboardingTest {
 
     @Test
     fun returningSignedInPassengerCanContinueFromSinglePage() {
-        showWelcome(isLoggedIn = true, companionsOnly = true)
+        showWelcome(isLoggedIn = true, pageIds = listOf(COMPANIONS_PAGE_ID))
         compose.onNodeWithText("这一程，有人同行").assertIsDisplayed()
         compose.onNodeWithText("登录").assertDoesNotExist()
         compose.onNodeWithText("开始第一段旅程").performClick()
         compose.runOnIdle { assertEquals(1, completions) }
+    }
+
+    @Test
+    fun unreadPagesUseOriginalPagerAndOnlyReportSettledPages() {
+        showWelcome(isLoggedIn = false, pageIds = listOf("location", "journal"))
+        compose.onNodeWithText("从身边的车站出发").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("location"), shown) }
+        compose.onNodeWithText("继续").performClick()
+        compose.onNodeWithText("记下走过的每一程").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("location", "journal"), shown) }
+        compose.onNodeWithText("登录").assertDoesNotExist()
+        compose.onNodeWithText("开始第一段旅程").performClick()
+        compose.runOnIdle { assertEquals(1, completions) }
+    }
+
+    @Test
+    fun welcomeFlagsAreDistinctAndStableAcrossReordering() {
+        val flags = welcomePageFlags(InstrumentationRegistry.getInstrumentation().targetContext)
+        assertEquals("welcome.e5b7acd6", flags["welcome"])
+        assertEquals("companions.789be7b3", flags[COMPANIONS_PAGE_ID])
+        assertEquals(flags.size, flags.values.toSet().size)
     }
 
     @Test

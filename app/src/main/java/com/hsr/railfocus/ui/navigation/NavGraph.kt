@@ -20,8 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
@@ -33,7 +31,7 @@ import androidx.navigation.toRoute
 
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
 import com.hsr.railfocus.ui.home.HomeScreen
-import com.hsr.railfocus.ui.onboarding.CompanionsIntro
+import com.hsr.railfocus.ui.onboarding.COMPANIONS_PAGE_ID
 import com.hsr.railfocus.ui.onboarding.OnboardingScreen
 import com.hsr.railfocus.ui.timeselection.TimeSelectionScreen
 
@@ -61,22 +59,19 @@ fun RailFocusNavGraph(
                 val route = it.toRoute<Screen.Onboarding>()
                 OnboardingScreen(
                     startAtPermissions = route.startAtPermissions,
+                    pageIds = route.pageIds,
+                    initialPageId = startDestinationViewModel.initialWelcomePage.takeIf { route.pageIds.isEmpty() },
+                    onPageShown = startDestinationViewModel::onWelcomePageShown,
                     onLogin = { navController.navigate(Screen.Auth) { launchSingleTop = true } },
                     onComplete = {
-                        navController.navigate(Screen.Home) {
-                            popUpTo<Screen.Onboarding> { inclusive = true }
+                        if (route.pageIds.isNotEmpty()) {
+                            navController.popBackStack()
+                        } else {
+                            navController.navigate(Screen.Home) {
+                                popUpTo<Screen.Onboarding> { inclusive = true }
+                            }
                         }
-                    }
-                )
-            }
-
-            composable<Screen.CompanionsIntro> {
-                LifecycleEventEffect(Lifecycle.Event.ON_START) {
-                    startDestinationViewModel.onCompanionsIntroShown()
-                }
-                CompanionsIntro(
-                    onLogin = { navController.navigate(Screen.Auth) { launchSingleTop = true } },
-                    onComplete = { navController.popBackStack() },
+                    },
                 )
             }
 
@@ -90,11 +85,11 @@ fun RailFocusNavGraph(
                     if (initialState.destination.isSlidePage()) pagePopEnter() else null
                 },
             ) {
-                val offerIntro by startDestinationViewModel.offerCompanionsIntro.collectAsStateWithLifecycle()
+                val pendingPages by startDestinationViewModel.pendingWelcomePages.collectAsStateWithLifecycle()
                 HomeScreen(
-                    offerCompanionsIntro = offerIntro,
-                    onShowCompanionsIntro = {
-                        navController.navigate(Screen.CompanionsIntro) { launchSingleTop = true }
+                    offerWelcome = pendingPages.isNotEmpty(),
+                    onShowWelcome = {
+                        navController.navigate(Screen.Onboarding(pageIds = pendingPages)) { launchSingleTop = true }
                     },
                     onSettingsClick = { navController.navigate(Screen.Settings) },
                     onFocusTypeSettingsClick = { navController.navigate(Screen.FocusTypeSettings) },
@@ -156,8 +151,10 @@ fun RailFocusNavGraph(
                     onNavigateToFocusTypeSettings = { navController.navigate(Screen.FocusTypeSettings) },
                     onNavigateToAuth = { navController.navigate(Screen.Auth) },
                     onNavigateToAccountSettings = { navController.navigate(Screen.AccountSettings) },
-                    onShowCompanionsIntro = {
-                        navController.navigate(Screen.CompanionsIntro) { launchSingleTop = true }
+                    onShowWelcome = {
+                        navController.navigate(Screen.Onboarding(pageIds = listOf(COMPANIONS_PAGE_ID))) {
+                            launchSingleTop = true
+                        }
                     },
                 )
             }
@@ -196,14 +193,7 @@ fun RailFocusNavGraph(
             ) {
                 com.hsr.railfocus.ui.account.AuthScreen(
                     onBack = { navController.popBackStack() },
-                    onAuthSuccess = {
-                        // 取消登录时保留同车欢迎页，登录成功后再一起出栈。
-                        if (navController.previousBackStackEntry?.destination?.hasRoute<Screen.CompanionsIntro>() == true) {
-                            navController.popBackStack<Screen.CompanionsIntro>(inclusive = true)
-                        } else {
-                            navController.popBackStack()
-                        }
-                    },
+                    onAuthSuccess = { navController.popBackStack() },
                 )
             }
 

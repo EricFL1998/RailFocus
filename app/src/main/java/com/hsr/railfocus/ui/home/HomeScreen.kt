@@ -95,8 +95,8 @@ fun HomeScreen(
     onFocusTypeSettingsClick: () -> Unit = {},
     onAnnualSummaryClick: () -> Unit = {},
     onAccountClick: (isLoggedIn: Boolean) -> Unit = {},
-    offerCompanionsIntro: Boolean = false,
-    onShowCompanionsIntro: () -> Unit = {},
+    offerWelcome: Boolean = false,
+    onShowWelcome: () -> Unit = {},
     initialSavedLocation: com.hsr.railfocus.data.preferences.SavedLocation? = null,
     isSplashReady: Boolean = true,
     onMapRendered: () -> Unit = {},
@@ -132,10 +132,10 @@ fun HomeScreen(
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val homeResumed = lifecycleState == Lifecycle.State.RESUMED
     // 等恢复检查和开屏结束。通知唤起的旅程、到站车票及其他页面优先。
-    val openCompanionsIntro = offerCompanionsIntro && startedIdle && homeResumed && isSplashReady &&
+    val openWelcome = offerWelcome && startedIdle && homeResumed && isSplashReady &&
         phase == HomePhase.None && !focusUiState.isRestored && !focusUiState.isCompleted
-    LaunchedEffect(openCompanionsIntro) {
-        if (openCompanionsIntro) onShowCompanionsIntro()
+    LaunchedEffect(openWelcome) {
+        if (openWelcome) onShowWelcome()
     }
     // 抽屉收起时地图已在运动，等抽屉自身的退场结束再移除它。
     var closingData by remember { mutableStateOf(false) }
@@ -609,7 +609,7 @@ fun HomeScreen(
             val pendingUpdate by viewModel.pendingUpdate.collectAsStateWithLifecycle()
             var dismissedUpdateVersion by remember { mutableStateOf<String?>(null) }
             pendingUpdate?.let { updateInfo ->
-                if (homeResumed && !offerCompanionsIntro && dismissedUpdateVersion != updateInfo.version) {
+                if (homeResumed && !offerWelcome && dismissedUpdateVersion != updateInfo.version) {
                     UpdateAvailableDialog(
                         info = updateInfo,
                         onDismissed = {

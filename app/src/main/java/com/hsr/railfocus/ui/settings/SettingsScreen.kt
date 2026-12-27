@@ -68,7 +68,7 @@ fun SettingsScreen(
     onNavigateToFocusTypeSettings: (() -> Unit)? = null,
     onNavigateToAuth: (() -> Unit)? = null,
     onNavigateToAccountSettings: (() -> Unit)? = null,
-    onShowCompanionsIntro: () -> Unit,
+    onShowWelcome: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -320,7 +320,7 @@ fun SettingsScreen(
                 isLoggedIn = authState is AuthState.LoggedIn,
                 enabled = passengerSyncEnabled,
                 onToggle = viewModel::setPassengerSyncEnabled,
-                onShowWelcome = onShowCompanionsIntro,
+                onShowWelcome = onShowWelcome,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 

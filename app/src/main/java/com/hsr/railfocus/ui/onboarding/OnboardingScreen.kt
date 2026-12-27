@@ -1,5 +1,6 @@
 package com.hsr.railfocus.ui.onboarding
 
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -62,7 +63,9 @@ import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.PermissionPriority
@@ -93,14 +96,19 @@ private enum class OnboardingTone {
 }
 
 private data class OnboardingStep(
+    // 使用稳定标识，调整顺序无需改动。纯插画改版若需重新展示，可更新该页标识。
+    val id: String,
     val heroKind: OnboardingHeroKind,
     val tone: OnboardingTone,
     val icon: ImageVector? = null,
     @param:StringRes val tagRes: Int,
     @param:StringRes val titleRes: Int,
     @param:StringRes val descRes: Int,
+    @param:StringRes val guestHintRes: Int? = null,
     val permissions: List<PermissionType> = emptyList(),
 )
+
+internal const val COMPANIONS_PAGE_ID = "companions"
 
 /**
  * 渐进式故事引导步骤：每介绍一项核心特色功能，随即就地询问与该功能强关联的权限，
@@ -108,6 +116,7 @@ private data class OnboardingStep(
  */
 private val ONBOARDING_STEPS = listOf(
     OnboardingStep(
+        id = "welcome",
         heroKind = OnboardingHeroKind.WELCOME,
         tone = OnboardingTone.PRIMARY,
         icon = Icons.Default.Train,
@@ -117,6 +126,7 @@ private val ONBOARDING_STEPS = listOf(
         permissions = emptyList(),
     ),
     OnboardingStep(
+        id = "location",
         heroKind = OnboardingHeroKind.LOCATION,
         tone = OnboardingTone.SECONDARY,
         icon = Icons.Default.Route,
@@ -126,6 +136,7 @@ private val ONBOARDING_STEPS = listOf(
         permissions = listOf(PermissionType.LOCATION),
     ),
     OnboardingStep(
+        id = "journey",
         heroKind = OnboardingHeroKind.JOURNEY,
         tone = OnboardingTone.PRIMARY,
         icon = Icons.Default.Timer,
@@ -138,6 +149,7 @@ private val ONBOARDING_STEPS = listOf(
         ),
     ),
     OnboardingStep(
+        id = "focus_guard",
         heroKind = OnboardingHeroKind.FOCUS_GUARD,
         tone = OnboardingTone.TERTIARY,
         icon = Icons.Default.DoNotDisturbOn,
@@ -150,6 +162,7 @@ private val ONBOARDING_STEPS = listOf(
         ),
     ),
     OnboardingStep(
+        id = "journal",
         heroKind = OnboardingHeroKind.JOURNAL,
         tone = OnboardingTone.SECONDARY,
         icon = Icons.Default.AutoAwesome,
@@ -159,31 +172,21 @@ private val ONBOARDING_STEPS = listOf(
         permissions = listOf(PermissionType.RECORD_AUDIO),
     ),
     OnboardingStep(
+        id = COMPANIONS_PAGE_ID,
         heroKind = OnboardingHeroKind.COMPANIONS,
         tone = OnboardingTone.PRIMARY,
         tagRes = R.string.onboarding_companions_tag,
         titleRes = R.string.onboarding_companions_title,
         descRes = R.string.onboarding_companions_desc,
+        guestHintRes = R.string.onboarding_companions_hint,
     ),
 )
 
-private val COMPANIONS_ONLY = ONBOARDING_STEPS.filter { it.heroKind == OnboardingHeroKind.COMPANIONS }
-
-@Composable
-internal fun CompanionsIntro(
-    onLogin: () -> Unit,
-    onComplete: () -> Unit,
-    viewModel: OnboardingViewModel = hiltViewModel(),
-) {
-    val authState by viewModel.authState.collectAsStateWithLifecycle()
-    OnboardingPagerFlow(
-        overview = PermissionsOverview.from(emptyList()),
-        isLoggedIn = authState is AuthState.LoggedIn,
-        onLogin = onLogin,
-        onRequestPermission = {},
-        onComplete = onComplete,
-        companionsOnly = true,
-    )
+/** 与页码、构建产生的资源编号和登录状态无关。改文案时只更新对应页的标记。 */
+internal fun welcomePageFlags(context: Context): Map<String, String> = ONBOARDING_STEPS.associate { step ->
+    val copy = listOfNotNull(step.tagRes, step.titleRes, step.descRes, step.guestHintRes)
+        .joinToString("|") { context.getString(it).filterNot(Char::isWhitespace) }
+    step.id to "${step.id}.${copy.hashCode().toUInt().toString(16)}"
 }
 
 @Composable
@@ -191,16 +194,24 @@ fun OnboardingScreen(
     startAtPermissions: Boolean,
     onLogin: () -> Unit,
     onComplete: () -> Unit,
+    onPageShown: (String) -> Unit,
+    pageIds: List<String> = emptyList(),
+    initialPageId: String? = null,
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingLogin by rememberSaveable { mutableStateOf(false) }
+    val reviewingPages = pageIds.isNotEmpty()
 
     // 仅从登录页成功返回时自动结束引导，取消登录或从系统设置返回则保留当前页。
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        viewModel.checkPermissions(returningFromLogin = pendingLogin)
+        if (!reviewingPages) {
+            viewModel.checkPermissions(returningFromLogin = pendingLogin)
+        } else if (pendingLogin && viewModel.authState.value is AuthState.LoggedIn) {
+            onComplete()
+        }
         pendingLogin = false
     }
 
@@ -284,14 +295,17 @@ fun OnboardingScreen(
                 )
             } else {
                 OnboardingPagerFlow(
-                    overview = state.overview,
+                    overview = if (reviewingPages) PermissionsOverview.from(emptyList()) else state.overview,
                     isLoggedIn = authState is AuthState.LoggedIn,
                     onLogin = {
                         pendingLogin = true
                         onLogin()
                     },
                     onRequestPermission = requestPermission,
-                    onComplete = { viewModel.completeOnboarding() },
+                    onComplete = if (reviewingPages) onComplete else viewModel::completeOnboarding,
+                    pageIds = pageIds,
+                    initialPageId = initialPageId,
+                    onPageShown = onPageShown,
                 )
             }
         }
@@ -328,18 +342,35 @@ internal fun OnboardingPagerFlow(
     onLogin: () -> Unit,
     onRequestPermission: (PermissionType) -> Unit,
     onComplete: () -> Unit,
-    companionsOnly: Boolean = false,
+    onPageShown: (String) -> Unit,
+    pageIds: List<String> = emptyList(),
+    initialPageId: String? = null,
 ) {
-    val steps = if (companionsOnly) COMPANIONS_ONLY else ONBOARDING_STEPS
+    val steps = remember(pageIds) {
+        if (pageIds.isEmpty()) ONBOARDING_STEPS else ONBOARDING_STEPS.filter { it.id in pageIds }
+    }
+    if (steps.isEmpty()) {
+        // 恢复旧版本保存的导航栈时，原先的页面可能已下线。
+        LaunchedEffect(Unit) { onComplete() }
+        return
+    }
     val pageCount = steps.size
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { pageCount })
+    val pagerState = rememberPagerState(
+        initialPage = steps.indexOfFirst { it.id == initialPageId }.coerceAtLeast(0),
+        pageCount = { pageCount },
+    )
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    if (lifecycleState == Lifecycle.State.RESUMED && !pagerState.isScrollInProgress) {
+        val visiblePage = steps.getOrNull(pagerState.settledPage)
+        LaunchedEffect(visiblePage) { visiblePage?.let { onPageShown(it.id) } }
+    }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val permissionMap = remember(overview.permissions) {
         overview.permissions.associateBy { it.type }
     }
 
-    val currentStep = steps[pagerState.currentPage]
+    val currentStep = steps[pagerState.currentPage.coerceIn(steps.indices)]
     val targetGlowColor = when (currentStep.tone) {
         OnboardingTone.PRIMARY -> MaterialTheme.colorScheme.primaryContainer
         OnboardingTone.SECONDARY -> MaterialTheme.colorScheme.secondaryContainer
@@ -430,6 +461,7 @@ internal fun OnboardingPagerFlow(
             // 慢拖约四分之一屏即可翻页，仍由 Pager 区分横滑和页内上下滚动。
             HorizontalPager(
                 state = pagerState,
+                key = { steps[it].id },
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 flingBehavior = PagerDefaults.flingBehavior(
                     state = pagerState,
@@ -464,7 +496,7 @@ internal fun OnboardingPagerFlow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isLastPage && !isLoggedIn && missingRequiredOverall.isEmpty()) {
+                if (isLastPage && currentStep.id == COMPANIONS_PAGE_ID && !isLoggedIn && missingRequiredOverall.isEmpty()) {
                     FilledTonalButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -510,7 +542,7 @@ internal fun OnboardingPagerFlow(
                 }
 
                 val ctaLabel = when {
-                    isFirstPage && !isLastPage -> stringResource(R.string.onboarding_welcome_cta)
+                    currentStep.heroKind == OnboardingHeroKind.WELCOME && !isLastPage -> stringResource(R.string.onboarding_welcome_cta)
                     primaryPermissionToRequest != null -> {
                         if (isLastPage) {
                             stringResource(R.string.onboarding_grant_required)
@@ -686,10 +718,10 @@ private fun OnboardingStepPage(
             }
         }
 
-        if (step.heroKind == OnboardingHeroKind.COMPANIONS && !isLoggedIn && permissionStates.isEmpty()) {
+        if (step.guestHintRes != null && !isLoggedIn && permissionStates.isEmpty()) {
             Spacer(Modifier.height(16.dp))
             Text(
-                text = stringResource(R.string.onboarding_companions_hint),
+                text = stringResource(step.guestHintRes),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

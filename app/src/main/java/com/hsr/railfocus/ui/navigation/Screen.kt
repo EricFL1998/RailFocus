@@ -7,13 +7,13 @@ import kotlinx.serialization.Serializable
  */
 sealed interface Screen {
     @Serializable
-    data class Onboarding(val startAtPermissions: Boolean = false) : Screen
+    data class Onboarding(
+        val startAtPermissions: Boolean = false,
+        val pageIds: List<String> = emptyList(),
+    ) : Screen
 
     @Serializable
     data object Home : Screen
-
-    @Serializable
-    data object CompanionsIntro : Screen
 
     @Serializable
     data object TimeSelection : Screen
