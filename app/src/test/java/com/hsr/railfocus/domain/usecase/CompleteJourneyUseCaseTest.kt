@@ -1,12 +1,16 @@
 package com.hsr.railfocus.domain.usecase
 
-import com.hsr.railfocus.data.repository.JourneyRepository
 import com.hsr.railfocus.domain.model.JourneyRecord
 import com.hsr.railfocus.domain.model.JourneyStatus
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
+import com.hsr.railfocus.domain.repository.JourneyStore
+import com.hsr.railfocus.domain.service.DestinationCalculator
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Before
@@ -14,13 +18,14 @@ import org.junit.Test
 
 class CompleteJourneyUseCaseTest {
 
-    private lateinit var journeyRepository: JourneyRepository
+    private lateinit var journeyRepository: JourneyStore
+    private val destinations = mockk<DestinationCalculator>(relaxUnitFun = true)
     private lateinit var completeJourneyUseCase: CompleteJourneyUseCase
 
     @Before
     fun setup() {
         journeyRepository = mockk()
-        completeJourneyUseCase = CompleteJourneyUseCase(journeyRepository)
+        completeJourneyUseCase = CompleteJourneyUseCase(journeyRepository, destinations)
     }
 
     private fun createDummyRecord(id: String, status: JourneyStatus, completedAt: Long? = null): JourneyRecord {
@@ -42,7 +47,6 @@ class CompleteJourneyUseCaseTest {
     @Test
     fun testCompleteActiveJourney_succeedsAndReturnsUpdatedRecord() = runTest {
         val journeyId = "j_123"
-        val active = createDummyRecord(journeyId, JourneyStatus.ACTIVE)
         val completed = createDummyRecord(journeyId, JourneyStatus.COMPLETED, 2000L)
 
         coEvery { journeyRepository.completeJourney(journeyId, 210, 0, null) } returns true
@@ -51,6 +55,7 @@ class CompleteJourneyUseCaseTest {
         val result = completeJourneyUseCase(journeyId, 210, 0, null)
         assertNotNull(result)
         assertEquals(JourneyStatus.COMPLETED, result!!.status)
+        verify(exactly = 1) { destinations.clearCache() }
     }
 
     @Test
@@ -60,5 +65,25 @@ class CompleteJourneyUseCaseTest {
 
         val result = completeJourneyUseCase(journeyId, 210, 0, null)
         assertNull("已完成的旅程再次结算时必须返回 null，杜绝翻倍计入", result)
+        verify(exactly = 0) { destinations.clearCache() }
+        coVerify(exactly = 0) { journeyRepository.getJourneyById(any()) }
+    }
+
+    @Test
+    fun justGoInvalidatesVisitedStationsEvenIfTicketCannotBeReadBack() = runTest {
+        val record = createDummyRecord("trip", JourneyStatus.COMPLETED, 2000L)
+        coEvery {
+            journeyRepository.completeJustGoJourney("trip", record.endStation, record.path, 210, 2000L, 1, "GOLD")
+        } returns true
+        coEvery { journeyRepository.getJourneyById("trip") } returns null
+
+        assertNull(completeJourneyUseCase.completeJustGo("trip", record.endStation, record.path, 210, 2000L, 1, "GOLD"))
+        verify(exactly = 1) { destinations.clearCache() }
+    }
+
+    @Test(expected = CancellationException::class)
+    fun completionPropagatesCallerCancellation() = runTest {
+        coEvery { journeyRepository.completeJourney("trip", 15) } throws CancellationException()
+        completeJourneyUseCase("trip", 15)
     }
 }

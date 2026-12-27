@@ -4,14 +4,16 @@ import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.model.journey.JourneyProgressTracker
 import com.hsr.railfocus.domain.model.journey.StationArrivalDetector
+import com.hsr.railfocus.domain.model.journey.TrainSpeedModel
 import com.hsr.railfocus.domain.model.WeatherInfo
 import com.hsr.railfocus.data.repository.WeatherRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -179,6 +181,106 @@ class JourneyTimerServiceTest {
             collectJob.cancel()
             serviceWithTracker.stop()
         }
+    }
+
+    @Test
+    fun justGoRestorePublishesOneRouteAndSkipsPastEventsAtArrival() = runTest {
+        val path = justGoPath()
+        val arrival = 120 + TrainSpeedModel.dwellMinutesFor("B") * 60
+        val dwell = TrainSpeedModel.dwellMinutesFor("C") * 60
+        val routes = mutableListOf<PathResult>()
+        val events = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            timerService.livePath.filterNotNull().collect { routes.add(it) }
+        }
+        backgroundScope.launch { timerService.stationArrival.collect { events.add("+${it.id}") } }
+        backgroundScope.launch { timerService.stationDeparture.collect { events.add("-${it.id}") } }
+        runCurrent()
+
+        timerService.restoreOpenEnded(path, arrival, backgroundScope)
+        assertEquals(listOf(path), routes)
+        assertEquals(path.edges.size, timerService.liveSegmentGeometries.value.size)
+        assertEquals(listOf("B", "C"), timerService.reachedStations.value.map { it.id })
+        runCurrent()
+        assertTrue(events.isEmpty())
+        assertEquals(dwell, timerService.getRemainingSeconds())
+        assertEquals(arrival + dwell, timerService.progress.value?.dwellUntilElapsedSec)
+
+        currentTime += dwell * 1000L
+        advanceTimeBy(1001)
+        assertEquals(listOf("-C"), events)
+        assertEquals(60, timerService.getRemainingSeconds())
+        assertEquals(arrival + dwell, timerService.progress.value?.legStartElapsedSec)
+        assertEquals("D", timerService.progress.value?.nextStation?.id)
+
+        // 检查点恰在发车时，恢复后也不能重播该站发车广播。
+        timerService.restoreOpenEnded(path, arrival + dwell, backgroundScope)
+        runCurrent()
+        assertEquals(listOf("-C"), events)
+        assertEquals("D", timerService.progress.value?.nextStation?.id)
+        timerService.stop()
+    }
+
+    @Test
+    fun justGoWakeupProcessesMissedStopsOnceInOrderAndTruncatesTicket() = runTest {
+        val path = justGoPath()
+        val events = mutableListOf<String>()
+        backgroundScope.launch { timerService.stationArrival.collect { events.add("+${it.id}") } }
+        backgroundScope.launch { timerService.stationDeparture.collect { events.add("-${it.id}") } }
+        timerService.restoreOpenEnded(path, 0, backgroundScope)
+        runCurrent()
+
+        val elapsed = 150 + (TrainSpeedModel.dwellMinutesFor("B") + TrainSpeedModel.dwellMinutesFor("C")) * 60
+        currentTime += elapsed * 1000L
+        advanceTimeBy(1001)
+        assertEquals(listOf("+B", "-B", "+C", "-C"), events)
+        assertEquals(30, timerService.getRemainingSeconds())
+        val progress = requireNotNull(timerService.progress.value)
+        assertEquals(30f, progress.distanceTraveled, 0.001f)
+        assertEquals(36f, progress.totalDistance, 0.001f)
+        assertEquals(path.path.take(3), progress.completedStations)
+
+        timerService.bindScope(backgroundScope)
+        runCurrent()
+        assertEquals(listOf("+B", "-B", "+C", "-C"), events)
+        val ticket = requireNotNull(timerService.completeOpenEnded())
+        assertEquals(path.path.take(3), ticket.completedPath.path)
+        assertEquals(path.edges.take(2), ticket.completedPath.edges)
+        assertEquals(24.0, ticket.completedPath.totalDistanceKm, 0.001)
+        assertEquals(elapsed, ticket.elapsedSeconds)
+        timerService.stop()
+    }
+
+    @Test
+    fun justGoRestoresPastLastDwellWithoutInventingAnotherLeg() = runTest {
+        val edge = justGoPath().edges.first().copy(durationMin = 0, distanceKm = 0.0)
+        val path = PathResult(listOf(edge.from, edge.to), 0, 0.0, listOf(edge))
+        val elapsed = 60 + TrainSpeedModel.dwellMinutesFor(edge.to.id) * 60
+        timerService.restoreOpenEnded(path, elapsed, backgroundScope)
+        runCurrent()
+
+        val progress = requireNotNull(timerService.progress.value)
+        assertTrue(progress.isDwelling)
+        assertNull(progress.nextStation)
+        assertNull(progress.dwellUntilElapsedSec)
+        assertEquals(1f, progress.distanceTraveled, 0f)
+        assertEquals(0, timerService.getRemainingSeconds())
+        val ticket = requireNotNull(timerService.completeOpenEnded())
+        assertEquals(edge.to, ticket.endStation)
+        assertEquals(0.0, ticket.completedPath.totalDistanceKm, 0.0)
+        timerService.stop()
+    }
+
+    private fun justGoPath(): PathResult {
+        val stations = listOf("A", "B", "C", "D").mapIndexed { index, id ->
+            Station(id = id, lat = 31.0, lng = 118.0 + index * 0.1)
+        }
+        return PathResult(
+            path = stations,
+            totalDurationMin = 3,
+            totalDistanceKm = 36.0,
+            edges = stations.zipWithNext { from, to -> PathResult.PathEdge(from, to, 1, "测试线", 12.0) },
+        )
     }
 
     @Test

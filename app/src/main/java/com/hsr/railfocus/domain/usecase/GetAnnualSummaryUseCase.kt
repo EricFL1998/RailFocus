@@ -1,11 +1,11 @@
 package com.hsr.railfocus.domain.usecase
 
 import com.hsr.railfocus.data.repository.JournalRepository
-import com.hsr.railfocus.data.repository.JourneyRepository
 import com.hsr.railfocus.domain.model.AnnualSummary
 import com.hsr.railfocus.domain.model.AnnualSummaryWindow
 import com.hsr.railfocus.domain.model.JourneyJournal
 import com.hsr.railfocus.domain.model.JourneyRecord
+import com.hsr.railfocus.domain.repository.JourneyStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -16,7 +16,7 @@ import java.time.ZoneId
 import javax.inject.Inject
 
 class GetAnnualSummaryUseCase @Inject constructor(
-    private val journeyRepository: JourneyRepository,
+    private val journeyRepository: JourneyStore,
     private val journalRepository: JournalRepository,
 ) {
     operator fun invoke(

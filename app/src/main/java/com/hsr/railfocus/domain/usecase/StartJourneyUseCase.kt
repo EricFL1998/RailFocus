@@ -1,14 +1,17 @@
 package com.hsr.railfocus.domain.usecase
 
-import com.hsr.railfocus.data.repository.JourneyRepository
 import com.hsr.railfocus.domain.model.JourneyRecord
+import com.hsr.railfocus.domain.model.JourneyStatus
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
+import com.hsr.railfocus.domain.repository.JourneyStore
+import com.hsr.railfocus.domain.service.DestinationCalculator
 import java.util.UUID
 import javax.inject.Inject
 
 class StartJourneyUseCase @Inject constructor(
-    private val journeyRepository: JourneyRepository,
+    private val journeyRepository: JourneyStore,
+    private val destinations: DestinationCalculator,
 ) {
     suspend operator fun invoke(
         startStation: Station,
@@ -16,7 +19,7 @@ class StartJourneyUseCase @Inject constructor(
         path: PathResult,
         plannedDurationMin: Int,
         actualDurationMin: Int,
-        status: com.hsr.railfocus.domain.model.JourneyStatus = com.hsr.railfocus.domain.model.JourneyStatus.COMPLETED,
+        status: JourneyStatus = JourneyStatus.COMPLETED,
         focusType: String? = null,
         seatNumber: String? = null,
         carriageNumber: String? = null,
@@ -25,7 +28,7 @@ class StartJourneyUseCase @Inject constructor(
         earnedTier: String? = null,
     ): JourneyRecord {
         val createdAt = System.currentTimeMillis()
-        val actualCompletedAt = completedAt ?: if (status == com.hsr.railfocus.domain.model.JourneyStatus.COMPLETED) {
+        val actualCompletedAt = completedAt ?: if (status == JourneyStatus.COMPLETED) {
             // 兼容：如果未传完成时间，按实际专注时长推算
             createdAt + (actualDurationMin * 60 * 1000L)
         } else null
@@ -46,6 +49,7 @@ class StartJourneyUseCase @Inject constructor(
             earnedTier = earnedTier,
         )
         journeyRepository.saveJourney(record)
+        if (status == JourneyStatus.COMPLETED) destinations.clearCache()
         return record
     }
 }

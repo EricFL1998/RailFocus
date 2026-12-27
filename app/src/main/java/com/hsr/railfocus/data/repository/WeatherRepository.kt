@@ -4,12 +4,15 @@ import com.hsr.railfocus.data.local.dataaccess.WeatherDataAccess
 import com.hsr.railfocus.data.local.entity.WeatherCacheEntity
 import com.hsr.railfocus.data.remote.weather.XiaomiWeatherApi
 import com.hsr.railfocus.domain.model.WeatherInfo
+import com.hsr.railfocus.domain.repository.WeatherSource
 import com.hsr.railfocus.util.GeoGrid
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -31,7 +34,7 @@ import kotlinx.coroutines.sync.withPermit
 class WeatherRepository @Inject constructor(
     private val api: XiaomiWeatherApi,
     private val weatherDataAccess: WeatherDataAccess,
-) {
+) : WeatherSource {
     companion object {
         /** 天气缓存有效期：30 分钟 */
         const val WEATHER_TTL_MS: Long = 30 * 60 * 1000L
@@ -56,13 +59,18 @@ class WeatherRepository @Inject constructor(
      * 仅读取本地缓存（内存 -> Room），绝不发起网络请求。
      * 用于冷启动弱网时的快速兜底展示（stale-while-revalidate）。
      */
-    suspend fun getCachedWeather(latitude: Double, longitude: Double): WeatherInfo? {
-        val gridKey = GeoGrid.keyOf(latitude, longitude)
-        memoryCache[gridKey]?.let { return it.toDomain() }
-        val cached = weatherDataAccess.getByGrid(gridKey) ?: return null
-        memoryCache[gridKey] = cached
-        return cached.toDomain()
+    suspend fun getCachedWeather(latitude: Double, longitude: Double): WeatherInfo? =
+        readCache(GeoGrid.keyOf(latitude, longitude))?.toDomain()
+
+    private suspend fun readCache(gridKey: String): WeatherCacheEntity? {
+        memoryCache[gridKey]?.let { return it }
+        val stored = weatherDataAccess.getByGrid(gridKey) ?: return memoryCache[gridKey]
+        // 仅读缓存的请求不等待网络锁。查库期间若刷新已完成，保留刚写入的天气。
+        return memoryCache.putIfAbsent(gridKey, stored) ?: stored
     }
+
+    private fun WeatherCacheEntity.isFresh(now: Long): Boolean =
+        now - weatherFetchedAt < WEATHER_TTL_MS
 
     /**
      * 获取指定坐标的当前天气。
@@ -72,45 +80,25 @@ class WeatherRepository @Inject constructor(
      *
      * @param forceRefresh 忽略天气缓存有效期强制刷新（归属地仍按 7 天有效期复用）
      */
-    suspend fun getWeather(
+    override suspend fun getWeather(
         latitude: Double,
         longitude: Double,
-        forceRefresh: Boolean = false,
+        forceRefresh: Boolean,
     ): WeatherInfo? {
         val gridKey = GeoGrid.keyOf(latitude, longitude)
-        val now = nowProvider()
-
         if (!forceRefresh) {
-            memoryCache[gridKey]?.let { mem ->
-                if (now - mem.weatherFetchedAt < WEATHER_TTL_MS) {
-                    return mem.toDomain()
-                }
-            }
-        }
-
-        val cached = weatherDataAccess.getByGrid(gridKey)?.also { memoryCache[gridKey] = it }
-        if (!forceRefresh && cached != null && now - cached.weatherFetchedAt < WEATHER_TTL_MS) {
-            return cached.toDomain()
+            memoryCache[gridKey]?.takeIf { it.isFresh(nowProvider()) }?.let { return it.toDomain() }
         }
 
         val mutex = gridLocks.getOrPut(gridKey) { Mutex() }
         return mutex.withLock {
-            // 双重检查：等待锁期间可能已有其他协程刷新过（例如启动期预取刚刚落库）
-            val recheckNow = nowProvider()
-            if (!forceRefresh) {
-                memoryCache[gridKey]?.let { mem ->
-                    if (recheckNow - mem.weatherFetchedAt < WEATHER_TTL_MS) {
-                        return@withLock mem.toDomain()
-                    }
-                }
+            // 等锁期间，其他请求可能已经完成刷新。只在内存未命中时查询一次 Room。
+            val cached = readCache(gridKey)
+            val now = nowProvider()
+            if (!forceRefresh && cached != null && cached.isFresh(now)) {
+                return@withLock cached.toDomain()
             }
-            val recheck = weatherDataAccess.getByGrid(gridKey)?.also { memoryCache[gridKey] = it }
-            if (!forceRefresh && recheck != null &&
-                recheckNow - recheck.weatherFetchedAt < WEATHER_TTL_MS
-            ) {
-                return@withLock recheck.toDomain()
-            }
-            refreshLocked(gridKey, latitude, longitude, recheck, recheckNow)
+            refreshLocked(gridKey, latitude, longitude, cached, now)
         }
     }
 
@@ -118,25 +106,25 @@ class WeatherRepository @Inject constructor(
      * 后台批量预取多个地点的天气（供目的地列表、旅程沿途车站使用）。
      *
      * 按网格去重、跳过缓存仍新鲜的网格，最多 [PREFETCH_CONCURRENCY] 路并发；
-     * 单个地点失败不影响其他地点，也不抛出异常。
+     * 单个地点的读写或网络异常不影响其他地点，取消则终止整批预取。
      */
     suspend fun prefetch(points: List<Pair<Double, Double>>) {
-        val now = nowProvider()
-        val targets = points
-            .distinctBy { GeoGrid.keyOf(it.first, it.second) }
-            .filter { (lat, lon) ->
-                val cached = weatherDataAccess.getByGrid(GeoGrid.keyOf(lat, lon))
-                cached == null || now - cached.weatherFetchedAt >= WEATHER_TTL_MS
-            }
+        val targets = points.distinctBy { (lat, lon) -> GeoGrid.keyOf(lat, lon) }
         val semaphore = Semaphore(PREFETCH_CONCURRENCY)
-        supervisorScope {
+        coroutineScope {
             targets.map { (lat, lon) ->
-                launch {
+                async<Unit> {
                     semaphore.withPermit {
-                        runCatching { getWeather(lat, lon) }
+                        try {
+                            getWeather(lat, lon)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // 后台预取失败时，该网格仍可在列车到达时按需重试。
+                        }
                     }
                 }
-            }.forEach { it.join() }
+            }.awaitAll()
         }
     }
 

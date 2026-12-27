@@ -4,11 +4,11 @@ import android.os.SystemClock
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.model.WeatherInfo
-import com.hsr.railfocus.data.repository.WeatherRepository
 import com.hsr.railfocus.domain.model.journey.JourneyProgress
 import com.hsr.railfocus.domain.model.journey.JourneyProgressTracker
 import com.hsr.railfocus.domain.model.journey.StationArrivalDetector
 import com.hsr.railfocus.domain.model.journey.TrainSpeedModel
+import com.hsr.railfocus.domain.repository.WeatherSource
 import com.hsr.railfocus.util.GeoPoint
 import com.hsr.railfocus.util.TrackPolyline
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +37,7 @@ class JourneyTimerService @Inject constructor(
     private val progressTracker: JourneyProgressTracker,
     private val arrivalDetector: StationArrivalDetector,
     private val cityTransitionTracker: CityTransitionTracker? = null,
-    private val weatherRepository: WeatherRepository? = null,
+    private val weatherRepository: WeatherSource? = null,
     private val weatherManager: WeatherManager? = null,
     private val justGoRoutePlanner: JustGoRoutePlanner? = null,
 ) {
@@ -115,10 +115,8 @@ class JourneyTimerService @Inject constructor(
     private var openEndedSavedElapsedSeconds: Int = 0
     private val openEndedSpeedModel = TrainSpeedModel()
     private val openEndedStations = mutableListOf<Station>()
-    private val openEndedEdges = mutableListOf<PathResult.PathEdge>()
+    private var openEndedTimeline = JustGoTimeline()
     private val openEndedGeometries = mutableListOf<List<GeoPoint>>()
-    private val openEndedLegDurationsSec = mutableListOf<Int>()
-    private val openEndedDwellDurationsSec = mutableListOf<Int>()
     private var openEndedHistoricalVisited: Set<String> = emptySet()
     private val openEndedSessionVisited = LinkedHashSet<String>()
     private var openEndedEmittedArrivalCount: Int = 0
@@ -281,7 +279,7 @@ class JourneyTimerService @Inject constructor(
             publishOpenEndedPath()
         }
 
-        val initialRemaining = openEndedLegDurationsSec.firstOrNull() ?: 0
+        val initialRemaining = openEndedTimeline.legs.firstOrNull()?.durationSec ?: 0
         savedRemainingSeconds = initialRemaining
         _state.value = TimerState.Running(
             remainingSeconds = initialRemaining,
@@ -290,8 +288,8 @@ class JourneyTimerService @Inject constructor(
             isOpenEnded = true,
         )
 
-        if (openEndedEdges.isNotEmpty()) {
-            val firstEdge = openEndedEdges.first()
+        if (initialLeg != null) {
+            val firstEdge = initialLeg.edge
             _progress.value = JourneyProgress(
                 currentSegmentIndex = 0,
                 progressInSegment = 0f,
@@ -354,32 +352,17 @@ class JourneyTimerService @Inject constructor(
                 GeoPoint(edge.from.lat, edge.from.lng),
                 GeoPoint(edge.to.lat, edge.to.lng),
             )
-            appendOpenEndedLeg(JustGoRoutePlanner.PlannedLeg(edge = edge, geometry = geom))
+            appendOpenEndedLeg(JustGoRoutePlanner.PlannedLeg(edge = edge, geometry = geom), publish = false)
         }
         publishOpenEndedPath()
 
         // 预先对齐已路过的到达/发车事件计数，防止恢复后重播旧站广播
-        var cursor = 0
-        var passedArrivals = 0
-        var passedDepartures = 0
-        for (i in openEndedEdges.indices) {
-            val legDur = openEndedLegDurationsSec[i]
-            if (clampedElapsed < cursor + legDur) break
-            cursor += legDur
-            passedArrivals = i + 1
-            arrivalDetector.markAsArrived(openEndedStations[i + 1].id)
-            val dwellDur = openEndedDwellDurationsSec[i]
-            if (clampedElapsed < cursor + dwellDur) break
-            cursor += dwellDur
-            passedDepartures = i + 1
-        }
-        openEndedEmittedArrivalCount = passedArrivals
-        openEndedEmittedDepartureCount = passedDepartures
-        _reachedStations.value = if (passedArrivals > 0) {
-            openEndedStations.subList(1, (passedArrivals + 1).coerceAtMost(openEndedStations.size)).toList()
-        } else {
-            emptyList()
-        }
+        val passed = openEndedTimeline.passedStops(clampedElapsed)
+        openEndedEmittedArrivalCount = passed.arrivals
+        openEndedEmittedDepartureCount = passed.departures
+        val reached = openEndedStations.subList(1, passed.arrivals + 1).toList()
+        reached.forEach { arrivalDetector.markAsArrived(it.id) }
+        _reachedStations.value = reached
 
         _state.value = TimerState.Running(
             remainingSeconds = 0,
@@ -412,7 +395,7 @@ class JourneyTimerService @Inject constructor(
         val finalElapsed = computeCurrentElapsedSeconds().coerceAtLeast(openEndedSavedElapsedSeconds)
         val finalDelay = delayMinutes
         val finalStations = openEndedStations.take(stationCount)
-        val finalEdges = openEndedEdges.take(stationCount - 1)
+        val finalEdges = openEndedTimeline.legs.subList(0, stationCount - 1).map { it.edge }
         val finalSegments = openEndedGeometries.take(stationCount - 1)
         val totalDistance = finalEdges.sumOf { it.distanceKm }
         val durationMin = (finalElapsed / 60).coerceAtLeast(1)
@@ -537,10 +520,8 @@ class JourneyTimerService @Inject constructor(
         openEndedMode = false
         openEndedSavedElapsedSeconds = 0
         openEndedStations.clear()
-        openEndedEdges.clear()
+        openEndedTimeline = JustGoTimeline()
         openEndedGeometries.clear()
-        openEndedLegDurationsSec.clear()
-        openEndedDwellDurationsSec.clear()
         openEndedHistoricalVisited = emptySet()
         openEndedSessionVisited.clear()
         openEndedEmittedArrivalCount = 0
@@ -549,30 +530,41 @@ class JourneyTimerService @Inject constructor(
         _reachedStations.value = emptyList()
     }
 
-    private fun appendOpenEndedLeg(leg: JustGoRoutePlanner.PlannedLeg) {
+    private fun appendOpenEndedLeg(leg: JustGoRoutePlanner.PlannedLeg, publish: Boolean = true) {
         openEndedStations.add(leg.edge.to)
-        openEndedEdges.add(leg.edge)
+        openEndedTimeline.append(leg.edge)
         openEndedGeometries.add(leg.geometry)
-        openEndedLegDurationsSec.add((leg.edge.durationMin * 60).coerceAtLeast(60))
-        openEndedDwellDurationsSec.add((TrainSpeedModel.dwellMinutesFor(leg.edge.to.id) * 60).coerceAtLeast(60))
         openEndedSessionVisited.add(leg.edge.to.id)
-        publishOpenEndedPath()
+        if (publish) publishOpenEndedPath()
     }
 
     private fun publishOpenEndedPath() {
-        val totalDistance = openEndedEdges.sumOf { it.distanceKm }
-        val totalMin = openEndedEdges.sumOf { it.durationMin }
+        val edges = openEndedTimeline.legs.map { it.edge }
         val path = PathResult(
             path = openEndedStations.toList(),
-            totalDistanceKm = totalDistance,
-            totalDurationMin = totalMin,
-            edges = openEndedEdges.toList(),
+            totalDistanceKm = edges.sumOf { it.distanceKm },
+            totalDurationMin = edges.sumOf { it.durationMin },
+            edges = edges,
         )
         currentPath = path
         _livePath.value = path
         val geoms = openEndedGeometries.toList()
         _liveSegmentGeometries.value = geoms
-        currentSegmentTracks = geoms.map { TrackPolyline(it) }
+        currentSegmentTracks = geoms.mapIndexed { index, points ->
+            currentSegmentTracks.getOrNull(index)?.takeIf { it.points === points } ?: TrackPolyline(points)
+        }
+    }
+
+    private suspend fun recordOpenEndedArrivals(count: Int) {
+        if (_reachedStations.value.size != count) {
+            _reachedStations.value = openEndedStations.subList(1, count + 1).toList()
+        }
+        if (openEndedEmittedArrivalCount < count) {
+            openEndedEmittedArrivalCount = count
+            val station = openEndedStations[count]
+            arrivalDetector.markAsArrived(station.id)
+            _stationArrival.emit(station)
+        }
     }
 
     private fun runOpenEndedLoop(scope: CoroutineScope): Job {
@@ -590,7 +582,7 @@ class JourneyTimerService @Inject constructor(
                 openEndedSavedElapsedSeconds = realElapsed
 
                 // 确保至少有第一段线路
-                if (openEndedEdges.isEmpty()) {
+                if (openEndedTimeline.legs.isEmpty()) {
                     val startStation = openEndedStations.firstOrNull()
                     val firstLeg = if (startStation != null) {
                         justGoRoutePlanner?.pickNextLeg(
@@ -615,22 +607,23 @@ class JourneyTimerService @Inject constructor(
                 }
 
                 // 沿开放时间轴推进（自动补齐锁屏休眠期间跨越的多个站与停靠）
-                var cursor = 0
-                var accDist = 0f
-                var segIndex = 0
+                var segIndex = openEndedTimeline.nextLegIndex(realElapsed, openEndedEmittedDepartureCount)
                 var resolvedProgress: JourneyProgress? = null
                 var legRemaining = 0
                 var legTotal = 0
 
                 while (isActive && openEndedMode) {
-                    val legDur = openEndedLegDurationsSec[segIndex]
-                    val edge = openEndedEdges[segIndex]
-                    val segDist = edge.distanceKm.toFloat().coerceAtLeast(1f)
-                    val totalPathDist = openEndedEdges.sumOf { it.distanceKm }.toFloat().coerceAtLeast(segDist)
+                    val leg = openEndedTimeline.legs[segIndex]
+                    val legDur = leg.durationSec
+                    val edge = leg.edge
+                    val segDist = leg.distanceKm
+                    val path = checkNotNull(currentPath)
+                    val totalPathDist = path.totalDistanceKm.toFloat().coerceAtLeast(segDist)
+                    val segmentCount = path.edges.size
 
-                    if (realElapsed < cursor + legDur) {
+                    if (realElapsed < leg.arrivalSec) {
                         // 正在第 segIndex 段行驶
-                        val elapsedInLeg = (realElapsed - cursor).coerceAtLeast(0)
+                        val elapsedInLeg = (realElapsed - leg.startSec).coerceAtLeast(0)
                         val fraction = (elapsedInLeg.toFloat() / legDur.toFloat()).coerceIn(0f, 1f)
                         val distInSeg = fraction * segDist
                         val speed = openEndedSpeedModel.calculateSpeed(
@@ -643,18 +636,8 @@ class JourneyTimerService @Inject constructor(
                             distanceInSegment = distInSeg,
                             segmentTotalDistance = segDist,
                         )
-                        val segmentCount = openEndedEdges.size.coerceAtLeast(1)
                         val overall = (segIndex.toFloat() + fraction) / segmentCount.toFloat()
-                        val reached = openEndedStations.subList(1, segIndex + 1).toList()
-                        if (_reachedStations.value.size != reached.size) {
-                            _reachedStations.value = reached
-                        }
-                        if (openEndedEmittedArrivalCount < segIndex) {
-                            openEndedEmittedArrivalCount = segIndex
-                            val lastArrived = openEndedStations[segIndex]
-                            arrivalDetector.markAsArrived(lastArrived.id)
-                            _stationArrival.emit(lastArrived)
-                        }
+                        recordOpenEndedArrivals(segIndex)
 
                         legRemaining = (legDur - elapsedInLeg).coerceAtLeast(0)
                         legTotal = legDur
@@ -662,69 +645,57 @@ class JourneyTimerService @Inject constructor(
                             currentSegmentIndex = segIndex,
                             progressInSegment = fraction,
                             currentSpeed = speed,
-                            distanceTraveled = accDist + distInSeg,
+                            distanceTraveled = leg.distanceBeforeKm + distInSeg,
                             totalDistance = totalPathDist,
                             overallProgress = overall,
                             nextStation = edge.to,
-                            completedStations = openEndedStations.take(segIndex + 1),
+                            completedStations = path.path.subList(0, segIndex + 1),
                             isApproachingStation = isApproaching,
                             currentSegmentStartStation = edge.from,
                             currentSegmentEndStation = edge.to,
                             distanceInCurrentSegment = distInSeg,
                             currentSegmentTotalDistance = segDist,
                             isDwelling = false,
-                            legStartElapsedSec = cursor,
+                            legStartElapsedSec = leg.startSec,
                             legDurationSec = legDur,
                         )
                         break
                     }
 
                     // 已抵达第 segIndex + 1 座车站
-                    cursor += legDur
-                    accDist += segDist
                     val arrivedStation = openEndedStations[segIndex + 1]
-                    val reached = openEndedStations.subList(1, segIndex + 2).toList()
-                    if (_reachedStations.value.size != reached.size) {
-                        _reachedStations.value = reached
-                    }
-                    if (openEndedEmittedArrivalCount < segIndex + 1) {
-                        openEndedEmittedArrivalCount = segIndex + 1
-                        arrivalDetector.markAsArrived(arrivedStation.id)
-                        _stationArrival.emit(arrivedStation)
-                    }
+                    recordOpenEndedArrivals(segIndex + 1)
 
-                    val dwellDur = openEndedDwellDurationsSec[segIndex]
-                    if (realElapsed < cursor + dwellDur) {
+                    val dwellDur = leg.dwellSec
+                    if (realElapsed < leg.departureSec) {
                         // 正在站点停靠
-                        val segmentCount = openEndedEdges.size.coerceAtLeast(1)
                         val isLastPlanned = segIndex == segmentCount - 1
                         val overall = (segIndex + 1).toFloat() / segmentCount.toFloat()
-                        legRemaining = (cursor + dwellDur - realElapsed).coerceAtLeast(0)
+                        legRemaining = leg.departureSec - realElapsed
                         legTotal = dwellDur
                         resolvedProgress = JourneyProgress(
                             currentSegmentIndex = if (isLastPlanned) segIndex else segIndex + 1,
                             progressInSegment = if (isLastPlanned) 1f else 0f,
                             currentSpeed = 0f,
-                            distanceTraveled = accDist,
+                            distanceTraveled = leg.distanceAtArrivalKm,
                             totalDistance = totalPathDist,
                             overallProgress = overall,
                             nextStation = openEndedStations.getOrNull(segIndex + 2),
-                            completedStations = openEndedStations.take(segIndex + 2),
+                            completedStations = path.path.subList(0, segIndex + 2),
                             isApproachingStation = false,
                             currentSegmentStartStation = arrivedStation,
                             currentSegmentEndStation = openEndedStations.getOrNull(segIndex + 2) ?: arrivedStation,
                             // 未规划下一段时仍沿用来向轨迹，天气和日照应定位在该段末端。
                             distanceInCurrentSegment = if (isLastPlanned) segDist else 0f,
-                            currentSegmentTotalDistance = openEndedEdges.getOrNull(segIndex + 1)?.distanceKm?.toFloat() ?: segDist,
+                            currentSegmentTotalDistance = path.edges.getOrNull(segIndex + 1)?.distanceKm?.toFloat() ?: segDist,
                             isDwelling = true,
-                            dwellUntilElapsedSec = cursor + dwellDur,
+                            dwellUntilElapsedSec = leg.departureSec,
                         )
                         break
                     }
 
                     // 停靠结束，向下一站继续延伸
-                    cursor += dwellDur
-                    if (segIndex + 1 >= openEndedEdges.size) {
+                    if (segIndex + 1 >= segmentCount) {
                         val nextLeg = justGoRoutePlanner?.pickNextLeg(
                             currentStation = arrivedStation,
                             previousStationId = openEndedStations[segIndex].id,
@@ -735,18 +706,17 @@ class JourneyTimerService @Inject constructor(
                             appendOpenEndedLeg(nextLeg)
                         } else {
                             // 孤立站点无法继续延伸时平稳停靠在当前站
-                            val segmentCount = openEndedEdges.size.coerceAtLeast(1)
                             legRemaining = 0
                             legTotal = dwellDur
                             resolvedProgress = JourneyProgress(
                                 currentSegmentIndex = segIndex,
                                 progressInSegment = 1f,
                                 currentSpeed = 0f,
-                                distanceTraveled = accDist,
+                                distanceTraveled = leg.distanceAtArrivalKm,
                                 totalDistance = totalPathDist,
                                 overallProgress = 1f,
                                 nextStation = null,
-                                completedStations = openEndedStations.toList(),
+                                completedStations = path.path,
                                 isApproachingStation = false,
                                 currentSegmentStartStation = arrivedStation,
                                 currentSegmentEndStation = arrivedStation,

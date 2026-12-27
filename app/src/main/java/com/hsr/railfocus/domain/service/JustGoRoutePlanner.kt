@@ -1,10 +1,11 @@
 package com.hsr.railfocus.domain.service
 
-import com.hsr.railfocus.data.graph.RailGraph
-import com.hsr.railfocus.data.local.dataaccess.VisitedStationDataAccess
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
+import com.hsr.railfocus.domain.repository.RailNetwork
+import com.hsr.railfocus.domain.repository.VisitedStations
 import com.hsr.railfocus.util.GeoPoint
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.random.Random
@@ -16,8 +17,8 @@ import kotlin.random.Random
  */
 @Singleton
 class JustGoRoutePlanner @Inject constructor(
-    private val railGraph: RailGraph,
-    private val visitedStationDataAccess: VisitedStationDataAccess,
+    private val railGraph: RailNetwork,
+    private val visitedStations: VisitedStations,
 ) {
     data class PlannedLeg(
         val edge: PathResult.PathEdge,
@@ -25,8 +26,13 @@ class JustGoRoutePlanner @Inject constructor(
     )
 
     suspend fun loadVisitedStationIds(): Set<String> =
-        runCatching { visitedStationDataAccess.getAllVisitedStationIds().toSet() }
-            .getOrDefault(emptySet())
+        try {
+            visitedStations.getAllVisitedStationIds().toSet()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptySet()
+        }
 
     suspend fun pickNextLeg(
         currentStation: Station,
@@ -43,9 +49,13 @@ class JustGoRoutePlanner @Inject constructor(
             random = random,
         ) ?: return null
 
-        val geometry = runCatching {
+        val geometry = try {
             railGraph.getRouteSegmentGeometries(listOf(edge.from, edge.to)).firstOrNull()
-        }.getOrNull() ?: listOf(
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: listOf(
             GeoPoint(edge.from.lat, edge.from.lng),
             GeoPoint(edge.to.lat, edge.to.lng),
         )

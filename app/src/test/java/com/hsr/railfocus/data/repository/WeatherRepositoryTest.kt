@@ -6,6 +6,13 @@ import com.hsr.railfocus.data.remote.weather.XiaomiWeatherApi
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -86,6 +93,7 @@ class WeatherRepositoryTest {
 
         assertNotNull(result)
         assertEquals("郑州", result!!.cityName)
+        coVerify(exactly = 1) { dao.getByGrid(gridKey) }
         // 归属地未过期，不应重新反查
         coVerify(exactly = 0) { api.reverseGeo(any(), any()) }
         coVerify(exactly = 1) { api.fetchCurrent(lat, lon, geoResult.locationKey) }
@@ -118,6 +126,7 @@ class WeatherRepositoryTest {
         assertNotNull(result)
         assertEquals("中原", result!!.areaName)
         assertEquals("郑州", result.cityName)
+        coVerify(exactly = 1) { dao.getByGrid(gridKey) }
         coVerify(exactly = 1) {
             dao.upsert(match {
                 it.gridKey == gridKey &&
@@ -184,11 +193,99 @@ class WeatherRepositoryTest {
         coEvery { api.reverseGeo(p3.first, p3.second) } returns geoResult
         coEvery { api.fetchCurrent(p3.first, p3.second, geoResult.locationKey) } returns currentResult
 
-        repository.prefetch(listOf(p1, p2, p3))
+        repeat(2) { repository.prefetch(listOf(p1, p2, p3)) }
 
+        coVerify(exactly = 1) { dao.getByGrid(grid1) }
+        coVerify(exactly = 1) { dao.getByGrid(grid3) }
         coVerify(exactly = 0) { api.fetchCurrent(p1.first, p1.second, any()) }
         coVerify(exactly = 0) { api.fetchCurrent(p2.first, p2.second, any()) }
         coVerify(exactly = 1) { api.fetchCurrent(p3.first, p3.second, geoResult.locationKey) }
+    }
+
+    @Test
+    fun prefetchAndConcurrentRequests_shareOneColdGridRefresh() = runTest {
+        coEvery { dao.getByGrid(gridKey) } returns null
+        coEvery { api.reverseGeo(lat, lon) } returns geoResult
+        coEvery { api.fetchCurrent(lat, lon, geoResult.locationKey) } coAnswers {
+            delay(100)
+            currentResult
+        }
+
+        val prefetch = launch { repository.prefetch(listOf(lat to lon)) }
+        val results = List(6) { async { repository.getWeather(lat, lon) } }.awaitAll()
+        prefetch.join()
+
+        results.forEach { assertEquals(now, it?.fetchedAt) }
+        coVerify(exactly = 1) { dao.getByGrid(gridKey) }
+        coVerify(exactly = 1) { api.reverseGeo(any(), any()) }
+        coVerify(exactly = 1) { api.fetchCurrent(any(), any(), any()) }
+        coVerify(exactly = 1) { dao.upsert(any()) }
+    }
+
+    @Test
+    fun delayedCacheOnlyRead_doesNotOverwriteNewerWeather() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val stale = cachedEntity(weatherFetchedAt = now - WeatherRepository.WEATHER_TTL_MS)
+        coEvery { dao.getByGrid(gridKey) } coAnswers {
+            if (started.complete(Unit)) release.await()
+            stale
+        }
+        coEvery { api.fetchCurrent(lat, lon, geoResult.locationKey) } returns currentResult
+
+        val lookup = async { repository.getCachedWeather(lat, lon) }
+        started.await()
+        val refreshed = repository.getWeather(lat, lon)
+        release.complete(Unit)
+
+        assertEquals(now, refreshed?.fetchedAt)
+        assertEquals(refreshed, lookup.await())
+        assertEquals(refreshed, repository.getCachedWeather(lat, lon))
+    }
+
+    @Test
+    fun prefetch_roomFailureDoesNotSkipOtherGrids() = runTest {
+        coEvery { dao.getByGrid("39.9,116.4") } throws IOException("read failed")
+        coEvery { dao.getByGrid(gridKey) } returns null
+        coEvery { api.reverseGeo(lat, lon) } returns geoResult
+        coEvery { api.fetchCurrent(lat, lon, geoResult.locationKey) } returns currentResult
+
+        repository.prefetch(listOf(39.91 to 116.41, lat to lon))
+
+        assertEquals(now, repository.getCachedWeather(lat, lon)?.fetchedAt)
+        coVerify(exactly = 1) { dao.upsert(match { it.gridKey == gridKey }) }
+    }
+
+    @Test
+    fun prefetch_cancellationPropagatesWithoutWritingWeather() = runTest {
+        coEvery { dao.getByGrid(gridKey) } returns null
+        coEvery { api.reverseGeo(lat, lon) } throws CancellationException("stopped")
+
+        try {
+            repository.prefetch(listOf(lat to lon))
+            throw AssertionError("cancellation must propagate")
+        } catch (e: CancellationException) {
+            assertEquals("stopped", e.message)
+        }
+        coVerify(exactly = 0) { dao.upsert(any()) }
+    }
+
+    @Test
+    fun prefetch_limitsConcurrentReadsToFourGrids() = runTest {
+        var active = 0
+        var peak = 0
+        coEvery { dao.getByGrid(any()) } coAnswers {
+            active++
+            peak = maxOf(peak, active)
+            delay(100)
+            active--
+            cachedEntity().copy(gridKey = firstArg())
+        }
+
+        repository.prefetch(List(10) { (lat + it) to lon })
+
+        assertEquals(4, peak)
+        coVerify(exactly = 10) { dao.getByGrid(any()) }
     }
 
     @Test
@@ -198,8 +295,11 @@ class WeatherRepositoryTest {
         )
         coEvery { api.fetchCurrent(lat, lon, geoResult.locationKey) } returns currentResult
 
+        repository.getWeather(lat, lon)
         repository.getWeather(lat, lon, forceRefresh = true)
 
+        coVerify(exactly = 1) { dao.getByGrid(gridKey) }
+        coVerify(exactly = 0) { api.reverseGeo(any(), any()) }
         coVerify(exactly = 1) { api.fetchCurrent(lat, lon, geoResult.locationKey) }
     }
 }

@@ -1,6 +1,7 @@
 package com.hsr.railfocus.domain.usecase
 
-import com.hsr.railfocus.data.repository.JourneyRepository
+import com.hsr.railfocus.domain.repository.JourneyStore
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 /**
@@ -9,7 +10,7 @@ import javax.inject.Inject
  * 取消正在进行或暂停的旅程，不记录到访问历史
  */
 class CancelJourneyUseCase @Inject constructor(
-    private val journeyRepository: JourneyRepository,
+    private val journeyRepository: JourneyStore,
 ) {
     /**
      * 取消旅程
@@ -21,18 +22,10 @@ class CancelJourneyUseCase @Inject constructor(
      */
     suspend operator fun invoke(journeyId: String, actualDurationMin: Int = 0, delayMinutes: Int = 0): Boolean {
         return try {
-            // 1. 获取旅程
-            val journey = journeyRepository.getJourneyById(journeyId)
-                ?: return false
-            
-            // 2. 验证状态（已完成的旅程不能取消）
-            if (journey.completedAt != null) {
-                return false
-            }
-            
-            // 3. 取消旅程
+            // 由同一条条件更新判断是否仍在进行，避免与手表或后台结算竞争。
             journeyRepository.cancelJourney(journeyId, actualDurationMin, delayMinutes)
-            true
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             false
         }
