@@ -398,7 +398,7 @@ fun MyJourneysContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .zIndex(if (isClubCardInteracting) 10f else 0f),
-                    animateSheen = !isSheetOpening && !isDeckMounted,
+                    animateSheen = !isSheetOpening && !isDeckMounted && !showPassport,
                     onInteractionActiveChanged = { isClubCardInteracting = it },
                 )
 

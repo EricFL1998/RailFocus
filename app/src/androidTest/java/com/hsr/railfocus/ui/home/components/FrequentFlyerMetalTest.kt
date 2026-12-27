@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -84,6 +85,43 @@ class FrequentFlyerMetalTest {
             assertTrue("减少动效时卡面应保持静止 $tier", difference(first, later) < 0.004)
         }
         save("tiers")
+    }
+
+    @Test
+    fun sheenContinuesWithoutJumpingAfterOpeningOrReturningFromTickets() {
+        compose.mainClock.autoAdvance = false
+        val active = mutableStateOf(false)
+        compose.setContent {
+            RailFocusTheme {
+                CompositionLocalProvider(LocalReduceMotion provides false) {
+                    FrequentFlyerCard(
+                        sample(MembershipTier.GOLD),
+                        Modifier.width(360.dp).testTag("gold"),
+                        animateSheen = active.value,
+                    )
+                }
+            }
+        }
+        val card = compose.onNodeWithTag("gold")
+        fun switchSheen(enabled: Boolean): List<Float> {
+            compose.runOnIdle { active.value = enabled }
+            compose.mainClock.advanceTimeByFrame()
+            return card.finishSamples()
+        }
+
+        compose.mainClock.advanceTimeBy(100)
+        val opening = card.finishSamples()
+        assertTrue("我的面板展开结束时高光不应跳动", difference(opening, switchSheen(true)) < 0.004)
+        compose.mainClock.advanceTimeBy(2_400)
+        val beforeTickets = card.finishSamples()
+        assertTrue("展开后高光应缓慢移动", difference(opening, beforeTickets) > 0.005)
+        assertTrue("打开票夹时应停在原位", difference(beforeTickets, switchSheen(false)) < 0.004)
+        compose.mainClock.advanceTimeBy(4_000)
+        val paused = card.finishSamples()
+        assertTrue("票夹展开期间应暂停高光", difference(beforeTickets, paused) < 0.004)
+        assertTrue("返回我的时高光应从原位继续", difference(paused, switchSheen(true)) < 0.004)
+        compose.mainClock.advanceTimeBy(4_000)
+        assertTrue("返回后高光应继续移动", difference(paused, card.finishSamples()) > 0.005)
     }
 
     @Test
