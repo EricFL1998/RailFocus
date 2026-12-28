@@ -31,12 +31,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Spring
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -96,7 +99,7 @@ import org.maplibre.android.geometry.LatLng
 @Composable
 fun HomeScreen(
     onSettingsClick: () -> Unit,
-    onFocusTypeSettingsClick: () -> Unit = {},
+    onFocusTypeSettingsClick: (Rect) -> Unit = {},
     onAnnualSummaryClick: () -> Unit = {},
     onAccountClick: (isLoggedIn: Boolean) -> Unit = {},
     offerWelcome: Boolean = false,
@@ -143,6 +146,7 @@ fun HomeScreen(
     }
     // 抽屉收起时地图已在运动，等抽屉自身的退场结束再移除它。
     var closingData by remember { mutableStateOf(false) }
+    var dataOrigin by remember { mutableStateOf(Rect.Zero) }
     val overviewVisible = phase == HomePhase.Overview
     val overviewActive = overviewVisible || phase == HomePhase.ReturningFromOverview
     // 在数据抽屉打开时预取线路，进入、返回全程保持同一个订阅。
@@ -400,7 +404,10 @@ fun HomeScreen(
                     onAnnualSummaryClick = onAnnualSummaryClick,
                     onStartJourney = { phase = HomePhase.JourneySelection },
                     onMyJourneysClick = { phase = HomePhase.MyJourneys },
-                    onDataClick = { phase = HomePhase.Data },
+                    onDataClick = { bounds ->
+                        dataOrigin = bounds
+                        phase = HomePhase.Data
+                    },
                 )
             }
 
@@ -537,10 +544,8 @@ fun HomeScreen(
                         phase = HomePhase.None
                         onSettingsClick()
                     },
-                    onFocusTypeSettingsClick = {
-                        phase = HomePhase.None
-                        onFocusTypeSettingsClick()
-                    },
+                    // 场景管理在面板上方展开，保留抽屉高度和滚动位置以便原路返回。
+                    onFocusTypeSettingsClick = onFocusTypeSettingsClick,
                     onAccountClick = { isLoggedIn ->
                         phase = HomePhase.None
                         onAccountClick(isLoggedIn)
@@ -558,6 +563,7 @@ fun HomeScreen(
             }
             if (phase == HomePhase.Data || closingData) {
                 DataBottomSheet(
+                    origin = dataOrigin,
                     onDismiss = {
                         closingData = false
                         if (phase == HomePhase.Data) phase = HomePhase.None
@@ -697,7 +703,7 @@ private fun HomeState(
     onAnnualSummaryClick: () -> Unit,
     onStartJourney: () -> Unit,
     onMyJourneysClick: () -> Unit,
-    onDataClick: () -> Unit,
+    onDataClick: (Rect) -> Unit,
 ) {
     // 按当前所在站点经纬度每分钟实时刷新当地天文日出日落，保证跨日落瞬间“下午好+太阳”同步变为“晚上好+月亮”
     val headerLifecycleOwner = LocalLifecycleOwner.current
@@ -770,7 +776,7 @@ private fun HomeState(
 internal fun HomeMenuContent(
     onStartJourney: () -> Unit,
     onMyJourneysClick: () -> Unit,
-    onDataClick: () -> Unit,
+    onDataClick: (Rect) -> Unit,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -874,13 +880,14 @@ internal fun HomeMenuContent(
                     modifier = Modifier.weight(1f + balance),
                     onClick = onMyJourneysClick,
                 )
+                var dataBounds by remember { mutableStateOf(Rect.Zero) }
                 HomeSecondaryAction(
                     label = stringResource(R.string.home_data),
                     icon = Icons.Default.QueryStats,
                     source = dataInteractionSource,
                     shape = RoundedCornerShape(10.dp, 28.dp, 28.dp, 10.dp),
-                    modifier = Modifier.weight(1f - balance),
-                    onClick = onDataClick,
+                    modifier = Modifier.weight(1f - balance).onGloballyPositioned { dataBounds = it.boundsInWindow() },
+                    onClick = { onDataClick(dataBounds) },
                 )
             }
         }

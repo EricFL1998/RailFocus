@@ -16,7 +16,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +69,8 @@ import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.railAction
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.util.ChinaBounds
 import org.maplibre.android.geometry.LatLng
 import java.text.NumberFormat
@@ -218,6 +219,7 @@ private fun JourneyToolbar(
                             NumberFormat.getNumberInstance(Locale.CHINA).format(uiState.totalDistanceKm.toLong()),
                         ),
                         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        modifier = Modifier.railNumberMotion(uiState.journeyCount to uiState.totalDistanceKm.toLong()),
                         color = colors.onSurfaceVariant,
                     )
                 }
@@ -238,7 +240,7 @@ internal fun RailwayFootprintCard(
     val reduceMotion = LocalReduceMotion.current
     val chevronRotation by animateFloatAsState(
         targetValue = if (isExpanded) 0f else 180f,
-        animationSpec = if (reduceMotion) snap() else Motion.enter(),
+        animationSpec = if (reduceMotion) snap() else Motion.expressiveSpatial,
         label = "footprint_chevron",
     )
 
@@ -259,7 +261,7 @@ internal fun RailwayFootprintCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { isExpanded = !isExpanded },
+                    .railAction(onClick = { isExpanded = !isExpanded }, radius = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -288,10 +290,12 @@ internal fun RailwayFootprintCard(
                     )
                 }
 
+                val expandSource = remember { MutableInteractionSource() }
                 FilledTonalIconButton(
                     onClick = { isExpanded = !isExpanded },
+                    interactionSource = expandSource,
                     shape = CircleShape,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(34.dp).pressScale(expandSource),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -321,12 +325,14 @@ internal fun RailwayFootprintCard(
                 ) {
                     Text(
                         text = stringResource(R.string.all_journeys_provinces_lit, litProvinces),
+                        modifier = Modifier.railNumberMotion(litProvinces, tapFeedback = true),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
                         text = "${(litPercent * 100).toInt()}%",
+                        modifier = Modifier.railNumberMotion(litProvinces, tapFeedback = true),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -446,6 +452,7 @@ private fun FootprintMetricItem(
         ) {
             Text(
                 text = value,
+                modifier = Modifier.railNumberMotion(value, tapFeedback = true),
                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurface,

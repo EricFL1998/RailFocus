@@ -3,6 +3,7 @@ package com.hsr.railfocus.ui.annual
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -31,8 +32,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.domain.model.AnnualSummary
+import com.hsr.railfocus.ui.components.RailIconButton
+import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import kotlinx.coroutines.launch
 
 @Composable
@@ -59,11 +64,16 @@ fun AnnualSummaryScreen(
                     }
                     AnnualSummaryUiState.Failed -> {
                         Text("暂时没能读到旅程记录")
-                        Button(onClick = viewModel::retry) { Text("重新加载") }
+                        val retrySource = remember { MutableInteractionSource() }
+                        Button(
+                            onClick = viewModel::retry,
+                            interactionSource = retrySource,
+                            modifier = Modifier.pressScale(retrySource),
+                        ) { Text("重新加载") }
                     }
                     else -> CircularProgressIndicator()
                 }
-                TextButton(onClick = onBack) { Text("返回首页") }
+                RailTextButton(onClick = onBack) { Text("返回首页") }
             }
         }
     }
@@ -137,9 +147,9 @@ private fun StoryHeader(chapters: List<Chapter>, index: Int, onBack: () -> Unit,
         Modifier.widthIn(max = 540.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) { Icon(Icons.Default.Close, "关闭年度总结") }
+        RailIconButton(onClick = onBack) { Icon(Icons.Default.Close, "关闭年度总结") }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            TextButton(onClick = { expanded = true }) {
+            RailTextButton(onClick = { expanded = true }) {
                 Text(
                     chapters[index].title,
                     style = MaterialTheme.typography.titleMedium,
@@ -163,7 +173,7 @@ private fun StoryHeader(chapters: List<Chapter>, index: Int, onBack: () -> Unit,
             }
         }
         if (index != chapters.lastIndex) {
-            IconButton(onClick = { goTo(chapters.lastIndex) }) {
+            RailIconButton(onClick = { goTo(chapters.lastIndex) }) {
                 Icon(Icons.Default.IosShare, "预览纪念票")
             }
         } else Spacer(Modifier.size(48.dp))
@@ -186,9 +196,11 @@ private fun StoryNavigation(chapters: List<Chapter>, index: Int, goTo: (Int) -> 
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (index > 0) {
+            val prevSource = remember { MutableInteractionSource() }
             FilledTonalIconButton(
                 onClick = { goTo(index - 1) },
-                modifier = Modifier.size(48.dp),
+                interactionSource = prevSource,
+                modifier = Modifier.size(48.dp).pressScale(prevSource),
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "上一站")
             }
@@ -200,6 +212,7 @@ private fun StoryNavigation(chapters: List<Chapter>, index: Int, goTo: (Int) -> 
         ) {
             Text(
                 "${index + 1} / ${chapters.size}",
+                modifier = Modifier.railNumberMotion(index),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = colors.onSurfaceVariant,
@@ -217,9 +230,11 @@ private fun StoryNavigation(chapters: List<Chapter>, index: Int, goTo: (Int) -> 
                 drawCircle(colors.onPrimary, 2.dp.toPx(), stop(position))
             }
         }
+        val nextSource = remember { MutableInteractionSource() }
         Button(
             onClick = { goTo(next) },
-            modifier = Modifier.heightIn(min = 50.dp).semantics {
+            interactionSource = nextSource,
+            modifier = Modifier.heightIn(min = 50.dp).pressScale(nextSource).semantics {
                 contentDescription = if (last) "回到开头" else "下一站"
             },
             shape = CircleShape,

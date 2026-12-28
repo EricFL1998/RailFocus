@@ -55,6 +55,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.MembershipTier
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
@@ -565,6 +566,7 @@ private fun MinimalMetalCardFace(
                 ) {
                     Text(
                         text = stringResource(R.string.club_total_focus_minutes, flyerState.totalFocusMinutes),
+                        modifier = Modifier.railNumberMotion(flyerState.totalFocusMinutes),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Bold,
                             color = style.text.copy(alpha = 0.92f),
@@ -576,6 +578,7 @@ private fun MinimalMetalCardFace(
                         val remaining = (nextTier.requiredMinutes - flyerState.totalFocusMinutes).coerceAtLeast(0)
                         Text(
                             text = stringResource(R.string.club_upgrade_required, remaining),
+                            modifier = Modifier.railNumberMotion(remaining),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = style.accent,

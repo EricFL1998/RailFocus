@@ -29,7 +29,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +62,7 @@ import com.hsr.railfocus.domain.model.PassengerSyncState
 import com.hsr.railfocus.service.FocusTimerService
 import com.hsr.railfocus.ui.components.CompletionOverlay
 import com.hsr.railfocus.ui.components.MapLibreView
+import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.components.RouteProgressionStrip
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.components.weather.MapWeatherViewModel
@@ -519,7 +519,7 @@ internal fun FocusSessionScreen(
         AlertDialog(
             onDismissRequest = viewModel::dismissError,
             confirmButton = {
-                TextButton(onClick = viewModel::dismissError) {
+                RailTextButton(onClick = viewModel::dismissError) {
                     Text(stringResource(R.string.focus_ok))
                 }
             },
@@ -570,13 +570,13 @@ internal fun FocusStopDialog(
         },
         confirmButton = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                RailTextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
                     Text(
                         stringResource(if (isJustGo) R.string.just_go_keep_riding_btn else R.string.focus_stop_keep),
                         textAlign = TextAlign.Center,
                     )
                 }
-                TextButton(
+                RailTextButton(
                     onClick = onConfirm,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),

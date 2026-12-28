@@ -1,7 +1,7 @@
 package com.hsr.railfocus.ui.theme
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
@@ -9,10 +9,14 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +36,43 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
+
+/** 快点可能在同一帧内按下并松开。保留这次释放的速度，不用延迟点击或强制保持按下。 */
+@Composable
+internal fun rememberRailPressure(
+    source: InteractionSource,
+    onRest: () -> Unit = {},
+): State<Float> {
+    if (LocalReduceMotion.current) return remember { mutableFloatStateOf(0f) }
+    val pressure = remember(source) { Animatable(0f) }
+    LaunchedEffect(source) {
+        val held = mutableSetOf<PressInteraction.Press>()
+        // 同一控件可能同时收到多个按压。只在首个按下和最后一个离开时改变动效。
+        source.interactions.filter { event ->
+            when (event) {
+                is PressInteraction.Press -> held.add(event) && held.size == 1
+                is PressInteraction.Release -> held.remove(event.press) && held.isEmpty()
+                is PressInteraction.Cancel -> held.remove(event.press) && held.isEmpty()
+                else -> false
+            }
+        }.collectLatest { event ->
+            when (event) {
+                is PressInteraction.Press -> pressure.animateTo(1f, Motion.expressiveEffect)
+                is PressInteraction.Release -> {
+                    pressure.rebound()
+                    onRest()
+                }
+                is PressInteraction.Cancel -> {
+                    pressure.animateTo(0f, Motion.expressiveEffect)
+                    onRest()
+                }
+            }
+        }
+    }
+    return pressure.asState()
+}
 
 @Composable
 internal fun railPressShape(source: InteractionSource, radius: Dp): RailSmoothShape {
@@ -83,20 +124,12 @@ fun Modifier.railPress(
 ): Modifier = composed {
     if (LocalReduceMotion.current) return@composed Modifier
 
-    val pressed by source.collectIsPressedAsState()
     var point by remember(source) { mutableStateOf(Offset.Unspecified) }
     var travel by remember(source) { mutableStateOf(Offset.Zero) }
-    val progress by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = if (pressed) Motion.expressiveEffect else Motion.press,
-        label = "rail_touch",
-        finishedListener = { value ->
-            if (value == 0f) {
-                point = Offset.Unspecified
-                travel = Offset.Zero
-            }
-        },
-    )
+    val progress by rememberRailPressure(source) {
+        point = Offset.Unspecified
+        travel = Offset.Zero
+    }
 
     // Keep input outside the moving layer. Movement cannot change hit testing or
     // feed the translated coordinates back into the next frame.
@@ -117,14 +150,14 @@ fun Modifier.railPress(
         }
         .graphicsLayer {
             val amount = progress
-            val base = 1f + (pressedScale - 1f) * amount
+            val compression = (1f - pressedScale) * amount
             val limit = 2.dp.toPx()
             val dx = (travel.x * 0.10f).coerceIn(-limit, limit)
             val dy = (travel.y * 0.10f).coerceIn(-limit, limit)
             translationX = dx * amount
             translationY = dy * amount
-            scaleX = base + abs(translationX) / size.width.coerceAtLeast(1f)
-            scaleY = base + abs(translationY) / size.height.coerceAtLeast(1f)
+            scaleX = 1f - compression * 0.8f + abs(translationX) / size.width.coerceAtLeast(1f)
+            scaleY = 1f - compression * 1.2f + abs(translationY) / size.height.coerceAtLeast(1f)
         }
         .drawWithCache {
             val outline = shape.createOutline(size, layoutDirection, this)

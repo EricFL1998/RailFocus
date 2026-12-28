@@ -9,13 +9,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -58,10 +58,12 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.BulletTrainIcon
+import com.hsr.railfocus.ui.components.RailIconButton
 import com.hsr.railfocus.ui.components.drawLeather
 import com.hsr.railfocus.ui.components.preloadLeatherNormalBitmap
 import com.hsr.railfocus.ui.components.rememberLeatherNormalBitmap
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.pressScale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -120,6 +122,7 @@ internal fun JournalTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val tabSource = remember { MutableInteractionSource() }
     val label = stringResource(if (saved) R.string.completion_journal_saved else R.string.completion_write_journal)
     Box(
         modifier.size(64.dp, 84.dp)
@@ -128,7 +131,8 @@ internal fun JournalTab(
                 rotationZ = RestAngle
                 alpha = if (progress.value == 0f) 1f else 0f
             }
-            .clickable(role = Role.Button, onClick = onClick)
+            .pressScale(tabSource)
+            .clickable(interactionSource = tabSource, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = label },
     ) {
         JournalBinding(saved, turn = 0f) { }
@@ -528,7 +532,7 @@ internal fun PinnedPhotos(images: List<android.net.Uri>, onRemove: (android.net.
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    IconButton(
+                    RailIconButton(
                         onClick = { onRemove(uri) },
                         modifier = Modifier.align(Alignment.TopEnd).offset(9.dp, (-9).dp).size(40.dp),
                     ) {

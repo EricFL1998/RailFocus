@@ -17,8 +17,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
@@ -27,6 +30,7 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.dialog
 import androidx.navigation.toRoute
 
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
@@ -34,6 +38,8 @@ import com.hsr.railfocus.ui.home.HomeScreen
 import com.hsr.railfocus.ui.legal.LegalDocument
 import com.hsr.railfocus.ui.legal.LegalDocumentScreen
 import com.hsr.railfocus.ui.onboarding.OnboardingScreen
+import com.hsr.railfocus.ui.settings.FocusScenesFromMy
+import com.hsr.railfocus.ui.settings.SceneWindowProperties
 import com.hsr.railfocus.ui.timeselection.TimeSelectionScreen
 
 /**
@@ -51,6 +57,7 @@ fun RailFocusNavGraph(
     val isSplashReady by startDestinationViewModel.isSplashReady.collectAsStateWithLifecycle()
 
     startDestination?.let { initialRoute ->
+        val sceneOrigin = remember { mutableStateOf(Rect.Zero) }
         val openTerms = { navController.navigate(Screen.Legal(LegalDocument.TERMS)) { launchSingleTop = true } }
         val openPrivacy = { navController.navigate(Screen.Legal(LegalDocument.PRIVACY)) { launchSingleTop = true } }
         NavHost(
@@ -97,7 +104,10 @@ fun RailFocusNavGraph(
                         navController.navigate(Screen.Onboarding(pageIds = pendingPages)) { launchSingleTop = true }
                     },
                     onSettingsClick = { navController.navigate(Screen.Settings) },
-                    onFocusTypeSettingsClick = { navController.navigate(Screen.FocusTypeSettings) },
+                    onFocusTypeSettingsClick = { bounds ->
+                        sceneOrigin.value = bounds
+                        navController.navigate(Screen.MyFocusScenes) { launchSingleTop = true }
+                    },
                     onAnnualSummaryClick = { navController.navigate(Screen.AnnualSummary) },
                     onAccountClick = { isLoggedIn ->
                         navController.navigate(if (isLoggedIn) Screen.AccountSettings else Screen.Auth)
@@ -161,7 +171,14 @@ fun RailFocusNavGraph(
                 )
             }
 
-            // 专注场景设置页
+            // 「我的」本身是独立窗口。保留它，避免展开前先露出地图。
+            dialog<Screen.MyFocusScenes>(dialogProperties = SceneWindowProperties) {
+                FocusScenesFromMy(origin = sceneOrigin.value, onDismiss = { navController.popBackStack() }) { back ->
+                    com.hsr.railfocus.ui.settings.FocusTypeSettingsScreen(onBack = back, viewModel = hiltViewModel())
+                }
+            }
+
+            // 从设置进入时继续用普通页面导航。
             composable<Screen.FocusTypeSettings>(
                 enterTransition = { pagePushEnter() },
                 exitTransition = { pagePushExit() },

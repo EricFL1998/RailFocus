@@ -52,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -96,6 +97,7 @@ import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailColors
 import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.TimerDisplay
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.ui.theme.railPress
 import java.time.Instant
 import java.time.ZoneId
@@ -441,6 +443,7 @@ fun FocusHud(
                         if (leftLabel.isNotEmpty()) {
                             Text(
                                 text = leftLabel,
+                                modifier = Modifier.railNumberMotion(leftLabel.takeIf { !showDwelling && !state.canAlightAtStation }),
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = if (state.canAlightAtStation) FontWeight.Bold else FontWeight.Normal,
                                 color = if (state.canAlightAtStation) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -467,6 +470,7 @@ fun FocusHud(
                             state.reachedStations.isNotEmpty() -> {
                                 Text(
                                     text = stringResource(R.string.just_go_reached_count, state.reachedStations.size),
+                                    modifier = Modifier.railNumberMotion(state.reachedStations.size),
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
@@ -485,6 +489,7 @@ fun FocusHud(
                             val doneKm = (totalKm * state.overallProgress.coerceIn(0f, 1f)).roundToInt()
                             Text(
                                 text = stringResource(R.string.focus_km_done, doneKm, totalKm),
+                                modifier = Modifier.railNumberMotion(doneKm),
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -519,6 +524,7 @@ fun FocusHud(
                                 val pct = (state.overallProgress.coerceIn(0f, 1f) * 100f).roundToInt()
                                 Text(
                                     text = "$pct%",
+                                    modifier = Modifier.railNumberMotion(pct),
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
@@ -558,7 +564,9 @@ private fun ExpressiveCountdownText(
         }
     }
 
-    BoxWithConstraints(modifier = modifier.clearAndSetSemantics { text = label }) {
+    BoxWithConstraints(
+        modifier = modifier.railNumberMotion(tapFeedback = true).clearAndSetSemantics { text = label },
+    ) {
         val (digitPx, colonPx) = widths
         val density = LocalDensity.current
         val gapPx = with(density) { 2.dp.roundToPx() }
@@ -570,7 +578,7 @@ private fun ExpressiveCountdownText(
             baseStyle.copy(fontSize = fitted, lineHeight = (fitted.value + 4f).sp)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            label.text.forEach { char ->
+            label.text.forEachIndexed { index, char ->
                 if (char == ':') {
                     Text(
                         text = ":",
@@ -579,7 +587,10 @@ private fun ExpressiveCountdownText(
                         modifier = Modifier.padding(horizontal = 2.dp),
                     )
                 } else {
-                    AnimatedDigit(char, slot, style, color, countingUp, reduceMotion)
+                    // 分钟跨过 100 时从右侧对齐，秒位不会借用相邻数字的动画状态。
+                    key(label.length - index) {
+                        AnimatedDigit(char, slot, style, color, countingUp, reduceMotion)
+                    }
                 }
             }
         }
@@ -612,10 +623,11 @@ private fun AnimatedDigit(
     val direction = if (countingUp) 1 else -1
     AnimatedContent(
         targetState = digit,
+        modifier = Modifier.railNumberMotion(digit),
         transitionSpec = {
-            val settle = spring<IntOffset>(dampingRatio = 0.9f, stiffness = 800f)
-            val enter = slideInVertically(settle) { direction * it / 3 } + fadeIn(tween(Motion.Fast))
-            val exit = slideOutVertically(settle) { -direction * it / 3 } + fadeOut(tween(Motion.Instant))
+            val settle = spring<IntOffset>(dampingRatio = 0.72f, stiffness = 780f)
+            val enter = slideInVertically(settle) { direction * it / 4 } + fadeIn(tween(Motion.Instant))
+            val exit = slideOutVertically(settle) { -direction * it / 4 } + fadeOut(tween(Motion.Instant))
             (enter togetherWith exit).using(null)
         },
         label = "focus_digit",
@@ -781,6 +793,7 @@ private fun CompactStation(name: String, time: String, modifier: Modifier, align
 
 @Composable
 private fun SpeedChip(speed: Float) {
+    val kmh = speed.roundToInt()
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -788,10 +801,10 @@ private fun SpeedChip(speed: Float) {
         modifier = Modifier.padding(horizontal = 8.dp),
     ) {
         Text(
-            text = "${speed.roundToInt()} ${stringResource(R.string.focus_speed_unit)}",
+            text = "$kmh ${stringResource(R.string.focus_speed_unit)}",
             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp).railNumberMotion(kmh),
         )
     }
 }

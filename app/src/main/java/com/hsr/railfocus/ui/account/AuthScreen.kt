@@ -81,6 +81,7 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.RailExpand
 import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.ui.theme.railPressShape
 
@@ -371,6 +372,7 @@ internal fun AuthScreenContent(
                                         } else {
                                             stringResource(R.string.account_send_otp)
                                         },
+                                        modifier = Modifier.railNumberMotion(uiState.otpCooldownSec),
                                         style = MaterialTheme.typography.labelLarge.copy(
                                             fontWeight = FontWeight.Bold,
                                             fontFeatureSettings = "tnum",

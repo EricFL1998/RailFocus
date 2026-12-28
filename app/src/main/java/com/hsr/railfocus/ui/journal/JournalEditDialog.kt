@@ -47,6 +47,9 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.hsr.railfocus.ui.components.RailIconButton
+import com.hsr.railfocus.ui.components.RailTextButton
+import com.hsr.railfocus.ui.theme.railNumberMotion
 
 private const val MaxPhotos = 3
 private const val MaxCharacters = 100
@@ -204,7 +207,7 @@ internal fun JournalEditDialog(
                     Text(
                         "${text.length}/$MaxCharacters", color = Pencil, style = MaterialTheme.typography.labelSmall,
                     )
-                    IconButton(onClick = { close() }, enabled = editable) {
+                    RailIconButton(onClick = { close() }, enabled = editable) {
                         Icon(Icons.Default.Close, stringResource(R.string.action_close), tint = Pencil)
                     }
                 }
@@ -233,7 +236,7 @@ internal fun JournalEditDialog(
                     val lineHeight = with(LocalDensity.current) { LineSpacing.toDp() }
                     Row(Modifier.fillMaxWidth().height(lineHeight), verticalAlignment = Alignment.CenterVertically) {
                         VoicePlayPill(audioPath = path, durationSec = duration, compact = true)
-                        IconButton(
+                        RailIconButton(
                             enabled = editable,
                             onClick = {
                                 discardTempAudio()
@@ -254,7 +257,7 @@ internal fun JournalEditDialog(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (!recording) {
-                    IconButton(
+                    RailIconButton(
                         enabled = editable && images.size < MaxPhotos,
                         onClick = {
                             focus.clearFocus()
@@ -269,7 +272,7 @@ internal fun JournalEditDialog(
                         Icon(Icons.Default.AddPhotoAlternate, label)
                     }
                 }
-                TextButton(
+                RailTextButton(
                     enabled = editable,
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = if (recording) Color(0xFF9F3629) else JournalInk,
@@ -289,6 +292,7 @@ internal fun JournalEditDialog(
                     Text(
                         if (recording) stringResource(R.string.voice_stop_recording, seconds)
                         else stringResource(R.string.voice_record),
+                        modifier = Modifier.railNumberMotion(if (recording) seconds else null),
                     )
                 }
                 if (isSaving) {

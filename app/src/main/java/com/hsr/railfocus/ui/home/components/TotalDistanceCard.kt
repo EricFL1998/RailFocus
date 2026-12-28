@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Route
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.ui.theme.railPressShape
 import java.text.NumberFormat
@@ -45,6 +45,7 @@ internal fun TotalDistanceCard(
     totalDistanceKm: Double,
     onAllJourneysClick: () -> Unit,
     modifier: Modifier = Modifier,
+    mapButtonModifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val distance = totalDistanceKm.takeIf { it.isFinite() && it > 0 } ?: 0.0
@@ -74,15 +75,15 @@ internal fun TotalDistanceCard(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicText(
+                DataNumber(
                     text = number,
                     modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                    delayMillis = 80,
                     style = MaterialTheme.typography.displaySmall.copy(
                         color = colors.onSurface,
                         fontWeight = FontWeight.Black, fontFeatureSettings = "tnum",
                         lineHeight = 1.15.em, letterSpacing = (-.03).em,
                     ),
-                    maxLines = 1,
                     autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 38.sp),
                 )
                 Text(
@@ -100,7 +101,7 @@ internal fun TotalDistanceCard(
                 Box(Modifier.weight(1f)) {
                     if (distance > 0) DistanceScaleEquivalence(distance)
                 }
-                JourneyMapButton(onAllJourneysClick)
+                JourneyMapButton(onAllJourneysClick, mapButtonModifier)
             }
         }
 
@@ -126,7 +127,7 @@ internal fun TotalDistanceCard(
 }
 
 @Composable
-private fun JourneyMapButton(onClick: () -> Unit) {
+private fun JourneyMapButton(onClick: () -> Unit, modifier: Modifier) {
     val source = remember { MutableInteractionSource() }
     val shape = railPressShape(source, 24.dp)
     val label = stringResource(R.string.data_all_journeys_entry)
@@ -134,7 +135,7 @@ private fun JourneyMapButton(onClick: () -> Unit) {
     Button(
         onClick = onClick,
         interactionSource = source,
-        modifier = Modifier.railPress(source, shape, pressedScale = 0.97f).semantics { contentDescription = label },
+        modifier = modifier.railPress(source, shape, pressedScale = 0.97f).semantics { contentDescription = label },
         shape = shape,
         contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 16.dp, vertical = 9.dp),
     ) {
@@ -188,6 +189,7 @@ private fun DistanceScaleEquivalence(totalDistanceKm: Double) {
                 }
                 .semantics { contentDescription = switchLabel }
                 .wrapContentHeight()
+                .railNumberMotion(comparison)
         } else Modifier,
         style = if (comparison.length > 14) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -8,6 +8,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.annotation.Keep
 import androidx.annotation.StringRes
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,14 +27,13 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +49,9 @@ import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import com.hsr.railfocus.ui.components.RailIconButton
+import com.hsr.railfocus.ui.components.RailTextButton
+import com.hsr.railfocus.ui.theme.pressScale
 
 @Keep
 @Serializable
@@ -86,8 +89,8 @@ internal fun LegalLinks(
     modifier: Modifier = Modifier,
 ) {
     FlowRow(modifier = modifier, horizontalArrangement = Arrangement.Center) {
-        TextButton(onClick = onOpenTerms) { Text(stringResource(R.string.legal_terms)) }
-        TextButton(onClick = onOpenPrivacy) { Text(stringResource(R.string.settings_privacy)) }
+        RailTextButton(onClick = onOpenTerms) { Text(stringResource(R.string.legal_terms)) }
+        RailTextButton(onClick = onOpenPrivacy) { Text(stringResource(R.string.settings_privacy)) }
     }
 }
 
@@ -112,12 +115,17 @@ fun LegalDocumentScreen(document: LegalDocument, onBack: () -> Unit) {
             TopAppBar(
                 title = { Text(title, fontWeight = FontWeight.Black) },
                 navigationIcon = {
-                    FilledTonalIconButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp)) {
+                    val backSource = remember { MutableInteractionSource() }
+                    FilledTonalIconButton(
+                        onClick = onBack,
+                        interactionSource = backSource,
+                        modifier = Modifier.padding(start = 8.dp).pressScale(backSource),
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.selection_back))
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
+                    RailIconButton(onClick = {
                         val text = buildString {
                             appendLine("Rail Focus $title")
                             appendLine(date)
@@ -162,7 +170,7 @@ fun LegalDocumentScreen(document: LegalDocument, onBack: () -> Unit) {
                         for ((heading, body) in sections) LegalParagraph(heading, body)
                     }
                 }
-                TextButton(onClick = {
+                RailTextButton(onClick = {
                     try {
                         context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", email, null)))
                     } catch (_: ActivityNotFoundException) {

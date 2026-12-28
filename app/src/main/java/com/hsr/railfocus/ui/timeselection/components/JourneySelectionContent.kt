@@ -34,6 +34,7 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.ui.components.BulletTrainIcon
+import com.hsr.railfocus.ui.components.RailIconButton
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
@@ -148,13 +149,13 @@ fun JourneySelectionContent(
                                 .focusRequester(focusRequester),
                             placeholder = { Text(stringResource(R.string.selection_search_placeholder), style = MaterialTheme.typography.bodyLarge) },
                             leadingIcon = {
-                                IconButton(onClick = { isSearchActive = false; onSearchQueryChanged("") }) {
+                                RailIconButton(onClick = { isSearchActive = false; onSearchQueryChanged("") }) {
                                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.selection_cancel_search))
                                 }
                             },
                             trailingIcon = {
                                 if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { onSearchQueryChanged("") }) {
+                                    RailIconButton(onClick = { onSearchQueryChanged("") }) {
                                         Icon(Icons.Default.Close, contentDescription = stringResource(R.string.selection_clear))
                                     }
                                 }
@@ -184,10 +185,12 @@ fun JourneySelectionContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (showBackArrow) {
+                                val backSource = remember { MutableInteractionSource() }
                                 FilledTonalIconButton(
                                     onClick = onBack,
+                                    interactionSource = backSource,
                                     shape = CircleShape,
-                                    modifier = Modifier.size(48.dp),
+                                    modifier = Modifier.size(48.dp).railPress(backSource, CircleShape, pressedScale = 0.965f),
                                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
                                         contentColor = MaterialTheme.colorScheme.onSurface,

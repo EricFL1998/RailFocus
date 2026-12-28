@@ -82,6 +82,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -95,6 +96,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -105,6 +107,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -149,7 +152,7 @@ fun MyJourneysContent(
     unlockedFacts: Set<String> = emptySet(),
     onSettingsClick: () -> Unit,
     onAccountClick: () -> Unit = {},
-    onFocusTypeSettingsClick: () -> Unit,
+    onFocusTypeSettingsClick: (Rect) -> Unit,
     onStatusFilter: (JourneyStatus?) -> Unit,
     onFocusTypeFilter: (String?) -> Unit,
     onSortOrder: (Boolean) -> Unit,
@@ -385,9 +388,12 @@ fun MyJourneysContent(
                 Spacer(modifier = Modifier.height(2.dp))
 
                 // 1) 专注场景管理：置顶最显眼入口
+                var sceneBounds by remember { mutableStateOf(Rect.Zero) }
                 FocusManagementCard(
-                    onClick = onFocusTypeSettingsClick,
-                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onFocusTypeSettingsClick(sceneBounds) },
+                    modifier = Modifier.onGloballyPositioned {
+                        sceneBounds = Rect(it.positionOnScreen(), it.size.toSize())
+                    },
                 )
 
                 // 2) 实体金属常客会员卡（支持按住拖拽 3D 效果，松手回弹归位）
@@ -1184,7 +1190,7 @@ private fun TicketHolderPouchVisual(totalTicketCount: Int, modifier: Modifier = 
 fun MyJourneysBottomSheet(
     onDismiss: () -> Unit,
     onSettingsClick: () -> Unit,
-    onFocusTypeSettingsClick: () -> Unit,
+    onFocusTypeSettingsClick: (Rect) -> Unit,
     onAccountClick: (isLoggedIn: Boolean) -> Unit = {},
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {

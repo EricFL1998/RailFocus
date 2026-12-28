@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.R
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 
@@ -146,6 +147,7 @@ fun RouteProgressionStrip(
                         } else {
                             "$clampedPercent%"
                         },
+                        modifier = Modifier.railNumberMotion(if (isJustGo) reachedCount else clampedPercent),
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

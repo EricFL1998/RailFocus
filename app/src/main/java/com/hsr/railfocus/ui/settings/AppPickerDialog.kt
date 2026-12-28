@@ -49,6 +49,7 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.ui.theme.railPressShape
 import com.hsr.railfocus.util.protectedFocusPackages
@@ -375,7 +376,7 @@ fun AppPickerDialog(
                 ) {
                     Text(
                         text = stringResource(R.string.settings_app_picker_count, filteredApps.size),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).railNumberMotion(filteredApps.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -626,6 +627,7 @@ fun AppPickerDialog(
                     ) {
                         Text(
                             text = stringResource(R.string.settings_app_picker_confirm, selectedPackages.size),
+                            modifier = Modifier.railNumberMotion(selectedPackages.size),
                             fontWeight = FontWeight.ExtraBold,
                         )
                     }

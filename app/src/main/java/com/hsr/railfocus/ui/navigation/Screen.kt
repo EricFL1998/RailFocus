@@ -28,6 +28,10 @@ sealed interface Screen {
     @Serializable
     data object FocusTypeSettings : Screen
 
+    /** 从「我的」抽屉中的卡片原位展开，保留下面的面板。 */
+    @Serializable
+    data object MyFocusScenes : Screen
+
     /** 年度旅程总结（每年 12 月 21 日至 12 月 31 日开放） */
     @Serializable
     data object AnnualSummary : Screen

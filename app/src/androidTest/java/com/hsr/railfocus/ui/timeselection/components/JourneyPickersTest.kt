@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -175,6 +176,36 @@ class JourneyPickersTest {
         assertEquals("26分钟", updated[SemanticsProperties.StateDescription])
         picker.performSemanticsAction(SemanticsActions.SetProgress) { adjust -> assertFalse(adjust(26f)) }
         compose.runOnIdle { assertEquals(listOf(26), changes) }
+    }
+
+    @Test
+    fun crossingAnHourReplacesTheWholeLabelWithoutQueuingOldMinutes() {
+        val duration = mutableStateOf(59)
+        val changes = mutableListOf<Int>()
+        compose.setContent {
+            RailFocusTheme {
+                TimeDurationPicker(
+                    selectedDuration = duration.value,
+                    onDurationSelected = {
+                        duration.value = it
+                        changes.add(it)
+                    },
+                )
+            }
+        }
+        val picker = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
+        compose.mainClock.autoAdvance = false
+        for (minute in 60..61) {
+            picker.performSemanticsAction(SemanticsActions.SetProgress) { it(minute.toFloat()) }
+            compose.mainClock.advanceTimeBy(64)
+        }
+        compose.onNodeWithText("59分钟", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("1小时", useUnmergedTree = true).assertDoesNotExist()
+        val label = compose.onNodeWithText("1小时1分钟", useUnmergedTree = true)
+        label.assertIsDisplayed().performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(600)
+        assertEquals("1小时1分钟", picker.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        compose.runOnIdle { assertEquals(listOf(60, 61), changes) }
     }
 
     @Test

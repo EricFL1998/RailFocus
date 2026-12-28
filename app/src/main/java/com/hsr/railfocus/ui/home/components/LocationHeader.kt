@@ -32,6 +32,7 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.WeatherInfo
 import com.hsr.railfocus.domain.model.weatherConditionIcon
 import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 
 /**
@@ -175,6 +176,7 @@ fun LocationHeader(
                         )
                         Text(
                             text = "${weatherInfo.temperatureC.toInt()}°",
+                            modifier = Modifier.railNumberMotion(weatherInfo.temperatureC.toInt(), tapFeedback = true),
                             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,

@@ -1,9 +1,7 @@
 package com.hsr.railfocus.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,8 +57,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
-import com.hsr.railfocus.ui.theme.LocalReduceMotion
-import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.railNumberMotion
+import com.hsr.railfocus.ui.theme.rememberRailPressure
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
 
@@ -136,15 +134,7 @@ internal fun DrawScope.drawLeather(normal: ImageBitmap, strength: Float, offset:
 }
 
 @Composable
-internal fun rememberPocketPress(source: MutableInteractionSource): State<Float> {
-    val pressed = source.collectIsPressedAsState()
-    val reduceMotion = LocalReduceMotion.current
-    return animateFloatAsState(
-        targetValue = if (pressed.value && !reduceMotion) 1f else 0f,
-        animationSpec = Motion.press,
-        label = "pocketPress",
-    )
-}
+internal fun rememberPocketPress(source: MutableInteractionSource): State<Float> = rememberRailPressure(source)
 
 /** The overlay clips the moving book against the very same edge as the leather. */
 internal fun Path.pocketLip(
@@ -341,8 +331,10 @@ internal fun PocketFront(
                     shadow = imprint,
                     color = if (style == PocketStyle.Ticket) Color(0xFFD0EADB) else Color(0xFFFFE1BA),
                 )
-                Text(summary, style = label)
-                if (secondarySummary != null) Text(secondarySummary, style = label)
+                Text(summary, modifier = Modifier.railNumberMotion(summary), style = label)
+                if (secondarySummary != null) {
+                    Text(secondarySummary, modifier = Modifier.railNumberMotion(secondarySummary), style = label)
+                }
             }
         }
         if (style == PocketStyle.Ticket) TicketImprint() else JournalTab(normal)

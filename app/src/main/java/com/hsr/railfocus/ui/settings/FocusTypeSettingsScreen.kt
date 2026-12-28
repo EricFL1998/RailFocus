@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -62,6 +63,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -83,12 +86,12 @@ import com.hsr.railfocus.domain.model.PassengerActivityMapper
 import com.hsr.railfocus.domain.model.PermissionStatus
 import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.ui.components.RailExpand
-import com.hsr.railfocus.ui.components.RailModalBottomSheet
 import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.focus.*
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.ui.theme.railPressShape
 import com.hsr.railfocus.ui.theme.railToggle
@@ -102,7 +105,6 @@ private val SCENE_PRESET_COLORS = listOf(
     Color(0xFFE65100) to R.string.fts_color_orange,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FocusTypeSettingsScreen(
     onBack: () -> Unit,
@@ -114,8 +116,30 @@ fun FocusTypeSettingsScreen(
     val missing = listOf(PermissionType.USAGE_STATS, PermissionType.SYSTEM_ALERT_WINDOW).filter { permission ->
         permissions.none { it.type == permission && it.status == PermissionStatus.GRANTED }
     }
-    var creating by rememberSaveable { mutableStateOf(false) }
+    FocusTypeSettingsContent(
+        focusTypes = focusTypes,
+        missingPermissions = missing,
+        onBack = onBack,
+        onGrant = viewModel::requestPausePermission,
+        onSave = viewModel::addFocusType,
+        onDelete = viewModel::deleteFocusType,
+    )
+}
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FocusTypeSettingsContent(
+    focusTypes: List<FocusType>,
+    missingPermissions: List<PermissionType>,
+    onBack: () -> Unit,
+    onGrant: (PermissionType) -> Unit,
+    onSave: (FocusType) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 仅保存本次点击的窗口坐标，旋转、重建后不复用旧屏幕的位置。
+    var origin by remember { mutableStateOf(Rect.Zero) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -160,10 +184,16 @@ fun FocusTypeSettingsScreen(
         floatingActionButton = {
             val fabSource = remember { MutableInteractionSource() }
             val fabShape = railPressShape(fabSource, 24.dp)
+            var bounds by remember { mutableStateOf(Rect.Zero) }
             ExtendedFloatingActionButton(
-                onClick = { creating = true },
+                onClick = {
+                    origin = bounds
+                    creating = true
+                },
                 interactionSource = fabSource,
-                modifier = Modifier.railPress(fabSource, fabShape, pressedScale = 0.97f),
+                modifier = Modifier
+                    .onGloballyPositioned { bounds = it.boundsInWindow() }
+                    .railPress(fabSource, fabShape, pressedScale = 0.97f),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = fabShape,
@@ -180,7 +210,6 @@ fun FocusTypeSettingsScreen(
     ) { innerPadding ->
         val removableFocusTypes = focusTypes.filter { it.isRemovable }
         var typeToDelete by remember { mutableStateOf<FocusType?>(null) }
-        var editingId by rememberSaveable { mutableStateOf<String?>(null) }
 
         if (removableFocusTypes.isEmpty()) {
             Box(
@@ -232,10 +261,14 @@ fun FocusTypeSettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(removableFocusTypes, key = { it.id }) { type ->
+                    var bounds by remember { mutableStateOf(Rect.Zero) }
                     FocusTypeItem(
                         type = type,
-                        modifier = Modifier.animateItem(),
-                        onEdit = { editingId = type.id },
+                        modifier = Modifier.animateItem().onGloballyPositioned { bounds = it.boundsInWindow() },
+                        onEdit = {
+                            origin = bounds
+                            editingId = type.id
+                        },
                         onDelete = { typeToDelete = type },
                     )
                 }
@@ -250,13 +283,11 @@ fun FocusTypeSettingsScreen(
             }
             EditFocusTypeSheet(
                 focusType = editing,
-                missingPermissions = missing,
-                onGrant = viewModel::requestPausePermission,
+                origin = origin,
+                missingPermissions = missingPermissions,
+                onGrant = onGrant,
                 onDismiss = ::closeEditor,
-                onSave = { updated ->
-                    viewModel.addFocusType(updated)
-                    closeEditor()
-                },
+                onSave = onSave,
             )
         }
 
@@ -283,7 +314,7 @@ fun FocusTypeSettingsScreen(
                         interactionSource = confirmSource,
                         modifier = Modifier.railPress(confirmSource, CircleShape, pressedScale = 0.97f),
                         onClick = {
-                            viewModel.deleteFocusType(type.id)
+                            onDelete(type.id)
                             typeToDelete = null
                         },
                         shape = CircleShape,
@@ -398,8 +429,8 @@ internal fun EditFocusTypeSheet(
     onGrant: (PermissionType) -> Unit,
     onDismiss: () -> Unit,
     onSave: (FocusType) -> Unit,
+    origin: Rect = Rect.Zero,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
 
     val creating = focusType == null
@@ -535,12 +566,7 @@ internal fun EditFocusTypeSheet(
         )
     }
 
-    RailModalBottomSheet(
-        onDismiss = onDismiss,
-        sheetState = sheetState,
-        expandedRadius = 36.dp,
-        handleColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-    ) {
+    SceneEditorSheet(origin, creating, onDismiss, onSave = { onSave(draft) }) { cancel, save ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -571,7 +597,7 @@ internal fun EditFocusTypeSheet(
                         )
                     }
                 }
-                PickerCloseButton(onDismiss)
+                PickerCloseButton(cancel)
             }
 
             Column(
@@ -815,7 +841,7 @@ internal fun EditFocusTypeSheet(
                 ) {
                     val cancelSource = remember { MutableInteractionSource() }
                     FilledTonalButton(
-                        onClick = onDismiss,
+                        onClick = cancel,
                         interactionSource = cancelSource,
                         modifier = Modifier
                             .weight(1f)
@@ -835,7 +861,7 @@ internal fun EditFocusTypeSheet(
 
                     val saveSource = remember { MutableInteractionSource() }
                     Button(
-                        onClick = { onSave(draft) },
+                        onClick = save,
                         enabled = canSave,
                         interactionSource = saveSource,
                         modifier = Modifier
@@ -1479,6 +1505,7 @@ private fun FocusNameHint(name: String, iconName: String, id: String = "", uncha
         )
         Text(
             text = stringResource(R.string.focus_name_length, count, max),
+            modifier = Modifier.railNumberMotion(count),
             style = MaterialTheme.typography.labelMedium,
             color = color,
         )

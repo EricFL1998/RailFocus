@@ -77,6 +77,7 @@ import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailDarkColorScheme
 import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -862,6 +863,7 @@ private fun TrainCounter(total: Int, palette: CarriagePalette) {
             Icon(Icons.Default.Groups, null, Modifier.size(15.dp))
             Text(
                 stringResource(R.string.companion_train_total, total),
+                modifier = Modifier.railNumberMotion(total),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
             )

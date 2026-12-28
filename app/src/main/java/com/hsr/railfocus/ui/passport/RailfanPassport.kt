@@ -50,7 +50,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -113,6 +112,7 @@ import com.hsr.railfocus.ui.components.PocketFront
 import com.hsr.railfocus.ui.components.PocketLining
 import com.hsr.railfocus.ui.components.PocketLipShadow
 import com.hsr.railfocus.ui.components.PocketStyle
+import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.components.drawLeather
 import com.hsr.railfocus.ui.components.pocketLip
 import com.hsr.railfocus.ui.components.rememberPocketPress
@@ -1002,7 +1002,7 @@ private fun CityStampFactsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            RailTextButton(onClick = onDismiss) {
                 Text(
                     text = stringResource(R.string.album_dialog_close),
                     fontWeight = FontWeight.Bold,

@@ -11,7 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,7 +56,7 @@ fun UpdateAvailableDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            RailTextButton(
                 onClick = {
                     val url = info.downloadUrl ?: info.releaseUrl
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -68,7 +67,7 @@ fun UpdateAvailableDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissed) {
+            RailTextButton(onClick = onDismissed) {
                 Text(stringResource(R.string.settings_update_later))
             }
         },

@@ -2,12 +2,17 @@ package com.hsr.railfocus.ui.home.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -31,6 +36,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -40,12 +47,10 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -53,16 +58,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -70,6 +79,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -81,6 +91,7 @@ import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.ui.theme.railPress
 import java.time.LocalDate
 import java.time.YearMonth
@@ -95,6 +106,8 @@ fun DataContent(
     uiState: HistoryUiState,
     onAllJourneysClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    mapButtonModifier: Modifier = Modifier,
+    onShowDay: () -> Unit = {},
 ) {
     // 数据统计只计入完成的旅程；取消的未完成车票不参与统计
     val stats = remember(uiState.tickets) {
@@ -127,11 +140,13 @@ fun DataContent(
         TotalDistanceCard(
             totalDistanceKm = stats.totalDistanceKm,
             onAllJourneysClick = onAllJourneysClick,
+            mapButtonModifier = mapButtonModifier,
         )
 
         // 2. 月度旅程热力图（GitHub 风格，按月展示、颜色深浅随旅行时长变化，新到省份在方块内标简称）
         MonthlyJourneyHeatmapCard(
             heatmapByMonth = stats.monthlyHeatmap,
+            onShowDay = onShowDay,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -148,36 +163,22 @@ fun DataContent(
 /**
  * 数据 底部弹出面板
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DataBottomSheet(
     onDismiss: () -> Unit,
     onAllJourneysClick: () -> Unit = {},
     closing: Boolean = false,
+    origin: Rect = Rect.Zero,
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = false,
-    )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-    // 地图开始拉远时同步收起，保留原生抽屉的手势和退出曲线。
-    val reduceMotion = LocalReduceMotion.current
-    LaunchedEffect(closing) {
-        if (closing) {
-            try {
-                if (!reduceMotion) sheetState.hide()
-            } finally {
-                onDismiss()
-            }
-        }
-    }
-
-    HomePanelSheet(sheetState = sheetState, onDismiss = onDismiss) {
+    DataPanelSheet(origin, closing, onDismiss) { mapButton, expand ->
         WeatherPanel {
             DataContent(
                 uiState = uiState,
                 onAllJourneysClick = onAllJourneysClick,
+                mapButtonModifier = mapButton,
+                onShowDay = expand,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -199,6 +200,7 @@ private fun Modifier.monthAction(enabled: Boolean = true, onClick: () -> Unit): 
 @Composable
 private fun MonthlyJourneyHeatmapCard(
     heatmapByMonth: Map<YearMonth, MonthlyHeatmapMonth>,
+    onShowDay: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -307,7 +309,8 @@ private fun MonthlyJourneyHeatmapCard(
                                     selectedMonth = currentMonth
                                     selectedDate = null
                                 }
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .railNumberMotion(selectedMonth),
                         )
 
                         Box(
@@ -410,7 +413,12 @@ private fun MonthlyJourneyHeatmapCard(
                                             onClick = {
                                                 if (selectedMonth == displayMonth) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    selectedDate = if (selectedDate == date) null else date
+                                                    if (selectedDate == date) {
+                                                        selectedDate = null
+                                                    } else {
+                                                        selectedDate = date
+                                                        onShowDay()
+                                                    }
                                                 }
                                             },
                                         )
@@ -433,23 +441,37 @@ private fun MonthlyJourneyHeatmapCard(
                 if (activeSelectedDate != null) {
                     displayedSelectedDate = activeSelectedDate
                 }
+                val detail = remember { BringIntoViewRequester() }
+                val dayColumn = (displayedSelectedDate?.dayOfWeek?.value ?: 4) - 1
+                val center = (dayColumn + 0.5f) / 7f
+                val pivot = TransformOrigin(if (LocalLayoutDirection.current == LayoutDirection.Ltr) center else 1f - center, 0f)
                 AnimatedVisibility(
                     visible = activeSelectedDate != null,
                     enter = if (reduceMotion) EnterTransition.None else expandVertically(
                         animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
                         expandFrom = Alignment.Top,
-                    ) + fadeIn(tween(Motion.Fast)),
+                    ) + scaleIn(Motion.expressiveSpatial, initialScale = 0.76f, transformOrigin = pivot) +
+                        fadeIn(tween(Motion.Fast)),
                     exit = if (reduceMotion) ExitTransition.None else shrinkVertically(
-                        animationSpec = Motion.enter(),
+                        animationSpec = spring(dampingRatio = 1f, stiffness = 540f),
                         shrinkTowards = Alignment.Top,
-                    ) + fadeOut(tween(140)),
+                    ) + scaleOut(tween(Motion.Fast), targetScale = 0.84f, transformOrigin = pivot) +
+                        fadeOut(tween(Motion.Instant)),
                 ) {
+                    LaunchedEffect(activeSelectedDate, transition.currentState) {
+                        if (!reduceMotion && activeSelectedDate != null && transition.currentState == EnterExitState.Visible) {
+                            withFrameNanos { }
+                            detail.bringIntoView()
+                        }
+                    }
                     displayedSelectedDate?.let { date ->
                         val dayInfo = heatmapByMonth[YearMonth.from(date)]?.days?.get(date)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 14.dp),
+                                .padding(top = 14.dp)
+                                .bringIntoViewRequester(detail)
+                                .animateContentSize(if (reduceMotion) snap() else spring(dampingRatio = 0.86f, stiffness = 540f)),
                             shape = RailSmoothShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
@@ -459,6 +481,7 @@ private fun MonthlyJourneyHeatmapCard(
                             ) {
                                 Text(
                                     text = heatmapDaySummary(date, dayInfo),
+                                    modifier = Modifier.railNumberMotion(date),
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -539,6 +562,11 @@ private fun HeatmapDay(
         label = "heatmap_day_emphasis",
     )
     val shape = RailSmoothShape(10.dp + 4.dp * emphasis)
+    val fill by animateColorAsState(
+        targetValue = tileColor,
+        animationSpec = if (reduced) snap() else tween(Motion.Base),
+        label = "heatmap_intensity",
+    )
     val colors = MaterialTheme.colorScheme
     val summary = heatmapDaySummary(date, dayInfo)
     val start = (date.dayOfMonth - 1).toFloat() / (date.lengthOfMonth() - 1) * 0.4f
@@ -554,7 +582,7 @@ private fun HeatmapDay(
                 alpha = (t * 1.6f).coerceIn(0f, 1f)
             }
             .clip(shape)
-            .background(tileColor)
+            .background(fill)
             .then(
                 when {
                     isSelected -> Modifier.border(2.dp, colors.onSurface.copy(alpha = 0.78f), shape)

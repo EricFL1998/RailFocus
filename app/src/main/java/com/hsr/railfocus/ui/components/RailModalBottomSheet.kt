@@ -14,7 +14,11 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -34,10 +38,20 @@ internal fun RailModalBottomSheet(
     expandedRadius: Dp = 28.dp,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     handleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    anchor: RailSheetAnchor? = null,
+    closing: Boolean = false,
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.windowInsets },
     content: @Composable () -> Unit,
 ) {
     val reduced = LocalReduceMotion.current
+    var dismissed by remember(sheetState) { mutableStateOf(false) }
+    val source = anchor?.takeUnless { reduced || it.bounds.isEmpty }
+    val transformed = if (source != null) {
+        modifier.railSheetTransform(source, sheetState, closing || dismissed, onDismiss, containerColor, expandedRadius)
+    } else {
+        LaunchedEffect(closing, dismissed) { if (closing || dismissed) onDismiss() }
+        modifier
+    }
     val target = sheetState.targetValue
     val radius by animateDpAsState(
         targetValue = when (target) {
@@ -52,14 +66,16 @@ internal fun RailModalBottomSheet(
     val contentRipple = LocalRippleConfiguration.current
     CompositionLocalProvider(LocalRippleConfiguration provides null) {
         ModalBottomSheet(
-            onDismissRequest = onDismiss,
+            onDismissRequest = { if (source == null) onDismiss() else dismissed = true },
             sheetState = sheetState,
-            modifier = modifier,
+            modifier = transformed,
             shape = RailSmoothShape(radius, topOnly = true),
             containerColor = containerColor,
+            scrimColor = if (source == null) BottomSheetDefaults.ScrimColor else Color.Transparent,
             contentWindowInsets = contentWindowInsets,
             dragHandle = { RailSheetHandle(moving = sheetState.currentValue != target, color = handleColor) },
         ) {
+            if (anchor != null) RailMotionWindow()
             CompositionLocalProvider(LocalRippleConfiguration provides contentRipple, content = content)
         }
     }

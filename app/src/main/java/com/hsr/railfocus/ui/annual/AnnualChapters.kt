@@ -34,6 +34,7 @@ import com.hsr.railfocus.domain.model.AnnualHighlightJourney
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.AnnualSummary
 import com.hsr.railfocus.ui.components.BulletTrainIcon
+import com.hsr.railfocus.ui.components.RailTextButton
 import java.util.Locale
 
 @Composable
@@ -191,7 +192,7 @@ internal fun DetailsChapter(summary: AnnualSummary) {
     }
     if (summary.totalDistanceKm > 0 || facts.equivalentCoffees > 0) {
         var comparing by rememberSaveable { mutableStateOf(false) }
-        TextButton(onClick = { comparing = true }) {
+        RailTextButton(onClick = { comparing = true }) {
             Text("换个角度看时间和里程")
             Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.padding(start = 6.dp).size(18.dp))
         }
@@ -218,7 +219,7 @@ internal fun DetailsChapter(summary: AnnualSummary) {
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { comparing = false }) { Text("收起") } },
+                confirmButton = { RailTextButton(onClick = { comparing = false }) { Text("收起") } },
             )
         }
     }

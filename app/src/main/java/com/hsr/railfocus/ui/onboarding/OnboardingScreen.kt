@@ -508,12 +508,15 @@ internal fun OnboardingPagerFlow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (isLastPage && currentStep.id == COMPANIONS_PAGE_ID && !isLoggedIn && missingRequiredOverall.isEmpty()) {
+                    val skipSource = remember { MutableInteractionSource() }
+                    val loginSource = remember { MutableInteractionSource() }
                     FilledTonalButton(
+                        interactionSource = skipSource,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onComplete()
                         },
-                        modifier = Modifier.weight(1f).height(54.dp),
+                        modifier = Modifier.weight(1f).height(54.dp).pressScale(skipSource),
                     ) {
                         Text(stringResource(R.string.onboarding_skip), style = MaterialTheme.typography.titleMedium)
                     }
@@ -523,7 +526,8 @@ internal fun OnboardingPagerFlow(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onLogin()
                         },
-                        modifier = Modifier.weight(1.5f).height(54.dp),
+                        interactionSource = loginSource,
+                        modifier = Modifier.weight(1.5f).height(54.dp).pressScale(loginSource),
                     ) {
                         Text(
                             text = stringResource(R.string.account_action_login),

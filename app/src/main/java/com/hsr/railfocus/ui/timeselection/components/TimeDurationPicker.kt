@@ -1,7 +1,7 @@
 package com.hsr.railfocus.ui.timeselection.components
 
 import kotlinx.coroutines.launch
-import androidx.compose.animation.*
+import androidx.compose.animation.animateContentSize
 import kotlin.math.absoluteValue
 
 import androidx.compose.animation.core.AnimationSpec
@@ -9,7 +9,6 @@ import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.DecayAnimationSpec
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.animateTo
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.animation.core.animateFloatAsState
@@ -58,6 +57,7 @@ import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -195,31 +195,20 @@ fun TimeDurationPicker(
                     scaleY = 1f - 0.035f * stretch
                 },
         ) {
-            AnimatedContent(
-                targetState = selectedMinutes,
-                transitionSpec = {
-                    if (reduceMotion) {
-                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                    } else if (targetState > initialState) {
-                        (slideInVertically { it / 2 } + fadeIn(tween(140))).togetherWith(
-                            slideOutVertically { -it / 2 } + fadeOut(tween(140))
-                        )
-                    } else {
-                        (slideInVertically { -it / 2 } + fadeIn(tween(140))).togetherWith(
-                            slideOutVertically { it / 2 } + fadeOut(tween(140))
-                        )
-                    }
-                },
-                label = "duration_pill_anim"
-            ) { durationVal ->
-                Text(
-                    text = formatDurationFull(durationVal),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
+            // 滑动时直接显示当前刻度，只在落定时回弹，快速跨过多格也不会叠出旧数字。
+            Text(
+                text = durationText,
+                modifier = Modifier
+                    .animateContentSize(
+                        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.84f, stiffness = 820f),
+                        alignment = Alignment.Center,
+                    )
+                    .railNumberMotion(pagerState.settledPage, tapFeedback = true)
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.onPrimary,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.ExtraBold,
+            )
         }
 
         val snapFlingBehavior = rememberNearestTickFlingBehavior(pagerState)

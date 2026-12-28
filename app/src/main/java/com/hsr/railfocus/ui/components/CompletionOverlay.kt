@@ -3,6 +3,8 @@ package com.hsr.railfocus.ui.components
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -59,7 +61,9 @@ import com.hsr.railfocus.ui.journal.JournalTab
 import com.hsr.railfocus.ui.journal.MemoryRecallCard
 import com.hsr.railfocus.ui.journal.preloadJournalTextures
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailColors
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.ui.theme.railPress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -311,6 +315,7 @@ private fun FocusResult(minutes: Int, type: FocusType?) {
     ) {
         Text(
             duration,
+            modifier = Modifier.railNumberMotion(minutes, tapFeedback = true),
             color = colors.primary,
             style = MaterialTheme.typography.displaySmall.copy(lineHeight = 1.18.em),
             fontWeight = FontWeight.ExtraBold,
@@ -374,8 +379,10 @@ private fun ArrivalDetail(
     val colors = MaterialTheme.colorScheme
     val toggle = if (collapsible) {
         val label = stringResource(if (expanded) R.string.completion_collapse else R.string.completion_expand)
+        val source = remember { MutableInteractionSource() }
         Modifier.semantics { stateDescription = label }
-            .clickable(role = Role.Button, onClickLabel = label) { expanded = !expanded }
+            .railPress(source, RailSmoothShape(16.dp))
+            .clickable(interactionSource = source, role = Role.Button, onClickLabel = label) { expanded = !expanded }
     } else Modifier
     HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.56f))
     Column(if (collapsible && !LocalReduceMotion.current) Modifier.animateContentSize() else Modifier) {
@@ -387,9 +394,14 @@ private fun ArrivalDetail(
             Icon(icon, null, Modifier.size(20.dp), tint = colors.primary)
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             if (collapsible) {
+                val rotation = animateFloatAsState(
+                    targetValue = if (expanded) 180f else 0f,
+                    animationSpec = if (LocalReduceMotion.current) snap() else Motion.expressiveSpatial,
+                    label = "arrival_chevron",
+                )
                 Icon(
                     Icons.Default.KeyboardArrowDown, null,
-                    Modifier.size(22.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                    Modifier.size(22.dp).graphicsLayer { rotationZ = rotation.value },
                     tint = colors.onSurfaceVariant,
                 )
             }

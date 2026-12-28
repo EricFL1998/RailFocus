@@ -1,6 +1,7 @@
 package com.hsr.railfocus.ui.annual
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -33,6 +34,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.domain.model.AnnualSummary
+import com.hsr.railfocus.ui.components.RailTextButton
+import com.hsr.railfocus.ui.theme.pressScale
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -70,13 +73,15 @@ internal fun AnnualPoster(summary: AnnualSummary, messages: SnackbarHostState) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TicketPalette.entries.forEach { item ->
+            val source = remember { MutableInteractionSource() }
             val selected = palette == item
             val colors = MaterialTheme.colorScheme
             Row(
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).pressScale(source).clip(CircleShape)
                     .background(if (selected) colors.primary else Color.Transparent)
                     .selectable(
                         selected = selected, enabled = !exporting, role = Role.RadioButton,
+                        interactionSource = source,
                         onClick = { palette = item },
                     )
                     .padding(horizontal = 4.dp, vertical = 6.dp),
@@ -98,23 +103,29 @@ internal fun AnnualPoster(summary: AnnualSummary, messages: SnackbarHostState) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         val padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+        val shareSource = remember { MutableInteractionSource() }
         Button(
             onClick = { export(AnnualExport.ShareImage) },
+            interactionSource = shareSource,
+            modifier = Modifier.pressScale(shareSource),
             enabled = ready && !exporting, contentPadding = padding,
         ) {
             Icon(Icons.Default.Share, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("分享图片")
         }
+        val saveSource = remember { MutableInteractionSource() }
         FilledTonalButton(
             onClick = { export(AnnualExport.SaveImage) },
+            interactionSource = saveSource,
+            modifier = Modifier.pressScale(saveSource),
             enabled = ready && !exporting, contentPadding = padding,
         ) {
             Icon(Icons.Default.Download, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("保存图片")
         }
-        TextButton(
+        RailTextButton(
             onClick = { export(AnnualExport.ShareText) },
             enabled = !exporting, contentPadding = padding,
         ) {

@@ -48,6 +48,7 @@ import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
 import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.railAction
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.ui.theme.railPressShape
 import com.hsr.railfocus.ui.theme.railToggle
@@ -642,6 +643,7 @@ private fun AmbientVolumeSlider(ambientVolume: Int, onVolumeChange: (Int) -> Uni
             )
             Text(
                 text = "${ambientVolume}%",
+                modifier = Modifier.railNumberMotion(ambientVolume),
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.primary
