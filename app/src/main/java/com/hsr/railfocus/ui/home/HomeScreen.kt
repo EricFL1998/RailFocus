@@ -78,6 +78,7 @@ import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.util.TicketFeedbackHelper
+import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.home.components.DataBottomSheet
 import com.hsr.railfocus.ui.home.components.LocationHeader
 import com.hsr.railfocus.ui.home.components.MyJourneysBottomSheet
@@ -542,15 +543,20 @@ fun HomeScreen(
                 }
             }
 
-            if (phase == HomePhase.MyJourneys) {
-                MyJourneysBottomSheet(
-                    origin = myOrigin,
-                    onDismiss = { phase = HomePhase.None },
-                    // 在面板上方展开页面，保留抽屉高度、票夹和滚动位置。
-                    onSettingsClick = onSettingsClick,
-                    onFocusTypeSettingsClick = onFocusTypeSettingsClick,
-                    onAccountClick = onAccountClick,
-                )
+            // 首页就绪即在后台制票，点击「我的」时直接读取同一份历史，首页无需订阅整张列表。
+            if (isSplashReady || phase == HomePhase.MyJourneys) {
+                val history = hiltViewModel<HistoryViewModel>()
+                if (phase == HomePhase.MyJourneys) {
+                    MyJourneysBottomSheet(
+                        viewModel = history,
+                        origin = myOrigin,
+                        onDismiss = { phase = HomePhase.None },
+                        // 在面板上方展开页面，保留抽屉高度、票夹和滚动位置。
+                        onSettingsClick = onSettingsClick,
+                        onFocusTypeSettingsClick = onFocusTypeSettingsClick,
+                        onAccountClick = onAccountClick,
+                    )
+                }
             }
             if (overviewState != null) {
                 AllJourneysOverlay(

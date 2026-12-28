@@ -7,6 +7,7 @@ import com.hsr.railfocus.domain.model.AccountResult
 import com.hsr.railfocus.domain.model.AuthState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +32,8 @@ class AccountSettingsViewModel @Inject constructor(
     val uiState: StateFlow<AccountSettingsUiState> = _uiState.asStateFlow()
 
     init {
-        viewModelScope.launch {
+        // 资料变化时会读写 Android Keystore，避开账号页入场的主线程。
+        viewModelScope.launch(Dispatchers.IO) {
             authRepository.ensureLoaded()
             if (authRepository.authState.value is AuthState.LoggedIn) {
                 authRepository.refreshProfile()

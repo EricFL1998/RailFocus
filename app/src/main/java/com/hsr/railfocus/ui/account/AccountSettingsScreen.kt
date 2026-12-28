@@ -215,10 +215,7 @@ internal fun AccountSettingsContent(
             else -> stringResource(R.string.account_tier_free)
         }
 
-        AccountForm(
-            modifier = Modifier.padding(innerPadding),
-            padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        ) {
+        val identity: @Composable () -> Unit = {
             // 1. 账户身份概览卡
             Card(
                 shape = RailSmoothShape(28.dp),
@@ -313,7 +310,12 @@ internal fun AccountSettingsContent(
                     }
                 }
             }
-
+        }
+        AccountForm(
+            modifier = Modifier.padding(innerPadding),
+            padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            header = identity,
+        ) {
             // 2. 权益码兑换
             Card(
                 shape = RailSmoothShape(28.dp),

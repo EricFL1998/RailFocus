@@ -197,7 +197,7 @@ class JourneyPocketTest {
     }
 
     @Test
-    fun openingShowsTheHeaderBeforePreparingTheTicketAndPassportPockets() {
+    fun openingShowsTheTicketPocketWithTheHeaderBeforePreparingThePassport() {
         val opening = mutableStateOf(true)
         showJourneys(count = 3, dark = false, isSheetOpening = { opening.value })
         compose.onNodeWithText("我的").assertDoesNotExist()
@@ -205,10 +205,14 @@ class JourneyPocketTest {
         val scenes = compose.onNodeWithText("专注场景管理").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(scenes.right < settings.left)
         assertEquals(settings.center.y, scenes.center.y, 1f)
-        compose.onNodeWithText("车票夹").assertDoesNotExist()
+        val pocket = compose.onNodeWithText("车票夹")
+        val openingBounds = pocket.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("D266").assertIsDisplayed()
+        compose.onNodeWithText("收起").assertDoesNotExist()
         compose.onNodeWithText("枚城市印章", substring = true).assertDoesNotExist()
 
         compose.runOnIdle { opening.value = false }
+        assertEquals(openingBounds, pocket.fetchSemanticsNode().boundsInRoot)
         compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("车票夹").performScrollTo().performClick()
         compose.onNodeWithText("D267").assertIsDisplayed()

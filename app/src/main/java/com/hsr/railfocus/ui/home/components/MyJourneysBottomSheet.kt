@@ -121,7 +121,6 @@ import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.PocketFront
 import com.hsr.railfocus.ui.components.PocketLining
 import com.hsr.railfocus.ui.components.PocketStyle
-import com.hsr.railfocus.ui.components.RailTransitionContent
 import com.hsr.railfocus.ui.components.rememberOpeningItems
 import com.hsr.railfocus.ui.components.rememberPocketPress
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
@@ -383,65 +382,62 @@ fun MyJourneysContent(
                     onInteractionActiveChanged = { isClubCardInteracting = it },
                 )
 
-                // 半屏就位后分帧准备票夹封面和记录本，拖动时只移动已经排好的票证架。
+                // 预览和会员卡属于同一首屏。只把屏幕下方的记录本留到抽屉就位后。
+                if (uiState.isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(140.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                } else if (uiState.isEmpty) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RailSmoothShape(28.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
+                    ) {
+                        EmptyJourneysState(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp, horizontal = 20.dp),
+                        )
+                    }
+                } else {
+                    TicketHolderSlot(
+                        stack = stack,
+                        pouchInDeck = pouchInDeck,
+                        // 票面和袋口始终在位，抽屉就位或用户触碰时再绘制皮纹、缝线和投影。
+                        detailed = !isSheetOpening || deckReady,
+                        onPositioned = { holder = it },
+                        onPress = { deckReady = true },
+                        onClick = { expandHolderSmoothly() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
                 if (isSheetOpening) return@shelf
-                RailTransitionContent {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        // 点击车票夹展开全部车票
-                        if (uiState.isLoading) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(140.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator()
-                            }
-                        } else if (uiState.isEmpty) {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RailSmoothShape(28.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                ),
-                            ) {
-                                EmptyJourneysState(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 32.dp, horizontal = 20.dp),
-                                )
-                            }
-                        } else {
-                            TicketHolderSlot(
-                                stack = stack,
-                                pouchInDeck = pouchInDeck,
-                                onPositioned = { holder = it },
-                                onPress = { deckReady = true },
-                                onClick = { expandHolderSmoothly() },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
+                HomePanelSection {
+                    Column {
+                        // 暖栗鞍革斜切「记录本」
+                        RailfanPassportPocketCard(
+                            litProvinceCount = litProvinces.size,
+                            cityStampCount = visitedCityStamps.size,
+                            latestStamp = visitedCityStamps.lastOrNull(),
+                            isPulledOut = { hideEmbeddedPassport },
+                            onClick = { anchor ->
+                                if (!showPassport) {
+                                    passportAnchor = anchor
+                                    showPassport = true
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
 
-                        RailTransitionContent {
-                            Column {
-                                // 暖栗鞍革斜切「记录本」
-                                RailfanPassportPocketCard(
-                                    litProvinceCount = litProvinces.size,
-                                    cityStampCount = visitedCityStamps.size,
-                                    latestStamp = visitedCityStamps.lastOrNull(),
-                                    isPulledOut = { hideEmbeddedPassport },
-                                    onClick = { anchor ->
-                                        if (!showPassport) {
-                                            passportAnchor = anchor
-                                            showPassport = true
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-
-                                Spacer(Modifier.navigationBarsPadding().height(36.dp))
-                            }
-                        }
+                        Spacer(Modifier.navigationBarsPadding().height(36.dp))
                     }
                 }
             }
@@ -634,7 +630,12 @@ private fun ticketFrontHeight() = with(LocalDensity.current) {
 }
 
 @Composable
-private fun TicketPocketBack(stack: TicketStack, pouchInDeck: Boolean, modifier: Modifier = Modifier) {
+private fun TicketPocketBack(
+    stack: TicketStack,
+    pouchInDeck: Boolean,
+    detailed: Boolean,
+    modifier: Modifier = Modifier,
+) {
     Box(modifier) {
         PocketLining(
             PocketStyle.Ticket,
@@ -642,6 +643,7 @@ private fun TicketPocketBack(stack: TicketStack, pouchInDeck: Boolean, modifier:
                 .matchParentSize()
                 .padding(top = LiningTopInset)
                 .graphicsLayer { alpha = if (pouchInDeck) 0f else 1f },
+            detailed = detailed,
         )
         for (depth in stack.visible.lastIndex downTo 1) {
             TrainTicketHeader(
@@ -683,6 +685,7 @@ private fun Modifier.ticketFinish(sheenAlpha: State<Float>? = null) = drawWithCa
 private fun TicketHolderSlot(
     stack: TicketStack,
     pouchInDeck: Boolean,
+    detailed: Boolean,
     onPositioned: (LayoutCoordinates) -> Unit,
     onPress: () -> Unit,
     onClick: () -> Unit,
@@ -712,7 +715,7 @@ private fun TicketHolderSlot(
                 onClick = onClick,
             ),
     ) {
-        TicketPocketBack(stack, pouchInDeck, Modifier.matchParentSize())
+        TicketPocketBack(stack, pouchInDeck, detailed, Modifier.matchParentSize())
         TrainTicketCard(
             ticket = latest,
             onClick = onClick,
@@ -735,6 +738,7 @@ private fun TicketHolderSlot(
         )
         TicketHolderPouchVisual(
             totalTicketCount = stack.total,
+            detailed = detailed,
             modifier = Modifier.align(Alignment.BottomCenter).height(frontHeight)
                 .graphicsLayer { alpha = if (pouchInDeck) 0f else 1f },
         )
@@ -1167,12 +1171,17 @@ private fun TicketHolderDeck(
 }
 
 @Composable
-private fun TicketHolderPouchVisual(totalTicketCount: Int, modifier: Modifier = Modifier) {
+private fun TicketHolderPouchVisual(
+    totalTicketCount: Int,
+    modifier: Modifier = Modifier,
+    detailed: Boolean = true,
+) {
     PocketFront(
         style = PocketStyle.Ticket,
         title = stringResource(R.string.history_ticket_holder_title),
         summary = stringResource(R.string.history_ticket_holder_count, totalTicketCount),
         modifier = modifier,
+        detailed = detailed,
     )
 }
 

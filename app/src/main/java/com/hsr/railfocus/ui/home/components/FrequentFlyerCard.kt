@@ -38,6 +38,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -421,6 +422,10 @@ fun FrequentFlyerCard(
                     scaleY = scale
                     shape = CardShape
                     clip = true
+                }
+                .drawWithContent {
+                    // 平放时卡芯完全被卡面遮住，无需跟着反光动画逐帧重画。
+                    if (tiltX.value != 0f || tiltY.value != 0f) drawContent()
                 }
                 .metalEdge(style, reflection),
         )

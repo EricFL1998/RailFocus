@@ -15,7 +15,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.SubcomposeLayoutState
+import androidx.compose.ui.unit.Constraints
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
+
+private const val CompositionBudgetNanos = 5_000_000L
 
 /**
  * 展开时先确定容器的最终尺寸，再利用轮廓尚未展开的几帧分批组合正文。
@@ -31,12 +34,14 @@ internal fun RailTransitionContent(
     val state = remember { SubcomposeLayoutState() }
     var ready by remember { mutableStateOf(reduced || !enabled) }
     val latest by rememberUpdatedState(content)
+    val viewport = remember { OpeningViewport() }
     // 准备和测量使用同一个内容实例；准备期间收到的新数据也交给这棵子树。
     val body: @Composable () -> Unit = remember {
         { Box(Modifier.fillMaxSize()) { latest() } }
     }
 
     SubcomposeLayout(state, modifier.fillMaxSize()) { constraints ->
+        if (!ready) viewport.constraints = constraints
         val child = if (ready) subcompose(Unit, body).single().measure(constraints) else null
         layout(constraints.maxWidth, child?.height ?: constraints.minHeight) { child?.place(0, 0) }
     }
@@ -44,27 +49,46 @@ internal fun RailTransitionContent(
     LaunchedEffect(state) {
         if (ready) return@LaunchedEffect
         val pending = state.createPausedPrecomposition(Unit, body)
+        var applied: SubcomposeLayoutState.PrecomposedSlotHandle? = null
         try {
             var frames = 0
             while (!pending.isComplete) {
                 withFrameNanos { }
                 frames++
                 // 每帧预留绘制时间，最多让出四帧，避免正文在轮廓展开后仍长时间空白。
-                val deadline = System.nanoTime() + 5_000_000L
+                val deadline = System.nanoTime() + CompositionBudgetNanos
                 if (pending.resume { frames < 5 && System.nanoTime() >= deadline }) break
             }
-            pending.apply()
+            val beforeApply = System.nanoTime()
+            applied = pending.apply()
+            // 仅提前测量尺寸确定的面板。若首次挂载输入框等控件较慢，就把测量留到下一帧。
+            if (viewport.isFixed && applied.placeablesCount == 1) {
+                if (System.nanoTime() - beforeApply >= CompositionBudgetNanos) withFrameNanos { }
+                if (viewport.isFixed) applied.premeasure(0, viewport.constraints)
+            }
             ready = true
         } finally {
-            if (!ready) pending.cancel()
+            if (!ready) {
+                if (applied == null) pending.cancel() else applied.dispose()
+            }
         }
     }
 }
 
+private class OpeningViewport {
+    var constraints: Constraints = Constraints()
+    val isFixed get() = constraints.hasFixedWidth && constraints.hasFixedHeight
+}
+
 /** LazyColumn 在测量时才组合每行。只分摊最初几帧的工作，滚动和增删始终使用完整列表。 */
 @Composable
-internal fun <T> rememberOpeningItems(items: List<T>, batchSize: Int, enabled: Boolean = true): List<T> {
-    var count by rememberSaveable { mutableIntStateOf(0) }
+internal fun <T> rememberOpeningItems(
+    items: List<T>,
+    batchSize: Int,
+    enabled: Boolean = true,
+    initialCount: Int = 0,
+): List<T> {
+    var count by rememberSaveable { mutableIntStateOf(initialCount) }
     val stagger = enabled && !LocalReduceMotion.current
     LaunchedEffect(stagger) {
         if (stagger) {

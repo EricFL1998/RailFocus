@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
+import com.hsr.railfocus.domain.model.FocusType
 import com.hsr.railfocus.ui.components.RailModalBottomSheet
 import com.hsr.railfocus.ui.components.RailPageFromSheet
 import com.hsr.railfocus.ui.components.RailSheetAnchor
@@ -36,8 +37,8 @@ internal fun SceneEditorSheet(
     origin: Rect,
     creating: Boolean,
     onDismiss: () -> Unit,
-    onSave: () -> Unit,
-    content: @Composable (cancel: () -> Unit, save: () -> Unit) -> Unit,
+    onSave: (FocusType) -> Unit,
+    content: @Composable (cancel: () -> Unit, save: (FocusType) -> Unit) -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var closing by remember { mutableStateOf(false) }
@@ -56,10 +57,10 @@ internal fun SceneEditorSheet(
         closing = closing,
     ) {
         RailTransitionContent(Modifier.fillMaxHeight(0.88f), enabled = !origin.isEmpty) {
-            content(cancel) {
+            content(cancel) { draft ->
                 if (!closing) {
                     closing = true
-                    onSave()
+                    onSave(draft)
                 }
             }
         }

@@ -4,12 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.dp
+import com.hsr.railfocus.ui.components.shelfShadow
 
 internal data class CardShadowPose(
     val lift: Float,
@@ -38,7 +38,7 @@ internal fun CardShadows(cameraDistancePx: Float, pose: () -> CardShadowPose) {
                 alpha = 0.18f + 0.05f * p.lift
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
-            .dropShadow(CardShape, Shadow(17.dp, Color(0xFF10111E))),
+            .shelfShadow(CardShape, Shadow(17.dp, Color(0xFF10111E))),
     )
     Box(
         Modifier.fillMaxSize()
@@ -53,6 +53,6 @@ internal fun CardShadows(cameraDistancePx: Float, pose: () -> CardShadowPose) {
                 alpha = (1f - p.lift) * 0.26f
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
-            .dropShadow(CardShape, Shadow(4.dp, Color.Black)),
+            .shelfShadow(CardShape, Shadow(4.dp, Color.Black)),
     )
 }

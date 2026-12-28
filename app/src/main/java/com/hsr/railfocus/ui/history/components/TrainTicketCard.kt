@@ -60,6 +60,7 @@ import com.hsr.railfocus.ui.theme.RailColors
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 
 private val TicketDashEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+private val RearTicketShape = RoundedCornerShape(24.dp)
 private val TicketBadgeShape = RoundedCornerShape(12.dp)
 private val TicketStampShape = RoundedCornerShape(10.dp)
 
@@ -126,10 +127,32 @@ fun TrainTicketCard(
     )
 }
 
-// 后排只排版实际露出的票头，共用票面材质、会员边框与状态，不创建分享图层或点击区域。
+// 后排只露出票头，和首张车票共用日期、状态、底色与会员边框。
 @Composable
 internal fun TrainTicketHeader(ticket: TrainTicketModel, modifier: Modifier = Modifier) {
     TrainTicketFace(ticket, modifier, isPunched = false, headerOnly = true)
+}
+
+@Composable
+private fun TicketHeading(date: String, dateColor: Color, status: String, statusColor: Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = date,
+            modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = dateColor,
+        )
+        Text(
+            text = status,
+            style = MaterialTheme.typography.labelLarge,
+            color = statusColor,
+            fontWeight = FontWeight.Bold,
+        )
+    }
 }
 
 @Composable
@@ -208,13 +231,26 @@ private fun TrainTicketFace(
         "DIAMOND" -> BorderStroke(2.5.dp, if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED))
         else -> baseBorder
     }
+    val secondaryTextColor = if (darkPaper) Color(0xFFB1BFB7) else Color(0xFF536159)
+    if (headerOnly) {
+        // 后排下沿藏在前票后面，直接画圆角纸边，省去每张票独立的纹理图层和投影。
+        Box(
+            modifier
+                .background(containerColor, RearTicketShape)
+                .border(cardBorder, RearTicketShape)
+                .padding(start = 24.dp, top = 20.dp, end = 24.dp, bottom = 60.dp),
+        ) {
+            TicketHeading(ticket.ticketDate, secondaryTextColor, displayStatus, statusColor)
+        }
+        return
+    }
+
     val cardElevation = if (isDark) 3.dp else 2.dp
     val ticketShape = remember(isPunched, pocketInset) {
         TrainTicketShape(isPunched = isPunched, pocketInset = pocketInset)
     }
 
     val primaryTextColor = if (darkPaper) Color(0xFFF1F5F2) else Color.Black
-    val secondaryTextColor = if (darkPaper) Color(0xFFB1BFB7) else Color(0xFF536159)
     val labelTextColor = if (darkPaper) Color(0xFFA2B2A8) else Color(0xFF616D65)
     val trackLineColor = if (darkPaper) Color(0xFF384A5D) else Color.LightGray
     val dividerColor = if (darkPaper) Color(0xFF25314D) else Color(0xFFEEEEEE)
@@ -390,29 +426,7 @@ private fun TrainTicketFace(
                 .padding(horizontal = 24.dp, vertical = 20.dp)
                 .padding(bottom = pocketInset),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = ticket.ticketDate,
-                    modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = secondaryTextColor,
-                )
-                Text(
-                    text = displayStatus,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = statusColor,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            if (headerOnly) {
-                // 下沿藏在前一张票的圆角后面。
-                Spacer(Modifier.height(40.dp))
-                return@Column
-            }
+            TicketHeading(ticket.ticketDate, secondaryTextColor, displayStatus, statusColor)
 
             Spacer(modifier = Modifier.height(16.dp))
 

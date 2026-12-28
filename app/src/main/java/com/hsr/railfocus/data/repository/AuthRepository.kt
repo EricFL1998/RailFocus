@@ -270,9 +270,10 @@ class AuthRepository internal constructor(
     private suspend fun updateCachedUser(user: AccountUser) {
         sessionMutex.withLock {
             val current = cachedSession ?: return
+            if (current.user == user) return
             val updated = current.copy(user = user)
-            cachedSession = updated
             sessionStore.saveSession(updated)
+            cachedSession = updated
             _authState.value = AuthState.LoggedIn(user)
         }
     }

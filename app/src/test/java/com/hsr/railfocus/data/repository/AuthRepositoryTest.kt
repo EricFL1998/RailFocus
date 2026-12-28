@@ -26,8 +26,12 @@ class AuthRepositoryTest {
     private class FakeSessionStore(
         var saved: StoredAuthSession? = null,
     ) : AuthSessionStore {
+        var saves = 0
+            private set
+
         override suspend fun loadSession(): StoredAuthSession? = saved
         override suspend fun saveSession(session: StoredAuthSession) {
+            saves++
             saved = session
         }
 
@@ -79,6 +83,28 @@ class AuthRepositoryTest {
         assertTrue(result is AccountResult.Success)
         assertEquals(AuthState.LoggedIn(sampleUser()), repo.authState.value)
         assertEquals("acc-1", store.saved?.accessToken)
+    }
+
+    @Test
+    fun refreshingProfileOnlyWritesTheSessionWhenTheProfileChanges() = runTest {
+        val api = mockk<AuthApi>()
+        val session = StoredAuthSession("access", 7_200_000L, "refresh", 10_000_000L, sampleUser())
+        val store = FakeSessionStore(session)
+        val repo = AuthRepository(api, store, { 1_000L }, { "Pixel" }, backgroundScope)
+        val updated = sampleUser(tier = "pro")
+        coEvery { api.getMe("access") } returnsMany listOf(
+            AccountResult.Success(sampleUser()),
+            AccountResult.Success(updated),
+        )
+
+        repo.refreshProfile()
+        assertEquals(0, store.saves)
+        assertEquals(AuthState.LoggedIn(session.user), repo.authState.value)
+
+        repo.refreshProfile()
+        assertEquals(1, store.saves)
+        assertEquals(session.copy(user = updated), store.saved)
+        assertEquals(AuthState.LoggedIn(updated), repo.authState.value)
     }
 
     @Test

@@ -63,8 +63,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -192,15 +193,15 @@ internal fun FocusTypeSettingsContent(
             if (!ready) return@fab
             val fabSource = remember { MutableInteractionSource() }
             val fabShape = railPressShape(fabSource, 24.dp)
-            var bounds by remember { mutableStateOf(Rect.Zero) }
+            var anchor by remember { mutableStateOf<LayoutCoordinates?>(null) }
             ExtendedFloatingActionButton(
                 onClick = {
-                    origin = bounds
+                    origin = anchor?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
                     creating = true
                 },
                 interactionSource = fabSource,
                 modifier = Modifier
-                    .onGloballyPositioned { bounds = it.boundsInWindow() }
+                    .onPlaced { anchor = it }
                     .railPress(fabSource, fabShape, pressedScale = 0.97f),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -263,8 +264,8 @@ internal fun FocusTypeSettingsContent(
                 }
             }
         } else {
-            // 入场时先让顶栏跟着轮廓展开，再逐批排版首屏。之后的增删、滚动仍由列表接管。
-            val rows = rememberOpeningItems(removableFocusTypes, batchSize = 2)
+            // 第一行随新建按钮出现，其余逐帧排版。只在点击时计算展开位置。
+            val rows = rememberOpeningItems(removableFocusTypes, batchSize = 1, initialCount = 1)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -273,12 +274,14 @@ internal fun FocusTypeSettingsContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(rows, key = { it.id }) { type ->
-                    var bounds by remember { mutableStateOf(Rect.Zero) }
+                    var anchor by remember { mutableStateOf<LayoutCoordinates?>(null) }
                     FocusTypeItem(
                         type = type,
-                        modifier = Modifier.animateItem().onGloballyPositioned { bounds = it.boundsInWindow() },
+                        modifier = Modifier
+                            .animateItem(fadeInSpec = null)
+                            .onPlaced { anchor = it },
                         onEdit = {
-                            origin = bounds
+                            origin = anchor?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
                             editingId = type.id
                         },
                         onDelete = { typeToDelete = type },
@@ -443,142 +446,143 @@ internal fun EditFocusTypeSheet(
     onSave: (FocusType) -> Unit,
     origin: Rect = Rect.Zero,
 ) {
-    val haptic = LocalHapticFeedback.current
-
     val creating = focusType == null
-    val initial = focusType ?: run {
-        val id = rememberSaveable { UUID.randomUUID().toString() }
-        remember(id) {
-            val color = SCENE_PRESET_COLORS.first().first
-            FocusType(
-                id = id,
-                displayName = "",
-                iconName = "Lightbulb",
-                colorHex = color.toArgb(),
-                containerColorHex = color.copy(alpha = 0.2f).toArgb(),
-                dndMode = DND_OFF,
+    // 窗口只负责展开和关闭，草稿随表单分帧创建。输入时也只更新表单。
+    SceneEditorSheet(origin, creating, onDismiss, onSave) { cancel, save ->
+        val haptic = LocalHapticFeedback.current
+
+        val initial = focusType ?: run {
+            val id = rememberSaveable { UUID.randomUUID().toString() }
+            remember(id) {
+                val color = SCENE_PRESET_COLORS.first().first
+                FocusType(
+                    id = id,
+                    displayName = "",
+                    iconName = "Lightbulb",
+                    colorHex = color.toArgb(),
+                    containerColorHex = color.copy(alpha = 0.2f).toArgb(),
+                    dndMode = DND_OFF,
+                )
+            }
+        }
+        var displayName by rememberSaveable(initial.id) { mutableStateOf(initial.displayName) }
+        var selectedIconName by rememberSaveable(initial.id) { mutableStateOf(initial.iconName) }
+        var colorHex by rememberSaveable(initial.id) { mutableIntStateOf(initial.colorHex) }
+        val selectedColor = Color(colorHex)
+        var keepScreenOn by rememberSaveable(initial.id) { mutableStateOf(initial.keepScreenOn) }
+        var pausedApps by rememberSaveable(initial.id) { mutableStateOf(initial.pausedAppPackages) }
+
+        // 收起规则时只改变显示状态，旧版的来电、通知和名单设置保留到下次展开。
+        var dndMode by rememberSaveable(initial.id) { mutableStateOf(initial.dndMode) }
+        var lastLevel by rememberSaveable(initial.id) { mutableStateOf(DND_PRIORITY) }
+        val activeLevel = dndChoices.firstOrNull { it.key == dndMode }
+        val dndEnabled = activeLevel != null
+        var allowNotifications by rememberSaveable(initial.id) { mutableStateOf(initial.allowNotifications) }
+        var muteNotificationPreview by rememberSaveable(initial.id) { mutableStateOf(initial.muteNotificationPreview) }
+        var callFilter by rememberSaveable(initial.id) { mutableStateOf(initial.callFilter) }
+        var allowRepeatedCalls by rememberSaveable(initial.id) { mutableStateOf(initial.allowRepeatedCalls) }
+        var autoReplySms by rememberSaveable(initial.id) { mutableStateOf(initial.autoReplySms) }
+        var allowedAppPackages by rememberSaveable(initial.id) { mutableStateOf(initial.allowedAppPackages) }
+        val selectedAppPackages = remember(allowedAppPackages) {
+            allowedAppPackages.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        }
+
+        var showAppPicker by rememberSaveable { mutableStateOf(false) }
+        var showPausePicker by rememberSaveable { mutableStateOf(false) }
+        var showIconPicker by rememberSaveable { mutableStateOf(false) }
+        var showFullColorPicker by rememberSaveable { mutableStateOf(false) }
+        var showTemplateDialog by rememberSaveable { mutableStateOf(false) }
+        val unchanged = !creating && displayName == initial.displayName
+        val draft = initial.copy(
+            displayName = if (unchanged) displayName else FocusName.clean(displayName),
+            iconName = selectedIconName,
+            colorHex = colorHex,
+            containerColorHex = if (colorHex == initial.colorHex) {
+                initial.containerColorHex
+            } else {
+                selectedColor.copy(alpha = 0.2f).toArgb()
+            },
+            allowNotifications = allowNotifications,
+            muteNotificationPreview = muteNotificationPreview,
+            dndMode = dndMode,
+            callFilter = callFilter,
+            allowRepeatedCalls = allowRepeatedCalls,
+            autoReplySms = autoReplySms,
+            keepScreenOn = keepScreenOn,
+            allowedAppPackages = allowedAppPackages,
+            pausedAppPackages = pausedApps,
+        )
+        val canSave = draft != initial && (FocusName.isValid(displayName) || (unchanged && displayName.isNotBlank()))
+        var rulesExpanded by rememberSaveable(initial.id) { mutableStateOf(false) }
+        val reveal = remember { BringIntoViewRequester() }
+        val reduced = LocalReduceMotion.current
+        val levelRequester = remember { BringIntoViewRequester() }
+        var revealLevel by remember { mutableStateOf(false) }
+
+        fun changeDndMode(mode: String) {
+            if (mode == DND_OFF) lastLevel = dndMode
+            dndMode = mode
+            rulesExpanded = false
+            revealLevel = mode != DND_OFF && !reduced
+        }
+
+        if (showTemplateDialog) {
+            TemplateSelectionDialog(
+                onDismiss = { showTemplateDialog = false },
+                onTemplateSelected = { name, iconName, color ->
+                    displayName = name
+                    selectedIconName = iconName
+                    colorHex = color.toArgb()
+                    showTemplateDialog = false
+                },
             )
         }
-    }
-    var displayName by rememberSaveable(initial.id) { mutableStateOf(initial.displayName) }
-    var selectedIconName by rememberSaveable(initial.id) { mutableStateOf(initial.iconName) }
-    var colorHex by rememberSaveable(initial.id) { mutableIntStateOf(initial.colorHex) }
-    val selectedColor = Color(colorHex)
-    var keepScreenOn by rememberSaveable(initial.id) { mutableStateOf(initial.keepScreenOn) }
-    var pausedApps by rememberSaveable(initial.id) { mutableStateOf(initial.pausedAppPackages) }
 
-    // 收起规则时只改变显示状态，旧版的来电、通知和名单设置保留到下次展开。
-    var dndMode by rememberSaveable(initial.id) { mutableStateOf(initial.dndMode) }
-    var lastLevel by rememberSaveable(initial.id) { mutableStateOf(DND_PRIORITY) }
-    val activeLevel = dndChoices.firstOrNull { it.key == dndMode }
-    val dndEnabled = activeLevel != null
-    var allowNotifications by rememberSaveable(initial.id) { mutableStateOf(initial.allowNotifications) }
-    var muteNotificationPreview by rememberSaveable(initial.id) { mutableStateOf(initial.muteNotificationPreview) }
-    var callFilter by rememberSaveable(initial.id) { mutableStateOf(initial.callFilter) }
-    var allowRepeatedCalls by rememberSaveable(initial.id) { mutableStateOf(initial.allowRepeatedCalls) }
-    var autoReplySms by rememberSaveable(initial.id) { mutableStateOf(initial.autoReplySms) }
-    var allowedAppPackages by rememberSaveable(initial.id) { mutableStateOf(initial.allowedAppPackages) }
-    val selectedAppPackages = remember(allowedAppPackages) {
-        allowedAppPackages.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-    }
+        if (showPausePicker) {
+            AppPickerDialog(
+                initialSelectedPackages = pausedApps,
+                forPause = true,
+                onDismiss = { showPausePicker = false },
+                onConfirm = {
+                    pausedApps = it
+                    showPausePicker = false
+                },
+            )
+        }
 
-    var showAppPicker by rememberSaveable { mutableStateOf(false) }
-    var showPausePicker by rememberSaveable { mutableStateOf(false) }
-    var showIconPicker by rememberSaveable { mutableStateOf(false) }
-    var showFullColorPicker by rememberSaveable { mutableStateOf(false) }
-    var showTemplateDialog by rememberSaveable { mutableStateOf(false) }
-    val unchanged = !creating && displayName == initial.displayName
-    val draft = initial.copy(
-        displayName = if (unchanged) displayName else FocusName.clean(displayName),
-        iconName = selectedIconName,
-        colorHex = colorHex,
-        containerColorHex = if (colorHex == initial.colorHex) {
-            initial.containerColorHex
-        } else {
-            selectedColor.copy(alpha = 0.2f).toArgb()
-        },
-        allowNotifications = allowNotifications,
-        muteNotificationPreview = muteNotificationPreview,
-        dndMode = dndMode,
-        callFilter = callFilter,
-        allowRepeatedCalls = allowRepeatedCalls,
-        autoReplySms = autoReplySms,
-        keepScreenOn = keepScreenOn,
-        allowedAppPackages = allowedAppPackages,
-        pausedAppPackages = pausedApps,
-    )
-    val canSave = draft != initial && (FocusName.isValid(displayName) || (unchanged && displayName.isNotBlank()))
-    var rulesExpanded by rememberSaveable(initial.id) { mutableStateOf(false) }
-    val reveal = remember { BringIntoViewRequester() }
-    val reduced = LocalReduceMotion.current
-    val levelRequester = remember { BringIntoViewRequester() }
-    var revealLevel by remember { mutableStateOf(false) }
+        if (showAppPicker) {
+            AppPickerDialog(
+                initialSelectedPackages = selectedAppPackages,
+                onDismiss = { showAppPicker = false },
+                onConfirm = { updatedSet ->
+                    if (updatedSet != selectedAppPackages) allowedAppPackages = updatedSet.joinToString(",")
+                    showAppPicker = false
+                },
+            )
+        }
 
-    fun changeDndMode(mode: String) {
-        if (mode == DND_OFF) lastLevel = dndMode
-        dndMode = mode
-        rulesExpanded = false
-        revealLevel = mode != DND_OFF && !reduced
-    }
+        if (showIconPicker) {
+            IconPickerSheet(
+                selectedIconName = selectedIconName,
+                onDismiss = { showIconPicker = false },
+                onIconSelected = { iconName ->
+                    selectedIconName = iconName
+                    showIconPicker = false
+                },
+            )
+        }
 
-    if (showTemplateDialog) {
-        TemplateSelectionDialog(
-            onDismiss = { showTemplateDialog = false },
-            onTemplateSelected = { name, iconName, color ->
-                displayName = name
-                selectedIconName = iconName
-                colorHex = color.toArgb()
-                showTemplateDialog = false
-            },
-        )
-    }
+        if (showFullColorPicker) {
+            FullColorPickerDialog(
+                initialColor = selectedColor,
+                onDismiss = { showFullColorPicker = false },
+                onColorSelected = { color ->
+                    colorHex = color.toArgb()
+                    showFullColorPicker = false
+                },
+            )
+        }
 
-    if (showPausePicker) {
-        AppPickerDialog(
-            initialSelectedPackages = pausedApps,
-            forPause = true,
-            onDismiss = { showPausePicker = false },
-            onConfirm = {
-                pausedApps = it
-                showPausePicker = false
-            },
-        )
-    }
-
-    if (showAppPicker) {
-        AppPickerDialog(
-            initialSelectedPackages = selectedAppPackages,
-            onDismiss = { showAppPicker = false },
-            onConfirm = { updatedSet ->
-                if (updatedSet != selectedAppPackages) allowedAppPackages = updatedSet.joinToString(",")
-                showAppPicker = false
-            },
-        )
-    }
-
-    if (showIconPicker) {
-        IconPickerSheet(
-            selectedIconName = selectedIconName,
-            onDismiss = { showIconPicker = false },
-            onIconSelected = { iconName ->
-                selectedIconName = iconName
-                showIconPicker = false
-            },
-        )
-    }
-
-    if (showFullColorPicker) {
-        FullColorPickerDialog(
-            initialColor = selectedColor,
-            onDismiss = { showFullColorPicker = false },
-            onColorSelected = { color ->
-                colorHex = color.toArgb()
-                showFullColorPicker = false
-            },
-        )
-    }
-
-    SceneEditorSheet(origin, creating, onDismiss, onSave = { onSave(draft) }) { cancel, save ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -611,7 +615,7 @@ internal fun EditFocusTypeSheet(
                 PickerCloseButton(cancel)
             }
 
-            SceneEditorFields(animate = !origin.isEmpty) {
+            val sceneIdentity: @Composable () -> Unit = {
                 ExpressiveGroupCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -668,7 +672,9 @@ internal fun EditFocusTypeSheet(
                         onOpenFullPicker = { showFullColorPicker = true },
                     )
                 }
+            }
 
+            SceneEditorFields(animate = !origin.isEmpty, header = sceneIdentity) {
                 ExpressiveGroupCard {
                     SceneAppsEditor(
                         title = stringResource(R.string.scene_pause_apps),
@@ -866,7 +872,7 @@ internal fun EditFocusTypeSheet(
 
                     val saveSource = remember { MutableInteractionSource() }
                     Button(
-                        onClick = save,
+                        onClick = { save(draft) },
                         enabled = canSave,
                         interactionSource = saveSource,
                         modifier = Modifier
@@ -891,17 +897,25 @@ internal fun EditFocusTypeSheet(
 }
 
 @Composable
-private fun ColumnScope.SceneEditorFields(animate: Boolean, content: @Composable ColumnScope.() -> Unit) {
-    // 标题、关闭和保存按钮先就位。输入框和规则按最终可用高度分帧准备。
-    RailTransitionContent(Modifier.weight(1f), enabled = animate) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState(), overscrollEffect = null)
-                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
+private fun ColumnScope.SceneEditorFields(
+    animate: Boolean,
+    header: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // 名称、图标和颜色随标题一起就位，应用和勿扰规则不阻塞输入框。
+    val spacing = Arrangement.spacedBy(12.dp)
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState(), overscrollEffect = null)
+            .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+        verticalArrangement = spacing,
+    ) {
+        header()
+        RailTransitionContent(enabled = animate) {
+            Column(verticalArrangement = spacing, content = content)
+        }
     }
 }
 

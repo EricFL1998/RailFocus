@@ -251,10 +251,7 @@ internal fun AuthScreenContent(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
-        AccountForm(
-            modifier = Modifier.padding(innerPadding).imePadding(),
-            padding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-        ) {
+        val modes: @Composable () -> Unit = {
             // 登录 / 注册 双段切换胶囊（找回密码时收起）
             if (uiState.mode != AuthMode.RESET_PASSWORD) {
                 Surface(
@@ -283,7 +280,12 @@ internal fun AuthScreenContent(
                     }
                 }
             }
-
+        }
+        AccountForm(
+            modifier = Modifier.padding(innerPadding).imePadding(),
+            padding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            header = modes,
+        ) {
             // 表单卡片
             Card(
                 shape = RailSmoothShape(28.dp),

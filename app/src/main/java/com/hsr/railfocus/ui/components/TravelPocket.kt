@@ -159,13 +159,17 @@ internal fun Path.pocketLip(
 }
 
 @Composable
-internal fun PocketLining(style: PocketStyle, modifier: Modifier = Modifier) {
+internal fun PocketLining(style: PocketStyle, modifier: Modifier = Modifier, detailed: Boolean = true) {
     val shape = RoundedCornerShape(28.dp)
+    if (!detailed) {
+        Box(modifier.background(style.lining, shape))
+        return
+    }
     val normal = rememberLeatherNormalBitmap()
     // 投影留在外层，皮纹主体缓存在 GPU 离屏纹理中，展开/收回平移时零重复光栅化
     Box(
         modifier
-            .dropShadow(shape, DropShadow(9.dp, Color(0x44000000), offset = DpOffset(0.dp, 4.dp)))
+            .shelfShadow(shape, DropShadow(9.dp, Color(0x44000000), offset = DpOffset(0.dp, 4.dp)))
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .clip(shape)
             .background(Brush.verticalGradient(listOf(style.mid, style.lining, style.dark)))
@@ -282,9 +286,10 @@ private fun Modifier.leatherFront(shape: PocketShape, normal: ImageBitmap): Modi
     }
 }
 
+@Composable
 private fun Modifier.pocketFrontShadow(shape: PocketShape): Modifier =
-    dropShadow(shape, DropShadow(14.dp, Color(0x64000000), offset = DpOffset(0.dp, -5.dp)))
-        .dropShadow(shape, DropShadow(4.dp, Color(0x80000000), offset = DpOffset(0.dp, -1.dp)))
+    shelfShadow(shape, DropShadow(14.dp, Color(0x64000000), offset = DpOffset(0.dp, -5.dp)))
+        .shelfShadow(shape, DropShadow(4.dp, Color(0x80000000), offset = DpOffset(0.dp, -1.dp)))
 
 @Composable
 internal fun PocketLipShadow(style: PocketStyle, modifier: Modifier = Modifier) {
@@ -299,17 +304,21 @@ internal fun PocketFront(
     summary: String,
     modifier: Modifier = Modifier,
     secondarySummary: String? = null,
+    detailed: Boolean = true,
 ) {
     val shape = remember(style) { PocketShape(style) }
-    val normal = rememberLeatherNormalBitmap()
     val imprint = Shadow(Color(0x9C210F05), Offset(0f, -1.5f), 1.6f)
+    val surface = if (detailed) {
+        Modifier.pocketFrontShadow(shape)
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .leatherFront(shape, rememberLeatherNormalBitmap())
+    } else {
+        Modifier.background(style.mid, shape)
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .pocketFrontShadow(shape)
-            // 袋口移动或随架缩放淡出时复用整块皮纹与缝线 GPU 纹理，投影留在图层外避免裁掉上沿。
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .leatherFront(shape, normal)
+            .then(surface)
             .padding(start = 22.dp, top = style.lipDepth + 9.dp, bottom = 17.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -337,7 +346,7 @@ internal fun PocketFront(
                 }
             }
         }
-        if (style == PocketStyle.Ticket) TicketImprint() else JournalTab(normal)
+        if (style == PocketStyle.Ticket) TicketImprint() else JournalTab(rememberLeatherNormalBitmap())
     }
 }
 

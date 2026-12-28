@@ -150,6 +150,45 @@ class SceneTransitionsTest {
     }
 
     @Test
+    fun accountIdentityIsLaidOutWithTheTitleDuringExpansion() {
+        showMyPanel(authState = AuthState.LoggedIn(AccountUser(id = "test", nickname = "旅客", avatarSeed = 0)))
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription(context.getString(R.string.account_avatar_cd)).performClick()
+        advanceUntilTitle(R.string.account_settings_title)
+        compose.onNodeWithText("旅客").assertExists()
+        compose.onNodeWithContentDescription(context.getString(R.string.account_edit_avatar)).assertExists()
+    }
+
+    @Test
+    fun loadedScenesNeverStartWithAnEmptyListUnderTheAddButton() {
+        showMyPanel()
+        compose.mainClock.autoAdvance = false
+        entry.performClick()
+        advanceUntilTitle(R.string.settings_add_scene)
+        compose.onNodeWithText(FocusType.DEFAULT_LIST.first().displayName).assertExists()
+    }
+
+    @Test
+    fun nameEditorIsLaidOutWithTheTitleDuringExpansion() {
+        showMyPanel()
+        entry.performClick()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        scene.performClick()
+        advanceUntilTitle(R.string.settings_edit_scene_title)
+        compose.onNode(hasSetTextAction() and hasText(FocusType.DEFAULT_LIST[3].displayName)).assertExists()
+    }
+
+    private fun advanceUntilTitle(title: Int) {
+        val heading = hasText(context.getString(title))
+        repeat(60) {
+            compose.mainClock.advanceTimeByFrame()
+            if (compose.onAllNodes(heading, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) return
+        }
+        error("Page title did not appear during expansion")
+    }
+
+    @Test
     fun accountExpandsFromAvatarAndReturnsToSameHalfOpenPanel() {
         showMyPanel(authState = AuthState.LoggedIn(AccountUser(id = "test", nickname = "旅客", avatarSeed = 0)))
         val avatar = compose.onNodeWithContentDescription(context.getString(R.string.account_avatar_cd))
