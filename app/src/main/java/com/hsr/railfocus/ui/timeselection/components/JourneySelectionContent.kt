@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -38,7 +37,8 @@ import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.ui.timeselection.TimeSelectionUiState
 import org.maplibre.android.geometry.LatLng
 
@@ -159,7 +159,7 @@ fun JourneySelectionContent(
                                     }
                                 }
                             },
-                            shape = RoundedCornerShape(30.dp),
+                            shape = RailSmoothShape(30.dp),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
@@ -215,7 +215,7 @@ fun JourneySelectionContent(
                                 shadowElevation = 4.dp,
                                 modifier = Modifier
                                     .size(50.dp)
-                                    .pressScale(searchBtnSource)
+                                    .railPress(searchBtnSource, CircleShape, pressedScale = 0.97f)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -241,7 +241,7 @@ fun JourneySelectionContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 400.dp),
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RailSmoothShape(28.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
@@ -331,11 +331,12 @@ fun JourneySelectionContent(
                 val startBtnSource = remember { MutableInteractionSource() }
                 val startBtnPressed by startBtnSource.collectIsPressedAsState()
                 val startBtnRadius by animateDpAsState(
-                    targetValue = if (startBtnPressed && !reduceMotion) 18.dp else 30.dp,
-                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+                    targetValue = if (startBtnPressed && !reduceMotion) 20.dp else 30.dp,
+                    animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.68f, stiffness = 500f),
                     label = "selection_start_radius",
                 )
 
+                val startShape = RailSmoothShape(startBtnRadius)
                 Button(
                     onClick = {
                         val selected = uiState.selectedDestination
@@ -361,9 +362,9 @@ fun JourneySelectionContent(
                                 Modifier
                             }
                         )
-                        .pressScale(startBtnSource),
+                        .railPress(startBtnSource, startShape),
                     enabled = uiState.selectedDuration != null && uiState.selectedDestination != null,
-                    shape = RoundedCornerShape(startBtnRadius),
+                    shape = startShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary
                     ),

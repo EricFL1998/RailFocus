@@ -12,7 +12,8 @@ import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.rememberSplineBasedDecay
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.TargetedFlingBehavior
@@ -54,7 +55,9 @@ import com.hsr.railfocus.R
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
+import com.hsr.railfocus.ui.theme.RailSmoothShape
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -152,14 +155,20 @@ fun TimeDurationPicker(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        val pillCornerRadius by animateDpAsState(
-            targetValue = if (pagerState.isScrollInProgress && !reduceMotion) 14.dp else 24.dp,
-            animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
-            label = "duration_pill_radius",
+        // 一次滑动只在起止时形变，经过每个分钟刻度时不重复回弹。
+        val scrolling = pagerState.isScrollInProgress && !reduceMotion
+        val stretch by animateFloatAsState(
+            targetValue = if (scrolling) 1f else 0f,
+            animationSpec = when {
+                reduceMotion -> snap()
+                scrolling -> Motion.expressiveEffect
+                else -> Motion.press
+            },
+            label = "duration_pill_stretch",
         )
 
         Surface(
-            shape = RoundedCornerShape(pillCornerRadius),
+            shape = RailSmoothShape(24.dp - 8.dp * stretch),
             color = MaterialTheme.colorScheme.primary,
             tonalElevation = 3.dp,
             shadowElevation = 6.dp,
@@ -180,6 +189,10 @@ fun TimeDurationPicker(
                             }
                         }
                     }
+                }
+                .graphicsLayer {
+                    scaleX = 1f + 0.018f * stretch
+                    scaleY = 1f - 0.035f * stretch
                 },
         ) {
             AnimatedContent(

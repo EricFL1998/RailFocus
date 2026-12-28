@@ -12,7 +12,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,7 +36,8 @@ import androidx.compose.ui.res.stringResource
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railPress
 import kotlin.math.absoluteValue
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -86,7 +86,7 @@ fun DestinationList(
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                shape = RoundedCornerShape(24.dp),
+                shape = RailSmoothShape(24.dp),
             ) {
                 Text(
                     text = stringResource(R.string.dest_empty_hint),
@@ -223,17 +223,17 @@ fun DestinationBox(
     val animatedScale by animateFloatAsState(
         targetValue = if (isSelected) 1.03f else 0.98f,
         animationSpec = if (reduceMotion) snap() else spring(
-            dampingRatio = 0.68f,
+            dampingRatio = 0.60f,
             stiffness = 500f
         ),
         label = "dest_scale"
     )
     val animatedCorner by animateDpAsState(
-        targetValue = if (isSelected) 26.dp else 18.dp,
-        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 520f),
+        targetValue = if (isSelected) 28.dp else 21.dp,
+        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.62f, stiffness = 520f),
         label = "dest_corner"
     )
-    val cardShape = RoundedCornerShape(animatedCorner)
+    val cardShape = RailSmoothShape(animatedCorner)
 
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) {
@@ -269,7 +269,7 @@ fun DestinationBox(
                 scaleX = animatedScale
                 scaleY = animatedScale
             }
-            .pressScale(interactionSource)
+            .railPress(interactionSource, cardShape, pressedScale = 0.97f)
             .clip(cardShape),
         color = containerColor,
         contentColor = contentColor,
