@@ -83,7 +83,7 @@ internal fun RailModalBottomSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RailSheetHandle(moving: Boolean, color: Color) {
+internal fun RailSheetHandle(moving: Boolean, color: Color) {
     val reduced = LocalReduceMotion.current
     val stretch = animateFloatAsState(
         targetValue = if (moving && !reduced) 1f else 0f,

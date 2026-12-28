@@ -17,9 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
@@ -29,9 +29,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -40,11 +40,13 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,7 +62,6 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.ui.theme.rememberRailPressure
 import kotlin.math.roundToInt
-import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
 
 internal enum class PocketStyle(
     val light: Color,
@@ -209,7 +210,7 @@ private class PocketShape(val style: PocketStyle) : Shape {
 }
 
 /** Slanted saddle stitches with a tiny recessed hole at each end. */
-private fun CacheDrawScope.stitches(seam: Path): Path {
+private fun Density.stitches(seam: Path): Path {
     val measure = PathMeasure().apply { setPath(seam, true) }
     val count = (measure.length / 5.7.dp.toPx()).roundToInt().coerceAtLeast(1)
     val step = measure.length / count
@@ -224,7 +225,29 @@ private fun CacheDrawScope.stitches(seam: Path): Path {
     }
 }
 
-private fun Modifier.leatherFront(shape: PocketShape, normal: ImageBitmap): Modifier = drawWithCache {
+internal val LocalTicketLeather = staticCompositionLocalOf<ImageBitmap?> { null }
+
+internal fun Density.prepareTicketLeather(context: android.content.Context, size: Size): DrawScope.() -> Unit =
+    prepareLeather(PocketShape(PocketStyle.Ticket), size, LeatherNormalCache.get(context.applicationContext))
+
+@Composable
+private fun Modifier.leatherFront(shape: PocketShape, detailed: Boolean): Modifier {
+    val surface = if (shape.style == PocketStyle.Ticket) LocalTicketLeather.current else null
+    val normal = if (detailed) rememberLeatherNormalBitmap() else null
+    return drawWithCache {
+        when {
+            surface != null && surface.width == size.width.toInt() && surface.height == size.height.toInt() ->
+                onDrawBehind { drawImage(surface) }
+            normal != null -> onDrawBehind(prepareLeather(shape, size, normal))
+            else -> {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                onDrawBehind { drawOutline(outline, shape.style.mid) }
+            }
+        }
+    }
+}
+
+private fun Density.prepareLeather(shape: PocketShape, size: Size, normal: ImageBitmap): DrawScope.() -> Unit {
     val style = shape.style
     val w = size.width
     val h = size.height
@@ -257,7 +280,7 @@ private fun Modifier.leatherFront(shape: PocketShape, normal: ImageBitmap): Modi
     )
     val hole = Stroke(1.85.dp.toPx(), cap = StrokeCap.Round)
     val cord = Stroke(0.97.dp.toPx(), cap = StrokeCap.Round)
-    onDrawBehind {
+    return {
         drawPath(body, color)
         clipPath(body) {
             drawRect(curvedFace)
@@ -311,14 +334,12 @@ internal fun PocketFront(
     val surface = if (detailed) {
         Modifier.pocketFrontShadow(shape)
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .leatherFront(shape, rememberLeatherNormalBitmap())
-    } else {
-        Modifier.background(style.mid, shape)
-    }
+    } else Modifier
     Row(
         modifier = modifier
             .fillMaxWidth()
             .then(surface)
+            .leatherFront(shape, detailed)
             .padding(start = 22.dp, top = style.lipDepth + 9.dp, bottom = 17.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,

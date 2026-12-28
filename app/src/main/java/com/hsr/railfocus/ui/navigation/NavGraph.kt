@@ -17,15 +17,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -33,11 +39,9 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.dialog
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.hsr.railfocus.ui.components.RailPageFromSheet
-import com.hsr.railfocus.ui.components.RailPageWindowProperties
 import com.hsr.railfocus.ui.components.RailSheetAnchor
 import com.hsr.railfocus.ui.components.RailTransitionContent
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
@@ -63,12 +67,6 @@ fun RailFocusNavGraph(
     val isSplashReady by startDestinationViewModel.isSplashReady.collectAsStateWithLifecycle()
 
     startDestination?.let { initialRoute ->
-        val sceneOrigin = remember { mutableStateOf(Rect.Zero) }
-        val buttonOrigin = remember { mutableStateOf(Rect.Zero) }
-        val openMyPage = { entry: MyPageEntry, bounds: Rect ->
-            buttonOrigin.value = bounds
-            navController.navigate(Screen.MyPage(entry)) { launchSingleTop = true }
-        }
         val openTerms = { navController.navigate(Screen.Legal(LegalDocument.TERMS)) { launchSingleTop = true } }
         val openPrivacy = { navController.navigate(Screen.Legal(LegalDocument.PRIVACY)) { launchSingleTop = true } }
         NavHost(
@@ -114,16 +112,8 @@ fun RailFocusNavGraph(
                     onShowWelcome = {
                         navController.navigate(Screen.Onboarding(pageIds = pendingPages)) { launchSingleTop = true }
                     },
-                    onSettingsClick = { openMyPage(MyPageEntry.SETTINGS, it) },
-                    onFocusTypeSettingsClick = { bounds ->
-                        sceneOrigin.value = bounds
-                        navController.navigate(Screen.MyFocusScenes) { launchSingleTop = true }
-                    },
                     onAnnualSummaryClick = { navController.navigate(Screen.AnnualSummary) },
                     onNavigateToAuth = { navController.navigate(Screen.Auth) },
-                    onAccountClick = { isLoggedIn, bounds ->
-                        openMyPage(if (isLoggedIn) MyPageEntry.ACCOUNT else MyPageEntry.AUTH, bounds)
-                    },
                     initialSavedLocation = initialSavedLocation,
                     isSplashReady = isSplashReady,
                     onMapRendered = startDestinationViewModel::onHomeMapRendered,
@@ -166,21 +156,6 @@ fun RailFocusNavGraph(
                 )
             }
 
-            // 同一抽屉上方的全屏页面只改变轮廓，返回时保留抽屉的高度和滚动位置。
-            dialog<Screen.MyPage>(dialogProperties = RailPageWindowProperties) { destination ->
-                val page = destination.toRoute<Screen.MyPage>()
-                MyButtonPage(buttonOrigin.value, onDismiss = { navController.popBackStack() }) { back ->
-                    MyPageHost(page.entry, onClose = back)
-                }
-            }
-
-            // 「我的」本身是独立窗口。保留它，避免展开前先露出地图。
-            dialog<Screen.MyFocusScenes>(dialogProperties = RailPageWindowProperties) {
-                FocusScenesFromMy(origin = sceneOrigin.value, onDismiss = { navController.popBackStack() }) { back ->
-                    com.hsr.railfocus.ui.settings.FocusTypeSettingsScreen(onBack = back, viewModel = hiltViewModel())
-                }
-            }
-
             // 年度旅程总结页（每年 12/21 ~ 12/31 限时解锁）
             composable<Screen.AnnualSummary>(
                 enterTransition = { pagePushEnter() },
@@ -204,6 +179,39 @@ fun RailFocusNavGraph(
     }
 }
 
+/** 保留抽屉高度和滚动位置。重建时恢复页面，点击坐标只对当前窗口有效。 */
+@Composable
+internal fun MyPanelPages(
+    page: @Composable (MyPageEntry, () -> Unit) -> Unit = { entry, back -> MyPageHost(entry, back) },
+    panel: @Composable (covered: Boolean, open: (MyPageEntry, Rect) -> Unit) -> Unit,
+) {
+    var destination by rememberSaveable { mutableStateOf<MyPageEntry?>(null) }
+    var anchor by remember { mutableStateOf(Rect.Zero) }
+    val open: (MyPageEntry, Rect) -> Unit = { entry, bounds ->
+        if (destination == null) {
+            anchor = bounds
+            destination = entry
+        }
+    }
+    val close = { destination = null }
+    Box(Modifier.fillMaxSize()) {
+        val covered = destination != null
+        Box(if (covered) Modifier.clearAndSetSemantics {} else Modifier) {
+            panel(covered, open)
+        }
+        destination?.let { entry ->
+            // 子页面和嵌套导航栈随页面关闭释放，避免把订阅和草稿留在首页的 ViewModelStore 中。
+            CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) {
+                if (entry == MyPageEntry.SCENES) {
+                    FocusScenesFromMy(anchor, onDismiss = close) { back -> page(entry, back) }
+                } else {
+                    MyButtonPage(anchor, onDismiss = close) { back -> page(entry, back) }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun MyButtonPage(
     origin: Rect,
@@ -221,12 +229,16 @@ internal fun MyButtonPage(
 /** 子页面都在同一个窗口内导航。进入协议、场景或登录页时不会弹掉下方的「我的」。 */
 @Composable
 internal fun MyPageHost(entry: MyPageEntry, onClose: () -> Unit) {
-    val navController = rememberNavController()
     val start = when (entry) {
+        MyPageEntry.SCENES -> {
+            com.hsr.railfocus.ui.settings.FocusTypeSettingsScreen(onBack = onClose, viewModel = hiltViewModel())
+            return
+        }
         MyPageEntry.SETTINGS -> Screen.Settings
         MyPageEntry.ACCOUNT -> Screen.AccountSettings
         MyPageEntry.AUTH -> Screen.Auth
     }
+    val navController = rememberNavController()
     val back: () -> Unit = {
         if (navController.previousBackStackEntry == null) onClose() else navController.popBackStack()
     }

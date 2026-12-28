@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.unit.dp
+import com.hsr.railfocus.ui.components.RailInlineSheet
 import com.hsr.railfocus.ui.components.RailModalBottomSheet
 import com.hsr.railfocus.ui.components.RailSheetAnchor
 import com.hsr.railfocus.ui.components.RailTransitionContent
@@ -54,20 +55,41 @@ internal fun HomePanelSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     origin: Rect = Rect.Zero,
+    inPlace: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    RailModalBottomSheet(
-        sheetState = sheetState,
-        onDismiss = onDismiss,
-        modifier = modifier.fillMaxHeight(),
-        anchor = RailSheetAnchor(origin, 28.dp, MaterialTheme.colorScheme.secondaryContainer),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        handleColor = MaterialTheme.colorScheme.outlineVariant,
-        // 原生抽屉会扣掉距屏顶的偏移，半屏不留空，全屏时把手避开状态栏。
-        contentWindowInsets = { WindowInsets.statusBars },
-    ) {
+    val anchor = RailSheetAnchor(origin, 28.dp, MaterialTheme.colorScheme.secondaryContainer)
+    val body: @Composable () -> Unit = {
         CompositionLocalProvider(LocalHomeSheet provides sheetState) {
             RailTransitionContent(enabled = !origin.isEmpty, content = content)
         }
     }
+    if (inPlace) {
+        var closing by remember { mutableStateOf(false) }
+        RailInlineSheet(
+            modifier = modifier,
+            sheet = sheetState,
+            halfHeight = true,
+            anchor = anchor,
+            closing = closing,
+            onClose = { closing = true },
+            onDismiss = onDismiss,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            handleColor = MaterialTheme.colorScheme.outlineVariant,
+            expandedRadius = 28.dp,
+            content = body,
+        )
+        return
+    }
+    RailModalBottomSheet(
+        sheetState = sheetState,
+        onDismiss = onDismiss,
+        modifier = modifier.fillMaxHeight(),
+        anchor = anchor,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        handleColor = MaterialTheme.colorScheme.outlineVariant,
+        // 原生抽屉会扣掉距屏顶的偏移，半屏不留空，全屏时把手避开状态栏。
+        contentWindowInsets = { WindowInsets.statusBars },
+        content = body,
+    )
 }

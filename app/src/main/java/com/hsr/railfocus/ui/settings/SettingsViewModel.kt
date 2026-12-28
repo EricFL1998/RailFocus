@@ -53,7 +53,7 @@ class SettingsViewModel @Inject constructor(
     val authState: StateFlow<AuthState> = authRepository.authState
 
     fun refreshAccountIfLoggedIn() {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             authRepository.ensureLoaded()
             if (authRepository.authState.value is AuthState.LoggedIn) {
                 authRepository.refreshProfile()

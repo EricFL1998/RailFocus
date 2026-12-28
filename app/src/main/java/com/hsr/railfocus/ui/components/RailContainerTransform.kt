@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
 import kotlin.math.roundToInt
 
@@ -77,10 +78,13 @@ internal fun Modifier.railSheetTransform(
     onDismiss: () -> Unit,
     surface: Color,
     radius: Dp,
+    inlineSize: IntSize? = null,
 ): Modifier {
     var viewportHeight by remember { mutableIntStateOf(0) }
     var panel by remember { mutableStateOf(IntSize.Zero) }
-    val height = if (sheet.hasPartiallyExpandedState) viewportHeight / 2 else panel.height
+    val bounds = inlineSize ?: panel
+    val height = if (sheet.hasPartiallyExpandedState) viewportHeight / 2 else bounds.height
+    val reduced = LocalReduceMotion.current || anchor.bounds.isEmpty
     val expansion = remember(sheet) { Animatable(0f, visibilityThreshold = 0.001f) }
     // 半屏到全屏只移动原生抽屉。进度停在 1 时，偏移变化不再触发外层裁剪、遮罩和透明度更新。
     val progress by remember(sheet, height) {
@@ -91,9 +95,11 @@ internal fun Modifier.railSheetTransform(
         }
     }
     val dismiss by rememberUpdatedState(onDismiss)
-    LaunchedEffect(sheet, closing) {
+    LaunchedEffect(sheet, closing, reduced) {
         // 拖动或系统返回已把抽屉收起时，无需再等一次收回动画。
-        if (!closing || sheet.isVisible || sheet.targetValue != SheetValue.Hidden) {
+        if (reduced) {
+            expansion.snapTo(if (closing) 0f else 1f)
+        } else if (!closing || sheet.isVisible || sheet.targetValue != SheetValue.Hidden) {
             expansion.animateTo(
                 if (closing) 0f else 1f,
                 spring(dampingRatio = 0.88f, stiffness = if (closing) 490f else 270f),
@@ -101,19 +107,20 @@ internal fun Modifier.railSheetTransform(
         }
         if (closing) dismiss()
     }
-    return fillMaxSize()
+    val transform = fillMaxSize()
         .onSizeChanged { viewportHeight = it.height }
         .railContainerTransform(
-            origin = anchor.bounds,
+            origin = if (reduced) Rect.Zero else anchor.bounds,
             radius = anchor.radius,
             from = anchor.color,
             to = surface,
             progress = { progress },
-            sheetSize = IntSize(panel.width, height),
+            sheetSize = IntSize(bounds.width, height),
             sheetRadius = radius,
             sheetOffset = { sheet.requireOffset() },
             scrim = BottomSheetDefaults.ScrimColor,
         )
+    return if (inlineSize != null) transform else transform
         .wrapContentSize(Alignment.TopCenter)
         .onSizeChanged { panel = it }
 }
@@ -182,7 +189,7 @@ internal fun Modifier.railContainerTransform(
         }
     }
 }.graphicsLayer {
-    // 复用内容的绘制指令，轮廓变化时无需每帧重绘整张表单。
-    compositingStrategy = CompositingStrategy.ModulateAlpha
+    // 抽屉在半透明阶段整体合成，避免缩放时为材质、投影、票面逐项处理透明度。
+    compositingStrategy = if (sheetSize != null) CompositingStrategy.Auto else CompositingStrategy.ModulateAlpha
     alpha = if (origin.isEmpty) 1f else ((progress() - 0.18f) / 0.56f).coerceIn(0f, 1f)
 }

@@ -9,7 +9,7 @@ import com.hsr.railfocus.data.repository.AppUpdateInfo
 import com.hsr.railfocus.data.repository.AppUpdateRepository
 import com.hsr.railfocus.data.repository.FactsSyncRepository
 import com.hsr.railfocus.data.repository.UpdateCheckResult
-import com.hsr.railfocus.domain.model.MembershipTier
+import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.data.repository.StationRepository
 import com.hsr.railfocus.data.repository.WeatherRepository
@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -67,12 +66,11 @@ class HomeViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
-    val membershipTier: StateFlow<MembershipTier> = preferencesRepository.frequentFlyerState
-        .map { it.tier }
+    val frequentFlyerState: StateFlow<FrequentFlyerState> = preferencesRepository.frequentFlyerState
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = MembershipTier.CLASSIC,
+            initialValue = FrequentFlyerState(),
         )
 
     init {

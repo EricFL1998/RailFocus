@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -52,10 +53,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.withContext
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
@@ -65,7 +64,6 @@ import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.MapLibreView
 import com.hsr.railfocus.ui.components.MapViewport
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
-import com.hsr.railfocus.ui.components.preloadLeatherNormalBitmap
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.focus.CarriageMode
 import com.hsr.railfocus.ui.focus.FocusMapInsets
@@ -82,7 +80,7 @@ import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.home.components.DataBottomSheet
 import com.hsr.railfocus.ui.home.components.LocationHeader
 import com.hsr.railfocus.ui.home.components.MyJourneysBottomSheet
-import com.hsr.railfocus.ui.home.components.preloadBrushedMetal
+import com.hsr.railfocus.ui.home.components.WithShelfSurfaces
 import com.hsr.railfocus.ui.journeys.AllJourneysOverlay
 import com.hsr.railfocus.ui.journeys.AllJourneysViewModel
 import com.hsr.railfocus.ui.journeys.JourneyOverviewCenter
@@ -99,10 +97,7 @@ import org.maplibre.android.geometry.LatLng
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun HomeScreen(
-    onSettingsClick: (Rect) -> Unit,
-    onFocusTypeSettingsClick: (Rect) -> Unit = {},
     onAnnualSummaryClick: () -> Unit = {},
-    onAccountClick: (isLoggedIn: Boolean, bounds: Rect) -> Unit,
     onNavigateToAuth: () -> Unit,
     offerWelcome: Boolean = false,
     onShowWelcome: () -> Unit = {},
@@ -123,16 +118,6 @@ fun HomeScreen(
     LaunchedEffect(uiState.isWeatherSettled) {
         if (uiState.isWeatherSettled) {
             onWeatherSettled()
-        }
-    }
-
-    // 首屏就绪后在后台准备「我的」卡面，避免开面板时生成拉丝纹理和解码皮革贴图。
-    LaunchedEffect(isSplashReady) {
-        if (isSplashReady) {
-            withContext(Dispatchers.Default) {
-                preloadBrushedMetal()
-                preloadLeatherNormalBitmap(context)
-            }
         }
     }
 
@@ -295,6 +280,9 @@ fun HomeScreen(
     ) {
         val inFocus = phase == HomePhase.FocusSession
         val isPanelActive = phase == HomePhase.MyJourneys || phase == HomePhase.Data
+        val homeLayer = if (phase == HomePhase.MyJourneys) {
+            Modifier.fillMaxSize().clearAndSetSemantics {}
+        } else Modifier.fillMaxSize()
         val carriageMode = if (inFocus) rememberCarriageMode(focusUiState) else CarriageMode()
         val phaseTransition = updateTransition(phase, label = "home_phase_content")
         // 全屏车厢用自己的窗景，跳过背后的地图取景和天气动画。
@@ -315,7 +303,7 @@ fun HomeScreen(
             )
 
             MapLibreView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = homeLayer,
                 initialPosition = homeTarget,
                 // 路线选择中手动搜索换了起点时，“我的位置”标记临时放到起点站；
                 // 返回后传回 null，标记恢复到家基地（首次为真实定位，之后为最近到达的站点）。
@@ -393,7 +381,7 @@ fun HomeScreen(
                     reduceMotion -> ExitTransition.None
                     else -> fadeOut(tween(160))
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = homeLayer,
             ) {
                 HomeState(
                     sharedTransitionScope = sharedTransitionScope,
@@ -543,19 +531,20 @@ fun HomeScreen(
                 }
             }
 
+            // 抽屉和选座复用同一次订阅，避免刚打开时先显示一帧默认会员卡。
+            val frequentFlyer by viewModel.frequentFlyerState.collectAsStateWithLifecycle()
             // 首页就绪即在后台制票，点击「我的」时直接读取同一份历史，首页无需订阅整张列表。
             if (isSplashReady || phase == HomePhase.MyJourneys) {
                 val history = hiltViewModel<HistoryViewModel>()
-                if (phase == HomePhase.MyJourneys) {
-                    MyJourneysBottomSheet(
-                        viewModel = history,
-                        origin = myOrigin,
-                        onDismiss = { phase = HomePhase.None },
-                        // 在面板上方展开页面，保留抽屉高度、票夹和滚动位置。
-                        onSettingsClick = onSettingsClick,
-                        onFocusTypeSettingsClick = onFocusTypeSettingsClick,
-                        onAccountClick = onAccountClick,
-                    )
+                WithShelfSurfaces(frequentFlyer.tier) {
+                    if (phase == HomePhase.MyJourneys) {
+                        MyJourneysBottomSheet(
+                            viewModel = history,
+                            frequentFlyer = frequentFlyer,
+                            origin = myOrigin,
+                            onDismiss = { phase = HomePhase.None },
+                        )
+                    }
                 }
             }
             if (overviewState != null) {
@@ -585,7 +574,6 @@ fun HomeScreen(
             }
 
             val focusTypes by viewModel.focusTypes.collectAsStateWithLifecycle()
-            val membershipTier by viewModel.membershipTier.collectAsStateWithLifecycle()
 
             LaunchedEffect(showFocusTypePopup) {
                 if (showFocusTypePopup) {
@@ -597,7 +585,7 @@ fun HomeScreen(
                 FocusTypeSelectionPopup(
                     focusTypes = focusTypes,
                     destination = pendingDestination,
-                    membershipTier = membershipTier,
+                    membershipTier = frequentFlyer.tier,
                     onFocusTypeSelected = { focusType, seatNumber, carriageNumber ->
                         pendingDestination?.let {
                             pendingFocusType = focusType

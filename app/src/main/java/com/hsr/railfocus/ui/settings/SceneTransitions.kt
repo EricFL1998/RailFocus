@@ -3,7 +3,6 @@ package com.hsr.railfocus.ui.settings
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.domain.model.FocusType
-import com.hsr.railfocus.ui.components.RailModalBottomSheet
+import com.hsr.railfocus.ui.components.RailInlineSheet
 import com.hsr.railfocus.ui.components.RailPageFromSheet
 import com.hsr.railfocus.ui.components.RailSheetAnchor
 import com.hsr.railfocus.ui.components.RailTransitionContent
@@ -40,13 +39,13 @@ internal fun SceneEditorSheet(
     onSave: (FocusType) -> Unit,
     content: @Composable (cancel: () -> Unit, save: (FocusType) -> Unit) -> Unit,
 ) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var closing by remember { mutableStateOf(false) }
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
     val cancel = { closing = true }
-    RailModalBottomSheet(
+    RailInlineSheet(
         onDismiss = onDismiss,
-        sheetState = sheet,
+        onClose = cancel,
+        containerColor = surface,
         expandedRadius = 36.dp,
         handleColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
         anchor = RailSheetAnchor(

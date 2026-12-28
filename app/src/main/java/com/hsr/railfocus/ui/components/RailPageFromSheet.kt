@@ -14,26 +14,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
-import androidx.compose.ui.window.DialogProperties
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import kotlinx.coroutines.awaitCancellation
 
-internal val RailPageWindowProperties = DialogProperties(
-    usePlatformDefaultWidth = false,
-    decorFitsSystemWindows = false,
-    dismissOnBackPress = false,
-    dismissOnClickOutside = false,
-)
-
-/** 使用屏幕坐标连接两个窗口。抽屉留在原位，返回沿同一轮廓收起。 */
+/** 返回沿同一轮廓收起，动画期间仍拦截触摸，避免点到抽屉。 */
 @Composable
 internal fun RailPageFromSheet(
     anchor: RailSheetAnchor,
     onDismiss: () -> Unit,
     content: @Composable (back: () -> Unit) -> Unit,
 ) {
-    RailMotionWindow()
     var position by remember { mutableStateOf(Offset.Zero) }
     var closing by remember { mutableStateOf(false) }
     val reduced = LocalReduceMotion.current || anchor.bounds.isEmpty
@@ -51,6 +44,7 @@ internal fun RailPageFromSheet(
     Box(
         Modifier
             .fillMaxSize()
+            .pointerInput(Unit) { awaitCancellation() }
             .onGloballyPositioned { position = it.positionOnScreen() }
             .railContainerTransform(
                 origin = anchor.bounds.translate(-position),

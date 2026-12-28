@@ -130,6 +130,8 @@ import com.hsr.railfocus.ui.history.TrainTicketModel
 import com.hsr.railfocus.ui.history.components.TrainTicketCard
 import com.hsr.railfocus.ui.history.components.TrainTicketHeader
 import com.hsr.railfocus.ui.history.components.TrainTicketShape
+import com.hsr.railfocus.ui.navigation.MyPageEntry
+import com.hsr.railfocus.ui.navigation.MyPanelPages
 import com.hsr.railfocus.ui.passport.PassportPocketAnchor
 import com.hsr.railfocus.ui.passport.RailfanPassportOverlay
 import com.hsr.railfocus.ui.passport.RailfanPassportPocketCard
@@ -164,6 +166,7 @@ fun MyJourneysContent(
     onSortOrder: (Boolean) -> Unit,
     isFullyExpanded: () -> Boolean = { false },
     isSheetOpening: Boolean = false,
+    covered: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val reduceMotion = LocalReduceMotion.current
@@ -377,7 +380,7 @@ fun MyJourneysContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .zIndex(if (isClubCardInteracting) 10f else 0f),
-                    animateSheen = !isSheetOpening && !isDeckMounted && !showPassport &&
+                    animateSheen = !covered && !isSheetOpening && !isDeckMounted && !showPassport &&
                         LocalWindowInfo.current.isWindowFocused,
                     onInteractionActiveChanged = { isClubCardInteracting = it },
                 )
@@ -410,7 +413,7 @@ fun MyJourneysContent(
                     TicketHolderSlot(
                         stack = stack,
                         pouchInDeck = pouchInDeck,
-                        // 票面和袋口始终在位，抽屉就位或用户触碰时再绘制皮纹、缝线和投影。
+                        // 票面和袋口随会员卡一起出现，抽屉就位或用户触碰时再补齐投影等细节。
                         detailed = !isSheetOpening || deckReady,
                         onPositioned = { holder = it },
                         onPress = { deckReady = true },
@@ -548,7 +551,7 @@ private fun deckProgress(fraction: Float, index: Int = 0): Float {
 private const val MaxStackSize = 5
 
 private const val PocketTicketScale = 0.90f
-private val PocketSideInset = 16.dp
+internal val PocketSideInset = 16.dp
 private val LiningTopInset = 30.dp
 private val DeckTopPadding = 16.dp
 // 末票多留一截空白纸，即使提起时也盖过弧形袋口，时间行仍然可见。
@@ -624,7 +627,7 @@ private fun rememberTicketStack(tickets: List<TrainTicketModel>): TicketStack = 
 }
 
 @Composable
-private fun ticketFrontHeight() = with(LocalDensity.current) {
+internal fun ticketFrontHeight() = with(LocalDensity.current) {
     val type = MaterialTheme.typography
     53.dp + type.titleLarge.lineHeight.toDp() + type.labelMedium.lineHeight.toDp()
 }
@@ -1191,10 +1194,8 @@ private fun TicketHolderPouchVisual(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyJourneysBottomSheet(
+    frequentFlyer: FrequentFlyerState,
     onDismiss: () -> Unit,
-    onSettingsClick: (Rect) -> Unit,
-    onFocusTypeSettingsClick: (Rect) -> Unit,
-    onAccountClick: (isLoggedIn: Boolean, bounds: Rect) -> Unit,
     origin: Rect = Rect.Zero,
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {
@@ -1203,31 +1204,36 @@ fun MyJourneysBottomSheet(
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val authState by viewModel.authState.collectAsStateWithLifecycle()
-    val frequentFlyer by viewModel.frequentFlyerState.collectAsStateWithLifecycle()
     val unlockedFacts by viewModel.unlockedCityFacts.collectAsStateWithLifecycle()
     val opening by remember(sheetState) { derivedStateOf { sheetState.currentValue == SheetValue.Hidden } }
 
-    HomePanelSheet(
-        sheetState = sheetState,
-        onDismiss = onDismiss,
-        origin = origin,
-    ) {
-        WeatherPanel {
-            MyJourneysContent(
-                uiState = uiState,
-                authState = authState,
-                frequentFlyer = frequentFlyer,
-                unlockedFacts = unlockedFacts,
-                onSettingsClick = onSettingsClick,
-                onAccountClick = { bounds -> onAccountClick(authState is AuthState.LoggedIn, bounds) },
-                onFocusTypeSettingsClick = onFocusTypeSettingsClick,
-                isFullyExpanded = { sheetState.currentValue == SheetValue.Expanded },
-                isSheetOpening = opening,
-                onStatusFilter = viewModel::setStatusFilter,
-                onFocusTypeFilter = viewModel::setFocusTypeFilter,
-                onSortOrder = viewModel::setSortOrder,
-                modifier = Modifier.fillMaxWidth(),
-            )
+    MyPanelPages { covered, open ->
+        HomePanelSheet(
+            sheetState = sheetState,
+            inPlace = true,
+            onDismiss = onDismiss,
+            origin = origin,
+        ) {
+            WeatherPanel {
+                MyJourneysContent(
+                    uiState = uiState,
+                    authState = authState,
+                    frequentFlyer = frequentFlyer,
+                    unlockedFacts = unlockedFacts,
+                    onSettingsClick = { open(MyPageEntry.SETTINGS, it) },
+                    onAccountClick = { bounds ->
+                        open(if (authState is AuthState.LoggedIn) MyPageEntry.ACCOUNT else MyPageEntry.AUTH, bounds)
+                    },
+                    onFocusTypeSettingsClick = { open(MyPageEntry.SCENES, it) },
+                    covered = covered,
+                    isFullyExpanded = { sheetState.currentValue == SheetValue.Expanded },
+                    isSheetOpening = opening,
+                    onStatusFilter = viewModel::setStatusFilter,
+                    onFocusTypeFilter = viewModel::setFocusTypeFilter,
+                    onSortOrder = viewModel::setSortOrder,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

@@ -7,7 +7,6 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.data.repository.AuthRepository
 import com.hsr.railfocus.domain.model.AuthState
-import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.JourneyRecord
 import com.hsr.railfocus.domain.usecase.GetJourneyHistoryUseCase
 import com.hsr.railfocus.ui.home.components.calculateDataStats
@@ -50,9 +49,6 @@ class HistoryViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(HistoryUiState())
     val uiState: StateFlow<HistoryUiState> = _uiState.asStateFlow()
-
-    val frequentFlyerState: StateFlow<FrequentFlyerState> = preferencesRepository.frequentFlyerState
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FrequentFlyerState())
 
     val unlockedCityFacts: StateFlow<Set<String>> = preferencesRepository.unlockedCityFacts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())

@@ -69,6 +69,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -150,8 +151,12 @@ internal fun FocusTypeSettingsContent(
         if (!ready) withFrameNanos { ready = true }
     }
 
+    val editing = focusTypes.firstOrNull { it.id == editingId }
+    val showEditor = creating || editing != null
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
+            .then(if (showEditor) Modifier.clearAndSetSemantics {} else Modifier),
         topBar = {
             LargeTopAppBar(
                 title = {
@@ -290,22 +295,6 @@ internal fun FocusTypeSettingsContent(
             }
         }
 
-        val editing = focusTypes.firstOrNull { it.id == editingId }
-        if (creating || editing != null) {
-            fun closeEditor() {
-                creating = false
-                editingId = null
-            }
-            EditFocusTypeSheet(
-                focusType = editing,
-                origin = origin,
-                missingPermissions = missingPermissions,
-                onGrant = onGrant,
-                onDismiss = ::closeEditor,
-                onSave = onSave,
-            )
-        }
-
         typeToDelete?.let { type ->
             AlertDialog(
                 onDismissRequest = { typeToDelete = null },
@@ -348,6 +337,21 @@ internal fun FocusTypeSettingsContent(
                 },
             )
         }
+    }
+
+    if (showEditor) {
+        fun closeEditor() {
+            creating = false
+            editingId = null
+        }
+        EditFocusTypeSheet(
+            focusType = editing,
+            origin = origin,
+            missingPermissions = missingPermissions,
+            onGrant = onGrant,
+            onDismiss = ::closeEditor,
+            onSave = onSave,
+        )
     }
 }
 

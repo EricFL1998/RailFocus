@@ -3,8 +3,10 @@ package com.hsr.railfocus.ui.settings
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
@@ -20,13 +23,15 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.dialog
 import androidx.navigation.compose.rememberNavController
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
@@ -36,18 +41,18 @@ import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.FocusType
 import com.hsr.railfocus.ui.account.AccountSettingsContent
 import com.hsr.railfocus.ui.account.AccountSettingsUiState
-import com.hsr.railfocus.ui.components.RailPageWindowProperties
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.home.HomeMenuContent
 import com.hsr.railfocus.ui.home.components.HomePanelSheet
 import com.hsr.railfocus.ui.home.components.MyJourneysContent
-import com.hsr.railfocus.ui.navigation.MyButtonPage
+import com.hsr.railfocus.ui.navigation.MyPanelPages
 import com.hsr.railfocus.ui.navigation.MyPageEntry
 import com.hsr.railfocus.ui.navigation.Screen
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -59,6 +64,53 @@ class SceneTransitionsTest {
     private val scene get() = compose.onNodeWithText(FocusType.DEFAULT_LIST[3].displayName)
     private val back get() = compose.onNodeWithContentDescription(context.getString(R.string.selection_back))
 
+    private class PageModel(val onClose: () -> Unit) : ViewModel() {
+        override fun onCleared() = onClose()
+    }
+
+    @Test
+    fun closingAPageClearsItsViewModelsWhileThePanelStaysOpen() {
+        var cleared = 0
+        compose.setContent {
+            RailFocusTheme {
+                MyPanelPages(page = { _, back ->
+                    viewModel { PageModel { cleared++ } }
+                    Button(onClick = back) { Text("返回抽屉") }
+                }) { _, open ->
+                    Button(onClick = { open(MyPageEntry.SETTINGS, Rect.Zero) }) { Text("打开设置") }
+                }
+            }
+        }
+        repeat(2) { index ->
+            compose.onNodeWithText("打开设置").performClick()
+            compose.onNodeWithText("返回抽屉").performClick()
+            compose.onNodeWithText("打开设置").assertIsDisplayed()
+            compose.runOnIdle { assertEquals(index + 1, cleared) }
+        }
+    }
+
+    @Test
+    fun editingKeepsTheListWindow() {
+        lateinit var listRoot: android.view.View
+        lateinit var editorRoot: android.view.View
+        compose.setContent {
+            RailFocusTheme {
+                listRoot = LocalView.current.rootView
+                SceneEditorSheet(
+                    origin = Rect(20f, 40f, 360f, 160f),
+                    creating = false,
+                    onDismiss = {},
+                    onSave = {},
+                ) { _, _ ->
+                    editorRoot = LocalView.current.rootView
+                    Text("编辑场景")
+                }
+            }
+        }
+        compose.onNodeWithText("编辑场景").assertIsDisplayed()
+        compose.runOnIdle { assertSame(listRoot, editorRoot) }
+    }
+
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
     private fun showMyPanel(
         reduced: Boolean = false,
@@ -69,7 +121,6 @@ class SceneTransitionsTest {
             RailFocusTheme {
                 CompositionLocalProvider(LocalReduceMotion provides reduced) {
                     val nav = rememberNavController()
-                    val origin = remember { mutableStateOf(Rect.Zero) }
                     NavHost(nav, startDestination = Screen.Home) {
                         composable<Screen.Home> {
                             val myOrigin = remember { mutableStateOf<Rect?>(null) }
@@ -84,51 +135,43 @@ class SceneTransitionsTest {
                             }
                             myOrigin.value?.let { button ->
                                 val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = expanded)
-                                HomePanelSheet(sheet, onDismiss = { myOrigin.value = null }, origin = button) {
-                                    MyJourneysContent(
-                                        uiState = HistoryUiState(isLoading = false),
-                                        authState = authState,
-                                        onSettingsClick = {},
-                                        onAccountClick = {
-                                            origin.value = it
-                                            nav.navigate(Screen.MyPage(MyPageEntry.ACCOUNT))
-                                        },
-                                        onFocusTypeSettingsClick = {
-                                            origin.value = it
-                                            nav.navigate(Screen.MyFocusScenes) { launchSingleTop = true }
-                                        },
-                                        onStatusFilter = {},
-                                        onFocusTypeFilter = {},
-                                        onSortOrder = {},
-                                        isFullyExpanded = { sheet.currentValue == SheetValue.Expanded },
-                                        isSheetOpening = sheet.currentValue == SheetValue.Hidden,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
+                                MyPanelPages(page = { route, back ->
+                                    if (route == MyPageEntry.SCENES) {
+                                        FocusTypeSettingsContent(
+                                            focusTypes = FocusType.DEFAULT_LIST,
+                                            missingPermissions = emptyList(),
+                                            onBack = back,
+                                            onGrant = {},
+                                            onSave = { saved.add(it) },
+                                            onDelete = {},
+                                        )
+                                    } else {
+                                        AccountSettingsContent(
+                                            authState = authState,
+                                            uiState = AccountSettingsUiState(),
+                                            onBack = back,
+                                            onOpenTerms = {},
+                                            onOpenPrivacy = {},
+                                        )
+                                    }
+                                }) { covered, open ->
+                                    HomePanelSheet(sheet, onDismiss = { myOrigin.value = null }, origin = button, inPlace = true) {
+                                        MyJourneysContent(
+                                            uiState = HistoryUiState(isLoading = false),
+                                            authState = authState,
+                                            covered = covered,
+                                            onSettingsClick = { open(MyPageEntry.SETTINGS, it) },
+                                            onAccountClick = { open(MyPageEntry.ACCOUNT, it) },
+                                            onFocusTypeSettingsClick = { open(MyPageEntry.SCENES, it) },
+                                            onStatusFilter = {},
+                                            onFocusTypeFilter = {},
+                                            onSortOrder = {},
+                                            isFullyExpanded = { sheet.currentValue == SheetValue.Expanded },
+                                            isSheetOpening = sheet.currentValue == SheetValue.Hidden,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
                                 }
-                            }
-                        }
-                        dialog<Screen.MyPage>(dialogProperties = RailPageWindowProperties) {
-                            assertFalse(origin.value.isEmpty)
-                            MyButtonPage(origin.value, onDismiss = { nav.popBackStack() }) { back ->
-                                AccountSettingsContent(
-                                    authState = authState,
-                                    uiState = AccountSettingsUiState(),
-                                    onBack = back,
-                                    onOpenTerms = {},
-                                    onOpenPrivacy = {},
-                                )
-                            }
-                        }
-                        dialog<Screen.MyFocusScenes>(dialogProperties = RailPageWindowProperties) {
-                            FocusScenesFromMy(origin.value, onDismiss = { nav.popBackStack() }) { back ->
-                                FocusTypeSettingsContent(
-                                    focusTypes = FocusType.DEFAULT_LIST,
-                                    missingPermissions = emptyList(),
-                                    onBack = back,
-                                    onGrant = {},
-                                    onSave = { saved.add(it) },
-                                    onDelete = {},
-                                )
                             }
                         }
                     }
@@ -147,6 +190,35 @@ class SceneTransitionsTest {
         entry.assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.home_my_journeys)).performTouchInput { click() }
         entry.assertIsDisplayed()
+    }
+
+    @Test
+    fun editorHidesListActionsAndOutsideTapReturnsToTheList() {
+        showMyPanel()
+        entry.performClick()
+        scene.performClick()
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+        back.assertDoesNotExist()
+        compose.onRoot().performTouchInput { click(Offset(center.x, height * 0.04f)) }
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        back.assertIsDisplayed()
+        assertEquals(0, saved.size)
+    }
+
+    @Test
+    fun expandedPanelCollapsesBeforeClosingAndScrimClosesIt() {
+        showMyPanel()
+        val start = entry.fetchSemanticsNode().boundsInRoot
+        compose.onRoot().performTouchInput {
+            swipe(Offset(center.x, height * 0.54f), Offset(center.x, height * 0.08f), 300)
+        }
+        compose.waitForIdle()
+        assertTrue(entry.fetchSemanticsNode().boundsInRoot.top < start.top)
+        Espresso.pressBack()
+        compose.waitForIdle()
+        assertEquals(start, entry.fetchSemanticsNode().boundsInRoot)
+        compose.onRoot().performTouchInput { click(Offset(center.x, height * 0.25f)) }
+        entry.assertDoesNotExist()
     }
 
     @Test

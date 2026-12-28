@@ -42,11 +42,14 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.data.repository.FactsSyncStatus
 import com.hsr.railfocus.data.repository.UpdateCheckResult
 import com.hsr.railfocus.domain.model.AuthState
+import com.hsr.railfocus.domain.model.PermissionState
+import com.hsr.railfocus.domain.model.PermissionStatus
 import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.ui.account.UserAvatar
 import com.hsr.railfocus.ui.components.RailExpand
 import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
+import com.hsr.railfocus.ui.components.rememberOpeningItems
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.railAction
@@ -74,11 +77,6 @@ fun SettingsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val authState by viewModel.authState.collectAsState()
-    val ambientEnabled by viewModel.ambientSoundEnabled.collectAsState()
-    val ambientVolume by viewModel.ambientSoundVolume.collectAsState()
-    val stationAnnouncementEnabled by viewModel.stationAnnouncementEnabled.collectAsState()
-    val keepScreenOnEnabled by viewModel.keepScreenOnEnabled.collectAsState()
-    val passengerSyncEnabled by viewModel.passengerSyncEnabled.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     // 供启动器回调等非 Composable 上下文使用的文案模板，需在 composable 中提前求值
@@ -238,18 +236,24 @@ fun SettingsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
-        // 把账户、权限和其他可见分组分到前三帧，返回时直接恢复完整列表。
+        // 先建立顶栏，首批条目就绪后再创建列表。返回时直接恢复之前的滚动位置。
         val reduced = LocalReduceMotion.current
         var openingStage by rememberSaveable { mutableIntStateOf(if (reduced) 3 else 0) }
         LaunchedEffect(Unit) {
             while (openingStage < 3) withFrameNanos { openingStage++ }
         }
+        if (openingStage == 0) return@Scaffold
+        val missingPermissions = remember(permissionStates) {
+            permissionStates.filter { it.status != PermissionStatus.GRANTED }
+        }
+        val visiblePermissions = if (openingStage >= 2 && missingPermissions.isNotEmpty()) {
+            rememberPermissionRows(missingPermissions)
+        } else emptyList()
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
             contentPadding = PaddingValues(top = 8.dp, bottom = 38.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (openingStage < 1) return@LazyColumn
             item("account") {
                 // 顶部独立账户信息块（已登录：头像 + 昵称，点击进入账户设置；未登录：显示未登录，点击去登录）
                 SettingsAccountCard(
@@ -267,20 +271,18 @@ fun SettingsScreen(
 
             if (openingStage < 2) return@LazyColumn
             // 未授予的权限（含可选权限）逐项提醒
-            val missingPermissions = permissionStates.filter {
-                it.status != com.hsr.railfocus.domain.model.PermissionStatus.GRANTED
-            }
-            if (missingPermissions.isNotEmpty()) {
+            if (visiblePermissions.isNotEmpty()) {
                 item("permissions") {
                     PermissionsReminderSection(
-                        missingPermissions = missingPermissions,
+                        missingPermissions = visiblePermissions,
                         onRequestPermission = onRequestPermission,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
             }
 
-            if (openingStage < 3) return@LazyColumn
+            // 以实际排好的行数为准，权限检查异步返回时不用猜测还需几帧。
+            if (openingStage < 3 || visiblePermissions.size < missingPermissions.size) return@LazyColumn
             item("appearance") {
                 SettingsChoiceSection(
                     title = stringResource(R.string.settings_section_appearance),
@@ -306,6 +308,11 @@ fun SettingsScreen(
             }
 
             item("preferences") {
+                val ambientEnabled by viewModel.ambientSoundEnabled.collectAsStateWithLifecycle()
+                val ambientVolume by viewModel.ambientSoundVolume.collectAsStateWithLifecycle()
+                val stationAnnouncementEnabled by viewModel.stationAnnouncementEnabled.collectAsStateWithLifecycle()
+                val keepScreenOnEnabled by viewModel.keepScreenOnEnabled.collectAsStateWithLifecycle()
+                val passengerSyncEnabled by viewModel.passengerSyncEnabled.collectAsStateWithLifecycle()
                 SettingsSection(modifier = Modifier.padding(horizontal = 16.dp)) {
                     SettingsToggleRow(
                         icon = Icons.AutoMirrored.Filled.VolumeUp,
@@ -510,8 +517,12 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun PermissionsReminderSection(
-    missingPermissions: List<com.hsr.railfocus.domain.model.PermissionState>,
+internal fun rememberPermissionRows(permissions: List<PermissionState>): List<PermissionState> =
+    rememberOpeningItems(permissions, batchSize = 2, initialCount = 1)
+
+@Composable
+internal fun PermissionsReminderSection(
+    missingPermissions: List<PermissionState>,
     onRequestPermission: (PermissionType) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -546,7 +557,7 @@ private fun PermissionsReminderSection(
 
 @Composable
 private fun PermissionReminderRow(
-    state: com.hsr.railfocus.domain.model.PermissionState,
+    state: PermissionState,
     onClick: () -> Unit,
 ) {
     Row(
