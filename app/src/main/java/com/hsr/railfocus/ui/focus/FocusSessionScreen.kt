@@ -16,7 +16,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -83,8 +82,8 @@ data class FocusMapInsets(val topDp: Int = 112, val bottomDp: Int = 200)
  * 专注旅程页面（Material 3 Expressive 重构版）
  *
  * - 地图与动态列车占据屏幕上半区，保持视觉静谧与空间推进感；
- * - 顶部：语境状态胶囊（场景/停靠/暂停/临近提示），支持一键展开站序条；
- * - 右上角收纳白噪音与纯净模式，底部旅程卡片容纳计时器、进度和旅程主控；
+ * - 顶部状态胶囊可展开车厢或站序，末端的调节按钮收纳白噪音与纯净模式；
+ * - 底部旅程卡片容纳计时器、进度和旅程主控；
  * - 托管于 HomeScreen 时通过 [showMap] = false 复用外层单一 MapLibreView，消除双 GL 上下文开销。
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -347,34 +346,29 @@ internal fun FocusSessionScreen(
                         s.lastSnapshot?.peers?.sortedByDescending { it.isSelf }?.take(3)?.map { it.avatarSeed }.orEmpty()
                     else -> emptyList()
                 }
-                val canToggleTopPanel = !isCarriageSyncDisabled || routeStations.size >= 2
-
-                BoxWithConstraints(
-                    modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = chromeAlpha },
-                    contentAlignment = Alignment.Center,
+                val panelTitle = when {
+                    !isCarriageSyncDisabled -> stringResource(R.string.companion_stage_title)
+                    routeStations.size >= 2 -> stringResource(R.string.focus_route_progress_title)
+                    else -> null
+                }
+                FocusTopStatusPill(
+                    state = uiState,
+                    platformSignVisible = platformSignVisible,
+                    panelTitle = panelTitle,
+                    isPanelExpanded = carriageExpanded,
+                    onTogglePanel = {
+                        carriageExpanded = !carriageExpanded
+                        if (carriageExpanded && !isCarriageSyncDisabled) {
+                            viewModel.refreshCompanionRoom()
+                        }
+                    },
+                    companionAvatarSeeds = companionAvatarSeeds,
+                    modifier = Modifier.graphicsLayer { alpha = chromeAlpha },
                 ) {
-                    // 窄屏或大字模式让站名借用左侧空间，右侧仍给菜单留出完整触控区。
-                    val centerPill = companionAvatarSeeds.isEmpty() && maxWidth >= 320.dp && density.fontScale <= 1.15f
-                    FocusTopStatusPill(
-                        state = uiState,
-                        platformSignVisible = platformSignVisible,
-                        showRouteToggle = canToggleTopPanel,
-                        isRouteExpanded = carriageExpanded,
-                        onToggleRouteExpanded = {
-                            val next = !carriageExpanded
-                            carriageExpanded = next
-                            if (next && !isCarriageSyncDisabled) {
-                                viewModel.refreshCompanionRoom()
-                            }
-                        },
-                        companionAvatarSeeds = companionAvatarSeeds,
-                        modifier = Modifier.padding(start = if (centerPill) 54.dp else 0.dp, end = 54.dp),
-                    )
                     FocusOptionsMenu(
                         ambientEnabled = ambientEnabled,
                         onToggleAmbient = viewModel::toggleAmbientSound,
                         onEnterPureMode = { pureModeOverride = true },
-                        modifier = Modifier.align(Alignment.CenterEnd),
                     )
                 }
 

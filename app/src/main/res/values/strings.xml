@@ -74,7 +74,9 @@
     <string name="focus_approaching">即将抵达 %1$s</string>
     <string name="focus_approaching_label">即将到站</string>
     <string name="focus_departing_label">正在出站</string>
-    <string name="focus_more">更多</string>
+    <string name="focus_options">专注选项</string>
+    <string name="focus_expand_panel">展开%1$s</string>
+    <string name="focus_collapse_panel">收起%1$s</string>
     <string name="focus_pure_mode">纯净模式</string>
     <string name="focus_pure_mode_hint">双击进入纯净模式</string>
     <string name="focus_pure_mode_exit_hint">双击退出纯净模式</string>

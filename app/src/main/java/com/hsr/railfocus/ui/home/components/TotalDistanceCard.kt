@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.theme.RailSmoothShape
-import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.ui.theme.railPress
 import java.text.NumberFormat
 import java.util.Locale
@@ -128,12 +127,14 @@ internal fun TotalDistanceCard(
 @Composable
 private fun JourneyMapButton(onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
+    val shape = homeCardShape(source, 24.dp)
     val label = stringResource(R.string.data_all_journeys_entry)
     val compact = LocalDensity.current.fontScale > 1.3f
     Button(
         onClick = onClick,
         interactionSource = source,
-        modifier = Modifier.railPress(source, CircleShape).semantics { contentDescription = label },
+        modifier = Modifier.railPress(source, shape, pressedScale = 0.97f).semantics { contentDescription = label },
+        shape = shape,
         contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 16.dp, vertical = 9.dp),
     ) {
         Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -180,7 +181,7 @@ private fun DistanceScaleEquivalence(totalDistanceKm: Double) {
     Text(
         text = comparison,
         modifier = if (canSwitch) {
-            Modifier.heightIn(min = 48.dp).pressScale(source)
+            Modifier.heightIn(min = 48.dp).railPress(source, CircleShape, pressedScale = 0.965f)
                 .clickable(interactionSource = source, indication = null, role = Role.Button) {
                     selected = (selected + 1) % unlocked
                 }

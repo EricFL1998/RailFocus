@@ -41,6 +41,7 @@ import com.hsr.railfocus.ui.components.SpiritBody
 import com.hsr.railfocus.ui.components.SpiritHeadwear
 import com.hsr.railfocus.ui.focus.PassengerAvatar
 import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.railPress
 
 /**
  * 统一的 Material 3 Expressive 圆形用户头像组件。
@@ -92,7 +93,7 @@ fun UserAvatarButton(
     Box(
         modifier = modifier
             .size(size)
-            .pressScale(interactionSource)
+            .railPress(interactionSource, CircleShape, pressedScale = 0.965f)
             .clip(CircleShape)
             .semantics { contentDescription = contentDescriptionText }
             .clickable(

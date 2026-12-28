@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,7 +49,6 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,7 +59,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -311,7 +308,7 @@ fun MyJourneysContent(
                     shape = CircleShape,
                     modifier = Modifier
                         .size(44.dp)
-                        .railPress(settingsSource, CircleShape),
+                        .railPress(settingsSource, CircleShape, pressedScale = 0.965f),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -777,7 +774,7 @@ private fun FilterBar(
             Surface(
                 onClick = onCollapseHolder,
                 interactionSource = collapseSource,
-                modifier = Modifier.railPress(collapseSource, CircleShape),
+                modifier = Modifier.railPress(collapseSource, CircleShape, pressedScale = 0.97f),
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 shape = CircleShape,
             ) {
@@ -817,6 +814,7 @@ private fun FilterBar(
                 DropdownMenu(
                     expanded = statusMenuExpanded,
                     onDismissRequest = { statusMenuExpanded = false },
+                    shape = RailSmoothShape(22.dp),
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.history_filter_all_status)) },
@@ -845,6 +843,7 @@ private fun FilterBar(
                 DropdownMenu(
                     expanded = focusTypeMenuExpanded,
                     onDismissRequest = { focusTypeMenuExpanded = false },
+                    shape = RailSmoothShape(22.dp),
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.history_filter_all_scenes)) },
@@ -871,6 +870,7 @@ private fun FilterBar(
                 DropdownMenu(
                     expanded = sortMenuExpanded,
                     onDismissRequest = { sortMenuExpanded = false },
+                    shape = RailSmoothShape(22.dp),
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.history_sort_latest_first)) },
@@ -894,7 +894,6 @@ private fun FilterChip(
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val reduceMotion = LocalReduceMotion.current
     val containerColor by animateColorAsState(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
@@ -913,17 +912,11 @@ private fun FilterChip(
         animationSpec = spring(dampingRatio = 1f, stiffness = 800f),
         label = "filter_chip_fg",
     )
-    val cornerRadius by animateDpAsState(
-        targetValue = if (selected) 12.dp else 22.dp,
-        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.68f, stiffness = 500f),
-        label = "filter_chip_radius",
-    )
-
-    val shape = RailSmoothShape(cornerRadius)
+    val shape = homeCardShape(interactionSource, if (selected) 12.dp else 22.dp)
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        modifier = Modifier.railPress(interactionSource, shape),
+        modifier = Modifier.railPress(interactionSource, shape, pressedScale = 0.97f),
         color = containerColor,
         shape = shape,
     ) {
@@ -1203,17 +1196,7 @@ fun MyJourneysBottomSheet(
     val unlockedFacts by viewModel.unlockedCityFacts.collectAsStateWithLifecycle()
     val isSheetFullyExpanded = sheetState.targetValue == SheetValue.Expanded
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        modifier = Modifier.fillMaxHeight(),
-        shape = RailSmoothShape(32.dp, topOnly = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant)
-        },
-    ) {
+    HomePanelSheet(sheetState = sheetState, onDismiss = onDismiss) {
         WeatherPanel {
             MyJourneysContent(
                 uiState = uiState,
@@ -1243,13 +1226,13 @@ fun FocusManagementCard(
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val shape = RailSmoothShape(32.dp)
+    val shape = homeCardShape(interactionSource, 32.dp)
     Card(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .railPress(interactionSource, shape),
+            .railPress(interactionSource, shape, pressedScale = 0.98f),
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,

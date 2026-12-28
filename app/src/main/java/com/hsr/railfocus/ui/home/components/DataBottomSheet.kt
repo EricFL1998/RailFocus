@@ -2,6 +2,8 @@ package com.hsr.railfocus.ui.home.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.*
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -13,6 +15,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,64 +24,64 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.res.stringResource
-import androidx.compose.runtime.LaunchedEffect
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.HistoryViewModel
-import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railPress
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -101,7 +105,6 @@ fun DataContent(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
-            .statusBarsPadding()
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -170,17 +173,7 @@ fun DataBottomSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        modifier = Modifier.fillMaxHeight(),
-        shape = RailSmoothShape(32.dp, topOnly = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant)
-        },
-    ) {
+    HomePanelSheet(sheetState = sheetState, onDismiss = onDismiss) {
         WeatherPanel {
             DataContent(
                 uiState = uiState,
@@ -192,6 +185,15 @@ fun DataBottomSheet(
 }
 
 private val HEATMAP_WEEKDAYS = listOf("一", "二", "三", "四", "五", "六", "日")
+
+@Composable
+private fun Modifier.monthAction(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    return this
+        .railPress(source, CircleShape, pressedScale = 0.94f)
+        .clip(CircleShape)
+        .clickable(interactionSource = source, enabled = enabled, role = Role.Button, onClick = onClick)
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -275,8 +277,7 @@ private fun MonthlyJourneyHeatmapCard(
                         Box(
                             modifier = Modifier
                                 .size(30.dp)
-                                .clip(CircleShape)
-                                .clickable {
+                                .monthAction {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     selectedMonth = selectedMonth.minusMonths(1)
                                     selectedDate = null
@@ -301,8 +302,7 @@ private fun MonthlyJourneyHeatmapCard(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(enabled = selectedMonth != currentMonth) {
+                                .monthAction(enabled = selectedMonth != currentMonth) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     selectedMonth = currentMonth
                                     selectedDate = null
@@ -313,8 +313,7 @@ private fun MonthlyJourneyHeatmapCard(
                         Box(
                             modifier = Modifier
                                 .size(30.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = canGoNext) {
+                                .monthAction(enabled = canGoNext) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     selectedMonth = selectedMonth.plusMonths(1)
                                     selectedDate = null
@@ -351,235 +350,240 @@ private fun MonthlyJourneyHeatmapCard(
                 }
             }
 
-            // 月度 GitHub 风格热力方块网格（含 1.35s 逐格落入弹性动画）+ 丝滑展开/收起的日期详情条
-            // 将网格与详情条包进无 spacedBy 的子 Column，并将顶距放进 AnimatedVisibility 内部，
-            // 同时缓存最后选中的日期，彻底消除收起瞬间高度归零与间距突变导致的抽搐。
+            // 网格和详情共用一列，收起时连同详情上方的间距一起回收。
             Column(modifier = Modifier.fillMaxWidth()) {
-            AnimatedContent(
-                targetState = selectedMonth,
-                transitionSpec = {
-                    val forward = targetState > initialState
-                    val enterSlide = slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) {
-                        if (forward) it / 4 else -it / 4
-                    } + fadeIn(tween(200))
-                    val exitSlide = slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) {
-                        if (forward) -it / 4 else it / 4
-                    } + fadeOut(tween(150))
-                    enterSlide togetherWith exitSlide
-                },
-                label = "monthly_heatmap_switch",
-            ) { displayMonth ->
-                val displayData = heatmapByMonth[displayMonth]
-                val daysInMonth = displayMonth.lengthOfMonth()
-                val leadingEmpty = displayMonth.atDay(1).dayOfWeek.value - 1
-                val totalSlots = ((leadingEmpty + daysInMonth + 6) / 7) * 7
-                val rowCount = totalSlots / 7
+                AnimatedContent(
+                    targetState = selectedMonth,
+                    transitionSpec = {
+                        if (reduceMotion) {
+                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                        } else {
+                            val direction = if (targetState > initialState) 1 else -1
+                            val enter = slideInHorizontally(spring(dampingRatio = 0.72f, stiffness = 520f)) {
+                                direction * it / 6
+                            } + fadeIn(tween(Motion.Fast))
+                            val exit = slideOutHorizontally(tween(Motion.Fast)) { -direction * it / 6 } +
+                                fadeOut(tween(130))
+                            enter togetherWith exit
+                        }
+                    },
+                    label = "monthly_heatmap_switch",
+                ) { displayMonth ->
+                    val displayData = heatmapByMonth[displayMonth]
+                    val daysInMonth = displayMonth.lengthOfMonth()
+                    val leadingEmpty = displayMonth.atDay(1).dayOfWeek.value - 1
+                    val totalSlots = ((leadingEmpty + daysInMonth + 6) / 7) * 7
+                    val rowCount = totalSlots / 7
 
-                // 单个线性驱动进度，在绘制阶段按日序错峰弹出全部方块（总时长 1.35s，无每帧重组开销）
-                val revealProgress = remember(displayMonth, reduceMotion) {
-                    Animatable(if (reduceMotion) 1f else 0f)
-                }
-                LaunchedEffect(displayMonth, reduceMotion) {
-                    if (reduceMotion) {
-                        revealProgress.snapTo(1f)
-                    } else {
-                        revealProgress.snapTo(0f)
-                        revealProgress.animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(durationMillis = 1350, easing = LinearEasing),
-                        )
+                    // 每月共用一条入场时间线，按日错峰绘制，切月时不让月底的日期等太久。
+                    val revealProgress = remember(displayMonth, reduceMotion) {
+                        Animatable(if (reduceMotion) 1f else 0f)
+                    }
+                    LaunchedEffect(revealProgress) {
+                        if (!reduceMotion) revealProgress.animateTo(1f, tween(560, easing = LinearEasing))
+                    }
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (row in 0 until rowCount) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                for (col in 0 until 7) {
+                                    val slot = row * 7 + col
+                                    val dayOfMonth = slot - leadingEmpty + 1
+                                    if (dayOfMonth in 1..daysInMonth) {
+                                        val date = displayMonth.atDay(dayOfMonth)
+                                        val dayInfo = displayData?.days?.get(date)
+                                        val level = (dayInfo?.intensityLevel ?: 0).coerceIn(0, 4)
+                                        HeatmapDay(
+                                            date = date,
+                                            dayInfo = dayInfo,
+                                            tileColor = levelColors[level],
+                                            isToday = date == today,
+                                            isSelected = date == selectedDate,
+                                            reveal = revealProgress.asState(),
+                                            modifier = Modifier.weight(1f).aspectRatio(1f),
+                                            onClick = {
+                                                if (selectedMonth == displayMonth) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    selectedDate = if (selectedDate == date) null else date
+                                                }
+                                            },
+                                        )
+                                    } else {
+                                        Spacer(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .aspectRatio(1f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                // 点选日期详情条（点击任意方块丝滑展开/收起）
+                val activeSelectedDate = selectedDate?.takeIf { YearMonth.from(it) == selectedMonth }
+                var displayedSelectedDate by remember { mutableStateOf<LocalDate?>(null) }
+                if (activeSelectedDate != null) {
+                    displayedSelectedDate = activeSelectedDate
+                }
+                AnimatedVisibility(
+                    visible = activeSelectedDate != null,
+                    enter = if (reduceMotion) EnterTransition.None else expandVertically(
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
+                        expandFrom = Alignment.Top,
+                    ) + fadeIn(tween(Motion.Fast)),
+                    exit = if (reduceMotion) ExitTransition.None else shrinkVertically(
+                        animationSpec = Motion.enter(),
+                        shrinkTowards = Alignment.Top,
+                    ) + fadeOut(tween(140)),
                 ) {
-                    for (row in 0 until rowCount) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    displayedSelectedDate?.let { date ->
+                        val dayInfo = heatmapByMonth[YearMonth.from(date)]?.days?.get(date)
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 14.dp),
+                            shape = RailSmoothShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
-                            for (col in 0 until 7) {
-                                val slot = row * 7 + col
-                                val dayOfMonth = slot - leadingEmpty + 1
-                                if (dayOfMonth in 1..daysInMonth) {
-                                    val dayIndex = dayOfMonth - 1
-                                    val date = displayMonth.atDay(dayOfMonth)
-                                    val dayInfo = displayData?.days?.get(date)
-                                    val level = (dayInfo?.intensityLevel ?: 0).coerceIn(0, 4)
-                                    val tileColor = levelColors[level]
-                                    val isToday = date == today
-                                    val isSelected = date == selectedDate
-                                    val newProvinces = dayInfo?.newlyArrivedProvinces.orEmpty()
-                                    val provinceBadgeText = newProvinces.firstOrNull()?.shortCode
-                                    val badgeContentColor = if (tileColor.luminance() > 0.48f) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    }
-                                    val tileShape = RoundedCornerShape(9.dp)
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = heatmapDaySummary(date, dayInfo),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
 
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .aspectRatio(1f)
-                                            .graphicsLayer {
-                                                val progress = revealProgress.value
-                                                if (progress < 1f) {
-                                                    val tileWindow = 0.24f
-                                                    val maxIndex = (daysInMonth - 1).coerceAtLeast(1)
-                                                    val start = (dayIndex.toFloat() / maxIndex) * (1f - tileWindow)
-                                                    val localT = ((progress - start) / tileWindow).coerceIn(0f, 1f)
-                                                    val u = localT - 1f
-                                                    val tension = 1.6f
-                                                    val pop = u * u * ((tension + 1f) * u + tension) + 1f
-                                                    val tileScale = 0.58f + 0.42f * pop
-                                                    scaleX = tileScale
-                                                    scaleY = tileScale
-                                                    translationY = (1f - pop.coerceAtMost(1.06f)) * -8.dp.toPx()
-                                                    alpha = (localT * 1.6f).coerceIn(0f, 1f)
-                                                }
-                                            }
-                                            .clip(tileShape)
-                                            .background(tileColor, tileShape)
-                                            .then(
-                                                when {
-                                                    isSelected -> Modifier.border(
-                                                        width = 2.dp,
-                                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
-                                                        shape = tileShape,
-                                                    )
-                                                    isToday -> Modifier.border(
-                                                        width = 1.5.dp,
-                                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                                                        shape = tileShape,
-                                                    )
-                                                    else -> Modifier
-                                                },
-                                            )
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                selectedDate = if (selectedDate == date) null else date
-                                            },
-                                        contentAlignment = Alignment.Center,
+                                val unlocked = dayInfo?.newlyArrivedProvinces.orEmpty()
+                                if (unlocked.isNotEmpty()) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        if (provinceBadgeText != null) {
-                                            Text(
-                                                text = provinceBadgeText,
-                                                style = MaterialTheme.typography.titleSmall.copy(
-                                                    fontSize = 14.sp,
-                                                    lineHeight = 16.sp,
-                                                ),
-                                                fontWeight = FontWeight.Black,
-                                                color = badgeContentColor,
-                                                maxLines = 1,
-                                            )
-                                            if (newProvinces.size > 1) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .padding(3.5.dp)
-                                                        .size(4.dp)
-                                                        .background(badgeContentColor.copy(alpha = 0.85f), CircleShape),
+                                        unlocked.forEach { province ->
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            ) {
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.data_heatmap_day_new_province,
+                                                        province.fullName,
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                                                 )
                                             }
                                         }
                                     }
-                                } else {
-                                    Spacer(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .aspectRatio(1f),
-                                    )
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
 
-            // 点选日期详情条（点击任意方块丝滑展开/收起）
-            val activeSelectedDate = selectedDate?.takeIf { YearMonth.from(it) == selectedMonth }
-            var displayedSelectedDate by remember { mutableStateOf<LocalDate?>(null) }
-            if (activeSelectedDate != null) {
-                displayedSelectedDate = activeSelectedDate
-            }
-            AnimatedVisibility(
-                visible = activeSelectedDate != null,
-                enter = expandVertically(
-                    animationSpec = tween(220, easing = FastOutSlowInEasing),
-                    expandFrom = Alignment.Top,
-                ) + fadeIn(tween(180)),
-                exit = shrinkVertically(
-                    animationSpec = tween(200, easing = FastOutSlowInEasing),
-                    shrinkTowards = Alignment.Top,
-                ) + fadeOut(tween(140)),
-            ) {
-                displayedSelectedDate?.let { date ->
-                    val dayInfo = heatmapByMonth[YearMonth.from(date)]?.days?.get(date)
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 14.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = if (dayInfo == null || dayInfo.journeyCount == 0) {
-                                    stringResource(
-                                        R.string.data_heatmap_day_empty,
-                                        date.monthValue,
-                                        date.dayOfMonth,
-                                    )
-                                } else {
-                                    stringResource(
-                                        R.string.data_heatmap_day_summary,
-                                        date.monthValue,
-                                        date.dayOfMonth,
-                                        dayInfo.journeyCount,
-                                        dayInfo.totalMinutes,
-                                        dayInfo.totalDistanceKm.toInt(),
-                                    )
-                                },
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
+@Composable
+private fun heatmapDaySummary(date: LocalDate, dayInfo: HeatmapDayData?): String =
+    if (dayInfo == null || dayInfo.journeyCount == 0) {
+        stringResource(R.string.data_heatmap_day_empty, date.monthValue, date.dayOfMonth)
+    } else {
+        stringResource(
+            R.string.data_heatmap_day_summary,
+            date.monthValue,
+            date.dayOfMonth,
+            dayInfo.journeyCount,
+            dayInfo.totalMinutes,
+            dayInfo.totalDistanceKm.toInt(),
+        )
+    }
 
-                            val unlocked = dayInfo?.newlyArrivedProvinces.orEmpty()
-                            if (unlocked.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    unlocked.forEach { province ->
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.primaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        ) {
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.data_heatmap_day_new_province,
-                                                    province.fullName,
-                                                ),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+@Composable
+private fun HeatmapDay(
+    date: LocalDate,
+    dayInfo: HeatmapDayData?,
+    tileColor: Color,
+    isToday: Boolean,
+    isSelected: Boolean,
+    reveal: State<Float>,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val reduced = LocalReduceMotion.current
+    // 按下、选中和滑动取消共用一条弹簧动画，不改变网格的占位。
+    val emphasis by animateFloatAsState(
+        targetValue = when {
+            reduced -> 0f
+            pressed -> -1f
+            isSelected -> 0.6f
+            else -> 0f
+        },
+        animationSpec = if (reduced) snap() else Motion.press,
+        label = "heatmap_day_emphasis",
+    )
+    val shape = RailSmoothShape(10.dp + 4.dp * emphasis)
+    val colors = MaterialTheme.colorScheme
+    val summary = heatmapDaySummary(date, dayInfo)
+    val start = (date.dayOfMonth - 1).toFloat() / (date.lengthOfMonth() - 1) * 0.4f
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                val t = ((reveal.value - start) / 0.6f).coerceIn(0f, 1f)
+                val u = t - 1f
+                val pop = u * u * (2.6f * u + 1.6f) + 1f
+                scaleX = (0.76f + 0.24f * pop) * (1f + 0.075f * emphasis)
+                scaleY = scaleX
+                translationY = (1f - pop) * -6.dp.toPx()
+                alpha = (t * 1.6f).coerceIn(0f, 1f)
             }
+            .clip(shape)
+            .background(tileColor)
+            .then(
+                when {
+                    isSelected -> Modifier.border(2.dp, colors.onSurface.copy(alpha = 0.78f), shape)
+                    isToday -> Modifier.border(1.5.dp, colors.primary.copy(alpha = 0.65f), shape)
+                    else -> Modifier
+                },
+            )
+            .semantics {
+                contentDescription = summary
+                selected = isSelected
+            }
+            .clickable(interactionSource = source, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        val provinces = dayInfo?.newlyArrivedProvinces.orEmpty()
+        if (provinces.isNotEmpty()) {
+            val tint = if (tileColor.luminance() > 0.48f) colors.onPrimaryContainer else colors.onPrimary
+            Text(
+                text = provinces.first().shortCode,
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, lineHeight = 16.sp),
+                fontWeight = FontWeight.Black,
+                color = tint,
+                maxLines = 1,
+            )
+            if (provinces.size > 1) {
+                Box(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(3.5.dp)
+                        .size(4.dp).background(tint.copy(alpha = 0.85f), CircleShape),
+                )
             }
         }
     }

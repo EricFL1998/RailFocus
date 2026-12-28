@@ -1,27 +1,35 @@
 package com.hsr.railfocus.ui.focus
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import org.junit.Assert.assertEquals
@@ -70,6 +78,42 @@ class FocusControlsTest {
         compose.waitForIdle()
         assertEquals(1, stopRequests)
         assertEquals(0, alights)
+    }
+
+    @Test
+    fun arrivingDuringAHoldCancelsStopAndRequiresAFreshTapToAlight() {
+        var canAlight by mutableStateOf(false)
+        compose.setContent {
+            RailFocusTheme {
+                FocusJourneyControls(
+                    isPaused = false,
+                    canAlightNow = canAlight,
+                    onPauseToggle = {},
+                    onRequestStop = { stopRequests++ },
+                    onAlight = { alights++ },
+                )
+            }
+        }
+        val stop = compose.onNodeWithText("长按结束").fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = false
+        var timeout = 0L
+        compose.onRoot().performTouchInput {
+            timeout = viewConfiguration.longPressTimeoutMillis
+            down(stop.center)
+        }
+        compose.mainClock.advanceTimeBy(timeout / 3)
+        compose.runOnIdle { canAlight = true }
+        compose.mainClock.advanceTimeByFrame()
+        val alight = compose.onNodeWithText("下车完成").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(timeout * 2)
+        compose.onRoot().performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(0, stopRequests)
+        assertEquals(0, alights)
+        alight.performTouchInput { click() }
+        compose.waitForIdle()
+        assertEquals(1, alights)
     }
 
     @Test
@@ -198,35 +242,90 @@ class FocusControlsTest {
     }
 
     @Test
-    fun soundAndPureModeShareOneMenuAndDismissItAfterSelection() {
+    fun topPillKeepsPanelAndOptionsIndependentOnNarrowScreens() {
+        var panelChanges = 0
         var soundChanges = 0
         var pureModeRequests = 0
+        val state = FocusSessionUiState(
+            startStation = Station(displayName = "上海虹桥站"),
+            endStation = Station(displayName = "杭州西站"),
+        )
         compose.setContent {
             RailFocusTheme {
-                FocusOptionsMenu(
-                    ambientEnabled = false,
-                    onToggleAmbient = { soundChanges++ },
-                    onEnterPureMode = { pureModeRequests++ },
-                )
+                val density = Density(LocalDensity.current.density, fontScale = 1.5f)
+                CompositionLocalProvider(LocalDensity provides density) {
+                    var expanded by remember { mutableStateOf(false) }
+                    FocusTopStatusPill(
+                        state = state,
+                        panelTitle = "车厢同乘实况",
+                        isPanelExpanded = expanded,
+                        onTogglePanel = {
+                            expanded = !expanded
+                            panelChanges++
+                        },
+                        companionAvatarSeeds = listOf(1, 2, 3),
+                        modifier = Modifier.widthIn(max = 288.dp),
+                    ) {
+                        FocusOptionsMenu(
+                            ambientEnabled = false,
+                            onToggleAmbient = { soundChanges++ },
+                            onEnterPureMode = { pureModeRequests++ },
+                        )
+                    }
+                }
             }
         }
 
-        val more = compose.onNodeWithContentDescription("更多")
+        val route = "上海虹桥站 → 杭州西站"
+        val panel = compose.onNodeWithText(route)
+        val options = compose.onNodeWithContentDescription("专注选项")
         val sound = compose.onNodeWithText("车厢白噪音")
         val pure = compose.onNodeWithText("纯净模式")
+        compose.onNodeWithText(route, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                assertTrue(getLayout(layouts))
+                assertFalse("起终站名被截断", layouts.single().hasVisualOverflow)
+            }
+        options.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        assertEquals(panel.fetchSemanticsNode().size.height, options.fetchSemanticsNode().size.height)
+        panel.assertHeightIsAtLeast(48.dp).performTouchInput { click() }
+        compose.waitForIdle()
+        assertEquals(1, panelChanges)
         sound.assertDoesNotExist()
         pure.assertDoesNotExist()
-        more.performClick()
+        options.performTouchInput { click() }
         pure.assertIsDisplayed()
         sound.performClick()
         pure.assertDoesNotExist()
         assertEquals(1, soundChanges)
         assertEquals(0, pureModeRequests)
 
-        more.performClick()
+        options.performClick()
         pure.performClick()
         sound.assertDoesNotExist()
         assertEquals(1, soundChanges)
         assertEquals(1, pureModeRequests)
+        assertEquals(1, panelChanges)
+    }
+
+    @Test
+    fun optionsRemainAvailableWithoutAnExpandablePanel() {
+        compose.setContent {
+            RailFocusTheme {
+                FocusTopStatusPill(
+                    state = FocusSessionUiState(isPaused = true),
+                    panelTitle = null,
+                    isPanelExpanded = false,
+                    onTogglePanel = { error("No panel available") },
+                ) {
+                    FocusOptionsMenu(ambientEnabled = true, onToggleAmbient = {}, onEnterPureMode = {})
+                }
+            }
+        }
+        compose.onNodeWithText("已暂停").assertHasNoClickAction()
+        compose.onNodeWithContentDescription("专注选项").performTouchInput { click() }
+        compose.onNodeWithText("车厢白噪音").assertIsDisplayed()
+        compose.onNodeWithText("纯净模式").assertIsDisplayed()
     }
 }

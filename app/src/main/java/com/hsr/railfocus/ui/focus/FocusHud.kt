@@ -17,19 +17,24 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -38,9 +43,11 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -61,6 +68,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.text
@@ -88,6 +96,7 @@ import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailColors
 import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.TimerDisplay
+import com.hsr.railfocus.ui.theme.railPress
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -101,27 +110,18 @@ private val CLOCK_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH
 private val FocusSessionUiState.approachingPlatform: Boolean
     get() = !isPaused && !isDwelling && legProgress >= 0.5f
 
-/**
- * 专注页顶部 Material 3 Expressive 语境胶囊
- *
- * 承载专注场景徽章 / 实时行驶状态（停靠、暂停、即将抵达）以及可折叠的站序条开关，
- * 使用实色色调表面（surfaceContainerHigh）取代低对比度玻璃，保证在地图与天气之上清晰可读。
- */
+/** 顶部胶囊的状态区和选项区独立响应点击。没有可展开的面板时，状态区只展示信息。 */
 @Composable
 fun FocusTopStatusPill(
     state: FocusSessionUiState,
-    showRouteToggle: Boolean,
-    isRouteExpanded: Boolean,
-    onToggleRouteExpanded: () -> Unit,
+    panelTitle: String?,
+    isPanelExpanded: Boolean,
+    onTogglePanel: () -> Unit,
     companionAvatarSeeds: List<Int> = emptyList(),
     modifier: Modifier = Modifier,
     platformSignVisible: Boolean = false,
+    options: @Composable () -> Unit,
 ) {
-    val isApproaching = if (platformSignVisible) {
-        state.approachingPlatform
-    } else {
-        !state.isJustGo && state.overallProgress > 0.9f && !state.isPaused && !state.isDwelling
-    }
     val pillContainerColor by animateColorAsState(
         targetValue = when {
             state.isPaused -> MaterialTheme.colorScheme.tertiaryContainer
@@ -141,103 +141,145 @@ fun FocusTopStatusPill(
         label = "top_pill_fg",
     )
 
+    val panelModifier = if (panelTitle != null) {
+        val panelSource = remember { MutableInteractionSource() }
+        val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 8.dp, bottomEnd = 8.dp, bottomStart = 24.dp)
+        Modifier
+            .railPress(panelSource, shape, pressedScale = 0.98f)
+            .clip(shape)
+            .clickable(
+                interactionSource = panelSource,
+                role = Role.Button,
+                onClickLabel = stringResource(
+                    if (isPanelExpanded) R.string.focus_collapse_panel else R.string.focus_expand_panel,
+                    panelTitle,
+                ),
+                onClick = onTogglePanel,
+            )
+    } else {
+        Modifier
+    }
     Surface(
-        modifier = modifier
-            .clip(CircleShape)
-            .then(
-                if (showRouteToggle) {
-                    Modifier.clickable(onClick = onToggleRouteExpanded)
-                } else {
-                    Modifier
-                }
-            ),
-        shape = CircleShape,
+        modifier = modifier,
+        shape = RailSmoothShape(24.dp),
         color = pillContainerColor,
         contentColor = pillContentColor,
         shadowElevation = 3.dp,
         tonalElevation = 2.dp,
     ) {
+        // 站名换行时让选项的点击区和菜单锚点一并延伸到胶囊底部。
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.heightIn(min = 48.dp).height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            val focusType = state.focusType
-            if (focusType != null) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(focusType.containerColor),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = focusType.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(13.dp),
-                        tint = focusType.color,
+            Row(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxHeight()
+                    .then(panelModifier)
+                    .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val focusType = state.focusType
+                if (focusType != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(focusType.containerColor),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = focusType.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = focusType.color,
+                        )
+                    }
+                } else {
+                    BulletTrainIcon(
+                        size = 18.dp,
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
-            } else {
-                BulletTrainIcon(
-                    size = 18.dp,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
 
-            val unknownMark = stringResource(R.string.just_go_unknown_mark)
-            val statusText = when {
-                state.isPaused -> stringResource(R.string.focus_paused_badge)
-                platformSignVisible -> when {
-                    state.canAlightAtStation -> stringResource(R.string.just_go_platform_can_alight)
-                    state.isDwelling -> stringResource(R.string.focus_dwelling_label)
-                    isApproaching -> stringResource(R.string.focus_approaching_label)
-                    else -> focusType?.displayName ?: stringResource(R.string.focus_departing_label)
+                FocusTopStatusText(
+                    state = state,
+                    platformSignVisible = platformSignVisible,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+
+                CompanionAvatars(companionAvatarSeeds, size = 20.dp)
+
+                if (panelTitle != null) {
+                    Icon(
+                        imageVector = if (isPanelExpanded) {
+                            Icons.Default.KeyboardArrowUp
+                        } else {
+                            Icons.Default.KeyboardArrowDown
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = pillContentColor.copy(alpha = 0.78f),
+                    )
                 }
-                state.isDwelling && state.canAlightAtStation -> stringResource(
-                    R.string.just_go_dwelling_can_alight,
-                    state.currentStation?.displayName ?: state.startStation.displayName,
-                )
-                state.isDwelling -> stringResource(
-                    R.string.focus_dwelling_context,
-                    state.currentStation?.displayName ?: state.startStation.displayName,
-                )
-                state.isJustGo -> {
-                    if (focusType != null) "${focusType.displayName} · $unknownMark"
-                    else "${state.startStation.displayName} → $unknownMark"
-                }
-                isApproaching -> stringResource(R.string.focus_approaching, state.endStation.displayName)
-                focusType != null -> "${focusType.displayName} · ${state.endStation.displayName}"
-                else -> "${state.startStation.displayName} → ${state.endStation.displayName}"
             }
-
-            Text(
-                text = statusText,
-                modifier = Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.labelLarge.copy(lineBreak = LineBreak.Heading),
-                fontWeight = FontWeight.Bold,
-                color = if (isApproaching) RailColors.SignalYellow else pillContentColor,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            CompanionAvatars(companionAvatarSeeds, size = 20.dp)
-
-            if (showRouteToggle) {
-                Icon(
-                    imageVector = if (isRouteExpanded) {
-                        Icons.Default.KeyboardArrowUp
-                    } else {
-                        Icons.Default.KeyboardArrowDown
-                    },
-                    contentDescription = stringResource(R.string.focus_route_progress_title),
-                    modifier = Modifier.size(18.dp),
-                    tint = pillContentColor.copy(alpha = 0.78f),
-                )
-            }
+            VerticalDivider(Modifier.height(18.dp), color = pillContentColor.copy(alpha = 0.18f))
+            options()
         }
     }
+}
+
+@Composable
+private fun FocusTopStatusText(
+    state: FocusSessionUiState,
+    platformSignVisible: Boolean,
+    modifier: Modifier,
+) {
+    val isApproaching = if (platformSignVisible) {
+        state.approachingPlatform
+    } else {
+        !state.isJustGo && state.overallProgress > 0.9f && !state.isPaused && !state.isDwelling
+    }
+    val focusType = state.focusType
+    val unknownMark = stringResource(R.string.just_go_unknown_mark)
+    val statusText = when {
+        state.isPaused -> stringResource(R.string.focus_paused_badge)
+        platformSignVisible -> when {
+            state.canAlightAtStation -> stringResource(R.string.just_go_platform_can_alight)
+            state.isDwelling -> stringResource(R.string.focus_dwelling_label)
+            isApproaching -> stringResource(R.string.focus_approaching_label)
+            else -> focusType?.displayName ?: stringResource(R.string.focus_departing_label)
+        }
+        state.isDwelling && state.canAlightAtStation -> stringResource(
+            R.string.just_go_dwelling_can_alight,
+            state.currentStation?.displayName ?: state.startStation.displayName,
+        )
+        state.isDwelling -> stringResource(
+            R.string.focus_dwelling_context,
+            state.currentStation?.displayName ?: state.startStation.displayName,
+        )
+        state.isJustGo -> {
+            if (focusType != null) "${focusType.displayName} · $unknownMark"
+            else "${state.startStation.displayName} → $unknownMark"
+        }
+        isApproaching -> stringResource(R.string.focus_approaching, state.endStation.displayName)
+        focusType != null -> "${focusType.displayName} · ${state.endStation.displayName}"
+        else -> "${state.startStation.displayName} → ${state.endStation.displayName}"
+    }
+
+    Text(
+        text = statusText,
+        modifier = modifier,
+        style = MaterialTheme.typography.labelLarge.copy(lineBreak = LineBreak.Heading),
+        fontWeight = FontWeight.Bold,
+        color = if (isApproaching) RailColors.SignalYellow else LocalContentColor.current,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        autoSize = TextAutoSize.StepBased(11.sp, 14.sp, 0.5.sp),
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /**
@@ -935,11 +977,14 @@ fun PureFocusHud(
                     fontSizeSp = 58f,
                     modifier = Modifier.align(Alignment.Center).padding(horizontal = 48.dp),
                 )
+                val exitSource = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = onExitPureMode,
+                    interactionSource = exitSource,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                        .size(48.dp),
+                        .size(48.dp)
+                        .railPress(exitSource, CircleShape, pressedScale = 0.97f),
                 ) {
                     Icon(
                         imageVector = Icons.Default.FullscreenExit,

@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +43,7 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.railPress
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -92,12 +94,18 @@ private fun DataPanel(
         label = "panel chevron",
     )
     val state = stringResource(if (expanded) R.string.data_panel_open else R.string.data_panel_closed)
-    Surface(shape = RailSmoothShape(28.dp), color = colors.surfaceContainerLow) {
+    val source = remember { MutableInteractionSource() }
+    val shape = homeCardShape(source, if (expanded) 28.dp else 32.dp)
+    Surface(
+        modifier = Modifier.railPress(source, shape),
+        shape = shape,
+        color = colors.surfaceContainerLow,
+    ) {
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .semantics { stateDescription = state }
-                    .clickable(role = Role.Button) { expanded = !expanded }
+                    .clickable(interactionSource = source, role = Role.Button) { expanded = !expanded }
                     .padding(horizontal = 18.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -109,7 +117,11 @@ private fun DataPanel(
                 )
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                    if (!expanded) {
+                    AnimatedVisibility(
+                        visible = !expanded,
+                        enter = if (reduced) EnterTransition.None else expandVertically() + fadeIn(),
+                        exit = if (reduced) ExitTransition.None else shrinkVertically() + fadeOut(),
+                    ) {
                         Text(summary, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                     }
                 }
@@ -121,8 +133,9 @@ private fun DataPanel(
             AnimatedVisibility(
                 visible = expanded,
                 enter = if (reduced) EnterTransition.None else
-                    expandVertically(spring(dampingRatio = 0.88f, stiffness = 450f)) + fadeIn(),
-                exit = if (reduced) ExitTransition.None else shrinkVertically(Motion.enter()) + fadeOut(),
+                    expandVertically(spring(dampingRatio = 0.76f, stiffness = 460f), expandFrom = Alignment.Top) + fadeIn(),
+                exit = if (reduced) ExitTransition.None else
+                    shrinkVertically(Motion.enter(), shrinkTowards = Alignment.Top) + fadeOut(),
             ) {
                 Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 18.dp)) {
                     content()
