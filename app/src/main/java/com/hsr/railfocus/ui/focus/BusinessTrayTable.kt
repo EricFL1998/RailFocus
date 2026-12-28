@@ -112,6 +112,7 @@ internal class BusinessTrayTable(
     private val swing = phase(0.15f, 0.49f)
     private val turn = -PI.toFloat() * (1f - swing)
     private val lower = phase(0.49f, 0.65f)
+    private val incline = 0.5f * PI.toFloat() * (1f - lower)
     private val unfold = phase(0.65f, TRAY_UNFOLDED)
     val ready = progress >= TRAY_UNFOLDED
     val open = phase(TRAY_UNFOLDED, 0.94f)
@@ -124,11 +125,9 @@ internal class BusinessTrayTable(
     }
 
     fun draw() {
-        if (swing > 0f) {
-            val arm = seat.turned(TraySlot.PIN_X, TraySlot.PIN_Y, turn)
-            if (swing < 1f) seat.aboveRim(TraySlot.LIP, TraySlot.CENTER) { drawPanels(arm) }
-            else drawPanels(arm)
-        }
+        // 侧面抽出时，前臂在竖起的叠板内侧。手到达上沿以后才越过板面。
+        val behind = !leftward && swing < 1f
+        if (!behind) drawTray()
         if (leftward) {
             if (body != null) drawArm(body)
         } else if (body != null || contents != null) {
@@ -138,6 +137,14 @@ internal class BusinessTrayTable(
                 contents?.invoke()
             }
         }
+        if (behind) drawTray()
+    }
+
+    private fun drawTray() {
+        if (swing == 0f) return
+        val arm = seat.turned(TraySlot.PIN_X, TraySlot.PIN_Y, turn)
+        if (swing < 1f) seat.aboveRim(TraySlot.LIP, TraySlot.CENTER) { drawPanels(arm) }
+        else drawPanels(arm)
     }
 
     private fun drawPanels(arm: CarriageModel) {
@@ -150,7 +157,7 @@ internal class BusinessTrayTable(
         val seam = z - TRAY_HALF
         val y = TraySlot.TOP
         val bottom = y + THICKNESS
-        val half = arm.hinged(y, z, -0.5f * PI.toFloat() * (1f - lower))
+        val half = arm.hinged(y, z, -incline)
         val flap = half.hinged(y, seam, -PI.toFloat() * (1f - unfold))
 
         half.block(x, y, OUTER_EDGE, bottom, seam, z, wood, 0.6f, top, rim, finish = CabinFinish.ENAMEL)
@@ -172,26 +179,32 @@ internal class BusinessTrayTable(
     }
 
     private fun drawArm(body: SpiritBody) {
-        // 手抓着纵轴旁的板沿，沿同一圆弧拉起。掀起第二片到折缝上方再松手。
-        val handle = 12f
-        val offset = TraySlot.TOP - TraySlot.PIN_Y
-        val gripX = TraySlot.PIN_X + handle * cos(turn) - offset * sin(turn)
-        val gripY = TraySlot.PIN_Y + handle * sin(turn) + offset * cos(turn)
+        // 起初握在纵轴末端以外。叠板转出时沿内侧换到折缝，始终绕开扶手前端的横销。
+        val sweep = 0.5f * PI.toFloat() * swing
+        val seamY = TraySlot.TOP - TRAY_HALF * ratio * sin(incline)
+        val gripX = TraySlot.PIN_X - 17f * cos(sweep) + 10f * lower
+        val gripY = TraySlot.PIN_Y - 1.8f * cos(sweep) +
+            (seamY - TraySlot.PIN_Y - 1.5f - 3f * lower) * sin(sweep)
+        val inside = (THICKNESS / ratio + 1.7f) * (1f - phase(0.45f, 0.49f))
+        val seamZ = TraySlot.CENTER - TRAY_HALF * cos(incline) - inside
+
+        // 先托住上沿放平，再移到第二片的自由边掀开。收回时沿原路反向操作。
         val release = phase(0.72f, TRAY_UNFOLDED)
         val fold = PI.toFloat() * unfold
-        val lift = TRAY_HALF * ratio * sin(fold) * (1f - release)
+        val radius = TRAY_HALF - 1.6f
+        val gripZ = seamZ + radius * phase(0.61f, 0.67f) * cos(fold)
+        val lift = radius * ratio * sin(fold) * (1f - release)
         val pickup = sin(PI.toFloat() * packed)
         // 手扶着屏幕上沿开合，完全展开后才回到键盘。屏幕长度换算为座椅单位。
         val screen = if (laptop && ready) 8.3f * PASSENGER_UNIT * (1f - phase(0.94f, 1f)) else 0f
         val stretch = screen * (1f + sin(laptopLidAngle(open)))
         val raise = lift + screen * cos(laptopLidAngle(open))
-        val handX = 3f + (gripX - 3f) * reach - 12f * release - 7f * pickup + stretch
-        val handY = -28f + (gripY + 26.5f) * reach - 1.8f * release - 2f * pickup - raise
-        val handZ = 10f + (TraySlot.CENTER - 10f) * (reach - release) -
-            TRAY_HALF * (1f - cos(fold)) * (1f - release)
-        val elbowX = -6f + 8f * swing + 0.4f * stretch
-        val elbowY = -28f - 6f * reach + 7f * sin(turn) - 5f * swing - 0.45f * raise
-        val elbowZ = 10f + 2.5f * reach
+        val handX = 3f + (gripX - 3f) * reach - 10f * release - 7f * pickup + stretch
+        val handY = -28f + (gripY + 28f) * reach + 1.2f * release - 2f * pickup - raise
+        val handZ = 10f + (gripZ - 10f) * (reach - release)
+        val elbowX = -6f + 7f * swing + 0.4f * stretch
+        val elbowY = -28f - 7f * reach - 4f * swing + 0.4f * minOf(0f, handY + 39f)
+        val elbowZ = 10f + 1.5f * reach
         val dx = handX - elbowX
         val dy = handY - elbowY
         val dz = handZ - elbowZ

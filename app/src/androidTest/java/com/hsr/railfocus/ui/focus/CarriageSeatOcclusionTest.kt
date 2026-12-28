@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hsr.railfocus.domain.model.PassengerActivity
 import com.hsr.railfocus.ui.components.SpiritAppearance
+import kotlin.math.abs
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -127,6 +128,45 @@ class CarriageSeatOcclusionTest {
                     assertTrue("leftward=$leftward progress=$progress x=$x", pixels[index] ushr 24 > 128)
                 }
                 if (progress >= TRAY_UNFOLDED) assertFalse(pixels.occupied(26, -38))
+            }
+        }
+    }
+
+    @Test
+    fun armStaysBehindTheRisingTrayAndClearsTheHingeAsItLowers() {
+        val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
+        val body = SpiritAppearance.fromSeed(1).body
+        val view = CarriageCamera(400f, Offset.Zero)
+        val depth = HsrCoachClass.BUSINESS.seatLanes().first().depthScale
+        fun frame(progress: Float, withHand: Boolean) = render(view, 400f, depth) {
+            BusinessTrayTable(this, business, progress, body = if (withHand) body else null).draw()
+        }
+        // 侧视时手从靠乘客的一面提板，不能透过不透明的面板和轴套。
+        for (step in 20..48 step 2) {
+            val panel = frame(step / 100f, false)
+            val held = frame(step / 100f, true)
+            // 抗锯齿边缘多次混色后，透明度可能舍入至 255，保留两个色阶的舍入余量。
+            var maxDifference = -1
+            for (i in panel.indices) {
+                if (panel[i] ushr 24 != 255) continue
+                for (shift in 0..16 step 8) {
+                    val a = (panel[i] ushr shift) and 255
+                    val b = (held[i] ushr shift) and 255
+                    maxDifference = maxOf(maxDifference, abs(a - b))
+                }
+            }
+            assertTrue("swing=$step difference=$maxDifference", maxDifference in 0..2)
+        }
+        // 放平时手应沿上沿移动，纵轴的整条外边都应露在手腕下方。
+        val center = view.point(400f, -38f, NEAR_Z)
+        for (step in 49..67) {
+            val panel = frame(step / 100f, false)
+            val held = frame(step / 100f, true)
+            for (x in 9..22) {
+                val rail = view.point(400f + x, TraySlot.TOP + 0.6f, NEAR_Z + TraySlot.CENTER * depth)
+                val delta = (rail - center) * 2f
+                val index = (120f + delta.y).toInt() * 240 + (120f + delta.x).toInt()
+                assertTrue("lower=$step x=$x", panel[index] ushr 24 > 128 && panel[index] == held[index])
             }
         }
     }
