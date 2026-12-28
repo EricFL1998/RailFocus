@@ -1,0 +1,79 @@
+package com.hsr.railfocus.ui.focus
+
+import com.hsr.railfocus.domain.model.PassengerActivity
+import com.hsr.railfocus.domain.model.PassengerPeer
+import com.hsr.railfocus.ui.components.SpiritPose
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BusinessDepartureTest {
+    private val start = 12_345L
+
+    @Test
+    fun laptopClosesBeforeBeingPickedUpAndTableFoldsOnlyOnceClear() {
+        for (activity in listOf(PassengerActivity.CODE, PassengerActivity.WORK)) {
+            val departure = BusinessDeparture(start, activity, 0f, 1f)
+            with(departure) {
+                assertTrue(trayAt(start + 160) in TRAY_UNFOLDED..0.99f)
+                assertEquals(0f, packedAt(start + 160))
+                assertEquals(TRAY_UNFOLDED, trayAt(start + 530), 0.0001f)
+                assertTrue(packedAt(start + 530) in 0.1f..0.9f)
+                assertEquals(1f, packedAt(start + 1_000))
+                assertTrue(trayAt(start + 1_000) in 0.1f..0.8f)
+            }
+        }
+    }
+
+    @Test
+    fun everyActivityPutsAwayPropsAndResetsTheSeatBeforeSteppingIntoTheAisle() {
+        val coach = HsrCoachClass.BUSINESS
+        val cabin = CarriageLayout(coach.rows, coach, leftward = true)
+        for (activity in PassengerActivity.entries) {
+            val peer = PassengerPeer("a", activity, 3, "南京南", "上海虹桥", false, seatClass = coach.seatClass)
+            val desk = activity.requiresUprightSeat
+            val departure = BusinessDeparture(start, activity, if (desk) 0f else 1f, if (desk) 1f else 0f)
+            val ready = departure.readyAtMs
+            for (from in listOf(null, 5)) {
+                val transit = DoorTransitAnimation(peer, 1, false, ready, 1_300L, from, departure)
+                for (now in start until ready step 17L) {
+                    assertNull(transit.position(now, cabin))
+                    if (departure.packedAt(now) < 1f) {
+                        if (desk) assertTrue(departure.trayAt(now) >= TRAY_UNFOLDED)
+                        else assertEquals(1f, departure.reclineAt(now))
+                    }
+                }
+                assertEquals(1f, departure.packedAt(ready - 1L))
+                assertEquals(0f, departure.trayAt(ready - 1L))
+                assertEquals(0f, departure.reclineAt(ready - 1L))
+                assertEquals(SpiritPose.SEATED, transit.position(ready, cabin)?.pose)
+                assertEquals(SpiritPose.WALKING, transit.position(ready + 200, cabin)?.pose)
+            }
+        }
+    }
+
+    @Test
+    fun interruptingAnAdjustmentPreservesTheCurrentAngleAndDoesNotCreateProps() {
+        val seat = BusinessDeparture(start, PassengerActivity.READ, 0.6f, 0f)
+        assertEquals(0.6f, seat.reclineAt(start))
+        assertTrue(seat.reclineAt(start + 720) in 0.1f..0.5f)
+        for (progress in listOf(0f, 0.15f, 0.31f, 0.63f, 0.79f, 0.9f)) {
+            val tray = BusinessDeparture(start, PassengerActivity.WORK, 0f, progress)
+            assertEquals(progress, tray.trayAt(start))
+            val samples = (start..tray.readyAtMs step 16L).map { tray.trayAt(it) }
+            assertTrue(samples.zipWithNext().all { (a, b) -> a >= b })
+            assertEquals(0f, samples.last())
+            if (progress < TRAY_UNFOLDED) assertEquals(1f, tray.packedAt(start))
+        }
+    }
+
+    @Test
+    fun aFullCoachCanPackInParallelWithinTheStopWindow() {
+        val wait = BusinessDeparture(start, PassengerActivity.CODE, 0f, 1f).readyAtMs - start
+        for (count in listOf(1, 2, 4, 12, 30)) {
+            val plan = CarriageBoardingScheduler.computePlan(count, wait)
+            assertTrue(wait + plan.totalWindowMs <= CarriageBoardingScheduler.MAX_TOTAL_BOARDING_MS)
+        }
+    }
+}

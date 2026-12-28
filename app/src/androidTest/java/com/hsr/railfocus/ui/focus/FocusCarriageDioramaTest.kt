@@ -700,6 +700,20 @@ class FocusCarriageDioramaTest {
         }
     }
 
+    // 取电脑前方的桌板包边，避开手、屏幕和腿部。两项测试都使用商务座 02F。
+    private fun businessTrayEdge(): androidx.compose.ui.graphics.Color {
+        val coach = HsrCoachClass.BUSINESS
+        val cabin = CarriageLayout(coach.rows, coach)
+        val frame = compose.onNodeWithTag("carriage").captureToImage().toPixelMap()
+        val scale = frame.height / CABIN_HEIGHT
+        val inset = carriageTopInset(with(compose.density) { scale.toDp() })
+        val view = CarriageCamera(0f, Offset.Zero, wallZ = cabin.wallZ, topInset = inset)
+        val x = frame.width / scale - cabin.width + cabin.rowXFromHead(1)
+        val lane = cabin.lanes.last()
+        val rim = view.point(x + 31.5f, -36f, lane.z + 13f * lane.depthScale) * scale
+        return frame[rim.x.toInt(), rim.y.toInt()]
+    }
+
     @Test
     fun workTrayWaitsForBoardingAndRetractsWhenTheSeatIsVacated() {
         compose.mainClock.autoAdvance = false
@@ -711,19 +725,9 @@ class FocusCarriageDioramaTest {
             passengers, dark = false, reduced = false, seatNumber = "02F", coach = coach,
             walker = { walker.value }, delta = PassengerDeltaEvent.Boarded(passengers, 1L),
         )
-        val cabin = CarriageLayout(coach.rows, coach)
-        val lane = cabin.lanes.last()
-        val node = compose.onNodeWithTag("carriage")
-        // 取电脑前方的桌板包边，避开手、屏幕和腿部。
         fun edgeAfter(elapsedMs: Long): androidx.compose.ui.graphics.Color {
             compose.mainClock.advanceTimeBy(elapsedMs)
-            val frame = node.captureToImage().toPixelMap()
-            val scale = frame.height / CABIN_HEIGHT
-            val inset = carriageTopInset(with(compose.density) { scale.toDp() })
-            val view = CarriageCamera(0f, Offset.Zero, wallZ = cabin.wallZ, topInset = inset)
-            val x = frame.width / scale - cabin.width + cabin.rowXFromHead(1)
-            val rim = view.point(x + 31.5f, -36f, lane.z + 13f * lane.depthScale) * scale
-            return frame[rim.x.toInt(), rim.y.toInt()]
+            return businessTrayEdge()
         }
         val empty = edgeAfter(100L)
         val justSeated = edgeAfter(2_120L)
@@ -732,6 +736,58 @@ class FocusCarriageDioramaTest {
         assertNotEquals(empty, edgeAfter(2_300L))
         compose.runOnIdle { walker.value = peer.sessionId }
         assertEquals(empty, edgeAfter(700L))
+    }
+
+    @Test
+    fun businessExchangeKeepsTheOldPassengerSeatedUntilTheTrayOrFootrestIsStowed() {
+        compose.mainClock.autoAdvance = false
+        val coach = HsrCoachClass.BUSINESS
+        val worker = peers.first().copy(seatClass = coach.seatClass)
+        val reader = worker.copy(sessionId = "reader", activity = PassengerActivity.READ)
+        val room = mutableStateOf(PassengerSyncState.Active(snapshot(listOf(worker))))
+        compose.setContent {
+            RailFocusTheme(darkTheme = false) {
+                CompositionLocalProvider(LocalReduceMotion provides false) {
+                    FocusCarriageDiorama(
+                        syncState = room.value, isDwelling = true, isRunning = false,
+                        weather = WeatherCondition.CLEAR, isNight = false,
+                        onNavigateToAuth = {}, onRetry = {}, coach = coach, seatNumber = "02F",
+                        modifier = Modifier.width(394.dp).testTag("carriage"),
+                    )
+                }
+            }
+        }
+        val working = compose.onNodeWithText(worker.activity.bubblePhrase)
+        val reading = compose.onNodeWithText(reader.activity.bubblePhrase)
+        compose.mainClock.advanceTimeBy(2_500L)
+        val flat = businessTrayEdge()
+        compose.runOnIdle {
+            room.value = PassengerSyncState.Active(
+                snapshot(listOf(reader)), PassengerDeltaEvent.Exchanged(listOf(reader), listOf(worker), 1L),
+            )
+        }
+        compose.mainClock.advanceTimeBy(544L)
+        assertEquals(flat, businessTrayEdge())
+        compose.mainClock.advanceTimeBy(1_392L)
+        assertNotEquals(flat, businessTrayEdge())
+        working.assertIsDisplayed()
+        reading.assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(480L)
+        working.assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(3_600L)
+        fun headX() = reading.fetchSemanticsNode().boundsInRoot.center.x
+        val reclined = headX()
+        compose.runOnIdle {
+            room.value = PassengerSyncState.Active(
+                snapshot(emptyList()), PassengerDeltaEvent.Alighted(listOf(reader), 2L),
+            )
+        }
+        compose.mainClock.advanceTimeBy(896L)
+        val rising = headX()
+        compose.mainClock.advanceTimeBy(736L)
+        assertTrue(reclined < rising && rising < headX())
+        compose.mainClock.advanceTimeBy(320L)
+        reading.assertDoesNotExist()
     }
 
     @Test

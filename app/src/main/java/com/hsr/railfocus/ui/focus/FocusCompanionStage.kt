@@ -97,7 +97,7 @@ object CarriageBoardingScheduler {
     const val SINGLE_WALK_MS: Long = 1_800L
     const val MIN_WALK_MS: Long = 520L
 
-    fun computePlan(passengerCount: Int): BoardingTimingPlan {
+    fun computePlan(passengerCount: Int, preparationMs: Long = 0L): BoardingTimingPlan {
         if (passengerCount <= 0) {
             return BoardingTimingPlan(0L, 0L, 0L)
         }
@@ -112,7 +112,8 @@ object CarriageBoardingScheduler {
             .toLong()
             .coerceIn(MIN_WALK_MS, 1_450L)
         // 人数多时也先让门完全打开，避免第一位乘客穿过门板。
-        val remainingBudget = (MAX_TOTAL_BOARDING_MS - DOOR_TRAVEL_MS - walkMs).coerceAtLeast(0L)
+        val waitMs = maxOf(DOOR_TRAVEL_MS.toLong(), preparationMs)
+        val remainingBudget = (MAX_TOTAL_BOARDING_MS - waitMs - walkMs).coerceAtLeast(0L)
         val staggerMs = (remainingBudget / (passengerCount - 1)).coerceIn(0L, 480L)
         val totalMs = staggerMs * (passengerCount - 1) + walkMs
         return BoardingTimingPlan(
@@ -151,6 +152,7 @@ internal data class DoorTransitAnimation(
     val startMs: Long,
     val durationMs: Long,
     val fromSeatIndex: Int? = null,
+    val departure: BusinessDeparture? = null,
 )
 
 private data class AisleStrollAnimation(
@@ -208,7 +210,9 @@ internal fun FocusCarriageDiorama(
     }
     val latestDelta: PassengerDeltaEvent? = (syncState as? PassengerSyncState.Active)?.latestDelta
 
-    var seatAssignments by remember(seating) { mutableStateOf(emptyMap<String, Int>()) }
+    // 名单和票面座号同时更新，避免收到下车通知时先画出一帧空座。
+    var seatAssignments by remember(seating) { mutableStateOf(emptyMap<PassengerPeer, Int>()) }
+    val businessSeats = remember(seating) { mutableMapOf<Int, BusinessSeatAdjustment>() }
     val activePeers = remember(snapshot?.peers, coach) {
         snapshot?.peers?.filter { it.seatClass == coach.seatClass }.orEmpty()
     }
@@ -253,9 +257,9 @@ internal fun FocusCarriageDiorama(
     LaunchedEffect(seating, activePeers, latestDelta, reduceMotion, previewSeats) {
         // 试乘车厢只按屏幕宽度摆放乘客，不分配真实座号或参与上下车调度。
         if (previewSeats != null) return@LaunchedEffect
-        val before = seatAssignments
-        seatAssignments = seating.assign(activePeers)
-        val ids = seatAssignments.keys
+        val before = seatAssignments.mapKeys { it.key.sessionId }
+        val assigned = seating.assign(activePeers)
+        seatAssignments = activePeers.associateWith { assigned.getValue(it.sessionId) }
 
         if (reduceMotion) {
             activeStroll = null
@@ -264,7 +268,7 @@ internal fun FocusCarriageDiorama(
             return@LaunchedEffect
         }
         activeStroll?.let { stroll ->
-            if (seatAssignments[stroll.sessionId] != stroll.seatIndex ||
+            if (assigned[stroll.sessionId] != stroll.seatIndex ||
                 strollCandidates.none { it.sessionId == stroll.sessionId }
             ) activeStroll = null
         }
@@ -280,28 +284,42 @@ internal fun FocusCarriageDiorama(
             is PassengerDeltaEvent.Boarded -> delta.peers
             is PassengerDeltaEvent.Exchanged -> delta.boarded
             else -> emptyList()
-        }.filter { it.sessionId in ids }
-        val passengers = leaving + arriving
-        if (passengers.isEmpty()) return@LaunchedEffect
-        val plan = CarriageBoardingScheduler.computePlan(passengers.size)
+        }.filter { it.sessionId in assigned }
+        if (leaving.isEmpty() && arriving.isEmpty()) return@LaunchedEffect
+        fun prepare(peer: PassengerPeer): BusinessDeparture? {
+            val chair = businessSeats[before[peer.sessionId]] ?: return null
+            return BusinessDeparture(clockMs, peer.activity, chair.recline, chair.tray)
+        }
+        // 同站下车的人同时开始收拾，留足走道错峰时间。补位和新上车的人要等原座腾空。
+        val departures = leaving.associateWith { prepare(it) }
+        val passengers = leaving.sortedBy { departures[it]?.readyAtMs } + arriving
+        val ready = departures.values.filterNotNull().maxOfOrNull { it.readyAtMs } ?: clockMs
+        val plan = CarriageBoardingScheduler.computePlan(passengers.size, ready - clockMs)
+        var nextStep = clockMs + DOOR_TRAVEL_MS
         val newItems = passengers.mapIndexed { idx, peer ->
             val boarding = idx >= leaving.size
-            val assignments = if (boarding) seatAssignments else before
+            val assignments = if (boarding) assigned else before
+            val departure = departures[peer]
+            val firstStep = maxOf(nextStep, departure?.readyAtMs ?: 0L)
+            nextStep = firstStep + plan.staggerMs
             DoorTransitAnimation(
                 peer = peer,
                 seatIndex = assignments.getValue(peer.sessionId),
                 isBoarding = boarding,
-                startMs = clockMs + DOOR_TRAVEL_MS + idx * plan.staggerMs,
+                startMs = firstStep,
                 durationMs = plan.walkDurationMs,
+                departure = departure,
             )
         }
         // 补位者已经在车上，直接从原座经走道进入空位，不重复进门或计数。
         val transfers = activePeers.mapNotNull { peer ->
             val from = before[peer.sessionId] ?: return@mapNotNull null
-            val to = seatAssignments.getValue(peer.sessionId)
+            val to = assigned.getValue(peer.sessionId)
             if (from == to) return@mapNotNull null
             val departure = newItems.firstOrNull { !it.isBoarding && it.seatIndex == to }
-            val start = (departure?.startMs ?: clockMs) + plan.walkDurationMs / 5L
+            val preparation = prepare(peer)
+            val clearAt = (departure?.startMs ?: clockMs) + plan.walkDurationMs / 5L
+            val start = maxOf(clearAt, preparation?.readyAtMs ?: 0L)
             DoorTransitAnimation(
                 peer = peer,
                 seatIndex = to,
@@ -309,6 +327,7 @@ internal fun FocusCarriageDiorama(
                 startMs = start,
                 durationMs = minOf(1_300L, clockMs + CarriageBoardingScheduler.MAX_TOTAL_BOARDING_MS - start),
                 fromSeatIndex = from,
+                departure = preparation,
             )
         }
         val updated = newItems + transfers
@@ -369,7 +388,7 @@ internal fun FocusCarriageDiorama(
                 if (strollTimer.advance(dt, strollCandidates.size)) {
                     val candidate = strollCandidates[strollRotationIdx % strollCandidates.size]
                     strollRotationIdx += 1
-                    val slotIdx = seatAssignments[candidate.sessionId]
+                    val slotIdx = seatAssignments[candidate]
                     if (slotIdx != null) {
                         val row = slotIdx / seating.lanes.size
                         activeStroll = AisleStrollAnimation(
@@ -461,27 +480,38 @@ internal fun FocusCarriageDiorama(
         ) { orbit, travel, viewWidth, cabin ->
             val seated = remember(cabin, previewSeats, seatAssignments, activePeers) {
                 val preview = previewSeats?.invoke(cabin)
-                activePeers.associateBy { peer ->
-                    if (preview != null) preview[peer.sessionId]
-                    else seatAssignments[peer.sessionId]?.let { cabin.seatForTicket(it).index }
+                if (preview != null) activePeers.associateBy { preview[it.sessionId] }
+                else seatAssignments.entries.associate { cabin.seatForTicket(it.value).index to it.key }
+            }
+            val preparing by remember(cabin, doorTransits) {
+                derivedStateOf {
+                    doorTransits.filter { it.departure != null && clockMs < it.startMs }
+                        .associateBy { cabin.seatForTicket(it.fromSeatIndex ?: it.seatIndex).index }
                 }
             }
             val seats = cabin.slots.mapIndexed { index, slot ->
-                slot to seated[index]?.takeUnless { it.sessionId in transitIds || it.sessionId == walkingId }
+                val occupant = seated[index]?.takeUnless { it.sessionId in transitIds || it.sessionId == walkingId }
+                slot to (preparing[index]?.peer ?: occupant)
             }
             // 进出车厢和换座期间不提前摆出桌板。票面排号和字母不随镜头、横竖屏变化。
             val business = coach == HsrCoachClass.BUSINESS
             val adjustments = if (business) seats.map { (slot, peer) ->
-                key(cabin.columnCount - slot.column, slot.row.letter) {
-                    val adjustment = remember { BusinessSeatAdjustment() }
+                val ticket = cabin.ticketForSeat(slot.index)
+                key(ticket) {
+                    val adjustment = businessSeats.getOrPut(ticket) { BusinessSeatAdjustment() }
+                    val leaving = slot.index in preparing
                     val needsTable = peer?.activity?.requiresUprightSeat == true
                     val relax = peer != null && !needsTable && peer.sessionId in reclining
-                    LaunchedEffect(peer?.sessionId, needsTable, relax, reduceMotion) {
-                        adjustment.adjust(peer?.sessionId, needsTable, relax, reduceMotion)
+                    LaunchedEffect(adjustment, peer?.sessionId, needsTable, relax, leaving, reduceMotion) {
+                        // 下车时由离座时间线接管，原椅复位，下一位乘客不继承之前的姿势。
+                        if (leaving) adjustment.adjust(null, false, false, reduced = true)
+                        else adjustment.adjust(peer?.sessionId, needsTable, relax, reduceMotion)
                     }
                     adjustment
                 }
             } else emptyList()
+            fun reclineOf(index: Int) = preparing[index]?.departure?.reclineAt(clockMs)
+                ?: adjustments.getOrNull(index)?.recline ?: 0f
             val unit = maxWidth / cabin.width
             val topInset = if (header == null) carriageTopInset(unit) else 0f
             val camera by remember(orbit, travel, viewWidth, topInset, cabin.wallZ) {
@@ -553,7 +583,8 @@ internal fun FocusCarriageDiorama(
                         val mid = (rowSeats[left].first.x + rowSeats[right].first.x) * 0.5f
                         val (slot, peer) = rowSeats[if (view.eyeX >= mid) left++ else right--]
                         val adjustment = adjustments.getOrNull(slot.index)
-                        val recline = adjustment?.recline ?: 0f
+                        val departure = preparing[slot.index]?.departure
+                        val recline = reclineOf(slot.index)
                         val focus = primary[slot.column]?.first
                         // 商务座各自调节椅背。侧视时把主乘客和椅子一起放在近侧，抬高视角再回到票面位置。
                         val foreground = if (business && focus != null) focus == slot else nearest
@@ -587,9 +618,14 @@ internal fun FocusCarriageDiorama(
                         val fading = fade > 0f && fade < 1f
                         val center = if (fading) view.point(slot.x, -38f * scale, position.z) else null
                         if (center != null) beginChairLayer(center, fade)
-                        val tray = if (chair != null && adjustment != null && adjustment.tray > 0f) {
-                            BusinessTrayTable(chair, palette, adjustment.tray, leftward,
-                                peer?.let { SpiritAppearance.fromSeed(it.avatarSeed).body })
+                        val extension = departure?.trayAt(now) ?: adjustment?.tray ?: 0f
+                        val packed = departure?.packedAt(now) ?: 0f
+                        val tray = if (chair != null && extension > 0f) {
+                            BusinessTrayTable(
+                                chair, palette, extension, leftward,
+                                body = peer?.let { SpiritAppearance.fromSeed(it.avatarSeed).body },
+                                packed = packed, laptop = peer?.activity?.usesLaptop == true,
+                            )
                         } else null
                         chair?.drawSeat(palette, row.rear, own, outerEdge, deferBack, recline, leftward, tray)
                         if (peer == null && tray?.atArmrest == false) tray.draw()
@@ -608,6 +644,7 @@ internal fun FocusCarriageDiorama(
                                     drawPassenger(
                                         view, peer, position, now, reduceMotion, headClockMs,
                                         isNight = palette.dark, recline = recline, tray = tray,
+                                        packed = packed,
                                     )
                                 }
                             }
@@ -621,7 +658,8 @@ internal fun FocusCarriageDiorama(
                     if (doorTransits.isEmpty() && walkingId == null) return@CarriageCanvas
                     fun drawWalker(peer: PassengerPeer, position: CarriagePosition) {
                         if ((laneIndex > 0 && position.z < row.z) || position.z >= nextZ) return
-                        drawPassenger(view, peer, position, now, reduceMotion, headClockMs, isNight = palette.dark)
+                        drawPassenger(view, peer, position, now, reduceMotion, headClockMs, isNight = palette.dark,
+                            packed = if (business) 1f else 0f)
                         if (position.pose == SpiritPose.SEATED && (nearest || reveal > 0f)) {
                             val chair = model(
                                 view, position.x, 0f, position.z, position.scale * view.figureScale,
@@ -666,7 +704,7 @@ internal fun FocusCarriageDiorama(
                             .graphicsLayer {
                                 val view = camera
                                 val lift = view.reveal
-                                val recline = adjustments.getOrNull(slot.index)?.recline ?: 0f
+                                val recline = reclineOf(slot.index)
                                 val scale = slot.row.scale * view.figureScale
                                 val headX = slot.x - 23f * recline * scale
                                 val head = view.point(headX, -78f * scale, slot.row.z)
@@ -678,7 +716,7 @@ internal fun FocusCarriageDiorama(
                                 val front = groups[i].last().first
                                 val stackTip = if (business) front.headTop(view) else minOf(main.headTop(view), far.headTop(view))
                                 val stackX = if (business) {
-                                    val shift = 23f * adjustments[main.index].recline * view.figureScale
+                                    val shift = 23f * reclineOf(main.index) * view.figureScale
                                     view.point(front.x - shift, -78f * view.figureScale, front.row.z).x
                                 } else head.x
                                 // 前景压住第二颗气泡的下缘，越往后越紧凑，斜拖后完全分开。
@@ -900,6 +938,8 @@ internal fun DoorTransitAnimation.position(now: Long, cabin: CarriageLayout): Ca
     val seatSlot = cabin.seatForTicket(seatIndex)
     val fromSeat = fromSeatIndex?.let(cabin::seatForTicket)
     val elapsed = now - startMs
+    // 尚在原座收拾的乘客只由座椅层绘制，不能再叠一位已经坐直的乘客。
+    if (departure != null && elapsed < 0L) return null
     if (fromSeat != null) {
         if (elapsed <= 0L) return fromSeat.seated
         val fraction = (elapsed.toFloat() / durationMs).coerceIn(0f, 1f)

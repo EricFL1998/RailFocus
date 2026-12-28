@@ -71,6 +71,25 @@ internal class CarriageModel(
         origin.w + xAxis.w * x + yAxis.w * y + zAxis.w * z,
     )
 
+    // 沿扶手槽口的投影裁剪。镜头倾斜时，藏在侧台内部的桌板也不会穿过外壳。
+    fun aboveRim(y: Float, z: Float, draw: () -> Unit) {
+        val canvas = scope.drawContext.canvas.nativeCanvas
+        val a = point(-80f, y, z)
+        val b = point(80f, y, z)
+        val c = point(80f, y - 90f, z)
+        val d = point(-80f, y - 90f, z)
+        path.rewind()
+        path.moveTo(a.x, a.y)
+        path.lineTo(b.x, b.y)
+        path.lineTo(c.x, c.y)
+        path.lineTo(d.x, d.y)
+        path.close()
+        canvas.save()
+        canvas.clipPath(path)
+        draw()
+        canvas.restore()
+    }
+
     fun front(z: Float, draw: DrawScope.() -> Unit) {
         val a = point(0f, 0f, z)
         val b = point(1f, 0f, z)

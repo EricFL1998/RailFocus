@@ -18,6 +18,9 @@ internal val HsrCoachClass.seatClass: PassengerSeatClass
         HsrCoachClass.BUSINESS -> PassengerSeatClass.SPECIAL
     }
 
+internal val PassengerActivity.usesLaptop: Boolean
+    get() = this == PassengerActivity.CODE || this == PassengerActivity.WORK
+
 // 对应 drawActivity 的道具。电脑、纸笔和放大镜下的资料需要平放，默认专注也使用纸笔。
 internal val PassengerActivity.requiresUprightSeat: Boolean
     get() = when (this) {

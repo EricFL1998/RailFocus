@@ -29,6 +29,7 @@ internal fun DrawScope.drawPassenger(
     isNight: Boolean = false,
     recline: Float = 0f,
     tray: BusinessTrayTable? = null,
+    packed: Float = 0f,
 ) {
     if (!camera.visible(position.x, position.z)) return
     val appearance = SpiritAppearance.fromSeed(peer.avatarSeed)
@@ -51,7 +52,7 @@ internal fun DrawScope.drawPassenger(
     val body = appearance.body
     val dark = body.extrude
     val paint = body.bodyRamp
-    val listening = seated && peer.activity == PassengerActivity.MUSIC
+    val listening = seated && packed < 1f && peer.activity == PassengerActivity.MUSIC
     val beat = if (listening) sin(activityMs.phase(780) * 2f * PI.toFloat()) else 0f
     if (!seated) {
         figure.top(35.6f) { contactShadow(13f, 0f, 11.5f, 7.4f, 0.72f) }
@@ -94,10 +95,10 @@ internal fun DrawScope.drawPassenger(
         val sway = if (animated) passengerHeadSway(seed, headClockMs) * focus else 0f
         val eyeSway = if (animated) passengerHeadSway(seed, headClockMs + 120L) * focus else 0f
         val yaw = glance + sway * 0.18f
-        val pitch = if (seated) peer.activity.focusPitch * focus else 0f
+        val pitch = if (seated) peer.activity.focusPitch * focus * (1f - packed) else 0f
         val nod = when {
             listening -> beat * 0.105f
-            animated && peer.activity == PassengerActivity.RESEARCH ->
+            animated && packed == 0f && peer.activity == PassengerActivity.RESEARCH ->
                 0.042f * sin(activityMs.phase(3100) * 2f * PI.toFloat())
             else -> 0f
         }
@@ -107,15 +108,18 @@ internal fun DrawScope.drawPassenger(
             x = (0.7f * focus + eyeSway * 0.75f + (glance - RESTING_HEAD_YAW) * 2f).coerceIn(-1.1f, 1.1f),
             y = pitch * 4f,
         ) else Offset.Zero
-        val showActivity = seated && if (needsTable) tray?.ready == true else tray == null
-        val light = if (isNight && showActivity) peer.activity.screenLight(activityMs) * (tray?.open ?: 1f) else 0f
+        val showActivity = seated && packed < 1f && if (needsTable) tray?.ready == true else tray == null
+        val light = if (isNight && showActivity) {
+            peer.activity.screenLight(activityMs) * (tray?.open ?: 1f) * (1f - packed)
+        } else 0f
         if (showActivity && tray != null) {
             // 桌上的物品与座椅对齐，不跟随人物呼吸浮动。
             tray.workspace(figure).drawActivity(peer.activity, body, activityMs, light, tray.open)
         } else if (showActivity) {
             // 后仰时手腕略向膝部回转，书页和屏幕仍朝向乘客。
             val hands = if (lean == 0f) this else turned(15f, 26f, 0.42f * lean)
-            hands.drawActivity(peer.activity, body, activityMs, light)
+            val item = if (packed == 0f) hands else hands.shifted(-4f * packed, 6f * packed)
+            item.drawActivity(peer.activity, body, activityMs, light)
         }
         if (appearance.headwear == SpiritHeadwear.SCARF) drawScarf()
         // 屏幕在乘客正前方，扭头望向过道时落在风挡上的光随之减弱。

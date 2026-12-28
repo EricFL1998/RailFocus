@@ -91,14 +91,14 @@ class CarriageSeatOcclusionTest {
             table.draw()
         }
         assertTrue(tray(0f, ready = false).all { it == 0 })
-        val lifting = tray(0.33f, ready = false)
-        assertTrue(lifting.occupied(-14, -43))
-        assertTrue(lifting.occupied(9, -43))
-        assertFalse(lifting.occupied(13, -43))
+        val lifting = tray(0.32f, ready = false)
+        assertTrue(lifting.occupied(-3, -48))
+        assertTrue(lifting.occupied(5, -48))
+        assertFalse(lifting.occupied(14, -48))
         assertFalse(lifting.occupied(32, -36))
-        val sliding = tray(0.48f, ready = false)
-        assertFalse(sliding.occupied(-14, -43))
-        assertTrue(sliding.occupied(26, -43))
+        val upright = tray(0.49f, ready = false)
+        assertFalse(upright.occupied(-14, -43))
+        assertTrue(upright.occupied(26, -43))
         val open = tray(1f, ready = true)
         assertFalse(open.occupied(16, -43))
         assertTrue(open.occupied(32, -36))
@@ -111,7 +111,7 @@ class CarriageSeatOcclusionTest {
         for (leftward in listOf(false, true)) {
             val side = if (leftward) -1f else 1f
             val tray = render(view, 400f) {
-                BusinessTrayTable(this, business, 0.25f, leftward).draw()
+                BusinessTrayTable(this, business, 0.29f, leftward).draw()
             }
             val slot = render(view, 400f) {
                 drawArmrest(business, z = side * 20f, leftward = leftward)
@@ -125,33 +125,23 @@ class CarriageSeatOcclusionTest {
     }
 
     @Test
-    fun extendedRailAndPivotStayInContactWithTheRightArmrest() {
+    fun movingTrayTouchesTheSameFixedPinThroughoutTheSwingAndFold() {
         val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
         val depth = HsrCoachClass.BUSINESS.seatLanes().first().depthScale
         for (leftward in listOf(false, true)) {
-            val side = if (leftward) -1f else 1f
-            fun frame(camera: CarriageCamera, progress: Float) = render(camera, 400f, depth) {
-                val tray = BusinessTrayTable(this, business, progress, leftward)
-                if (!tray.atArmrest) tray.draw()
-                drawArmrest(business, z = side * 20f, leftward = leftward, tray = tray)
-            }
-            // 从侧面检查刚拔出、前推一半和推到头时，仍在槽口上方的板沿下没有透光缝。
-            val view = CarriageCamera(400f, Offset.Zero)
-            val y = if (leftward) -37 else -34
-            for ((phase, start) in listOf(0.36f to -14, 0.435f to -3, 0.51f to 7)) {
-                val image = frame(view, phase)
-                for (x in start..9) assertTrue("leftward=$leftward phase=$phase x=$x", image.occupied(x, y))
-            }
-            // 俯视时，翻平前后滑座都要露在槽中，不能随桌面换层而消失。
-            val overhead = CarriageCamera(400f, Offset(0f, 1f))
-            val center = overhead.point(400f, -38f * overhead.figureScale, NEAR_Z)
-            val pin = overhead.point(400f + 8.5f * overhead.figureScale, -35f * overhead.figureScale,
-                NEAR_Z + side * TraySlot.CENTER * depth)
-            val delta = (pin - center) * 2f
-            val index = (120f + delta.y).toInt() * 240 + (120f + delta.x).toInt()
-            val empty = frame(overhead, 0f)[index]
-            for (phase in listOf(0.51f, 0.57f, 0.58f, 0.67f, 0.82f, 1f)) {
-                assertTrue("leftward=$leftward phase=$phase", frame(overhead, phase)[index] != empty)
+            for (angle in listOf(Offset.Zero, Offset(-0.7f, 0.6f), Offset(0.7f, 1f))) {
+                val view = CarriageCamera(400f, angle)
+                // 分开画静止轴耳和运动部件，防止扶手或乘客的颜色掩盖连接处的空隙。
+                val mount = render(view, 400f, depth) {
+                    (if (leftward) reversedDepth() else this).drawTrayMount(business)
+                }
+                val pin = mount.indices.filter { mount[it] ushr 24 > 128 }
+                for (step in 4..25) {
+                    val tray = render(view, 400f, depth) {
+                        BusinessTrayTable(this, business, step / 25f, leftward).draw()
+                    }
+                    assertTrue("leftward=$leftward angle=$angle step=$step", pin.any { tray[it] ushr 24 > 128 })
+                }
             }
         }
     }

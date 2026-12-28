@@ -121,12 +121,15 @@ internal class CarriageLayout(
         CarriageSeatSlot(index, lanes, seatCenter(index / lanes.size))
     }
 
-    fun seatForTicket(index: Int): CarriageSeatSlot {
+    // 排号反向、返程时座位字母反向，两次转换还原原下标。
+    fun ticketForSeat(index: Int): Int {
         val column = columnCount - 1 - index / lanes.size
         val letterIndex = index % lanes.size
         val lane = if (leftward) lanes.lastIndex - letterIndex else letterIndex
-        return slots[column * lanes.size + lane]
+        return column * lanes.size + lane
     }
+
+    fun seatForTicket(index: Int): CarriageSeatSlot = slots[ticketForSeat(index)]
 
     fun rowXFromHead(rowIndex: Int) = seatForTicket(rowIndex * lanes.size).x
 
@@ -493,11 +496,10 @@ internal fun CarriageModel.drawArmrest(
             block(-26f, rimY, start, -29.5f, side - 3.3f, side + 3.3f, cover, 1.6f, pad, support)
             block(end, rimY, 14f, -29.5f, side - 3.3f, side + 3.3f, cover, 1f, pad, support)
             block(start, rimY, end, -29.5f, side - 3.3f, side - 2.3f, cover, 0.45f, pad, support)
-            if (tray == null || tray.stowed) top(rimY) {
-                panel(p.brass, TraySlot.GRIP - 4f, side - 1.1f, 8f, 2.2f, 0.6f)
-            }
+            val rightArm = if (leftward) reversedDepth() else this
+            rightArm.drawTrayLid(p, cover, pad, tray?.lid ?: 0f)
             if (tray?.atArmrest == true) tray.draw()
-            tray?.drawMount()
+            rightArm.drawTrayMount(p)
             block(start, rimY, end, -29.5f, side + 2.3f, side + 3.3f, cover, 0.45f, pad, support)
             return
         }
