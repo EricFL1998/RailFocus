@@ -18,6 +18,9 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
+internal const val PASSENGER_UNIT = 1.92f
+internal const val SEATED_HEIGHT = 40.5f
+
 /** 与头像共用机身、像素表情及头饰。侧坐时弯膝，行走时两腿和手臂反向摆动。 */
 internal fun DrawScope.drawPassenger(
     camera: CarriageCamera,
@@ -41,10 +44,10 @@ internal fun DrawScope.drawPassenger(
     val breath = if (reduceMotion) 0f else 0.32f * sin((clockMs % 2400L) * PI.toFloat() / 1200f + seed % 16)
     // 复用车厢时钟，每位乘客错开动作节奏，减弱动效时固定为第一帧。
     val activityMs = if (reduceMotion || !seated) 0L else clockMs + (seed % 97) * 379L
-    val unit = 1.92f * position.scale * camera.figureScale
+    val unit = PASSENGER_UNIT * position.scale * camera.figureScale
     val center = position.x - if (seated) 2f * position.scale else 0f
     val x = center + (if (position.leftward) 13f else -13f) * unit
-    val y = (if (seated) -40.5f else -35.6f) * unit
+    val y = (if (seated) -SEATED_HEIGHT else -35.6f) * unit
     val figure = model(camera, x, y, position.z, unit, position.leftward)
     val upright = model(camera, x, y + (breath - abs(step) * 0.8f) * unit, position.z, unit, position.leftward)
     val lean = if (seated) recline else 0f
@@ -79,9 +82,7 @@ internal fun DrawScope.drawPassenger(
     }
     with(torso) {
         drawPassengerTorso(body)
-        if (seated && tray != null) {
-            if (!tray.atArmrest) tray.draw()
-        } else {
+        if (!seated || tray == null) {
             val handX = if (seated) 14.5f else 9f - step * 3.2f
             block(9f, 21f, 13f, 27f, 5f, 8f, paint[1], 1.2f, paint[2], dark, finish = CabinFinish.ENAMEL)
             block(minOf(9f, handX), 25f, maxOf(12f, handX + 2.5f), 27.6f, 5f, 8f, paint[2], 1f, paint[3],
@@ -114,7 +115,9 @@ internal fun DrawScope.drawPassenger(
         } else 0f
         if (showActivity && tray != null) {
             // 桌上的物品与座椅对齐，不跟随人物呼吸浮动。
-            tray.workspace(figure).drawActivity(peer.activity, body, activityMs, light, tray.open)
+            tray.onTable {
+                tray.workspace(figure).drawActivity(peer.activity, body, activityMs, light, tray.open)
+            }
         } else if (showActivity) {
             // 后仰时手腕略向膝部回转，书页和屏幕仍朝向乘客。
             val hands = if (lean == 0f) this else turned(15f, 26f, 0.42f * lean)

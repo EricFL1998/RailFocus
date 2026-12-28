@@ -488,19 +488,19 @@ internal fun CarriageModel.drawArmrest(
         block(-26f, -30f, 14f, -27.6f, side - 3.3f, side + 3.3f, p.brass, 1f)
         val pad = lerp(cover, p.headrest, 0.34f)
         if ((z > 0f) != leftward) {
-            // 右扶手的软包围住凹槽。抽出时和扶手同层绘制，返程时自然被乘客挡住。
+            // 桌板从收纳到完全展开都与右扶手同层。返程时两者一起移到乘客远侧。
             val start = TraySlot.START - 0.8f
             val end = TraySlot.END + 0.8f
-            val rimY = TraySlot.TOP
+            val rimY = TraySlot.LIP
             block(start, TraySlot.FLOOR, end, -29.5f, side - 2.6f, side + 2.6f, support, 0.4f, support)
-            block(-26f, rimY, start, -29.5f, side - 3.3f, side + 3.3f, cover, 1.6f, pad, support)
-            block(end, rimY, 14f, -29.5f, side - 3.3f, side + 3.3f, cover, 1f, pad, support)
+            block(-26f, TraySlot.TOP, start, -29.5f, side - 3.3f, side + 3.3f, cover, 1.6f, pad, support)
+            block(end, TraySlot.TOP, 14f, -29.5f, side - 3.3f, side + 3.3f, cover, 1f, pad, support)
             block(start, rimY, end, -29.5f, side - 3.3f, side - 2.3f, cover, 0.45f, pad, support)
             val rightArm = if (leftward) reversedDepth() else this
             rightArm.drawTrayLid(p, cover, pad, tray?.lid ?: 0f)
-            if (tray?.atArmrest == true) tray.draw()
-            rightArm.drawTrayMount(p)
+            tray?.draw()
             block(start, rimY, end, -29.5f, side + 2.3f, side + 3.3f, cover, 0.45f, pad, support)
+            rightArm.drawTrayMount(p)
             return
         }
         block(-26f, TraySlot.TOP, 14f, -29.5f, side - 3.3f, side + 3.3f, cover, 2.1f,

@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hsr.railfocus.domain.model.PassengerActivity
+import com.hsr.railfocus.ui.components.SpiritAppearance
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -95,13 +97,55 @@ class CarriageSeatOcclusionTest {
         assertTrue(lifting.occupied(-3, -48))
         assertTrue(lifting.occupied(5, -48))
         assertFalse(lifting.occupied(14, -48))
-        assertFalse(lifting.occupied(32, -36))
+        assertFalse(lifting.occupied(32, -33))
         val upright = tray(0.49f, ready = false)
         assertFalse(upright.occupied(-14, -43))
         assertTrue(upright.occupied(26, -43))
         val open = tray(1f, ready = true)
         assertFalse(open.occupied(16, -43))
-        assertTrue(open.occupied(32, -36))
+        assertTrue(open.occupied(32, -33))
+    }
+
+    @Test
+    fun flatTrayAndArmrestFormOneContinuousSurfaceInBothDirections() {
+        val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
+        val depth = HsrCoachClass.BUSINESS.seatLanes().first().depthScale
+        val view = CarriageCamera(400f, Offset.Zero)
+        val center = view.point(400f, -38f, NEAR_Z)
+        for (leftward in listOf(false, true)) {
+            val side = if (leftward) -1f else 1f
+            for (progress in listOf(0.65f, 0.75f, TRAY_UNFOLDED, 1f)) {
+                // 只画右扶手，不能依靠人物层补画板面或遮住轴套的缝隙。
+                val pixels = render(view, 400f, depth) {
+                    val tray = BusinessTrayTable(this, business, progress, leftward)
+                    drawArmrest(business, z = side * 20f, leftward = leftward, tray = tray)
+                }
+                for (x in -8..32) {
+                    val point = view.point(400f + x, TraySlot.PIN_Y, NEAR_Z + side * TraySlot.CENTER * depth)
+                    val delta = (point - center) * 2f
+                    val index = (120f + delta.y).toInt() * 240 + (120f + delta.x).toInt()
+                    assertTrue("leftward=$leftward progress=$progress x=$x", pixels[index] ushr 24 > 128)
+                }
+                if (progress >= TRAY_UNFOLDED) assertFalse(pixels.occupied(26, -38))
+            }
+        }
+    }
+
+    @Test
+    fun nearArmrestHidesClosedLaptopAsItLowersToTheLap() {
+        val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
+        val view = CarriageCamera(400f, Offset.Zero)
+        val body = SpiritAppearance.fromSeed(1).body
+        fun frame(laptopBottom: Float?) = render(view, 400f) {
+            val tray = BusinessTrayTable(this, business, TRAY_UNFOLDED)
+            if (laptopBottom != null) tray.onTable {
+                shifted(-22f, laptopBottom - 27.3f).drawActivity(PassengerActivity.WORK, body, 0L, open = 0f)
+            }
+            drawArmrest(business, tray = tray)
+        }
+        val empty = frame(null)
+        assertFalse(frame(TraySlot.TOP).contentEquals(empty))
+        assertTrue(frame(-23f).contentEquals(empty))
     }
 
     @Test

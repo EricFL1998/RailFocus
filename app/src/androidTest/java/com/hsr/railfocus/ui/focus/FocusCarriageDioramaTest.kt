@@ -710,7 +710,7 @@ class FocusCarriageDioramaTest {
         val view = CarriageCamera(0f, Offset.Zero, wallZ = cabin.wallZ, topInset = inset)
         val x = frame.width / scale - cabin.width + cabin.rowXFromHead(1)
         val lane = cabin.lanes.last()
-        val rim = view.point(x + 31.5f, -36f, lane.z + 13f * lane.depthScale) * scale
+        val rim = view.point(x + 31.5f, TraySlot.PIN_Y, lane.z + 13f * lane.depthScale) * scale
         return frame[rim.x.toInt(), rim.y.toInt()]
     }
 
@@ -1154,11 +1154,12 @@ class FocusCarriageDioramaTest {
                 for (activity in PassengerActivity.entries) {
                     val peer = peers.first().copy(activity = activity, seatClass = coach.seatClass)
                     val passenger = silhouette {
-                        val tray = if (coach == HsrCoachClass.BUSINESS && activity.requiresUprightSeat) {
-                            val chair = model(view, x, 0f, lane.z, view.figureScale, depthScale = lane.depthScale)
-                            BusinessTrayTable(chair, palette, 1f)
+                        val chair = if (coach == HsrCoachClass.BUSINESS && activity.requiresUprightSeat) {
+                            model(view, x, 0f, lane.z, view.figureScale, depthScale = lane.depthScale)
                         } else null
+                        val tray = chair?.let { BusinessTrayTable(it, palette, 1f) }
                         drawPassenger(view, peer, position, 0L, true, recline = if (tray == null) recline else 0f, tray = tray)
+                        chair?.drawArmrest(palette, tray = tray)
                     }
                     assertTrue(passenger.any { it != 0 })
                     assertFalse("Collision in $coach at $sign, $tilt, $recline with $activity", seat.indices.any { i ->

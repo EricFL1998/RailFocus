@@ -43,8 +43,6 @@ internal class BusinessSeatAdjustment {
     }
 }
 
-// 桌面对应人物网格的 y = 21，电脑、纸张的底边都在 y = 27.3。
-private const val TRAY_TOP = (21f - 40.5f) * 1.92f
 private const val TRAY_HALF = 13f
 internal const val TRAY_UNFOLDED = 0.82f
 private const val THICKNESS = 2.4f
@@ -53,20 +51,23 @@ private const val OUTER_EDGE = 34f
 // 乘客右手侧为局部 +z。横销固定在扶手前端，纵轴位于第一片桌板的外沿。
 internal object TraySlot {
     const val CENTER = 16f
+    const val LID_EDGE = CENTER + 2.4f
+    // 软包、盖板和放平的桌板共用同一顶面，横销位于板厚中心。
     const val TOP = -34f
-    const val FLOOR = TOP + 1.2f
+    const val LIP = TOP + 1.4f
+    const val FLOOR = LIP + 1.2f
     const val START = -25f
     const val END = 12f
     const val PIN_X = 10f
-    const val PIN_Y = TOP - 0.8f
+    const val PIN_Y = TOP + THICKNESS / 2f
 }
 
 internal fun CarriageModel.drawTrayLid(p: CarriagePalette, cover: Color, pad: Color, lift: Float) {
-    val edge = TraySlot.CENTER + 2.4f
-    val cap = hinged(TraySlot.TOP, edge, -1.68f * lift)
-    cap.block(TraySlot.START, TraySlot.TOP - 1.5f, TraySlot.PIN_X - 2.5f, TraySlot.TOP + 0.4f,
+    val edge = TraySlot.LID_EDGE
+    val cap = hinged(TraySlot.LIP, edge, -1.68f * lift)
+    cap.block(TraySlot.START, TraySlot.TOP, TraySlot.PIN_X - 2.5f, TraySlot.LIP + 0.4f,
         edge - 4.8f, edge, cover, 0.65f, pad, p.seatBase)
-    cap.top(TraySlot.TOP - 1.5f) {
+    cap.top(TraySlot.TOP) {
         panel(p.brass, -6f, TraySlot.CENTER - 1f, 6f, 2f, 0.6f)
     }
 }
@@ -77,12 +78,12 @@ internal fun CarriageModel.drawTrayMount(p: CarriagePalette) {
     val z = TraySlot.CENTER
     // 两侧轴耳嵌进扶手，销轴穿过中间的转臂。收起后仍能看到同一枚轴帽。
     for (side in -1..1 step 2) {
-        val ear = z + side * 2f
-        block(x - 2.3f, y - 1.55f, x + 2.3f, TraySlot.FLOOR + 0.6f,
-            ear - 0.65f, ear + 0.65f, p.seatBase, 0.6f, p.brass)
+        val ear = z + side * 2.4f
+        block(x - 2.6f, TraySlot.TOP, x + 2.6f, TraySlot.FLOOR + 0.6f,
+            ear - 0.9f, ear + 0.9f, p.seatBase, 0.45f, p.brass)
     }
-    block(x - 1f, y - 1f, x + 1f, y + 1f, z - 2.7f, z + 2.7f, p.brass, 0.75f)
-    front(z + 2.7f) {
+    block(x - 1f, y - 1f, x + 1f, y + 1f, z - 3.3f, z + 3.3f, p.brass, 0.75f)
+    front(z + 3.3f) {
         drawCircle(p.brass, 1.1f, Offset(x, y))
         drawCircle(p.seatBase, 0.5f, Offset(x, y))
     }
@@ -112,17 +113,31 @@ internal class BusinessTrayTable(
     private val turn = -PI.toFloat() * (1f - swing)
     private val lower = phase(0.49f, 0.65f)
     private val unfold = phase(0.65f, TRAY_UNFOLDED)
-    val atArmrest = (leftward || reach >= 1f) && lower < 0.5f
     val ready = progress >= TRAY_UNFOLDED
     val open = phase(TRAY_UNFOLDED, 0.94f)
+
+    // 每帧每席一张桌板。右扶手在近侧时，等桌面画好再放上物品，返程时扶手已经画好。
+    private var contents: (() -> Unit)? = null
+
+    fun onTable(draw: () -> Unit) {
+        if (leftward) draw() else contents = draw
+    }
 
     fun draw() {
         if (swing > 0f) {
             val arm = seat.turned(TraySlot.PIN_X, TraySlot.PIN_Y, turn)
-            if (swing < 1f) seat.aboveRim(TraySlot.TOP, TraySlot.CENTER) { drawPanels(arm) }
+            if (swing < 1f) seat.aboveRim(TraySlot.LIP, TraySlot.CENTER) { drawPanels(arm) }
             else drawPanels(arm)
         }
-        if (body != null) drawArm(body)
+        if (leftward) {
+            if (body != null) drawArm(body)
+        } else if (body != null || contents != null) {
+            // 收拾时手和物品降到腿边，近侧扶手要遮住它们，桌板和轴套始终留在外面。
+            seat.aboveRim(TraySlot.TOP, TraySlot.LID_EDGE) {
+                if (body != null) drawArm(body)
+                contents?.invoke()
+            }
+        }
     }
 
     private fun drawPanels(arm: CarriageModel) {
@@ -133,26 +148,23 @@ internal class BusinessTrayTable(
         val x = TraySlot.PIN_X
         val z = TraySlot.CENTER
         val seam = z - TRAY_HALF
-        val bottom = TRAY_TOP + THICKNESS
-        val half = arm.hinged(TRAY_TOP, z, -0.5f * PI.toFloat() * (1f - lower))
-        val flap = half.hinged(TRAY_TOP, seam, -PI.toFloat() * (1f - unfold))
+        val y = TraySlot.TOP
+        val bottom = y + THICKNESS
+        val half = arm.hinged(y, z, -0.5f * PI.toFloat() * (1f - lower))
+        val flap = half.hinged(y, seam, -PI.toFloat() * (1f - unfold))
 
-        half.block(x, TRAY_TOP, OUTER_EDGE, bottom, seam, z, wood, 0.6f, top, rim, finish = CabinFinish.ENAMEL)
-        flap.block(x, TRAY_TOP, OUTER_EDGE, bottom, seam - TRAY_HALF, seam, wood, 0.6f, top, rim,
+        half.block(x, y, OUTER_EDGE, bottom, seam, z, wood, 0.6f, top, rim, finish = CabinFinish.ENAMEL)
+        flap.block(x, y, OUTER_EDGE, bottom, seam - TRAY_HALF, seam, wood, 0.6f, top, rim,
             finish = CabinFinish.ENAMEL)
-        // 横销、转臂和纵轴使用同一个局部坐标系。翻平时外沿不再移动。
-        arm.block(x - 1.3f, TRAY_TOP - 0.7f, x + 1.3f, TraySlot.PIN_Y + 0.8f,
-            z - 1.5f, z + 1.5f, p.seatBase, 0.65f, p.brass)
-        arm.block(x - 0.9f, TRAY_TOP - 0.75f, x + 13f, TRAY_TOP + 1.2f,
-            z - 0.7f, z + 0.7f, p.seatBase, 0.6f, p.brass)
-        arm.block(x - 1f, TRAY_TOP - 0.85f, x + 2.2f, TRAY_TOP + 1.35f,
-            z - 1f, z + 1f, p.brass, 0.75f)
+        // 纵轴直接嵌在板边，轴套咬进扶手的两片轴耳之间。
+        arm.block(x - 1.2f, y, x + 13f, bottom, z - 0.7f, z + 0.7f, p.seatBase, 0.6f, p.brass)
+        arm.block(x - 1.5f, y, x + 2.6f, bottom, z - 1.6f, z + 1.6f, p.brass, 0.55f)
         if (unfold < 0.5f) flap.top(bottom) {
             panel(rim, x + 1.5f, seam - 2.8f, OUTER_EDGE - x - 3f, 0.7f, 0.35f)
             drawCircle(p.brass, 0.6f, Offset(x + 2f, seam - 2.45f))
             drawCircle(p.brass, 0.6f, Offset(OUTER_EDGE - 2f, seam - 2.45f))
         }
-        if (unfold > 0.55f) flap.top(TRAY_TOP) {
+        if (unfold > 0.55f) flap.top(y) {
             panel(wood, x + 1f, seam - 0.22f, OUTER_EDGE - x - 2f, 0.22f)
             drawCircle(wood, 2.1f, Offset(OUTER_EDGE - 3.5f, seam - 10f))
             drawCircle(rim, 1.55f, Offset(OUTER_EDGE - 3.5f, seam - 10f))
@@ -162,7 +174,7 @@ internal class BusinessTrayTable(
     private fun drawArm(body: SpiritBody) {
         // 手抓着纵轴旁的板沿，沿同一圆弧拉起。掀起第二片到折缝上方再松手。
         val handle = 12f
-        val offset = TRAY_TOP - TraySlot.PIN_Y
+        val offset = TraySlot.TOP - TraySlot.PIN_Y
         val gripX = TraySlot.PIN_X + handle * cos(turn) - offset * sin(turn)
         val gripY = TraySlot.PIN_Y + handle * sin(turn) + offset * cos(turn)
         val release = phase(0.72f, TRAY_UNFOLDED)
@@ -170,7 +182,7 @@ internal class BusinessTrayTable(
         val lift = TRAY_HALF * ratio * sin(fold) * (1f - release)
         val pickup = sin(PI.toFloat() * packed)
         // 手扶着屏幕上沿开合，完全展开后才回到键盘。屏幕长度换算为座椅单位。
-        val screen = if (laptop && ready) 8.3f * 1.92f * (1f - phase(0.94f, 1f)) else 0f
+        val screen = if (laptop && ready) 8.3f * PASSENGER_UNIT * (1f - phase(0.94f, 1f)) else 0f
         val stretch = screen * (1f + sin(laptopLidAngle(open)))
         val raise = lift + screen * cos(laptopLidAngle(open))
         val handX = 3f + (gripX - 3f) * reach - 12f * release - 7f * pickup + stretch
@@ -198,8 +210,10 @@ internal class BusinessTrayTable(
         // 先提离桌面，移到靠身一侧，再降到腿边，避免合上的电脑从桌板中间穿过。
         val pull = (packed / 0.72f).coerceAtMost(1f)
         val lower = ((packed - 0.72f) / 0.28f).coerceAtLeast(0f)
+        // 电脑和纸张的底边都在人物网格的 y = 27.3。
+        val surface = SEATED_HEIGHT + TraySlot.TOP / PASSENGER_UNIT
         return figure.shifted(
-            3.5f - 11f * pull, 21f - 27.3f - 1.6f * sin(PI.toFloat() * pull) + 8f * lower,
+            3.5f - 11f * pull, surface - 27.3f - 1.6f * sin(PI.toFloat() * pull) + 8f * lower,
             (if (leftward) -6f else 6f) * pull,
         )
     }

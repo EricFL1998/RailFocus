@@ -628,7 +628,6 @@ internal fun FocusCarriageDiorama(
                             )
                         } else null
                         chair?.drawSeat(palette, row.rear, own, outerEdge, deferBack, recline, leftward, tray)
-                        if (peer == null && tray?.atArmrest == false) tray.draw()
                         if (fading && peer != null && !business) canvas.restore()
                         if (peer != null) {
                             // 侧视时只裁剪会遮住本人的前景乘客，后排乘客先露出头部。
