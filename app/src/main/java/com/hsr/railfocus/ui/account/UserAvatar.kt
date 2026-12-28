@@ -35,16 +35,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.domain.model.AccountUser
 import com.hsr.railfocus.domain.model.AuthState
-import com.hsr.railfocus.ui.components.HsrPixelSpiritHeadPortrait
 import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.components.SpiritBody
 import com.hsr.railfocus.ui.components.SpiritHeadwear
-import com.hsr.railfocus.ui.components.SpiritHeadwearIcon
+import com.hsr.railfocus.ui.focus.PassengerAvatar
 import com.hsr.railfocus.ui.theme.pressScale
 
 /**
  * 统一的 Material 3 Expressive 圆形用户头像组件。
- * - 已登录：渲染复兴号像素小机宝特写（支持独立机身 + 头饰组合，Pro 旅客附带柔金色外环）
+ * - 已登录：使用车厢乘客的机身和头饰，Pro 旅客附带柔金色外环
  * - 未登录：展示克制的 tonal 游客人像图标
  */
 @Composable
@@ -80,7 +79,7 @@ fun UserAvatar(
             border = ringBorder,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                HsrPixelSpiritHeadPortrait(
+                PassengerAvatar(
                     appearance = appearance,
                     size = size * 0.90f,
                 )
@@ -162,7 +161,7 @@ fun SpiritBodyOption(
                 .background(body.avatarBackdrop),
             contentAlignment = Alignment.Center,
         ) {
-            HsrPixelSpiritHeadPortrait(
+            PassengerAvatar(
                 appearance = bareAppearance,
                 size = 38.dp,
             )
@@ -187,6 +186,7 @@ fun SpiritBodyOption(
  */
 @Composable
 fun SpiritHeadwearOption(
+    body: SpiritBody,
     headwear: SpiritHeadwear,
     selected: Boolean,
     onClick: () -> Unit,
@@ -230,9 +230,9 @@ fun SpiritHeadwearOption(
                 .background(iconSlotBg),
             contentAlignment = Alignment.Center,
         ) {
-            SpiritHeadwearIcon(
-                headwear = headwear,
-                size = 34.dp,
+            PassengerAvatar(
+                appearance = SpiritAppearance(body, headwear),
+                size = 38.dp,
             )
         }
         Text(

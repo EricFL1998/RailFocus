@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -24,6 +25,7 @@ import com.hsr.railfocus.ui.components.SpiritHeadwear
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 
@@ -104,8 +106,13 @@ class JourneyArrivalTest {
         assertEquals(emptyList<Int>(), saves)
         compose.onNodeWithContentDescription("更换头像").performClick()
         compose.onNodeWithText("保存").assertIsNotEnabled()
+        val headset = compose.onNodeWithText("降噪耳麦")
+        val original = headset.captureToImage().asAndroidBitmap()
         compose.onNodeWithText("钴蓝号").performClick()
-        compose.onNodeWithText("降噪耳麦").performClick()
+        // 头饰选项要用选中的机身试戴，切换涂装后尚未选中的耳麦缩略图也应更新。
+        assertFalse(original.sameAs(headset.captureToImage().asAndroidBitmap()))
+        headset.performClick()
+        compose.onNodeWithText("钴蓝号 · 降噪耳麦").assertIsDisplayed()
         compose.onNodeWithText("保存").performClick()
         assertEquals(listOf(SpiritAppearance(SpiritBody.COBALT, SpiritHeadwear.HEADSET).encodeSeed()), saves)
         compose.onNodeWithText("机身涂装").assertDoesNotExist()

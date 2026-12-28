@@ -76,10 +76,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.AuthState
-import com.hsr.railfocus.ui.components.HsrPixelSpiritFullBody
 import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.components.SpiritBody
 import com.hsr.railfocus.ui.components.SpiritHeadwear
+import com.hsr.railfocus.ui.focus.PassengerAvatar
 import com.hsr.railfocus.ui.legal.LegalLinks
 import com.hsr.railfocus.ui.theme.pressScale
 import java.text.SimpleDateFormat
@@ -240,7 +240,7 @@ internal fun AccountSettingsContent(
                     val editLabel = stringResource(R.string.account_edit_avatar)
                     val avatarSource = remember { MutableInteractionSource() }
                     Box(
-                        Modifier.pressScale(avatarSource)
+                        Modifier.size(70.dp).pressScale(avatarSource)
                             .semantics { contentDescription = editLabel }
                             .clickable(
                                 interactionSource = avatarSource,
@@ -509,7 +509,7 @@ private fun AvatarSelectionSheet(seed: Int, onDismiss: () -> Unit, onSave: (Int)
                         Modifier.size(88.dp).background(appearance.body.avatarBackdrop, RoundedCornerShape(28.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        HsrPixelSpiritFullBody(appearance, height = 78.dp, animSeed = appearance.body.id)
+                        PassengerAvatar(appearance, size = 82.dp, fullBody = true)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
@@ -552,6 +552,7 @@ private fun AvatarSelectionSheet(seed: Int, onDismiss: () -> Unit, onSave: (Int)
                 ) {
                     items(SpiritHeadwear.entries, key = { it.id }) { headwear ->
                         SpiritHeadwearOption(
+                            body = appearance.body,
                             headwear = headwear,
                             selected = appearance.headwear == headwear,
                             onClick = { draft = appearance.copy(headwear = headwear).encodeSeed() },

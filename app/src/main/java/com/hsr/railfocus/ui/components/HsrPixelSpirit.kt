@@ -521,55 +521,6 @@ internal fun CompanionAvatars(seeds: List<Int>, size: Dp) {
     }
 }
 
-/**
- * 独立头饰预览组件（用于账户设置中单独挑选可替换头饰）。
- */
-@Composable
-fun SpiritHeadwearIcon(
-    headwear: SpiritHeadwear,
-    modifier: Modifier = Modifier,
-    size: Dp = 42.dp,
-) {
-    Canvas(modifier = modifier.size(size)) {
-        val (viewW, viewH, offsetX, offsetY) = when (headwear) {
-            SpiritHeadwear.NONE -> Quad(16f, 16f, 0f, 0f)
-            SpiritHeadwear.FLOWER -> Quad(9f, 9f, -14.8f, -1.3f)
-            SpiritHeadwear.HEADSET -> Quad(22f, 19f, -2.0f, -2.5f)
-            SpiritHeadwear.SCARF -> Quad(19f, 14f, -3.5f, -16.5f)
-            SpiritHeadwear.RAIL_CAP -> Quad(18f, 11f, -4.0f, 0.5f)
-            SpiritHeadwear.BOW -> Quad(11f, 9f, -13.9f, -1.0f)
-            SpiritHeadwear.ANTENNA -> Quad(10f, 10f, -8.0f, 0.4f)
-            SpiritHeadwear.TOP_HAT -> Quad(16f, 11f, -5.0f, 0.5f)
-            SpiritHeadwear.CROWN -> Quad(14f, 10f, -6.0f, 0.0f)
-        }
-        val unit = minOf(this.size.width / viewW, this.size.height / viewH)
-        val ox = (this.size.width - viewW * unit) * 0.5f + offsetX * unit
-        val oy = (this.size.height - viewH * unit) * 0.5f + offsetY * unit
-
-        if (headwear == SpiritHeadwear.NONE) {
-            // 绘制简洁虚线斜杠表示“不戴头饰”
-            val pad = this.size.minDimension * 0.28f
-            drawCircle(
-                color = Color(0xFF7A857D).copy(alpha = 0.25f),
-                radius = this.size.minDimension * 0.26f,
-                center = Offset(this.size.width * 0.5f, this.size.height * 0.5f),
-            )
-            drawLine(
-                color = Color(0xFF6B756E),
-                start = Offset(pad, this.size.height - pad),
-                end = Offset(this.size.width - pad, pad),
-                strokeWidth = this.size.minDimension * 0.075f,
-            )
-        } else {
-            withTransform({ translate(left = ox, top = oy) }) {
-                drawSpiritHeadwear(headwear = headwear, unit = unit)
-            }
-        }
-    }
-}
-
-private data class Quad(val a: Float, val b: Float, val c: Float, val d: Float)
-
 // ============================================================================
 // Core Layer 1: Base Spirit Body (Shadow, Legs, Connected Arms, Torso, Head)
 // ============================================================================
