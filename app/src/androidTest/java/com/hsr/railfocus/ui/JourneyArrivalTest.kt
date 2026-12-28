@@ -1,12 +1,14 @@
 package com.hsr.railfocus.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -18,6 +20,8 @@ import com.hsr.railfocus.domain.model.JourneyCompanions
 import com.hsr.railfocus.domain.model.StationFact
 import com.hsr.railfocus.ui.account.AccountSettingsContent
 import com.hsr.railfocus.ui.account.AccountSettingsUiState
+import com.hsr.railfocus.ui.account.UserAvatar
+import com.hsr.railfocus.ui.components.CompanionAvatars
 import com.hsr.railfocus.ui.components.CompletionOverlay
 import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.components.SpiritBody
@@ -26,6 +30,7 @@ import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -83,6 +88,35 @@ class JourneyArrivalTest {
         compose.onNodeWithText("与 108 人共乘一程").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("城市与草原相依。").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("完成旅程").assertIsDisplayed()
+    }
+
+    @Test
+    fun focusAndArrivalCompanionsUseTheSamePortraitAsTheAccount() {
+        val sizes = listOf(20.dp, 28.dp)
+        val account = mutableStateOf(true)
+        val seed = SpiritAppearance(SpiritBody.AMBER, SpiritHeadwear.HEADSET).encodeSeed()
+        val user = AccountUser(id = "test", uid = 10001, avatarSeed = seed)
+        compose.setContent {
+            RailFocusTheme {
+                Row {
+                    for (size in sizes) {
+                        Box(Modifier.testTag("portrait-$size")) {
+                            if (account.value) UserAvatar(user, size) else CompanionAvatars(listOf(seed), size)
+                        }
+                    }
+                }
+            }
+        }
+        // 固定在同一位置，避免着色器在不同屏幕坐标的舍入影响逐像素比较。
+        fun portraits() = sizes.associateWith { size ->
+            compose.onNodeWithTag("portrait-$size").captureToImage().asAndroidBitmap()
+        }
+        val expected = portraits()
+        compose.runOnIdle { account.value = false }
+        val actual = portraits()
+        for (size in sizes) {
+            assertTrue("$size", expected.getValue(size).sameAs(actual.getValue(size)))
+        }
     }
 
     @Test

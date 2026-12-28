@@ -73,8 +73,8 @@ import com.hsr.railfocus.domain.model.PermissionState
 import com.hsr.railfocus.domain.model.PermissionStatus
 import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.domain.model.PermissionsOverview
-import com.hsr.railfocus.ui.components.HsrPixelSpiritFullBody
 import com.hsr.railfocus.ui.components.SpiritAppearance
+import com.hsr.railfocus.ui.focus.PassengerAvatar
 import com.hsr.railfocus.ui.legal.LegalLinks
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.pressScale
@@ -1199,10 +1199,10 @@ private fun OnboardingHeroArt(
                 verticalAlignment = Alignment.Bottom,
             ) {
                 for (seed in listOf(4, 3, 1)) {
-                    HsrPixelSpiritFullBody(
+                    PassengerAvatar(
                         appearance = remember(seed) { SpiritAppearance.fromSeed(seed) },
-                        height = if (seed == 3) 96.dp else 76.dp,
-                        animSeed = seed,
+                        size = if (seed == 3) 96.dp else 76.dp,
+                        fullBody = true,
                     )
                 }
             }

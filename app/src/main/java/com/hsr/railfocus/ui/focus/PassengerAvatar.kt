@@ -34,8 +34,10 @@ internal fun PassengerAvatar(appearance: SpiritAppearance, size: Dp, fullBody: B
             label = "idle",
         )
     } else null
-    Canvas(Modifier.size(size)) {
-        val phase = idle?.value ?: 0f
+    // 同行引导页并排站三人，按模型比例留位，避免最右一位被挤小。
+    val width = if (fullBody) size * (26f / 38f) else size
+    Canvas(Modifier.size(width, size)) {
+        val phase = if (idle == null) 0f else (idle.value + appearance.body.id * 0.08f) % 1f
         val breath = 0.32f * sin(phase * 4f * PI.toFloat())
         val blink = phase in 0.67f..0.70f
         val scarf = appearance.headwear == SpiritHeadwear.SCARF
@@ -45,7 +47,11 @@ internal fun PassengerAvatar(appearance: SpiritAppearance, size: Dp, fullBody: B
             SpiritHeadwear.BOW, SpiritHeadwear.FLOWER -> 11.8f
             else -> 10.7f
         }
-        val unit = this.size.minDimension / if (fullBody) 38f else 23f
+        val unit = if (fullBody) {
+            minOf(this.size.width / 26f, this.size.height / 38f)
+        } else {
+            this.size.minDimension / 23f
+        }
         if (fullBody) {
             drawOval(
                 Color(0x240D2034), Offset(center.x - 8f * unit, center.y + 16f * unit),

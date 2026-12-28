@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.domain.model.AccountUser
 import com.hsr.railfocus.domain.model.AuthState
+import com.hsr.railfocus.ui.components.CircularPassengerAvatar
 import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.components.SpiritBody
 import com.hsr.railfocus.ui.components.SpiritHeadwear
@@ -71,20 +72,7 @@ fun UserAvatar(
             }
         }
     } else {
-        val appearance = remember(user.avatarSeed) { SpiritAppearance.fromSeed(user.avatarSeed) }
-        Surface(
-            modifier = modifier.size(size),
-            shape = CircleShape,
-            color = appearance.body.avatarBackdrop,
-            border = ringBorder,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                PassengerAvatar(
-                    appearance = appearance,
-                    size = size * 0.90f,
-                )
-            }
-        }
+        CircularPassengerAvatar(user.avatarSeed, size, modifier, border = ringBorder)
     }
 }
 

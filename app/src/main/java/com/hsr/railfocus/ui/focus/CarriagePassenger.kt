@@ -14,7 +14,6 @@ import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.components.SpiritBody
 import com.hsr.railfocus.ui.components.SpiritHeadwear
 import com.hsr.railfocus.ui.components.SpiritPose
-import com.hsr.railfocus.ui.components.drawPixelVisorFace
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -201,10 +200,7 @@ internal fun CarriageModel.drawHead(
             )
         }
         panel(Color(0x48FFFFFF), 8.85f, 10f, 3.1f, 0.55f)
-        drawPixelVisorFace(
-            7.65f, 9.25f + gaze.y * 0.75f, 20.25f, body.mood, body.led, body.blush, blink, 1f,
-            eyeOffset = Offset(gaze.x, gaze.y * 0.25f),
-        )
+        drawVisorFace(body, blink, gaze)
     }
     if (headphones) {
         block(6.4f, 5.5f, 9f, 7f, -6f, 6f, ink, 0.45f)
