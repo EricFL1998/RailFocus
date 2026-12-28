@@ -215,13 +215,9 @@ internal fun AccountSettingsContent(
             else -> stringResource(R.string.account_tier_free)
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        AccountForm(
+            modifier = Modifier.padding(innerPadding),
+            padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         ) {
             // 1. 账户身份概览卡
             Card(

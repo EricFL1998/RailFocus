@@ -12,6 +12,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,14 @@ internal fun Modifier.railSheetTransform(
     var panel by remember { mutableStateOf(IntSize.Zero) }
     val height = if (sheet.hasPartiallyExpandedState) viewportHeight / 2 else panel.height
     val expansion = remember(sheet) { Animatable(0f, visibilityThreshold = 0.001f) }
+    // 半屏到全屏只移动原生抽屉。进度停在 1 时，偏移变化不再触发外层裁剪、遮罩和透明度更新。
+    val progress by remember(sheet, height) {
+        derivedStateOf {
+            if (height > 0 && sheet.hasExpandedState) {
+                minOf(expansion.value, (viewportHeight - sheet.requireOffset()) / height).coerceIn(0f, 1f)
+            } else 0f
+        }
+    }
     val dismiss by rememberUpdatedState(onDismiss)
     LaunchedEffect(sheet, closing) {
         // 拖动或系统返回已把抽屉收起时，无需再等一次收回动画。
@@ -99,12 +108,7 @@ internal fun Modifier.railSheetTransform(
             radius = anchor.radius,
             from = anchor.color,
             to = surface,
-            // 仅绘制时读取偏移。到达第一个停靠点后直接跟手，不逐帧重组或追赶手势。
-            progress = {
-                if (height > 0 && sheet.hasExpandedState) {
-                    minOf(expansion.value, (viewportHeight - sheet.requireOffset()) / height)
-                } else 0f
-            },
+            progress = { progress },
             sheetSize = IntSize(panel.width, height),
             sheetRadius = radius,
             sheetOffset = { sheet.requireOffset() },

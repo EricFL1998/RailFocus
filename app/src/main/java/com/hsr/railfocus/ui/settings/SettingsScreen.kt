@@ -9,10 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -20,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hsr.railfocus.BuildConfig
 import com.hsr.railfocus.R
 import com.hsr.railfocus.data.repository.FactsSyncStatus
 import com.hsr.railfocus.data.repository.UpdateCheckResult
@@ -46,6 +47,7 @@ import com.hsr.railfocus.ui.account.UserAvatar
 import com.hsr.railfocus.ui.components.RailExpand
 import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.railAction
 import com.hsr.railfocus.ui.theme.railNumberMotion
@@ -87,14 +89,7 @@ fun SettingsScreen(
     val pendingUpdate by viewModel.pendingUpdate.collectAsState()
     val scope = rememberCoroutineScope()
 
-    val appVersion = remember {
-        try {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
-        } catch (_: Exception) {
-            ""
-        }
-    }
+    val appVersion = BuildConfig.VERSION_NAME
     val createDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
@@ -243,175 +238,199 @@ fun SettingsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(top = 8.dp),
+        // 把账户、权限和其他可见分组分到前三帧，返回时直接恢复完整列表。
+        val reduced = LocalReduceMotion.current
+        var openingStage by rememberSaveable { mutableIntStateOf(if (reduced) 3 else 0) }
+        LaunchedEffect(Unit) {
+            while (openingStage < 3) withFrameNanos { openingStage++ }
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 38.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // 顶部独立账户信息块（已登录：头像 + 昵称，点击进入账户设置；未登录：显示未登录，点击去登录）
-            SettingsAccountCard(
-                authState = authState,
-                onClick = {
-                    if (authState is AuthState.LoggedIn) {
-                        onNavigateToAccountSettings?.invoke()
-                    } else {
-                        onNavigateToAuth?.invoke()
-                    }
-                },
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            if (openingStage < 1) return@LazyColumn
+            item("account") {
+                // 顶部独立账户信息块（已登录：头像 + 昵称，点击进入账户设置；未登录：显示未登录，点击去登录）
+                SettingsAccountCard(
+                    authState = authState,
+                    onClick = {
+                        if (authState is AuthState.LoggedIn) {
+                            onNavigateToAccountSettings?.invoke()
+                        } else {
+                            onNavigateToAuth?.invoke()
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
 
+            if (openingStage < 2) return@LazyColumn
             // 未授予的权限（含可选权限）逐项提醒
             val missingPermissions = permissionStates.filter {
                 it.status != com.hsr.railfocus.domain.model.PermissionStatus.GRANTED
             }
             if (missingPermissions.isNotEmpty()) {
-                PermissionsReminderSection(
-                    missingPermissions = missingPermissions,
-                    onRequestPermission = onRequestPermission,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-            }
-
-            SettingsChoiceSection(
-                title = stringResource(R.string.settings_section_appearance),
-                icon = Icons.Default.Brush,
-                options = themeChoices,
-                selectedKey = uiState.themeMode,
-                onSelect = viewModel::setThemeMode,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-
-            onNavigateToFocusTypeSettings?.let { openScenes ->
-                SettingsSection(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    SettingsClickableItem(
-                        icon = Icons.Default.Tune,
-                        title = stringResource(R.string.settings_focus_management),
-                        summary = stringResource(R.string.settings_scene_preferences),
-                        onClick = openScenes,
+                item("permissions") {
+                    PermissionsReminderSection(
+                        missingPermissions = missingPermissions,
+                        onRequestPermission = onRequestPermission,
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
             }
 
-            SettingsSection(modifier = Modifier.padding(horizontal = 16.dp)) {
-                SettingsToggleRow(
-                    icon = Icons.AutoMirrored.Filled.VolumeUp,
-                    title = stringResource(R.string.settings_ambient_sound),
-                    summary = stringResource(R.string.settings_ambient_sound_summary),
-                    checked = ambientEnabled,
-                    onToggle = viewModel::setAmbientSoundEnabled,
-                )
-                RailExpand(visible = ambientEnabled) {
-                    AmbientVolumeSlider(ambientVolume, viewModel::setAmbientSoundVolume)
-                }
-                SettingsToggleRow(
-                    icon = Icons.Default.Notifications,
-                    title = stringResource(R.string.settings_station_announcement),
-                    summary = stringResource(R.string.settings_station_announcement_summary),
-                    checked = stationAnnouncementEnabled,
-                    onToggle = viewModel::setStationAnnouncementEnabled,
-                )
-                SettingsToggleRow(
-                    icon = Icons.Default.BrightnessHigh,
-                    title = stringResource(R.string.settings_keep_screen_on),
-                    summary = stringResource(R.string.settings_keep_screen_on_summary),
-                    checked = keepScreenOnEnabled,
-                    onToggle = viewModel::setKeepScreenOnEnabled,
-                )
-                PassengerSyncSection(
-                    isLoggedIn = authState is AuthState.LoggedIn,
-                    enabled = passengerSyncEnabled,
-                    onToggle = viewModel::setPassengerSyncEnabled,
+            if (openingStage < 3) return@LazyColumn
+            item("appearance") {
+                SettingsChoiceSection(
+                    title = stringResource(R.string.settings_section_appearance),
+                    icon = Icons.Default.Brush,
+                    options = themeChoices,
+                    selectedKey = uiState.themeMode,
+                    onSelect = viewModel::setThemeMode,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
 
-            // 专注页密度设置
-            SettingsChoiceSection(
-                title = stringResource(R.string.settings_focus_density),
-                icon = Icons.Default.CenterFocusStrong,
-                options = densityChoices,
-                selectedKey = viewModel.focusDensity.collectAsState().value,
-                onSelect = viewModel::setFocusDensity,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-
-            FactsSyncSection(
-                status = viewModel.factsSyncStatus.collectAsStateWithLifecycle().value,
-                feedback = viewModel.factsSyncFeedback.collectAsStateWithLifecycle().value,
-                onSync = viewModel::syncFacts,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-
-            SettingsSection(
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) {
-                val checkingUpdate = updateCheck is UpdateCheckState.Checking
-                val updateAvailable = pendingUpdate != null
-                SettingsClickableItem(
-                    icon = Icons.Default.SystemUpdateAlt,
-                    title = stringResource(R.string.settings_check_update),
-                    summary = when {
-                        checkingUpdate -> stringResource(R.string.settings_checking_update)
-                        updateAvailable -> stringResource(
-                            R.string.settings_update_found,
-                            pendingUpdate!!.version,
+            onNavigateToFocusTypeSettings?.let { openScenes ->
+                item("scenes") {
+                    SettingsSection(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        SettingsClickableItem(
+                            icon = Icons.Default.Tune,
+                            title = stringResource(R.string.settings_focus_management),
+                            summary = stringResource(R.string.settings_scene_preferences),
+                            onClick = openScenes,
                         )
-                        else -> stringResource(R.string.settings_current_version, appVersion)
-                    },
-                    summaryColor = if (updateAvailable) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    onClick = { viewModel.checkForUpdate(appVersion) },
-                )
-                SettingsClickableItem(
-                    icon = Icons.Default.Description,
-                    title = stringResource(R.string.legal_terms),
-                    summary = stringResource(R.string.legal_terms_summary),
-                    onClick = onOpenTerms,
-                )
-                SettingsClickableItem(
-                    icon = Icons.Default.Policy,
-                    title = stringResource(R.string.settings_privacy),
-                    summary = stringResource(R.string.legal_privacy_summary),
-                    onClick = onOpenPrivacy,
+                    }
+                }
+            }
+
+            item("preferences") {
+                SettingsSection(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SettingsToggleRow(
+                        icon = Icons.AutoMirrored.Filled.VolumeUp,
+                        title = stringResource(R.string.settings_ambient_sound),
+                        summary = stringResource(R.string.settings_ambient_sound_summary),
+                        checked = ambientEnabled,
+                        onToggle = viewModel::setAmbientSoundEnabled,
+                    )
+                    RailExpand(visible = ambientEnabled) {
+                        AmbientVolumeSlider(ambientVolume, viewModel::setAmbientSoundVolume)
+                    }
+                    SettingsToggleRow(
+                        icon = Icons.Default.Notifications,
+                        title = stringResource(R.string.settings_station_announcement),
+                        summary = stringResource(R.string.settings_station_announcement_summary),
+                        checked = stationAnnouncementEnabled,
+                        onToggle = viewModel::setStationAnnouncementEnabled,
+                    )
+                    SettingsToggleRow(
+                        icon = Icons.Default.BrightnessHigh,
+                        title = stringResource(R.string.settings_keep_screen_on),
+                        summary = stringResource(R.string.settings_keep_screen_on_summary),
+                        checked = keepScreenOnEnabled,
+                        onToggle = viewModel::setKeepScreenOnEnabled,
+                    )
+                    PassengerSyncSection(
+                        isLoggedIn = authState is AuthState.LoggedIn,
+                        enabled = passengerSyncEnabled,
+                        onToggle = viewModel::setPassengerSyncEnabled,
+                    )
+                }
+            }
+
+            item("density") {
+                // 专注页密度设置
+                SettingsChoiceSection(
+                    title = stringResource(R.string.settings_focus_density),
+                    icon = Icons.Default.CenterFocusStrong,
+                    options = densityChoices,
+                    selectedKey = viewModel.focusDensity.collectAsState().value,
+                    onSelect = viewModel::setFocusDensity,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
 
-            // 数据备份：导出全部数据
-            SettingsSection(
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) {
-                SettingsClickableItem(
-                    icon = Icons.Default.FileDownload,
-                    title = stringResource(R.string.settings_export_data),
-                    summary = stringResource(R.string.settings_export_data_summary),
-                    onClick = {
-                        val timeStr = java.text.SimpleDateFormat("yyyyMMdd_HHmm", java.util.Locale.getDefault()).format(java.util.Date())
-                        createDocLauncher.launch("rail_focus_backup_$timeStr.zip")
-                    },
-                )
-                SettingsClickableItem(
-                    icon = Icons.Default.FileUpload,
-                    title = stringResource(R.string.settings_import_data),
-                    summary = stringResource(R.string.settings_import_data_summary),
-                    onClick = {
-                        openDocLauncher.launch(arrayOf("application/zip", "application/octet-stream", "application/json", "*/*"))
-                    },
+            item("facts") {
+                FactsSyncSection(
+                    status = viewModel.factsSyncStatus.collectAsStateWithLifecycle().value,
+                    feedback = viewModel.factsSyncFeedback.collectAsStateWithLifecycle().value,
+                    onSync = viewModel::syncFacts,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
 
-            // 清除数据：警告色、独立
-            ClearDataSection(
-                onClearClick = { showClearDataDialog = true },
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            item("about") {
+                SettingsSection(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
+                    val checkingUpdate = updateCheck is UpdateCheckState.Checking
+                    val updateAvailable = pendingUpdate != null
+                    SettingsClickableItem(
+                        icon = Icons.Default.SystemUpdateAlt,
+                        title = stringResource(R.string.settings_check_update),
+                        summary = when {
+                            checkingUpdate -> stringResource(R.string.settings_checking_update)
+                            updateAvailable -> stringResource(
+                                R.string.settings_update_found,
+                                pendingUpdate!!.version,
+                            )
+                            else -> stringResource(R.string.settings_current_version, appVersion)
+                        },
+                        summaryColor = if (updateAvailable) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        onClick = { viewModel.checkForUpdate(appVersion) },
+                    )
+                    SettingsClickableItem(
+                        icon = Icons.Default.Description,
+                        title = stringResource(R.string.legal_terms),
+                        summary = stringResource(R.string.legal_terms_summary),
+                        onClick = onOpenTerms,
+                    )
+                    SettingsClickableItem(
+                        icon = Icons.Default.Policy,
+                        title = stringResource(R.string.settings_privacy),
+                        summary = stringResource(R.string.legal_privacy_summary),
+                        onClick = onOpenPrivacy,
+                    )
+                }
+            }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            item("backup") {
+                // 数据备份：导出全部数据
+                SettingsSection(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
+                    SettingsClickableItem(
+                        icon = Icons.Default.FileDownload,
+                        title = stringResource(R.string.settings_export_data),
+                        summary = stringResource(R.string.settings_export_data_summary),
+                        onClick = {
+                            val timeStr = java.text.SimpleDateFormat("yyyyMMdd_HHmm", java.util.Locale.getDefault()).format(java.util.Date())
+                            createDocLauncher.launch("rail_focus_backup_$timeStr.zip")
+                        },
+                    )
+                    SettingsClickableItem(
+                        icon = Icons.Default.FileUpload,
+                        title = stringResource(R.string.settings_import_data),
+                        summary = stringResource(R.string.settings_import_data_summary),
+                        onClick = {
+                            openDocLauncher.launch(arrayOf("application/zip", "application/octet-stream", "application/json", "*/*"))
+                        },
+                    )
+                }
+            }
+
+            item("clear") {
+                // 清除数据：警告色、独立
+                ClearDataSection(
+                    onClearClick = { showClearDataDialog = true },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
         }
 
         if (showClearDataDialog) {

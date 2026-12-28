@@ -1,20 +1,29 @@
 package com.hsr.railfocus.ui.timeselection.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -125,6 +134,44 @@ class JourneyPickersTest {
         dragAndRelease("镇江南", "丹阳北", direction = -1)
         dragAndRelease("丹阳北", "镇江南", direction = 1)
         compose.runOnIdle { assertEquals(listOf(3, 2), changes) }
+    }
+
+    @Test
+    fun selectedStationKeepsItsFullRoundedOutlineWhileStillSliding() {
+        val selected = mutableStateOf(false)
+        val station = DestinationOption(Station(id = "丹阳北", name = "丹阳北"), 25, 65.0, 1.0)
+        compose.setContent {
+            RailFocusTheme {
+                Box(
+                    Modifier.size(140.dp).background(Color.Magenta).testTag("station-frame"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DestinationBox(
+                        destination = station,
+                        isSelected = selected.value,
+                        modifier = Modifier.width(92.dp),
+                        pageOffset = { 0.08f },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { selected.value = true }
+        compose.mainClock.advanceTimeBy(160)
+        val pixels = compose.onNodeWithTag("station-frame").captureToImage().toPixelMap()
+        val centerY = pixels.height / 2
+        fun background(x: Int, y: Int) = pixels[x, y].let { it.red > 0.95f && it.blue > 0.95f && it.green < 0.1f }
+        val edge = (0 until pixels.width).filterNot { background(it, centerY) }
+        // 尚未完全对齐时，卡片仍能从原来的 92dp 伸出，四角都保留弧线。
+        assertTrue(edge.size > with(compose.density) { 92.dp.roundToPx() })
+        with(compose.density) {
+            for (y in listOf(centerY - 44.dp.roundToPx(), centerY + 44.dp.roundToPx())) {
+                assertTrue(background(edge.first() + 3.dp.roundToPx(), y))
+                assertTrue(background(edge.last() - 3.dp.roundToPx(), y))
+                assertFalse(background(pixels.width / 2, y))
+            }
+        }
     }
 
     @Test

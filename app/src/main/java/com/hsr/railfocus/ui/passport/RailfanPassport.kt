@@ -83,7 +83,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -168,8 +170,7 @@ fun RailfanPassportPocketCard(
     totalProvinceCount: Int = 34,
     cityStampCount: Int,
     isPulledOut: () -> Boolean = { false },
-    onAnchorChanged: (PassportPocketAnchor) -> Unit = {},
-    onClick: () -> Unit,
+    onClick: (PassportPocketAnchor?) -> Unit,
     modifier: Modifier = Modifier,
     latestStamp: VisitedCityStamp? = null,
 ) {
@@ -179,6 +180,27 @@ fun RailfanPassportPocketCard(
     val style = PocketStyle.Journal
     val lipTop = 120.dp
     val bookTop = 13.dp
+    var pocket by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var book by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    // 只在抽出时读取屏幕坐标。上滑、回弹和滚动书架时，不逐帧更新覆盖层的起点。
+    fun currentAnchor(): PassportPocketAnchor? {
+        val slot = pocket?.takeIf { it.isAttached } ?: return null
+        val cover = book?.takeIf { it.isAttached } ?: return null
+        val lip = slot.positionOnScreen()
+        val top = cover.positionOnScreen()
+        val lipY = lip.y + with(density) { lipTop.toPx() }
+        return PassportPocketAnchor(
+            bookLeftOnScreen = top.x,
+            bookTopOnScreen = top.y,
+            bookWidthPx = cover.size.width.toFloat(),
+            bookHeightPx = cover.size.height.toFloat(),
+            pocketLeftOnScreen = lip.x,
+            pocketWidthPx = slot.size.width.toFloat(),
+            pocketLipLeftYOnScreen = lipY,
+            pocketLipRightYOnScreen = lipY + with(density) { style.lipDepth.toPx() },
+        )
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -187,7 +209,7 @@ fun RailfanPassportPocketCard(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick,
+                onClick = { onClick(currentAnchor()) },
             ),
     ) {
         val bookWidth = (maxWidth * 0.58f).coerceAtMost(218.dp)
@@ -199,24 +221,7 @@ fun RailfanPassportPocketCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(lipTop + style.lipDepth + 1.dp)
-                .onGloballyPositioned { coords ->
-                    val pos = coords.positionOnScreen()
-                    with(density) {
-                        val lipY = pos.y + lipTop.toPx()
-                        onAnchorChanged(
-                            PassportPocketAnchor(
-                                bookLeftOnScreen = pos.x + bookLeft.toPx(),
-                                bookTopOnScreen = pos.y + bookTop.toPx(),
-                                bookWidthPx = bookWidth.toPx(),
-                                bookHeightPx = bookHeight.toPx(),
-                                pocketLeftOnScreen = pos.x,
-                                pocketWidthPx = coords.size.width.toFloat(),
-                                pocketLipLeftYOnScreen = lipY,
-                                pocketLipRightYOnScreen = lipY + style.lipDepth.toPx(),
-                            ),
-                        )
-                    }
-                }
+                .onPlaced { pocket = it }
                 .drawWithContent {
                     clipRect(top = -bookTop.toPx(), bottom = size.height) { this@drawWithContent.drawContent() }
                 }
@@ -239,6 +244,7 @@ fun RailfanPassportPocketCard(
                     .offset(x = bookLeft, y = bookTop)
                     .wrapContentSize(Alignment.TopStart, unbounded = true)
                     .requiredSize(bookWidth, bookHeight)
+                    .onPlaced { book = it }
                     .graphicsLayer {
                         alpha = if (isPulledOut()) 0f else 1f
                         transformOrigin = TransformOrigin(0.5f, 0f)

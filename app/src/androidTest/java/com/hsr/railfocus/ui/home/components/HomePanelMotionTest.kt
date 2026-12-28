@@ -37,13 +37,13 @@ class HomePanelMotionTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
-    fun sceneCardReboundsOnCancelAndStaysStillWithReducedMotion() {
+    fun sceneButtonReboundsOnCancelAndStaysStillWithReducedMotion() {
         val reduced = mutableStateOf(false)
         var clicks = 0
         compose.setContent {
             RailFocusTheme {
                 CompositionLocalProvider(LocalReduceMotion provides reduced.value) {
-                    FocusManagementCard(onClick = { clicks++ })
+                    FocusManagementButton(onClick = { clicks++ })
                 }
             }
         }
@@ -79,6 +79,7 @@ class HomePanelMotionTest {
                 }
             }
         }
+        compose.onNodeWithText(context.getString(R.string.data_title)).assertDoesNotExist()
         fun expand() {
             compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
                 .performSemanticsAction(SemanticsActions.Expand)

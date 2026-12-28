@@ -251,14 +251,9 @@ internal fun AuthScreenContent(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        AccountForm(
+            modifier = Modifier.padding(innerPadding).imePadding(),
+            padding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         ) {
             // 登录 / 注册 双段切换胶囊（找回密码时收起）
             if (uiState.mode != AuthMode.RESET_PASSWORD) {

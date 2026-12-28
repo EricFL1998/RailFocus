@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -42,7 +43,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -71,9 +71,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
@@ -90,7 +90,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionOnScreen
@@ -100,6 +101,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -141,6 +144,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
+// 保存布局引用，点击时才换算到屏幕坐标，拖动抽屉时不逐帧写入状态。
+private fun LayoutCoordinates?.buttonBounds(): Rect =
+    if (this != null && isAttached) Rect(positionOnScreen(), size.toSize()) else Rect.Zero
+
 /**
  * 「我的」内容面板 —— 随身铁路票证包（金属会员卡 · 护照记录本 · 皮质车票夹 · 专注场景管理）
  */
@@ -150,13 +157,13 @@ fun MyJourneysContent(
     authState: AuthState = AuthState.LoggedOut,
     frequentFlyer: FrequentFlyerState = FrequentFlyerState(),
     unlockedFacts: Set<String> = emptySet(),
-    onSettingsClick: () -> Unit,
-    onAccountClick: () -> Unit = {},
+    onSettingsClick: (Rect) -> Unit,
+    onAccountClick: (Rect) -> Unit = {},
     onFocusTypeSettingsClick: (Rect) -> Unit,
     onStatusFilter: (JourneyStatus?) -> Unit,
     onFocusTypeFilter: (String?) -> Unit,
     onSortOrder: (Boolean) -> Unit,
-    isFullyExpanded: Boolean = false,
+    isFullyExpanded: () -> Boolean = { false },
     isSheetOpening: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -180,23 +187,16 @@ fun MyJourneysContent(
     val deckExpandAnim = remember { Animatable(0f) }
     val shelfScrollState = rememberScrollState()
 
-    // 半屏看不到票夹内页。上拉后再准备筛选栏和车票，直接点票夹仍可立即展开。
-    val hasTickets = uiState.tickets.isNotEmpty()
     // 票夹展示全部收藏；列表未筛掉车票时，预览也跟随当前排序。
     val stack = rememberTicketStack(
         if (uiState.filteredTickets.size == uiState.tickets.size) uiState.filteredTickets else uiState.tickets,
     )
-    var deckReady by remember(hasTickets) { mutableStateOf(false) }
-    LaunchedEffect(hasTickets, isFullyExpanded, isSheetOpening) {
-        if (hasTickets && isFullyExpanded && !isSheetOpening && !deckReady) {
-            withFrameNanos { }
-            deckReady = true
-        }
-    }
+    // 只在触碰票夹时准备筛选栏和内页，避免每次拉到全屏都排版整套隐藏车票。
+    var deckReady by remember(uiState.tickets.isNotEmpty()) { mutableStateOf(false) }
 
-    // 精准追踪车票夹在视口中的实时 Y 坐标，确保无论滚动到哪都能从原位一镜到底展开与收回
-    val viewportTopInRoot = remember { mutableFloatStateOf(0f) }
-    val holderSlotTopInRoot = remember { mutableFloatStateOf(0f) }
+    // 抽屉和票夹一起移动，点击时才计算两者之间的偏移。
+    var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var holder by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val anchorTopInViewportPx = remember { mutableFloatStateOf(0f) }
     val filterHeightPx = remember { mutableFloatStateOf(0f) }
 
@@ -224,8 +224,9 @@ fun MyJourneysContent(
     fun expandHolderSmoothly() {
         if (isDeckMounted || uiState.tickets.isEmpty()) return
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val liveTop = holderSlotTopInRoot.floatValue - viewportTopInRoot.floatValue
-        anchorTopInViewportPx.floatValue = liveTop
+        val parent = viewport?.takeIf { it.isAttached } ?: return
+        val slot = holder?.takeIf { it.isAttached } ?: return
+        anchorTopInViewportPx.floatValue = slot.positionInRoot().y - parent.positionInRoot().y
         deckReady = true
         deckStage = DeckStage.Opening
     }
@@ -270,66 +271,63 @@ fun MyJourneysContent(
     }
 
     val blankTap = if (isDeckMounted) Modifier.onBlankTap { collapseHolderSmoothly() } else Modifier
+    val panelName = stringResource(R.string.home_my_journeys)
 
     Column(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().semantics { paneTitle = panelName },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 头部：「我的」醒目标题 + 右上角设置与个人头像
+        // 三个入口固定在票证架上方，滚动内容时仍可编辑场景。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(blankTap)
-                .padding(horizontal = 20.dp, vertical = 10.dp),
+                .padding(horizontal = PocketSideInset, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = stringResource(R.string.home_my_journeys),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.onSurface,
+            var scene by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            FocusManagementButton(
+                onClick = { onFocusTypeSettingsClick(scene.buttonBounds()) },
+                modifier = Modifier.weight(1f).onPlaced { scene = it },
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            val settingsSource = remember { MutableInteractionSource() }
+            var settings by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            var avatar by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            FilledTonalIconButton(
+                onClick = { onSettingsClick(settings.buttonBounds()) },
+                interactionSource = settingsSource,
+                shape = CircleShape,
+                modifier = Modifier
+                    .size(44.dp)
+                    .onPlaced { settings = it }
+                    .railPress(settingsSource, CircleShape, pressedScale = 0.965f),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
             ) {
-                val settingsSource = remember { MutableInteractionSource() }
-                FilledTonalIconButton(
-                    onClick = onSettingsClick,
-                    interactionSource = settingsSource,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .railPress(settingsSource, CircleShape, pressedScale = 0.965f),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = stringResource(R.string.home_settings),
-                    )
-                }
-                UserAvatarButton(
-                    authState = authState,
-                    contentDescriptionText = stringResource(R.string.account_avatar_cd),
-                    onClick = onAccountClick,
-                    size = 44.dp,
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = stringResource(R.string.home_settings),
                 )
             }
+            UserAvatarButton(
+                authState = authState,
+                contentDescriptionText = stringResource(R.string.account_avatar_cd),
+                onClick = { onAccountClick(avatar.buttonBounds()) },
+                modifier = Modifier.onPlaced { avatar = it },
+                size = 44.dp,
+            )
         }
 
-        // 主内容视口：底层为可滚动的「卡 · 本 · 票 · 场景」随身票证架，展开车票夹时一镜到底全视口铺开
+        // 展开车票夹时，车票和筛选栏铺满下方视口。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .clipToBounds()
-                .onGloballyPositioned { coords ->
-                    viewportTopInRoot.floatValue = coords.positionInRoot().y
-                },
+                .onPlaced { viewport = it },
         ) {
             // 从列表末尾收回时，架上的预览票先露出来，背板必须在两组车票下方。
             // 随 deckReady 提前挂载并只在 pouchInDeck 时放置，避免点击展开第 0 帧现建皮纹背板引起掉帧。
@@ -358,7 +356,7 @@ fun MyJourneysContent(
                 )
             }
 
-            // 1. 随身铁路票证架（专注场景管理、会员卡、车票夹、记录本）
+            // 随身铁路票证架（会员卡、车票夹、记录本）
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -371,21 +369,10 @@ fun MyJourneysContent(
                         scaleY = s
                     }
                     .verticalScroll(shelfScrollState, enabled = !isDeckMounted)
-                    .padding(horizontal = PocketSideInset),
+                    .padding(start = PocketSideInset, end = PocketSideInset, top = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) shelf@{
-                Spacer(modifier = Modifier.height(2.dp))
-
-                // 1) 专注场景管理：置顶最显眼入口
-                var sceneBounds by remember { mutableStateOf(Rect.Zero) }
-                FocusManagementCard(
-                    onClick = { onFocusTypeSettingsClick(sceneBounds) },
-                    modifier = Modifier.onGloballyPositioned {
-                        sceneBounds = Rect(it.positionOnScreen(), it.size.toSize())
-                    },
-                )
-
-                // 2) 实体金属常客会员卡（支持按住拖拽 3D 效果，松手回弹归位）
+                // 实体金属常客会员卡（支持按住拖拽 3D 效果，松手回弹归位）
                 FrequentFlyerCard(
                     flyerState = frequentFlyer,
                     modifier = Modifier
@@ -396,11 +383,11 @@ fun MyJourneysContent(
                     onInteractionActiveChanged = { isClubCardInteracting = it },
                 )
 
-                // 半屏入场时只需要会员卡以上的内容。等面板就位再排版下方的票夹和记录本。
+                // 半屏就位后分帧准备票夹封面和记录本，拖动时只移动已经排好的票证架。
                 if (isSheetOpening) return@shelf
-                HomePanelSection {
+                RailTransitionContent {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        // 3) 「车票夹」（位于记录本之前，点击一镜到底展开全部车票）
+                        // 点击车票夹展开全部车票
                         if (uiState.isLoading) {
                             Box(
                                 modifier = Modifier
@@ -428,7 +415,8 @@ fun MyJourneysContent(
                             TicketHolderSlot(
                                 stack = stack,
                                 pouchInDeck = pouchInDeck,
-                                onPositionedInRoot = { topY -> holderSlotTopInRoot.floatValue = topY },
+                                onPositioned = { holder = it },
+                                onPress = { deckReady = true },
                                 onClick = { expandHolderSmoothly() },
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -436,15 +424,15 @@ fun MyJourneysContent(
 
                         RailTransitionContent {
                             Column {
-                                // 4) 暖栗鞍革斜切「记录本」
+                                // 暖栗鞍革斜切「记录本」
                                 RailfanPassportPocketCard(
                                     litProvinceCount = litProvinces.size,
                                     cityStampCount = visitedCityStamps.size,
                                     latestStamp = visitedCityStamps.lastOrNull(),
                                     isPulledOut = { hideEmbeddedPassport },
-                                    onAnchorChanged = { if (passportAnchor != it) passportAnchor = it },
-                                    onClick = {
+                                    onClick = { anchor ->
                                         if (!showPassport) {
+                                            passportAnchor = anchor
                                             showPassport = true
                                         }
                                     },
@@ -492,7 +480,7 @@ fun MyJourneysContent(
                     }
                     if (uiState.filteredTickets.isEmpty()) {
                         val filteredTopPadding by animateDpAsState(
-                            targetValue = if (isFullyExpanded) 120.dp else 42.dp,
+                            targetValue = if (isFullyExpanded()) 120.dp else 42.dp,
                             animationSpec = if (reduceMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
                             label = "filtered_top_padding",
                         )
@@ -695,7 +683,8 @@ private fun Modifier.ticketFinish(sheenAlpha: State<Float>? = null) = drawWithCa
 private fun TicketHolderSlot(
     stack: TicketStack,
     pouchInDeck: Boolean,
-    onPositionedInRoot: (Float) -> Unit,
+    onPositioned: (LayoutCoordinates) -> Unit,
+    onPress: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -708,7 +697,13 @@ private fun TicketHolderSlot(
     Box(
         modifier = modifier
             .height(lipTop + frontHeight)
-            .onGloballyPositioned { onPositionedInRoot(it.positionInRoot().y) }
+            .onPlaced(onPositioned)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    onPress()
+                }
+            }
             .clickable(
                 enabled = !pouchInDeck,
                 interactionSource = interaction,
@@ -723,6 +718,7 @@ private fun TicketHolderSlot(
             onClick = onClick,
             interactionSource = interaction,
             detailsModifier = Modifier.padding(top = 42.dp),
+            pocketPreview = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = stackTop)
@@ -1124,6 +1120,10 @@ private fun TicketHolderDeck(
                     )
                 }
 
+                // 预排首帧可能还没有车票。若先放入袋口，LazyColumn 会以它为首项，
+                // 后续插入车票时会跟着袋口滚到末尾。等车票齐了再加入尾部占位。
+                if (visibleTickets.size < tickets.size) return@LazyColumn
+
                 // 末尾锚点：展开后皮质车票夹直接精准贴合在全部车票最末尾
                 item(key = TicketFooterKey, contentType = "footer") {
                     Spacer(
@@ -1183,9 +1183,9 @@ private fun TicketHolderPouchVisual(totalTicketCount: Int, modifier: Modifier = 
 @Composable
 fun MyJourneysBottomSheet(
     onDismiss: () -> Unit,
-    onSettingsClick: () -> Unit,
+    onSettingsClick: (Rect) -> Unit,
     onFocusTypeSettingsClick: (Rect) -> Unit,
-    onAccountClick: (isLoggedIn: Boolean) -> Unit = {},
+    onAccountClick: (isLoggedIn: Boolean, bounds: Rect) -> Unit,
     origin: Rect = Rect.Zero,
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {
@@ -1196,7 +1196,7 @@ fun MyJourneysBottomSheet(
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val frequentFlyer by viewModel.frequentFlyerState.collectAsStateWithLifecycle()
     val unlockedFacts by viewModel.unlockedCityFacts.collectAsStateWithLifecycle()
-    val isSheetFullyExpanded = sheetState.currentValue == SheetValue.Expanded
+    val opening by remember(sheetState) { derivedStateOf { sheetState.currentValue == SheetValue.Hidden } }
 
     HomePanelSheet(
         sheetState = sheetState,
@@ -1210,10 +1210,10 @@ fun MyJourneysBottomSheet(
                 frequentFlyer = frequentFlyer,
                 unlockedFacts = unlockedFacts,
                 onSettingsClick = onSettingsClick,
-                onAccountClick = { onAccountClick(authState is AuthState.LoggedIn) },
+                onAccountClick = { bounds -> onAccountClick(authState is AuthState.LoggedIn, bounds) },
                 onFocusTypeSettingsClick = onFocusTypeSettingsClick,
-                isFullyExpanded = isSheetFullyExpanded,
-                isSheetOpening = sheetState.currentValue == SheetValue.Hidden,
+                isFullyExpanded = { sheetState.currentValue == SheetValue.Expanded },
+                isSheetOpening = opening,
                 onStatusFilter = viewModel::setStatusFilter,
                 onFocusTypeFilter = viewModel::setFocusTypeFilter,
                 onSortOrder = viewModel::setSortOrder,
@@ -1223,70 +1223,44 @@ fun MyJourneysBottomSheet(
     }
 }
 
-/**
- * 醒目主色调「专注场景管理」卡片：置顶在「我的」面板最前方，便于随时编辑专注场景与通知过滤。
- */
 @Composable
-fun FocusManagementCard(
+internal fun FocusManagementButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val shape = railPressShape(interactionSource, 32.dp)
-    Card(
-        onClick = onClick,
-        interactionSource = interactionSource,
+    val source = remember { MutableInteractionSource() }
+    val shape = railPressShape(source, 22.dp)
+    val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    Row(
         modifier = modifier
-            .fillMaxWidth()
-            .railPress(interactionSource, shape, pressedScale = 0.98f),
-        shape = shape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ),
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Surface(
-                modifier = Modifier.size(48.dp),
-                shape = RailSmoothShape(16.dp),
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Brush,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_focus_management),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Text(
-                    text = stringResource(R.string.settings_scene_custom_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                )
-            }
-
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+            .railPress(source, shape, pressedScale = 0.98f)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.settings_scene_custom_desc),
+                onClick = onClick,
             )
-        }
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Default.Brush,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = stringResource(R.string.settings_focus_management),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = contentColor,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

@@ -75,6 +75,7 @@ fun TrainTicketCard(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     detailsModifier: Modifier = Modifier,
     pocketInset: Dp = 0.dp,
+    pocketPreview: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -117,7 +118,8 @@ fun TrainTicketCard(
         ticket = ticket,
         modifier = modifier,
         forceDarkTheme = forceDarkTheme,
-        isPunched = isPunched,
+        isPunched = isPunched && (!pocketPreview || shareRequested),
+        routeOnly = pocketPreview && !shareRequested,
         interactions = interactions,
         detailsModifier = detailsModifier,
         pocketInset = pocketInset,
@@ -140,6 +142,7 @@ private fun TrainTicketFace(
     detailsModifier: Modifier = Modifier,
     pocketInset: Dp = 0.dp,
     headerOnly: Boolean = false,
+    routeOnly: Boolean = false,
 ) {
 
     // 自动适配深色模式（根据主题背景明度），也可通过 forceDarkTheme 显式指定
@@ -514,6 +517,12 @@ private fun TrainTicketFace(
                         color = secondaryTextColor
                     )
                 }
+            }
+
+            // 票夹只露出票头和路线。长按分享时才排版下方的座位、印章和行程详情。
+            if (routeOnly) {
+                Spacer(Modifier.height(56.dp))
+                return@Column
             }
 
             // 车型标签 / 专注类型 / 座位信息（用轻量 Text+background 取代多层 Surface，大幅降低列表滚动组合耗时）

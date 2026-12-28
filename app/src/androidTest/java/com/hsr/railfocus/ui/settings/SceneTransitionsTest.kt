@@ -14,7 +14,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -29,15 +31,23 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hsr.railfocus.R
+import com.hsr.railfocus.domain.model.AccountUser
+import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.FocusType
+import com.hsr.railfocus.ui.account.AccountSettingsContent
+import com.hsr.railfocus.ui.account.AccountSettingsUiState
+import com.hsr.railfocus.ui.components.RailPageWindowProperties
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.home.HomeMenuContent
 import com.hsr.railfocus.ui.home.components.HomePanelSheet
 import com.hsr.railfocus.ui.home.components.MyJourneysContent
+import com.hsr.railfocus.ui.navigation.MyButtonPage
+import com.hsr.railfocus.ui.navigation.MyPageEntry
 import com.hsr.railfocus.ui.navigation.Screen
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 
@@ -45,12 +55,16 @@ class SceneTransitionsTest {
     @get:Rule val compose = createComposeRule()
     private val saved = mutableListOf<FocusType>()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val entry get() = compose.onNodeWithText(context.getString(R.string.settings_scene_custom_desc))
+    private val entry get() = compose.onNode(hasText(context.getString(R.string.settings_focus_management)) and hasClickAction())
     private val scene get() = compose.onNodeWithText(FocusType.DEFAULT_LIST[3].displayName)
     private val back get() = compose.onNodeWithContentDescription(context.getString(R.string.selection_back))
 
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
-    private fun showMyPanel(reduced: Boolean = false, expanded: Boolean = false) {
+    private fun showMyPanel(
+        reduced: Boolean = false,
+        expanded: Boolean = false,
+        authState: AuthState = AuthState.LoggedOut,
+    ) {
         compose.setContent {
             RailFocusTheme {
                 CompositionLocalProvider(LocalReduceMotion provides reduced) {
@@ -73,7 +87,12 @@ class SceneTransitionsTest {
                                 HomePanelSheet(sheet, onDismiss = { myOrigin.value = null }, origin = button) {
                                     MyJourneysContent(
                                         uiState = HistoryUiState(isLoading = false),
+                                        authState = authState,
                                         onSettingsClick = {},
+                                        onAccountClick = {
+                                            origin.value = it
+                                            nav.navigate(Screen.MyPage(MyPageEntry.ACCOUNT))
+                                        },
                                         onFocusTypeSettingsClick = {
                                             origin.value = it
                                             nav.navigate(Screen.MyFocusScenes) { launchSingleTop = true }
@@ -81,14 +100,26 @@ class SceneTransitionsTest {
                                         onStatusFilter = {},
                                         onFocusTypeFilter = {},
                                         onSortOrder = {},
-                                        isFullyExpanded = sheet.currentValue == SheetValue.Expanded,
+                                        isFullyExpanded = { sheet.currentValue == SheetValue.Expanded },
                                         isSheetOpening = sheet.currentValue == SheetValue.Hidden,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
                             }
                         }
-                        dialog<Screen.MyFocusScenes>(dialogProperties = SceneWindowProperties) {
+                        dialog<Screen.MyPage>(dialogProperties = RailPageWindowProperties) {
+                            assertFalse(origin.value.isEmpty)
+                            MyButtonPage(origin.value, onDismiss = { nav.popBackStack() }) { back ->
+                                AccountSettingsContent(
+                                    authState = authState,
+                                    uiState = AccountSettingsUiState(),
+                                    onBack = back,
+                                    onOpenTerms = {},
+                                    onOpenPrivacy = {},
+                                )
+                            }
+                        }
+                        dialog<Screen.MyFocusScenes>(dialogProperties = RailPageWindowProperties) {
                             FocusScenesFromMy(origin.value, onDismiss = { nav.popBackStack() }) { back ->
                                 FocusTypeSettingsContent(
                                     focusTypes = FocusType.DEFAULT_LIST,
@@ -116,6 +147,20 @@ class SceneTransitionsTest {
         entry.assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.home_my_journeys)).performTouchInput { click() }
         entry.assertIsDisplayed()
+    }
+
+    @Test
+    fun accountExpandsFromAvatarAndReturnsToSameHalfOpenPanel() {
+        showMyPanel(authState = AuthState.LoggedIn(AccountUser(id = "test", nickname = "旅客", avatarSeed = 0)))
+        val avatar = compose.onNodeWithContentDescription(context.getString(R.string.account_avatar_cd))
+        val edit = compose.onNodeWithContentDescription(context.getString(R.string.account_edit_avatar))
+        val source = avatar.fetchSemanticsNode().boundsInRoot
+        avatar.performTouchInput { click() }
+        edit.assertIsDisplayed()
+        Espresso.pressBack()
+        compose.waitForIdle()
+        edit.assertDoesNotExist()
+        assertEquals(source, avatar.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
     }
 
     @Test

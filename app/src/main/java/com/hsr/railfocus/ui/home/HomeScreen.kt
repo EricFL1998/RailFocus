@@ -98,10 +98,11 @@ import org.maplibre.android.geometry.LatLng
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun HomeScreen(
-    onSettingsClick: () -> Unit,
+    onSettingsClick: (Rect) -> Unit,
     onFocusTypeSettingsClick: (Rect) -> Unit = {},
     onAnnualSummaryClick: () -> Unit = {},
-    onAccountClick: (isLoggedIn: Boolean) -> Unit = {},
+    onAccountClick: (isLoggedIn: Boolean, bounds: Rect) -> Unit,
+    onNavigateToAuth: () -> Unit,
     offerWelcome: Boolean = false,
     onShowWelcome: () -> Unit = {},
     initialSavedLocation: com.hsr.railfocus.data.preferences.SavedLocation? = null,
@@ -507,7 +508,7 @@ fun HomeScreen(
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = this@AnimatedContent,
                             showMap = false,
-                            onNavigateToAuth = { onAccountClick(false) },
+                            onNavigateToAuth = onNavigateToAuth,
                             viewModel = focusSessionViewModel,
                             carriageMode = carriageMode,
                             onMapInsetsChanged = { focusMapInsets = it },
@@ -545,16 +546,10 @@ fun HomeScreen(
                 MyJourneysBottomSheet(
                     origin = myOrigin,
                     onDismiss = { phase = HomePhase.None },
-                    onSettingsClick = {
-                        phase = HomePhase.None
-                        onSettingsClick()
-                    },
-                    // 场景管理在面板上方展开，保留抽屉高度和滚动位置以便原路返回。
+                    // 在面板上方展开页面，保留抽屉高度、票夹和滚动位置。
+                    onSettingsClick = onSettingsClick,
                     onFocusTypeSettingsClick = onFocusTypeSettingsClick,
-                    onAccountClick = { isLoggedIn ->
-                        phase = HomePhase.None
-                        onAccountClick(isLoggedIn)
-                    },
+                    onAccountClick = onAccountClick,
                 )
             }
             if (overviewState != null) {

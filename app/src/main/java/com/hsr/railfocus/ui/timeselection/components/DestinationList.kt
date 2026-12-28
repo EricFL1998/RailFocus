@@ -17,6 +17,7 @@ import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,8 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -184,25 +183,8 @@ private fun DestinationSnapPicker(
                     }
                 }
             },
-            modifier = Modifier
-                .width(boxWidth)
-                .graphicsLayer {
-                    // 绘制阶段计算视差、缩放与旋转：使用 Offscreen 合成确保半透明滑动期间圆角与填充整体平滑，不出现内部矩形重影
-                    val pageOffset = if (reduceMotion) 0f else (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                    val distance = pageOffset.absoluteValue
-                    val scale = 1f - (distance * 0.08f).coerceIn(0f, 0.08f)
-                    val targetAlpha = 1f - (distance * 0.35f).coerceIn(0f, 0.35f)
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = targetAlpha
-                    translationX = pageOffset * size.width * 0.08f
-                    rotationZ = (pageOffset * 2f).coerceIn(-2f, 2f)
-                    compositingStrategy = if (targetAlpha < 0.995f) {
-                        CompositingStrategy.Offscreen
-                    } else {
-                        CompositingStrategy.Auto
-                    }
-                },
+            modifier = Modifier.width(boxWidth),
+            pageOffset = { (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction },
         )
     }
 }
@@ -251,6 +233,7 @@ fun DestinationBox(
     isSelected: Boolean,
     onClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    pageOffset: () -> Float = { 0f },
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val reduceMotion = LocalReduceMotion.current
@@ -267,7 +250,7 @@ fun DestinationBox(
         animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.62f, stiffness = 520f),
         label = "dest_corner"
     )
-    val cardShape = RailSmoothShape(animatedCorner)
+    val cardShape = RoundedCornerShape(animatedCorner)
 
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) {
@@ -293,18 +276,22 @@ fun DestinationBox(
         MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    // 使用无硬件投影的扁平 Surface + 显式圆角裁剪，避免半透明滑动时硬件阴影/双层描边透底形成直角伪影
+    // 只让 Surface 裁剪一次。选中弹动和横滑共用图层，半透明时也不会在原卡宽处切掉放大的圆角。
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier = modifier
             .semantics { selected = isSelected }
             .graphicsLayer {
-                scaleX = animatedScale
-                scaleY = animatedScale
+                val offset = if (reduceMotion) 0f else pageOffset()
+                val distance = offset.absoluteValue.coerceAtMost(1f)
+                scaleX = animatedScale * (1f - distance * 0.08f)
+                scaleY = scaleX
+                alpha = 1f - distance * 0.35f
+                translationX = offset * size.width * 0.08f
+                rotationZ = (offset * 2f).coerceIn(-2f, 2f)
             }
-            .railPress(interactionSource, cardShape, pressedScale = 0.97f)
-            .clip(cardShape),
+            .railPress(interactionSource, cardShape, pressedScale = 0.97f),
         color = containerColor,
         contentColor = contentColor,
         shadowElevation = 0.dp,

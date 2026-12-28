@@ -28,6 +28,10 @@ sealed interface Screen {
     @Serializable
     data object FocusTypeSettings : Screen
 
+    /** 从「我的」右上角进入。入口类型可恢复，按钮坐标仅在当前窗口使用。 */
+    @Serializable
+    data class MyPage(val entry: MyPageEntry) : Screen
+
     /** 从「我的」抽屉中的卡片原位展开，保留下面的面板。 */
     @Serializable
     data object MyFocusScenes : Screen
@@ -47,3 +51,6 @@ sealed interface Screen {
     @Serializable
     data object AccountSettings : Screen
 }
+
+@Serializable
+enum class MyPageEntry { SETTINGS, ACCOUNT, AUTH }

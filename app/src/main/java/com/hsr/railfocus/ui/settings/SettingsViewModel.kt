@@ -16,6 +16,8 @@ import com.hsr.railfocus.domain.repository.PermissionRepository
 import com.hsr.railfocus.domain.usecase.ExportUserDataUseCase
 import com.hsr.railfocus.domain.usecase.ImportUserDataUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.content.Context
 import com.hsr.railfocus.R
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -63,10 +66,13 @@ class SettingsViewModel @Inject constructor(
     /** 全部权限的最新状态（含可选权限）；进入设置页及请求返回后刷新 */
     val permissionStates: StateFlow<List<PermissionState>> = _permissionStates.asStateFlow()
 
+    private var permissionCheck: Job? = null
+
     /** 重新检查所有权限（普通 + 特殊权限） */
     fun refreshPermissions() {
-        viewModelScope.launch {
-            _permissionStates.value = permissionRepository.checkAllPermissions()
+        permissionCheck?.cancel()
+        permissionCheck = viewModelScope.launch {
+            _permissionStates.value = withContext(Dispatchers.IO) { permissionRepository.checkAllPermissions() }
         }
     }
 
