@@ -36,15 +36,17 @@ internal class CarriageCamera(
     private val viewWidth: Float = 424f,
     val wallZ: Float = REAR_Z - 30f,
     topInset: Float = 0f,
+    seatBackTrays: Boolean = false,
 ) {
-    // 宽屏在斜俯视时缩小水平转角，避免两端座位被上下边缘裁掉。
-    private val yaw = tilt.x * reveal * 0.34f * minOf(1f, 572f / viewWidth)
+    // 普通座间距短，斜俯视时减弱两端的透视和偏航，避免头枕遮住后一排的桌面。
+    private val maxYaw = if (seatBackTrays) 0.18f else 0.34f
+    private val yaw = tilt.x * reveal * maxYaw * minOf(1f, 572f / viewWidth)
     private val pitch = 0.066f + (0.97f + tilt.y * 0.12f) * reveal
     private val sy = sin(yaw)
     private val cy = cos(yaw)
     private val sp = sin(pitch)
     private val cp = cos(pitch)
-    private val inverseDistance = reveal / 685f
+    private val inverseDistance = reveal / (if (seatBackTrays) 2_600f else 685f)
     // 观察点在车厢长轴上的投影。即使没有偏航，俯视时画面两端的遮挡关系也相反。
     val eyeX = if (inverseDistance > 0f) center - cp * sy / inverseDistance else center
     // 三种席别共用同一个视口，浅车厢不必像 3+2 那样拉远。

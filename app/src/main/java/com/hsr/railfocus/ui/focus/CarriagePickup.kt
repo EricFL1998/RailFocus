@@ -83,7 +83,7 @@ internal fun CarriageModel.pickUpFromTable(
     item: PassengerItem,
     packed: Float,
     lower: Float,
-    tray: BusinessTrayTable?,
+    tray: SeatTrayTable?,
     body: SpiritBody,
     time: Long,
     leftNear: Boolean,

@@ -23,7 +23,7 @@ private val pullOut = tween<Float>(1_600, delayMillis = 280, easing = LinearEasi
 private const val HELD_AT_SIDE = 0.65f
 
 /** 每把椅子独立调节。先坐稳再取桌板，反向操作先收桌板再放倒椅背。 */
-internal class BusinessSeatAdjustment {
+internal class SeatAdjustment {
     private val back = Animatable(0f)
     private val table = Animatable(0f)
     private val putAway = Animatable(0f)
@@ -144,8 +144,13 @@ internal fun CarriageModel.drawTrayMount(p: CarriagePalette) {
     }
 }
 
-/** 翻开扶手盖，绕固定横销向前翻出叠板，绕纵轴放平，再沿折缝打开第二片。 */
-internal class BusinessTrayTable(
+internal fun trayPhase(value: Float, start: Float, end: Float): Float {
+    val t = ((value - start) / (end - start)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+/** 三个席别共用桌面、手臂和物品的交接时机。商务座和无前排的首排从右扶手取板。 */
+internal class SeatTrayTable(
     chair: CarriageModel,
     private val palette: CarriagePalette,
     private val progress: Float,
@@ -153,14 +158,17 @@ internal class BusinessTrayTable(
     private val body: SpiritBody? = null,
     private val packed: Float = 0f,
     private val laptop: Boolean = false,
+    seatBackPitch: Float? = null,
 ) {
     private val seat = if (leftward) chair.reversedDepth() else chair
     private val ratio = seat.depthRatio
-
-    private fun phase(start: Float, end: Float): Float {
-        val t = ((progress - start) / (end - start)).coerceIn(0f, 1f)
-        return t * t * (3f - 2f * t)
+    private val back = seatBackPitch?.let {
+        SeatBackTray(it, palette.coach == HsrCoachClass.FIRST, progress)
     }
+    val fromArmrest get() = back == null
+    val forwardLean: Float get() = back?.lean ?: 0f
+
+    private fun phase(start: Float, end: Float) = trayPhase(progress, start, end)
 
     private val reach = phase(0f, 0.14f)
     val lid = phase(0.04f, 0.15f) - phase(0.48f, 0.59f)
@@ -172,6 +180,17 @@ internal class BusinessTrayTable(
     val ready = progress >= TRAY_UNFOLDED
     val open = phase(TRAY_UNFOLDED, 0.94f)
     val rightHand = trayHand(progress, packed, laptop)
+
+    // 返程时右扶手先于乘客绘制。跨过双膝的板面应在腿之后、躯干之前绘制。
+    private val aboveLegs = leftward && body != null && progress > 0f && (back != null || swing == 1f)
+
+    fun drawAtMount() {
+        if (!aboveLegs) draw()
+    }
+
+    fun drawAboveLegs() {
+        if (aboveLegs) draw()
+    }
 
     // 每帧每席一张桌板。右扶手在近侧时，等桌面画好再放上物品，返程时扶手已经画好。
     private var contents: (() -> Unit)? = null
@@ -195,18 +214,20 @@ internal class BusinessTrayTable(
 
     fun draw() {
         // 侧面抽出时，前臂在竖起的叠板内侧。手到达上沿以后才越过板面。
-        val behind = !leftward && swing < 1f
-        val operator = body.takeUnless { rightHand == TrayHand.ACTIVITY }
-        if (!behind) drawTray()
+        val behind = fromArmrest && !leftward && swing < 1f
+        val operator = body.takeUnless { progress == 0f || rightHand == TrayHand.ACTIVITY }
+        if (back != null) back.draw(seat, palette) else if (!behind) drawTray()
         if (leftward) {
             if (operator != null) drawArm(operator)
         } else if (operator != null || contents != null) {
             // 收拾时手和物品降到腿边，近侧扶手要遮住它们，桌板和轴套始终留在外面。
-            seat.aboveRim(TraySlot.TOP, TraySlot.LID_EDGE) {
+            fun drawContents() {
                 if (operator != null && rightHand == TrayHand.LAPTOP_LID) drawArm(operator)
                 contents?.invoke()
                 if (operator != null && rightHand == TrayHand.TRAY) drawArm(operator)
             }
+            if (fromArmrest) seat.aboveRim(TraySlot.TOP, TraySlot.LID_EDGE, ::drawContents)
+            else drawContents()
         }
         if (behind) drawTray()
     }
@@ -250,6 +271,7 @@ internal class BusinessTrayTable(
     }
 
     private fun drawArm(body: SpiritBody) {
+        if (back != null && !ready) return back.drawArm(seat, body)
         // 起初握在纵轴末端以外。叠板转出时沿内侧换到折缝，始终绕开扶手前端的横销。
         val sweep = 0.5f * PI.toFloat() * swing
         val seamY = TraySlot.TOP - TRAY_HALF * ratio * sin(incline)
@@ -278,12 +300,19 @@ internal class BusinessTrayTable(
         val elbowX = -6f + (7f + 2f * free) * swing + 0.4f * stretch
         val elbowY = -28f - 7f * reach - 4f * swing + 0.4f * minOf(0f, handY + 39f)
         val elbowZ = 10f + 1.5f * reach
-        val paint = body.bodyRamp
-        seat.sleeve(-5f, -37f, 8f, elbowX, elbowY, elbowZ, 2.25f, paint[1], paint[2])
-        seat.sleeve(elbowX, elbowY, elbowZ, handX, handY, handZ, 2.1f, paint[2], paint[3])
-        seat.block(handX - 2.6f, handY - 2.3f, handX + 2.6f, handY + 2.3f,
-            handZ - 1.8f, handZ + 1.8f, paint[3], 1.3f)
+        seat.drawTrayArm(body, elbowX, elbowY, elbowZ, handX, handY, handZ)
     }
+}
+
+internal fun CarriageModel.drawTrayArm(
+    body: SpiritBody, elbowX: Float, elbowY: Float, elbowZ: Float, handX: Float, handY: Float, handZ: Float,
+    shoulderX: Float = -5f,
+) {
+    val paint = body.bodyRamp
+    sleeve(shoulderX, -37f, 8f, elbowX, elbowY, elbowZ, 2.25f, paint[1], paint[2])
+    sleeve(elbowX, elbowY, elbowZ, handX, handY, handZ, 2.1f, paint[2], paint[3])
+    block(handX - 2.6f, handY - 2.3f, handX + 2.6f, handY + 2.3f,
+        handZ - 1.8f, handZ + 1.8f, paint[3], 1.3f)
 }
 
 // 把桌面和人物的坐标对齐。电脑和纸张的底边都在人物网格的 y = 27.3。

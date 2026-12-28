@@ -34,17 +34,19 @@ internal const val WINDOW_TOP = 32f
 internal const val WINDOW_BOTTOM = 137f
 
 // 只控制实景车厢的排距。商务座还要为前伸的脚踏和后倾的外壳留出空间。
+private const val SECOND_CLASS_PITCH = 61f
+internal const val FIRST_CLASS_EXTRA_PITCH = 6f
+
 private val HsrCoachClass.seatPitch: Float
     get() = when (this) {
-        HsrCoachClass.SECOND -> 80f
-        HsrCoachClass.FIRST -> 92f
+        HsrCoachClass.SECOND -> SECOND_CLASS_PITCH
+        HsrCoachClass.FIRST -> SECOND_CLASS_PITCH + FIRST_CLASS_EXTRA_PITCH
         HsrCoachClass.BUSINESS -> 130f
     }
 
 internal val HsrCoachClass.landscapePitch: ClosedFloatingPointRange<Float>
     get() = when (this) {
-        HsrCoachClass.SECOND -> 79f..82f
-        HsrCoachClass.FIRST -> 88f..96f
+        HsrCoachClass.SECOND, HsrCoachClass.FIRST -> seatPitch..(seatPitch + 1f)
         HsrCoachClass.BUSINESS -> 126f..138f
     }
 
@@ -136,9 +138,13 @@ internal class CarriageLayout(
     // 靠墙的大箱子常驻，随后在前排两侧添箱，商务座的窗侧只有两排箱子的空间。
     val suitcases = buildList {
         add(SuitcaseSlot(0, luggageEnd - 30f, wallZ + 22f, 1f, 0.27f))
-        add(SuitcaseSlot(2, luggageEnd - 47f, wallZ + 50f, 0.86f, -0.18f, bagColors[0]))
-        add(SuitcaseSlot(9, luggageEnd - 16f, wallZ + 50f, 0.78f, 0.19f, bagColors[1]))
-        if (coach != HsrCoachClass.BUSINESS) {
+        if (coach == HsrCoachClass.BUSINESS) {
+            add(SuitcaseSlot(2, luggageEnd - 47f, wallZ + 50f, 0.86f, -0.18f, bagColors[0]))
+            add(SuitcaseSlot(9, luggageEnd - 16f, wallZ + 50f, 0.78f, 0.19f, bagColors[1]))
+        } else {
+            // 收紧排距后两只行李箱侧放，给首排扶手桌板留足展开空间。
+            add(SuitcaseSlot(2, luggageEnd - 38f, wallZ + 53f, 0.86f, -1.48f, bagColors[0]))
+            add(SuitcaseSlot(9, luggageEnd - 15f, wallZ + 53f, 0.78f, 1.46f, bagColors[1]))
             add(SuitcaseSlot(17, luggageEnd - 32f, wallZ + 80f, 0.72f, -0.12f, bagColors[3]))
         }
     }
@@ -401,7 +407,7 @@ internal fun CarriageModel.drawSeat(
     deferBackrest: Boolean = false,
     recline: Float = 0f,
     leftward: Boolean = false,
-    tray: BusinessTrayTable? = null,
+    tray: SeatTrayTable? = null,
 ) {
     val fabric = if (rear) p.rearSeat else p.seat
     val pad = if (rear) p.rearHeadrest else p.headrest
@@ -424,7 +430,7 @@ internal fun CarriageModel.drawSeat(
         top(0f) { contactShadow(-2f, 2f, 26f, 36f) }
         block(-14.6f, -12.8f, 10.6f, 0f, -13f, 13f, base, 1.8f, base, base, finish = CabinFinish.BASE)
         block(-21f, -14.4f, 13.6f, -12.8f, -20f, 20f, base, 0.7f, edge, base)
-        if (outerEdge) drawArmrest(p, -20f)
+        if (outerEdge || leftward && tray != null) drawArmrest(p, -20f, leftward = leftward, tray = tray)
         // 软包只占据靠背以下的空间。俯视时坐垫不能越过上方的靠背和头枕。
         block(-22f, SEAT_TOP, 15f, -14.4f, -PAD_HALF_WIDTH, PAD_HALF_WIDTH, fabric, 3.4f, lit, edge,
             finish = CabinFinish.CUSHION)
@@ -476,18 +482,27 @@ internal fun CarriageModel.drawArmrest(
     z: Float = 20f,
     own: Boolean = false,
     leftward: Boolean = false,
-    tray: BusinessTrayTable? = null,
+    tray: SeatTrayTable? = null,
 ) {
     val support = p.seatBase
     val cover = if (own) lerp(p.armrest, p.accent, 0.32f) else p.armrest
-    if (p.coach == HsrCoachClass.BUSINESS) {
+    val right = (z > 0f) != leftward
+    val business = p.coach == HsrCoachClass.BUSINESS
+    if (business || right && tray?.fromArmrest == true) {
         // 每把座椅都有独立的侧台，靠过道的一面也收在本座范围内。
         val side = if (z > 0f) TraySlot.CENTER else -TraySlot.CENTER
-        block(-27f, -30f, 14f, -6f, side - 3f, side + 3f, p.seatShell, 2.9f, p.headrest, p.wainscot,
-            lean = -2f, finish = CabinFinish.ENAMEL)
-        block(-26f, -30f, 14f, -27.6f, side - 3.3f, side + 3.3f, p.brass, 1f)
+        if (business) {
+            block(-27f, -30f, 14f, -6f, side - 3f, side + 3f, p.seatShell, 2.9f, p.headrest, p.wainscot,
+                lean = -2f, finish = CabinFinish.ENAMEL)
+            block(-26f, -30f, 14f, -27.6f, side - 3.3f, side + 3.3f, p.brass, 1f)
+        } else {
+            // 首排前方是行李区，收纳盒直接接在坐垫右侧，不借用相邻座位的扶手。
+            block(-15f, -27.5f, -9f, -14.4f, side - 2f, side + 2f, support, 1.1f,
+                finish = CabinFinish.BASE)
+            block(-22f, -30.4f, 13.5f, -25.7f, side - 3f, side + 3f, cover, 1.9f, cover, support)
+        }
         val pad = lerp(cover, p.headrest, 0.34f)
-        if ((z > 0f) != leftward) {
+        if (right) {
             // 桌板从收纳到完全展开都与右扶手同层。返程时两者一起移到乘客远侧。
             val start = TraySlot.START - 0.8f
             val end = TraySlot.END + 0.8f
@@ -498,7 +513,7 @@ internal fun CarriageModel.drawArmrest(
             block(start, rimY, end, -29.5f, side - 3.3f, side - 2.3f, cover, 0.45f, pad, support)
             val rightArm = if (leftward) reversedDepth() else this
             rightArm.drawTrayLid(p, cover, pad, tray?.lid ?: 0f)
-            tray?.draw()
+            tray?.drawAtMount()
             block(start, rimY, end, -29.5f, side + 2.3f, side + 3.3f, cover, 0.45f, pad, support)
             rightArm.drawTrayMount(p)
             return
@@ -512,6 +527,7 @@ internal fun CarriageModel.drawArmrest(
         }
         return
     }
+    if (right) tray?.drawAtMount()
     block(-14.4f, -25.7f, -10f, -14.4f, z - 1.5f, z + 1.5f, support, 1f, support, support, finish = CabinFinish.BASE)
     val end = if (p.coach == HsrCoachClass.FIRST) 13f else 8f
     block(-20f, -32f, end, -25.7f, z - ARM_HALF_WIDTH, z + ARM_HALF_WIDTH, cover, 2.1f,

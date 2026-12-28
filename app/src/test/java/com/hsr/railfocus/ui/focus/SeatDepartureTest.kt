@@ -11,17 +11,77 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-class BusinessDepartureTest {
+class SeatDepartureTest {
     private val start = 12_345L
 
     @Test
-    fun incomingBusinessPassengersCarryTheirDeskItemFromTheDoorToTheSeat() {
+    fun seatBackTrayStaysAnchoredAndReachesTheSameWorkSurfaceAtEveryPitch() {
+        for (coach in listOf(HsrCoachClass.SECOND, HsrCoachClass.FIRST)) {
+            val first = coach == HsrCoachClass.FIRST
+            for (pitch in listOf(coach.landscapePitch.start, coach.landscapePitch.endInclusive)) {
+                for (scale in listOf(1f, 0.91f, 0.855f, 0.91f * 0.855f)) {
+                    val frames = (0..100).map { SeatBackTray(pitch / scale, first, it / 100f) }
+                    val folded = frames.first()
+                    assertEquals(pitch, (folded.pin + 27.5f) * scale, 0.001f)
+                    assertTrue(folded.edgeY < -55f)
+                    assertEquals(0f, folded.lean)
+                    assertTrue(frames[26].lean > 0f)
+                    assertEquals(folded.edgeX, frames[28].edgeX)
+                    assertEquals(folded.edgeY, frames[28].edgeY)
+                    for ((step, frame) in frames.withIndex()) {
+                        assertEquals(folded.pin, frame.pin)
+                        assertTrue(frame.edgeX >= 8.99f && frame.edgeY <= TraySlot.PIN_Y)
+                        if (!first || step <= 54) assertEquals(0f, frame.extension)
+                        if (frame.extension > 0f) assertEquals(TraySlot.PIN_Y, frame.edgeY, 0.001f)
+                        val radius = kotlin.math.hypot(
+                            frame.edgeX + frame.extension - frame.pin, frame.edgeY - TraySlot.PIN_Y,
+                        )
+                        assertEquals(folded.pin - (if (first) 15f else 9f), radius, 0.001f)
+                        if (step in 26..69) {
+                            assertEquals(frame.gripX, frame.handX, 0.001f)
+                            assertEquals(frame.gripY, frame.handY, 0.001f)
+                        }
+                    }
+                    for (flat in frames.drop(82)) {
+                        assertEquals(0f, flat.lean)
+                        assertEquals(9f, flat.edgeX, 0.001f)
+                        assertEquals(TraySlot.PIN_Y, flat.edgeY, 0.001f)
+                        assertEquals(if (first) 6f else 0f, flat.extension, 0.001f)
+                        assertTrue(flat.pin - flat.extension >= 33.5f)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun firstClassPullsTheSameSizePanelCloserOnlyAfterLoweringIt() {
+        val second = CarriageLayout(5, HsrCoachClass.SECOND)
+        val first = CarriageLayout(5, HsrCoachClass.FIRST)
+        val gap = first.pitch - second.pitch
+        for (step in 0..100) {
+            val progress = step / 100f
+            val fixed = SeatBackTray(second.pitch, false, progress)
+            val sliding = SeatBackTray(first.pitch, true, progress)
+            assertEquals(0f, fixed.extension)
+            assertTrue(sliding.extension in 0f..gap)
+            if (step <= 28) assertEquals(fixed.edgeX + gap, sliding.edgeX, 0.001f)
+            if (step >= 69) assertEquals(fixed.edgeX, sliding.edgeX, 0.001f)
+        }
+        val beforePull = SeatBackTray(first.pitch, true, 0.54f)
+        val afterPull = SeatBackTray(first.pitch, true, 0.69f)
+        assertEquals(TraySlot.PIN_Y, beforePull.edgeY)
+        assertEquals(gap, beforePull.handX - afterPull.handX, 0.001f)
+    }
+
+    @Test
+    fun incomingPassengersCarryTheirDeskItemFromTheDoorToTheSeatInEveryClass() {
         for (coach in HsrCoachClass.entries) {
             val cabin = CarriageLayout(coach.rows, coach)
             for (activity in PassengerActivity.entries) {
                 val peer = PassengerPeer("a", activity, 3, "南京南", "上海虹桥", false, seatClass = coach.seatClass)
                 val transit = DoorTransitAnimation(peer, 1, true, start, 1_800L)
-                val carried = activity.takeIf { coach == HsrCoachClass.BUSINESS && it.item.onTable }
+                val carried = activity.takeIf { it.item.onTable }
                 assertEquals(carried, transit.carriedActivity)
                 assertEquals(SpiritPose.WALKING, transit.position(start, cabin)?.pose)
                 assertEquals(SpiritPose.SEATED, transit.position(start + transit.durationMs, cabin)?.pose)
@@ -34,7 +94,7 @@ class BusinessDepartureTest {
     fun leavingBeforePlacementKeepsTheItemAndRetractsTheTrayFromItsCurrentAngle() {
         for (activity in PassengerActivity.entries.filter { it.requiresUprightSeat }) {
             for (progress in listOf(0f, 0.2f, 0.5f, 0.8f, TRAY_UNFOLDED)) {
-                val departure = BusinessDeparture(start, activity, 0f, progress, initialPacked = 1f)
+                val departure = SeatDeparture(start, activity, 0f, progress, initialPacked = 1f)
                 assertEquals(activity, departure.carriedActivity)
                 assertEquals(progress, departure.trayAt(start))
                 if (progress > 0f) assertTrue(departure.trayAt(start + 80) < progress)
@@ -52,7 +112,7 @@ class BusinessDepartureTest {
     @Test
     fun laptopClosesBeforeBeingPickedUpAndTableFoldsOnlyOnceClear() {
         for (activity in listOf(PassengerActivity.CODE, PassengerActivity.WORK)) {
-            val departure = BusinessDeparture(start, activity, 0f, 1f)
+            val departure = SeatDeparture(start, activity, 0f, 1f)
             with(departure) {
                 assertEquals(activity, carriedActivity)
                 assertTrue(trayAt(start + 160) in TRAY_UNFOLDED..0.99f)
@@ -72,7 +132,7 @@ class BusinessDepartureTest {
         for (activity in PassengerActivity.entries) {
             val peer = PassengerPeer("a", activity, 3, "南京南", "上海虹桥", false, seatClass = coach.seatClass)
             val desk = activity.requiresUprightSeat
-            val departure = BusinessDeparture(start, activity, if (desk) 0f else 1f, if (desk) 1f else 0f)
+            val departure = SeatDeparture(start, activity, if (desk) 0f else 1f, if (desk) 1f else 0f)
             assertEquals(activity, departure.carriedActivity)
             val ready = departure.readyAtMs
             for (from in listOf(null, 5)) {
@@ -95,13 +155,13 @@ class BusinessDepartureTest {
 
     @Test
     fun interruptingAnAdjustmentPreservesTheCurrentAngleAndDoesNotCreateProps() {
-        val seat = BusinessDeparture(start, PassengerActivity.READ, 0.6f, 0f)
+        val seat = SeatDeparture(start, PassengerActivity.READ, 0.6f, 0f)
         assertEquals(0.6f, seat.reclineAt(start))
         val bookClosed = start + PassengerItem.BOOK.packMs
         assertEquals(0.6f, seat.reclineAt(bookClosed))
         assertEquals(0.3f, seat.reclineAt(bookClosed + 360), 0.001f)
         for (progress in listOf(0f, 0.15f, 0.31f, 0.63f, 0.79f, 0.9f)) {
-            val tray = BusinessDeparture(start, PassengerActivity.WORK, 0f, progress)
+            val tray = SeatDeparture(start, PassengerActivity.WORK, 0f, progress)
             assertEquals(progress >= TRAY_UNFOLDED, tray.carriedActivity != null)
             assertEquals(progress, tray.trayAt(start))
             val samples = (start..tray.readyAtMs step 16L).map { tray.trayAt(it) }
@@ -115,13 +175,13 @@ class BusinessDepartureTest {
     fun onlyVisibleItemsAreCarriedAndInterruptedPickupContinuesFromTheCurrentPose() {
         for (activity in PassengerActivity.entries) {
             val waiting = if (activity.requiresUprightSeat) 0f else 0.28f
-            assertNull(BusinessDeparture(start, activity, 0f, waiting).carriedActivity)
+            assertNull(SeatDeparture(start, activity, 0f, waiting).carriedActivity)
             val tray = if (activity.requiresUprightSeat) TRAY_UNFOLDED else 0f
-            val pickup = BusinessDeparture(start, activity, 0f, tray, initialPacked = 0.42f)
+            val pickup = SeatDeparture(start, activity, 0f, tray, initialPacked = 0.42f)
             assertEquals(activity, pickup.carriedActivity)
             assertEquals(0.42f, pickup.packedAt(start))
             assertEquals(1f, pickup.packedAt(pickup.readyAtMs))
-            val lowered = BusinessDeparture(start, activity, 0f, tray, initialPacked = 1f, initialLower = 0.6f)
+            val lowered = SeatDeparture(start, activity, 0f, tray, initialPacked = 1f, initialLower = 0.6f)
             assertEquals(0.6f, lowered.lowerAt(start))
             assertEquals(0f, lowered.lowerAt(lowered.readyAtMs))
         }
@@ -196,7 +256,7 @@ class BusinessDepartureTest {
 
     @Test
     fun aFullCoachCanPackInParallelWithinTheStopWindow() {
-        val wait = BusinessDeparture(start, PassengerActivity.CODE, 0f, 1f).readyAtMs - start
+        val wait = SeatDeparture(start, PassengerActivity.CODE, 0f, 1f).readyAtMs - start
         for (count in listOf(1, 2, 4, 12, 30)) {
             val plan = CarriageBoardingScheduler.computePlan(count, wait)
             assertTrue(wait + plan.totalWindowMs <= CarriageBoardingScheduler.MAX_TOTAL_BOARDING_MS)

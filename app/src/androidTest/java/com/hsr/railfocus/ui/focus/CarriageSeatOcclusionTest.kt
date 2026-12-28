@@ -67,6 +67,57 @@ class CarriageSeatOcclusionTest {
     }
 
     @Test
+    fun ordinaryTraysStayAttachedToTheBackAheadAndReleaseTheHandForWork() {
+        for (coach in listOf(HsrCoachClass.SECOND, HsrCoachClass.FIRST)) {
+            val colors = CarriagePalette(lightColorScheme(), coach = coach)
+            val depth = coach.seatLanes().last().depthScale
+            val body = SpiritAppearance.fromSeed(7).body
+            for (tilt in listOf(Offset.Zero, Offset(-1f, 0.8f), Offset(1f, 0.8f))) {
+                val camera = CarriageCamera(400f, tilt, viewWidth = 800f, seatBackTrays = true)
+                val pitch = coach.landscapePitch.endInclusive / camera.figureScale
+                val back = render(camera, 400f, depth) {
+                    shifted(pitch / 2f, 0f).drawBackrest(colors, rear = false)
+                }
+                for (reverse in listOf(false, true)) {
+                    fun frame(progress: Float, passenger: Boolean) = render(camera, 400f, depth) {
+                        SeatTrayTable(
+                            shifted(-pitch / 2f, 0f), colors, progress, reverse,
+                            body = if (passenger) body else null, seatBackPitch = pitch,
+                        ).draw()
+                    }
+                    for (step in 0..20) {
+                        val tray = frame(step / 20f, false)
+                        assertTrue("$coach $tilt $reverse step=$step", tray.indices.any {
+                            tray[it] ushr 24 > 128 && back[it] ushr 24 > 128
+                        })
+                    }
+                    assertFalse(frame(0.5f, false).contentEquals(frame(0.5f, true)))
+                    assertTrue(frame(1f, false).contentEquals(frame(1f, true)))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun returnTrainTrayCoversKneesWhenLookingDown() {
+        val camera = CarriageCamera(400f, Offset(0f, 1f), seatBackTrays = true)
+        val body = SpiritAppearance.fromSeed(7).body
+        for (coach in listOf(HsrCoachClass.SECOND, HsrCoachClass.FIRST)) {
+            val colors = CarriagePalette(lightColorScheme(), coach = coach)
+            fun frame(reference: Boolean) = render(camera, 400f, coach.seatLanes().last().depthScale) {
+                val tray = SeatTrayTable(
+                    this, colors, 1f, leftward = true, body = body,
+                    seatBackPitch = coach.landscapePitch.start / camera.figureScale,
+                )
+                if (!reference) tray.drawAtMount()
+                block(16f, -26f, 25f, -12f, -5f, 5f, colors.seatBase, 1f)
+                if (reference) tray.draw() else tray.drawAboveLegs()
+            }
+            assertTrue(coach.name, frame(true).contentEquals(frame(false)))
+        }
+    }
+
+    @Test
     fun businessSeatLowersTheBackAndExtendsTheFootrestTogether() {
         val view = CarriageCamera(400f, Offset.Zero)
         val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
@@ -89,7 +140,7 @@ class CarriageSeatOcclusionTest {
         val view = CarriageCamera(400f, Offset.Zero)
         val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
         fun tray(progress: Float, ready: Boolean) = render(view, 400f) {
-            val table = BusinessTrayTable(this, business, progress)
+            val table = SeatTrayTable(this, business, progress)
             assertTrue(table.ready == ready)
             table.draw()
         }
@@ -118,7 +169,7 @@ class CarriageSeatOcclusionTest {
             for (progress in listOf(0.65f, 0.75f, TRAY_UNFOLDED, 1f)) {
                 // 只画右扶手，不能依靠人物层补画板面或遮住轴套的缝隙。
                 val pixels = render(view, 400f, depth) {
-                    val tray = BusinessTrayTable(this, business, progress, leftward)
+                    val tray = SeatTrayTable(this, business, progress, leftward)
                     drawArmrest(business, z = side * 20f, leftward = leftward, tray = tray)
                 }
                 for (x in -8..32) {
@@ -139,7 +190,7 @@ class CarriageSeatOcclusionTest {
         val view = CarriageCamera(400f, Offset(0f, 1f))
         for (leftward in listOf(false, true)) {
             fun frame(person: Boolean, laptop: Boolean, packed: Float) = render(view, 400f, 1.4f) {
-                BusinessTrayTable(
+                SeatTrayTable(
                     this, business, 1f, leftward, if (person) body else null, packed, laptop,
                 ).draw()
             }
@@ -158,7 +209,7 @@ class CarriageSeatOcclusionTest {
         val view = CarriageCamera(400f, Offset.Zero)
         val depth = HsrCoachClass.BUSINESS.seatLanes().first().depthScale
         fun frame(progress: Float, withHand: Boolean) = render(view, 400f, depth) {
-            BusinessTrayTable(this, business, progress, body = if (withHand) body else null).draw()
+            SeatTrayTable(this, business, progress, body = if (withHand) body else null).draw()
         }
         // 侧视时手从靠乘客的一面提板，不能透过不透明的面板和轴套。
         for (step in 20..48 step 2) {
@@ -198,12 +249,12 @@ class CarriageSeatOcclusionTest {
         fun CarriageModel.paper() = block(12f, -36f, 31f, -34f, -9f, 1f, business.seatShell, 0.4f)
         fun CarriageModel.foreground() = block(5f, -52f, 20f, -40f, -7f, 3f, business.seatBase, 1f)
         val expected = render(view, 400f, depth) {
-            BusinessTrayTable(this, business, 1f).draw()
+            SeatTrayTable(this, business, 1f).draw()
             paper()
             foreground()
         }
         val actual = render(view, 400f, depth) {
-            val tray = BusinessTrayTable(this, business, 1f)
+            val tray = SeatTrayTable(this, business, 1f)
             tray.onTable { paper() }
             tray.inFrontOfItems { foreground() }
             tray.draw()
@@ -229,7 +280,7 @@ class CarriageSeatOcclusionTest {
         val view = CarriageCamera(400f, Offset.Zero)
         val body = SpiritAppearance.fromSeed(1).body
         fun frame(laptopBottom: Float?) = render(view, 400f) {
-            val tray = BusinessTrayTable(this, business, TRAY_UNFOLDED)
+            val tray = SeatTrayTable(this, business, TRAY_UNFOLDED)
             if (laptopBottom != null) tray.onTable {
                 shifted(-22f, laptopBottom - 27.3f).drawActivity(PassengerActivity.WORK, body, 0L, open = 0f)
             }
@@ -247,7 +298,7 @@ class CarriageSeatOcclusionTest {
         for (leftward in listOf(false, true)) {
             val side = if (leftward) -1f else 1f
             val tray = render(view, 400f) {
-                BusinessTrayTable(this, business, 0.29f, leftward).draw()
+                SeatTrayTable(this, business, 0.29f, leftward).draw()
             }
             val slot = render(view, 400f) {
                 drawArmrest(business, z = side * 20f, leftward = leftward)
@@ -274,7 +325,7 @@ class CarriageSeatOcclusionTest {
                 val pin = mount.indices.filter { mount[it] ushr 24 > 128 }
                 for (step in 4..25) {
                     val tray = render(view, 400f, depth) {
-                        BusinessTrayTable(this, business, step / 25f, leftward).draw()
+                        SeatTrayTable(this, business, step / 25f, leftward).draw()
                     }
                     assertTrue("leftward=$leftward angle=$angle step=$step", pin.any { tray[it] ushr 24 > 128 })
                 }

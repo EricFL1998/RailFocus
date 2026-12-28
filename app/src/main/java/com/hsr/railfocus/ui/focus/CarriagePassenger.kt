@@ -31,7 +31,7 @@ internal fun DrawScope.drawPassenger(
     headClockMs: Long = clockMs,
     isNight: Boolean = false,
     recline: Float = 0f,
-    tray: BusinessTrayTable? = null,
+    tray: SeatTrayTable? = null,
     packed: Float = 0f,
     carriedActivity: PassengerActivity? = null,
     lower: Float = 0f,
@@ -43,7 +43,7 @@ internal fun DrawScope.drawPassenger(
     val seated = position.pose == SpiritPose.SEATED
     val activity = carriedActivity ?: peer.activity
     val item = carriedActivity?.item
-    val needsTable = peer.seatClass == PassengerSeatClass.SPECIAL && activity.requiresUprightSeat
+    val needsTable = activity.item.onTable && (tray != null || carriedActivity != null)
     val step = if (position.pose == SpiritPose.WALKING) sin(position.walkPhase * 2f * PI.toFloat()) else 0f
     val blink = !reduceMotion && (clockMs + (seed and 15) * 310L) % (3600L + (seed and 7) * 410L) < 130L
     val breath = if (reduceMotion) 0f else 0.32f * sin((clockMs % 2400L) * PI.toFloat() / 1200f + seed % 16)
@@ -56,7 +56,11 @@ internal fun DrawScope.drawPassenger(
     val figure = model(camera, x, y, position.z, unit, position.leftward)
     val upright = model(camera, x, y + (breath - abs(step) * 0.8f) * unit, position.z, unit, position.leftward)
     val lean = if (seated) recline else 0f
-    val torso = if (lean == 0f) upright else upright.turned(10f, 25.5f, BUSINESS_RECLINE * lean)
+    val torso = when {
+        lean > 0f -> upright.turned(10f, 25.5f, BUSINESS_RECLINE * lean)
+        tray != null && tray.forwardLean > 0f -> upright.turned(12.5f, 28f, tray.forwardLean)
+        else -> upright
+    }
     val body = appearance.body
     val dark = body.extrude
     val paint = body.bodyRamp
@@ -86,6 +90,7 @@ internal fun DrawScope.drawPassenger(
             front(z + 2f) { panel(body.bootHi, knee + 3f, toe + 1f, 1.6f, 0.85f) }
         }
     }
+    tray?.drawAboveLegs()
     val holding = item?.takeIf { seated && packed > 0f }
     val deskItem = holding?.takeIf { it.onTable }
     // 返程时镜头看到乘客左侧，向车门转身时左右再交换一次。左臂、物品一起换层。

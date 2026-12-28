@@ -189,7 +189,7 @@ class CarriageSeatingTest {
                 assertTrue(slot.z - halfDepth >= cabin.wallZ)
                 assertTrue(slot.z + halfDepth <= -AISLE_HALF)
                 assertTrue(slot.x + halfWidth <= cabin.width)
-                val reach = if (coach == HsrCoachClass.BUSINESS) 42f else 30f
+                val reach = if (coach == HsrCoachClass.BUSINESS) 42f else 34f
                 assertTrue(slot.x - halfWidth > cabin.rowXFromHead(0) + reach)
             }
         }

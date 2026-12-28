@@ -6,7 +6,7 @@ import com.hsr.railfocus.domain.model.PassengerActivity
  * 离座时冻结真实椅背和桌板角度，即使上车动作尚未播放完也只沿原路收回。
  * 收拾物品、复位座椅和走向车门共用车厢时钟，停帧后不会跳过其中一步。
  */
-internal class BusinessDeparture(
+internal class SeatDeparture(
     val startMs: Long,
     activity: PassengerActivity,
     private val initialRecline: Float,

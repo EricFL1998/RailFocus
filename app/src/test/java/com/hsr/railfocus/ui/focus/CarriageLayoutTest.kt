@@ -26,8 +26,8 @@ class CarriageLayoutTest {
         for (coach in HsrCoachClass.entries) {
             val base = CarriageLayout(coach.rows, coach)
             val counts = when (coach) {
-                HsrCoachClass.SECOND -> listOf(7, 8, 9, 9)
-                HsrCoachClass.FIRST -> listOf(6, 7, 8, 8)
+                HsrCoachClass.SECOND -> listOf(9, 10, 12, 12)
+                HsrCoachClass.FIRST -> listOf(8, 9, 11, 11)
                 HsrCoachClass.BUSINESS -> listOf(4, 5, 5, 6)
             }
             for ((viewport, count) in listOf(640f, 680f, 790f, 804f).zip(counts)) {
@@ -38,7 +38,12 @@ class CarriageLayoutTest {
                 assertEquals(coach.rows, base.columnCount)
                 assertEquals(viewport + 2f * SEATS_START, scene.width, 0.001f)
                 assertTrue(scene.pitch in coach.landscapePitch)
-                assertEquals(if (count <= 5) 2 else 3, scene.windowStarts.size)
+                val windows = when (count) {
+                    in 4..5 -> 2
+                    in 6..9 -> 3
+                    else -> 4
+                }
+                assertEquals(windows, scene.windowStarts.size)
                 for ((i, x) in scene.windowStarts.withIndex()) {
                     val gap = scene.windowWidth(x)
                     assertTrue(gap >= 2 * scene.pitch - 12.001f)
@@ -72,7 +77,7 @@ class CarriageLayoutTest {
 
     @Test
     fun aLongCoachKeepsItsExistingSeatsAndCanStillPan() {
-        val cabin = CarriageLayout(12, HsrCoachClass.SECOND)
+        val cabin = CarriageLayout(13, HsrCoachClass.SECOND)
         assertSame(cabin, cabin.forLandscape(804f))
         assertSame(cabin, cabin.forLandscape(cabin.width - 2f * SEATS_START))
     }
