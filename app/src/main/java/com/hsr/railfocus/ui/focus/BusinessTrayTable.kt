@@ -4,9 +4,13 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import com.hsr.railfocus.domain.model.PassengerActivity
 import com.hsr.railfocus.ui.components.SpiritBody
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -21,21 +25,46 @@ private val pullOut = tween<Float>(1_950, delayMillis = 280, easing = LinearEasi
 internal class BusinessSeatAdjustment {
     private val back = Animatable(0f)
     private val table = Animatable(0f)
+    private val putAway = Animatable(0f)
     private var owner: String? = null
+    var currentActivity by mutableStateOf<PassengerActivity?>(null)
+        private set
     val recline get() = back.value
     val tray get() = table.value
+    val packed get() = (putAway.value / 0.65f).coerceAtMost(1f)
+    val lower get() = ((putAway.value - 0.65f) / 0.35f).coerceAtLeast(0f)
 
-    suspend fun adjust(occupant: String?, needsTable: Boolean, relax: Boolean, reduced: Boolean) {
+    suspend fun adjust(occupant: String?, activity: PassengerActivity?, relax: Boolean, reduced: Boolean) {
         val changed = occupant != owner
         owner = occupant
+        val needsTable = activity?.requiresUprightSeat == true
         val target = if (occupant != null && !needsTable && relax) 1f else 0f
+        // 原来的道具放到座位内侧以后才切换，避免道具在手上直接变成另一件。
+        val previous = currentActivity?.item
+        if (!changed && !reduced && previous != null && activity != null &&
+            previous != activity.item && previous.visibleAt(tray)
+        ) {
+            if (previous == PassengerItem.LAPTOP && tray > TRAY_UNFOLDED) {
+                table.animateTo(TRAY_UNFOLDED, tween(240, easing = LinearEasing))
+            }
+            val duration = if (previous == PassengerItem.HEADPHONES) 300 else previous.packMs.toInt() + 160
+            putAway.animateTo(1f, tween(duration, easing = LinearEasing))
+        }
+        currentActivity = activity
+        if (putAway.value > 0f) putAway.snapTo(0f)
         if (reduced) {
             back.snapTo(target)
             table.snapTo(if (needsTable) 1f else 0f)
         } else if (needsTable) {
-            back.snapTo(0f)
+            if (recline > 0f) back.animateTo(0f, tween(720))
             if (changed) table.snapTo(0f)
-            if (tray < 1f) table.animateTo(1f, pullOut)
+            if (tray > TRAY_UNFOLDED && activity.usesLaptop && previous != PassengerItem.LAPTOP) {
+                table.snapTo(TRAY_UNFOLDED)
+            }
+            if (tray < 1f) {
+                val open = if (tray >= TRAY_UNFOLDED) tween<Float>(340, easing = LinearEasing) else pullOut
+                table.animateTo(1f, open)
+            }
         } else {
             if (tray > 0f) table.animateTo(0f, tween(480, easing = LinearEasing))
             if (recline != target) back.animateTo(target, if (occupant == null) tween(720) else seatAdjustment)
@@ -218,16 +247,8 @@ internal class BusinessTrayTable(
         seat.block(handX - 2.6f, handY - 2.3f, handX + 2.6f, handY + 2.3f,
             handZ - 1.8f, handZ + 1.8f, paint[3], 1.3f)
     }
-
-    fun workspace(figure: CarriageModel): CarriageModel {
-        // 先提离桌面，移到靠身一侧，再降到腿边，避免合上的电脑从桌板中间穿过。
-        val pull = (packed / 0.72f).coerceAtMost(1f)
-        val lower = ((packed - 0.72f) / 0.28f).coerceAtLeast(0f)
-        // 电脑和纸张的底边都在人物网格的 y = 27.3。
-        val surface = SEATED_HEIGHT + TraySlot.TOP / PASSENGER_UNIT
-        return figure.shifted(
-            3.5f - 11f * pull, surface - 27.3f - 1.6f * sin(PI.toFloat() * pull) + 8f * lower,
-            (if (leftward) -6f else 6f) * pull,
-        )
-    }
 }
+
+// 把桌面和人物的坐标对齐。电脑和纸张的底边都在人物网格的 y = 27.3。
+internal const val WORKSPACE_X = 3.5f
+internal const val WORKSPACE_Y = SEATED_HEIGHT + TraySlot.TOP / PASSENGER_UNIT - 27.3f

@@ -49,6 +49,7 @@ import com.hsr.railfocus.domain.model.PassengerSyncState
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.model.TrainRoomSnapshot
 import com.hsr.railfocus.domain.model.WeatherCondition
+import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.components.SpiritBody
 import com.hsr.railfocus.ui.components.SpiritPose
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
@@ -791,6 +792,51 @@ class FocusCarriageDioramaTest {
     }
 
     @Test
+    fun packedItemsRemainVisibleThroughSeatResetAndOnTheAisle() {
+        val coach = HsrCoachClass.BUSINESS
+        val camera = CarriageCamera(64f, Offset.Zero)
+        val palette = CarriagePalette(androidx.compose.material3.lightColorScheme(), coach = coach)
+        fun frame(worker: PassengerPeer, departure: BusinessDeparture, ms: Long, carry: Boolean): IntArray {
+            val walking = ms > departure.readyAtMs
+            val image = ImageBitmap(128, 128)
+            val pose = if (walking) SpiritPose.WALKING else SpiritPose.SEATED
+            val position = CarriagePosition(64f, NEAR_Z, 1f, pose, walkPhase = 0.22f, leftward = walking)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(128f, 128f)) {
+                translate(0f, -116f) {
+                    val chair = model(camera, 64f, 0f, NEAR_Z, 1f, depthScale = 1.4f)
+                    val packed = departure.packedAt(ms)
+                    val tray = departure.trayAt(ms).takeIf { it > 0f }?.let {
+                        BusinessTrayTable(
+                            chair, palette, it, body = SpiritAppearance.fromSeed(worker.avatarSeed).body,
+                            packed = packed, laptop = worker.activity.usesLaptop,
+                        )
+                    }
+                    drawPassenger(
+                        camera, worker, position, ms, true, tray = tray, packed = packed,
+                        carriedActivity = if (carry) departure.carriedActivity else null,
+                        recline = departure.reclineAt(ms),
+                    )
+                    if (!walking) chair.drawArmrest(palette, tray = tray)
+                }
+            }
+            return IntArray(128 * 128).also { image.asAndroidBitmap().getPixels(it, 0, 128, 0, 0, 128, 128) }
+        }
+        for (activity in PassengerActivity.entries) {
+            val worker = peers.first().copy(activity = activity, seatClass = coach.seatClass)
+            val desk = activity.requiresUprightSeat
+            val departure = BusinessDeparture(0L, activity, if (desk) 0f else 1f, if (desk) 1f else 0f)
+            val packedAt = activity.item.packMs + if (activity.usesLaptop) 340L else 0L
+            // 收好物品、收板或坐直、扶手复位、走到过道时都应有可见面积。
+            for (ms in listOf(packedAt, packedAt + 480, departure.readyAtMs - 90, departure.readyAtMs + 300)) {
+                val withItem = frame(worker, departure, ms, carry = true)
+                val without = frame(worker, departure, ms, carry = false)
+                val visible = withItem.indices.count { withItem[it] != without[it] }
+                assertTrue("$activity visible at only $visible pixels at $ms ms", visible > 20)
+            }
+        }
+    }
+
+    @Test
     fun businessReaderChangesPostureWhileRunningAndSitsUpToUseTheLaptop() {
         compose.mainClock.autoAdvance = false
         val coach = HsrCoachClass.BUSINESS
@@ -835,15 +881,20 @@ class FocusCarriageDioramaTest {
         compose.runOnIdle { room.value = PassengerSyncState.Active(snapshot(listOf(coder))) }
         compose.mainClock.advanceTimeBy(64L)
         val laptop = compose.onNodeWithText(coder.activity.bubblePhrase)
+        // 先合上手里的书，再坐直，最后展开电脑桌。
+        assertEquals(reclined, laptop.fetchSemanticsNode().boundsInRoot.center.x, 1f)
+        compose.mainClock.advanceTimeBy(1_600L)
         assertEquals(upright, laptop.fetchSemanticsNode().boundsInRoot.center.x, 1f)
         compose.runOnIdle { motion.advance(120_000L) }
-        compose.mainClock.advanceTimeBy(2_000L)
+        compose.mainClock.advanceTimeBy(2_400L)
         assertEquals(upright, laptop.fetchSemanticsNode().boundsInRoot.center.x, 1f)
         assertTrue(motion.reclining.isEmpty())
 
-        // 重新阅读时先收回桌板，再允许人物和椅背后仰。
+        // 重新阅读时，先合盖拿走电脑、收回桌板，再允许人物和椅背后仰。
         compose.runOnIdle { room.value = PassengerSyncState.Active(snapshot(listOf(peer))) }
         compose.mainClock.advanceTimeBy(320L)
+        assertEquals(upright, headX(), 1f)
+        compose.mainClock.advanceTimeBy(960L)
         assertEquals(upright, headX(), 1f)
         compose.mainClock.advanceTimeBy(2_100L)
         assertEquals(reclined, headX(), 1f)

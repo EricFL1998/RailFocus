@@ -7,9 +7,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
 import com.hsr.railfocus.domain.model.PassengerActivity
 import com.hsr.railfocus.ui.components.SpiritBody
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 internal fun Long.phase(periodMs: Int): Float = (this % periodMs) / periodMs.toFloat()
@@ -47,6 +49,7 @@ internal fun CarriageModel.drawActivity(
     time: Long,
     light: Float = 0f,
     open: Float = 1f,
+    raisedGrip: Boolean = false,
 ) {
     when (activity) {
         PassengerActivity.CODE, PassengerActivity.WORK -> drawLaptop(body, time, light, open)
@@ -54,7 +57,7 @@ internal fun CarriageModel.drawActivity(
         PassengerActivity.LEARN, PassengerActivity.WRITE, PassengerActivity.OTHER -> drawNotebook(body, time)
         PassengerActivity.RESEARCH -> drawMagnifier(body, time)
         PassengerActivity.VIDEO -> drawPlayer(body, time, light)
-        PassengerActivity.GAME -> drawHandheld(body, time, light)
+        PassengerActivity.GAME -> drawHandheld(body, time, light, raisedGrip)
         PassengerActivity.MUSIC -> front(8f) { drawMusicNote(time) }
     }
 }
@@ -68,7 +71,117 @@ private fun CarriageModel.hand(body: SpiritBody, x: Float, y: Float) {
 
 internal fun laptopLidAngle(open: Float) = 0.17f - 1.74f * (1f - open)
 
+private const val LAPTOP_X = 20.8f
+private const val LAPTOP_Y = 26.2f
+
+/** 合盖的机身沿长边转竖，屏幕背面的标记随外壳转动。 */
+private fun CarriageModel.drawClosedLaptop(upright: Float) {
+    with(hinged(0f, 0f, -0.5f * PI.toFloat() * upright)) {
+        val edge = Color(0xFF425570)
+        val silver = Color(0xFFA3B6C9)
+        block(-4.8f, 0f, 4.8f, 1.1f, -5.8f, 5.8f, silver, 0.36f, edge)
+        block(-4.7f, -1.1f, 4.8f, 0.1f, -5.8f, 5.8f, Color(0xFF8597AB), 0.36f, silver)
+        front(5.8f) { panel(edge, -4.4f, -0.08f, 8.9f, 0.26f) }
+        top(-1.1f) {
+            panel(edge, -1.5f, -1.2f, 3f, 2.4f, 0.6f)
+            panel(cyan, -0.9f, -0.35f, 1.8f, 0.7f, 0.28f)
+            panel(Color(0xFFEAF1F8), -3.9f, -5.3f, 7.8f, 0.35f, 0.15f)
+        }
+    }
+}
+
+private const val PAD_X = 21.4f
+private const val PAD_Y = 26.15f
+private const val HALF_PI = (PI / 2).toFloat()
+private const val GAME_GRIP_Y = 21.9f
+
+/** 同一件物品从桌面或手中转到身侧，走路时继续使用同一模型。 */
+internal fun CarriageModel.drawPackedItem(item: PassengerItem, turn: Float = 1f) {
+    when (item) {
+        PassengerItem.LAPTOP -> drawClosedLaptop(turn)
+        PassengerItem.NOTEBOOK, PassengerItem.DOCUMENTS -> {
+            val pad = hinged(0f, 0f, -HALF_PI * turn).shifted(-PAD_X, -PAD_Y)
+            if (item == PassengerItem.DOCUMENTS) pad.drawMagnifier(null, 0L, 1f)
+            else pad.drawNotebook(null, 0L, 1f)
+        }
+        PassengerItem.BOOK -> book(1f)
+        PassengerItem.PLAYER -> player(0L, 0f, 1f)
+        PassengerItem.HANDHELD -> handheld(0L, 0f, 0f)
+        PassengerItem.HEADPHONES -> Unit // 耳机一直戴在头上
+    }
+}
+
+internal fun CarriageModel.pickUpFromTable(
+    item: PassengerItem,
+    packed: Float,
+    lower: Float,
+    tray: BusinessTrayTable?,
+    body: SpiritBody,
+    time: Long,
+) {
+    // 先把笔别在本子上，或把放大镜平放到资料上。电脑已在上一阶段合盖。
+    val laptop = item == PassengerItem.LAPTOP
+    val prepare = if (laptop) 0f else 0.35f
+    if (packed < prepare && tray != null) {
+        val surface = shifted(WORKSPACE_X, WORKSPACE_Y)
+        tray.onTable {
+            if (item == PassengerItem.DOCUMENTS) surface.drawMagnifier(body, time, packed / prepare)
+            else surface.drawNotebook(body, time, packed / prepare)
+        }
+        return
+    }
+    // 先水平移过桌沿再转竖，底边不会扫过桌板。
+    val lift = ((packed - prepare) / (1f - prepare)).coerceAtLeast(0f)
+    val pull = (lift / 0.66f).coerceAtMost(1f)
+    val turn = ((lift - 0.5f) * 2f).coerceAtLeast(0f)
+    val startX = WORKSPACE_X + if (laptop) LAPTOP_X else PAD_X
+    val startY = WORKSPACE_Y + if (laptop) LAPTOP_Y else PAD_Y
+    val held = shifted(
+        startX + (12f - startX) * pull,
+        startY - 2.3f * sin(PI.toFloat() * lift) + 12f * lower,
+        7.6f * lift,
+    )
+    if (tray != null && lift < 0.56f) tray.onTable { held.drawPackedItem(item, turn) }
+    else held.drawPackedItem(item, turn)
+}
+
+/** 手持物品先合拢或熄屏，手腕回正。靠背升起时仍以乘客的上身为基准。 */
+internal fun CarriageModel.tuckAgainstBody(
+    item: PassengerItem,
+    packed: Float,
+    lower: Float,
+    lean: Float,
+    body: SpiritBody,
+    time: Long,
+) {
+    val close = (packed / 0.55f).coerceAtMost(1f)
+    val pull = ((packed - 0.18f) / 0.82f).coerceAtLeast(0f)
+    val reach = 1f - pull
+    val hands = turned(15f, 26f, 0.42f * lean * reach)
+    val x = 12.5f - 11f * lean * lower
+    val y = 20.7f + 13f * lower - 1.3f * sin(PI.toFloat() * pull)
+    fun center(startX: Float, startY: Float) = hands.shifted(
+        x + (startX - x) * reach, y + (startY - y) * reach, 7.6f * pull,
+    )
+    when (item) {
+        PassengerItem.BOOK -> center(19.15f, 21.4f)
+            .turned(-0.15f, 4.6f, 0.855f * reach).book(close)
+        PassengerItem.PLAYER -> center(20.55f, 22.2f).player(time, 0f, pull)
+        PassengerItem.HANDHELD -> center(21.2f, GAME_GRIP_Y + 0.42f * time.wave(530))
+            .handheld(time, 0f, 1f - close)
+        else -> return
+    }
+    val game = item == PassengerItem.HANDHELD
+    val gripX = if (game) 17.3f else 19.2f
+    val gripY = if (game) GAME_GRIP_Y + 0.5f else 25.3f
+    hands.hand(body, gripX * reach + (x + 2f) * pull, gripY * reach + (y + 1.4f) * pull)
+}
+
 private fun CarriageModel.drawLaptop(body: SpiritBody, time: Long, light: Float, open: Float) {
+    if (open == 0f) {
+        shifted(LAPTOP_X, LAPTOP_Y).drawClosedLaptop(0f)
+        return
+    }
     block(16f, 26f, 25.6f, 27.3f, -5.8f, 5.8f, Color(0xFFA3B6C9), 0.4f, Color(0xFFEAF1F8))
     top(26f) { panel(Color(0xFF627892), 18.7f, -5.3f, 4.3f, 10.6f, 0.45f) }
     with(turned(24.5f, 26f, laptopLidAngle(open))) {
@@ -91,81 +204,117 @@ private fun CarriageModel.drawLaptop(body: SpiritBody, time: Long, light: Float,
 private fun CarriageModel.drawBook(body: SpiritBody, time: Long) {
     val turn = ((time.phase(4300) - 0.80f) * 5f).coerceIn(0f, 1f)
     val lift = sin(PI.toFloat() * turn)
-    with(turned(19f, 26f, 0.855f - lift * 0.087f)) {
-        val cover = Color(0xFFD8694B)
-        block(19.5f, 16.4f, 20.9f, 26.4f, -6.5f, 6.5f, cover, 0.4f)
-        block(17.4f, 16.8f, 19.8f, 26f, -6.1f, 6.1f, Color(0xFFFFD9AA), 0.3f, paper)
-        inside(17.4f) {
-            panel(paper, -6f, 16.9f, 12f, 9f)
-            panel(Color(0xFFD6C4A2), -0.25f, 16.9f, 0.5f, 9f)
-        }
-        turned(17.4f, 25.6f, -0.42f * lift).block(16.9f, 17f, 17.6f, 25.9f, 0f, 6.2f, paper, 0.2f)
-        block(18f, 18.6f, 20.9f, 26.4f, 6.1f, 6.8f, cover, 0.25f)
-        front(6.8f) { panel(Color(0xFFFFD395), 18.6f, 19.4f, 1.65f, 0.65f) }
-    }
+    shifted(19.15f, 21.4f).turned(-0.15f, 4.6f, 0.855f - lift * 0.087f).book(0f, lift)
     hand(body, 19.2f, 25.3f - 0.6f * lift)
+}
+
+private fun CarriageModel.book(closed: Float, page: Float = 0f) {
+    // 两半书页共用书脊，合上后封面朝外。原点始终在整本书的中心。
+    val cover = Color(0xFFD8694B)
+    val edge = Color(0xFFFFD9AA)
+    val angle = 1.28f * (1f - closed)
+    val spine = 3.25f * cos(angle)
+    for (side in -1..1 step 2) {
+        val half = shifted(spine, 0f, side * 0.85f * cos(angle)).turned(0f, 0f, 0f, side * angle)
+        val z = side * 0.63f
+        half.block(-6.25f, -4.6f, 0f, 4.7f, -0.64f, 0.64f, edge, 0.25f, paper)
+        half.block(-6.55f, -5f, 0.2f, 5f, z - 0.28f, z + 0.28f, cover, 0.25f)
+        if (side > 0) {
+            half.block(-6.6f, -4.9f, -6.1f, 4.9f, -0.5f, 0.85f, cover, 0.2f)
+            half.front(0.92f) {
+                panel(Color(0xFFFFD395), -5.6f, -3.6f, 4.3f, 1f, 0.2f)
+                panel(edge, -5.6f, -2.1f, 2.6f, 0.35f)
+            }
+        }
+    }
+    if (page > 0f) {
+        turned(-1.1f, 4.2f, -0.42f * page).block(-1.2f, -4.4f, -0.6f, 4.4f, 0f, 6.2f, paper, 0.2f)
+    }
 }
 
 private fun CarriageModel.pad(color: Color) {
     block(16f, 26.1f, 26.8f, 27.3f, -5f, 5f, color, 0.4f)
     block(16.4f, 25f, 26.4f, 26.4f, -4.7f, 4.7f, paper, 0.35f)
+    top(25f) {
+        panel(color, 16.4f, -4.7f, 0.9f, 9.4f, 0.2f)
+        for (i in 0..2) panel(Color(0xFFC6CFDA), 18.3f, -1.6f + 1.6f * i, 6.5f - i, 0.28f)
+    }
 }
 
-private fun CarriageModel.drawNotebook(body: SpiritBody, time: Long) {
+private fun CarriageModel.drawNotebook(body: SpiritBody?, time: Long, stow: Float = 0f) {
     pad(Color(0xFFAF6254))
     val t = time.phase(2260)
     val stroke = if (t < 0.8f) time.wave(270) else -1f
-    val x = 20f + if (t < 0.8f) 4.5f * t else 18f * (1f - t)
-    val y = 25f + stroke * 0.44f
-    turned(x, y, 0.42f + stroke * 0.1f).block(x - 0.65f, y - 6.7f, x + 0.65f, y, 2.3f, 3.6f, Color(0xFFFAB236), 0.4f)
-    hand(body, x + 0.4f, y - 2f)
+    val writingX = 20f + if (t < 0.8f) 4.5f * t else 18f * (1f - t)
+    val x = writingX + (17.8f - writingX) * stow
+    val y = 25f + stroke * 0.44f * (1f - stow) - 0.65f * stow
+    val angle = (0.42f + stroke * 0.1f) * (1f - stow) + HALF_PI * stow
+    val pencil = shifted(0f, 0f, -6.15f * stow).turned(x, y, angle)
+    pencil.block(x - 0.65f, y - 6.7f, x + 0.65f, y, 2.3f, 3.6f, Color(0xFFFAB236), 0.4f)
+    pencil.block(x - 0.65f, y - 6.7f, x + 0.65f, y - 5.8f, 2.3f, 3.6f, Color(0xFFDF6553), 0.3f)
+    if (body != null) hand(body, x + 0.4f + stow * 1.6f, y - 2f * (1f - stow))
 }
 
-private fun CarriageModel.drawMagnifier(body: SpiritBody, time: Long) {
+private fun CarriageModel.drawMagnifier(body: SpiritBody?, time: Long, stow: Float = 0f) {
     pad(Color(0xFF519992))
-    val lens = Offset(24.1f + 1.65f * time.wave(3100), 20.8f + 0.7f * time.wave(1550))
-    val grip = Offset(lens.x - 4.8f, 24.7f)
-    front(4.5f) {
-        drawLine(ink, grip, lens, 1.6f, StrokeCap.Round)
+    val x = 18.1f + (1.2f + 1.65f * time.wave(3100)) * (1f - stow)
+    val y = 24.7f - 0.3f * stow
+    val lens = Offset(4.8f, -3.9f + 0.7f * time.wave(1550) * (1f - stow))
+    val tool = shifted(x, y, 4.5f - 2.15f * stow).hinged(0f, 0f, HALF_PI * stow)
+    tool.front(0f) {
+        drawLine(ink, Offset.Zero, lens, 1.6f, StrokeCap.Round)
         drawCircle(ink, 3.15f, lens)
     }
-    front(5.3f) {
+    tool.front(0.8f) {
         drawCircle(Color(0xFFA9E8EA), 2.8f, lens)
         drawCircle(Color(0xFF38566C), 2.8f, lens, style = Stroke(0.85f))
         drawCircle(Color.White, 0.8f, lens - Offset(0.9f, 0.8f))
     }
-    hand(body, grip.x, grip.y)
+    if (body != null) hand(body, x, y)
 }
 
 private fun CarriageModel.drawPlayer(body: SpiritBody, time: Long, light: Float) {
-    val wrist = time.wave(3900)
-    val grip = Offset(20.1f, 25.3f + 0.4f * wrist)
-    with(turned(grip.x, grip.y, 0.56f + 0.07f * wrist)) {
-        val glow = cyan.copy(alpha = time.videoBrightness())
-        block(19.5f, 17.6f, 21.6f, 26.8f, -3.6f, 4.6f, Color(0xFF627892), 0.6f, ink, ink)
-        inside(19.5f) {
-            panel(Color(0xFF447DA2), -3.1f, 18.2f, 7.2f, 7.9f, 0.6f)
-            panel(glow, -3f, 23.3f + wrist, 7f, 1.5f, 0.4f)
-        }
-        front(4.6f) {
-            screenGlow(19.7f, 21.85f, light)
-            panel(glow, 19.35f, 18.2f, 0.7f, 7.3f, 0.3f)
-        }
-    }
-    hand(body, grip.x, grip.y)
+    shifted(20.55f, 22.2f).player(time, light, 0f)
+    hand(body, 20.1f, 25.3f + 0.4f * time.wave(3900))
 }
 
-private fun CarriageModel.drawHandheld(body: SpiritBody, time: Long, light: Float) {
-    val y = 22.1f + 0.42f * time.wave(530)
-    block(16.7f, y, 25.7f, y + 5f, -4.4f, 4.4f, ink, 0.7f)
-    front(4.4f) {
-        panel(Color(0xFF366883), 18.3f, y + 0.6f, 5.8f, 3.8f)
-        screenGlow(21.2f, y + 2.5f, light)
-        panel(Color(0xFFFFD47A), 20.4f, y + 2.7f - time.wave(1050).coerceAtLeast(0f) * 1.7f, 1.4f, 1.4f)
-        panel(cyan, 16.7f, y + 0.2f, 1.5f, 4.6f, 0.6f)
-        panel(Color(0xFFFE7768), 24.3f, y + 0.2f, 1.6f, 4.6f, 0.6f)
+private fun CarriageModel.player(time: Long, light: Float, turn: Float) {
+    val wrist = time.wave(3900)
+    val awake = (1f - 2.4f * turn).coerceAtLeast(0f)
+    val roll = (0.56f + 0.07f * wrist) * (1f - turn)
+    with(turned(-0.45f, 3.1f + 0.4f * wrist, roll).turned(0f, 0f, 0f, HALF_PI * turn)) {
+        val glow = cyan.copy(alpha = time.videoBrightness() * awake)
+        block(-1.05f, -4.6f, 1.05f, 4.6f, -3.6f, 4.6f, Color(0xFF627892), 0.6f, ink, ink)
+        inside(-1.05f) {
+            panel(Color(0xFFAFC4D4), -3.6f, -4.6f, 8.2f, 9.2f, 0.75f)
+            panel(lerp(ink, Color(0xFF447DA2), awake), -2.95f, -3.9f, 6.9f, 7.8f, 0.6f)
+            panel(Color(0xFF657E98), -2.2f, -3.2f, 3.4f, 0.4f, 0.2f)
+            panel(glow, -3f, 1.1f + wrist, 7f, 1.5f, 0.4f)
+            panel(Color(0xFFCCD7E3), -0.7f, 3.2f, 2.4f, 0.35f)
+        }
+        front(4.6f) {
+            screenGlow(-0.85f, -0.35f, light)
+            panel(glow, -1.2f, -4f, 0.7f, 7.3f, 0.3f)
+        }
     }
-    hand(body, 17.3f, 25.1f + 0.85f * time.wave(420))
+}
+
+private fun CarriageModel.drawHandheld(body: SpiritBody, time: Long, light: Float, raisedGrip: Boolean) {
+    // 商务座扶手更高，手腕抬到扶手上方，屏幕和两侧握把都要露出来。
+    val y = if (raisedGrip) GAME_GRIP_Y else 24.6f
+    shifted(21.2f, y + 0.42f * time.wave(530)).handheld(time, light, 1f)
+    hand(body, 17.3f, y + 0.5f + 0.85f * time.wave(420))
+}
+
+private fun CarriageModel.handheld(time: Long, light: Float, awake: Float) {
+    block(-4.5f, -2.5f, 4.5f, 2.5f, -1.45f, 1.45f, ink, 0.7f)
+    front(1.45f) {
+        panel(lerp(Color(0xFF121C2A), Color(0xFF366883), awake), -2.9f, -1.9f, 5.8f, 3.8f)
+        screenGlow(0f, 0f, light)
+        panel(Color(0xFFFFD47A).copy(alpha = awake), -0.8f, 0.2f - time.wave(1050).coerceAtLeast(0f) * 1.7f, 1.4f, 1.4f)
+        panel(cyan, -4.5f, -2.3f, 1.5f, 4.6f, 0.6f)
+        panel(Color(0xFFFE7768), 3.1f, -2.3f, 1.6f, 4.6f, 0.6f)
+    }
 }
 
 private fun DrawScope.drawMusicNote(time: Long) {

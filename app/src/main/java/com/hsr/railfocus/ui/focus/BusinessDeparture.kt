@@ -11,14 +11,13 @@ internal class BusinessDeparture(
     activity: PassengerActivity,
     private val initialRecline: Float,
     private val initialTray: Float,
+    private val initialPacked: Float = 0f,
+    private val initialLower: Float = 0f,
 ) {
-    private val usingTable = activity.requiresUprightSeat && initialTray >= TRAY_UNFOLDED
-    private val closeMs = if (usingTable && activity.usesLaptop) 340L else 0L
-    private val packMs = when {
-        usingTable -> 400L
-        activity.requiresUprightSeat || initialTray > 0f -> 0L
-        else -> 360L
-    }
+    // 只带走已经拿出来的物品。换活动时恰逢到站，就从当前手势接着收。
+    val carriedActivity = activity.takeIf { it.item.visibleAt(initialTray) }
+    private val closeMs = if (carriedActivity?.usesLaptop == true && initialTray > TRAY_UNFOLDED) 340L else 0L
+    private val packMs = carriedActivity?.item?.packMs ?: 0L
     private val itemsAwayMs = startMs + closeMs + packMs
     private val foldedFrom = minOf(initialTray, TRAY_UNFOLDED)
     private val tableMs = (1_600L * foldedFrom).toLong()
@@ -27,7 +26,11 @@ internal class BusinessDeparture(
     // 等扶手盖、靠背和脚托停稳后再迈步。
     val readyAtMs = itemsAwayMs + maxOf(tableMs, backMs) + 160L
 
-    fun packedAt(now: Long) = smooth(progress(now - startMs - closeMs, packMs))
+    private fun pickup(now: Long) = smooth(progress(now - startMs - closeMs, packMs))
+
+    fun packedAt(now: Long) = initialPacked + (1f - initialPacked) * pickup(now)
+
+    fun lowerAt(now: Long) = initialLower * (1f - pickup(now))
 
     fun reclineAt(now: Long) = initialRecline * (1f - smooth(progress(now - itemsAwayMs, backMs)))
 

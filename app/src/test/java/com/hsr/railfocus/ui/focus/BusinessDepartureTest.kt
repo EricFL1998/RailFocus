@@ -16,6 +16,7 @@ class BusinessDepartureTest {
         for (activity in listOf(PassengerActivity.CODE, PassengerActivity.WORK)) {
             val departure = BusinessDeparture(start, activity, 0f, 1f)
             with(departure) {
+                assertEquals(activity, carriedActivity)
                 assertTrue(trayAt(start + 160) in TRAY_UNFOLDED..0.99f)
                 assertEquals(0f, packedAt(start + 160))
                 assertEquals(TRAY_UNFOLDED, trayAt(start + 530), 0.0001f)
@@ -34,6 +35,7 @@ class BusinessDepartureTest {
             val peer = PassengerPeer("a", activity, 3, "南京南", "上海虹桥", false, seatClass = coach.seatClass)
             val desk = activity.requiresUprightSeat
             val departure = BusinessDeparture(start, activity, if (desk) 0f else 1f, if (desk) 1f else 0f)
+            assertEquals(activity, departure.carriedActivity)
             val ready = departure.readyAtMs
             for (from in listOf(null, 5)) {
                 val transit = DoorTransitAnimation(peer, 1, false, ready, 1_300L, from, departure)
@@ -57,14 +59,33 @@ class BusinessDepartureTest {
     fun interruptingAnAdjustmentPreservesTheCurrentAngleAndDoesNotCreateProps() {
         val seat = BusinessDeparture(start, PassengerActivity.READ, 0.6f, 0f)
         assertEquals(0.6f, seat.reclineAt(start))
-        assertTrue(seat.reclineAt(start + 720) in 0.1f..0.5f)
+        val bookClosed = start + PassengerItem.BOOK.packMs
+        assertEquals(0.6f, seat.reclineAt(bookClosed))
+        assertEquals(0.3f, seat.reclineAt(bookClosed + 360), 0.001f)
         for (progress in listOf(0f, 0.15f, 0.31f, 0.63f, 0.79f, 0.9f)) {
             val tray = BusinessDeparture(start, PassengerActivity.WORK, 0f, progress)
+            assertEquals(progress >= TRAY_UNFOLDED, tray.carriedActivity != null)
             assertEquals(progress, tray.trayAt(start))
             val samples = (start..tray.readyAtMs step 16L).map { tray.trayAt(it) }
             assertTrue(samples.zipWithNext().all { (a, b) -> a >= b })
             assertEquals(0f, samples.last())
             if (progress < TRAY_UNFOLDED) assertEquals(1f, tray.packedAt(start))
+        }
+    }
+
+    @Test
+    fun onlyVisibleItemsAreCarriedAndInterruptedPickupContinuesFromTheCurrentPose() {
+        for (activity in PassengerActivity.entries) {
+            val waiting = if (activity.requiresUprightSeat) 0f else 0.28f
+            assertNull(BusinessDeparture(start, activity, 0f, waiting).carriedActivity)
+            val tray = if (activity.requiresUprightSeat) TRAY_UNFOLDED else 0f
+            val pickup = BusinessDeparture(start, activity, 0f, tray, initialPacked = 0.42f)
+            assertEquals(activity, pickup.carriedActivity)
+            assertEquals(0.42f, pickup.packedAt(start))
+            assertEquals(1f, pickup.packedAt(pickup.readyAtMs))
+            val lowered = BusinessDeparture(start, activity, 0f, tray, initialPacked = 1f, initialLower = 0.6f)
+            assertEquals(0.6f, lowered.lowerAt(start))
+            assertEquals(0f, lowered.lowerAt(lowered.readyAtMs))
         }
     }
 

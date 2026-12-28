@@ -18,17 +18,35 @@ internal val HsrCoachClass.seatClass: PassengerSeatClass
         HsrCoachClass.BUSINESS -> PassengerSeatClass.SPECIAL
     }
 
-internal val PassengerActivity.usesLaptop: Boolean
-    get() = this == PassengerActivity.CODE || this == PassengerActivity.WORK
+// 以道具区分动作，同一种道具切换用途时不用重新收放。
+internal enum class PassengerItem(val onTable: Boolean, val packMs: Long) {
+    LAPTOP(true, 560),
+    NOTEBOOK(true, 820),
+    DOCUMENTS(true, 820),
+    BOOK(false, 560),
+    PLAYER(false, 520),
+    HANDHELD(false, 520),
+    HEADPHONES(false, 360);
 
-// 对应 drawActivity 的道具。电脑、纸笔和放大镜下的资料需要平放，默认专注也使用纸笔。
-internal val PassengerActivity.requiresUprightSeat: Boolean
+    fun visibleAt(tray: Float) = if (onTable) tray >= TRAY_UNFOLDED else tray == 0f
+}
+
+internal val PassengerActivity.item: PassengerItem
     get() = when (this) {
-        PassengerActivity.CODE, PassengerActivity.WORK,
-        PassengerActivity.LEARN, PassengerActivity.WRITE, PassengerActivity.OTHER,
-        PassengerActivity.RESEARCH -> true
-        PassengerActivity.READ, PassengerActivity.MUSIC, PassengerActivity.VIDEO, PassengerActivity.GAME -> false
+        PassengerActivity.CODE, PassengerActivity.WORK -> PassengerItem.LAPTOP
+        PassengerActivity.LEARN, PassengerActivity.WRITE, PassengerActivity.OTHER -> PassengerItem.NOTEBOOK
+        PassengerActivity.RESEARCH -> PassengerItem.DOCUMENTS
+        PassengerActivity.READ -> PassengerItem.BOOK
+        PassengerActivity.VIDEO -> PassengerItem.PLAYER
+        PassengerActivity.GAME -> PassengerItem.HANDHELD
+        PassengerActivity.MUSIC -> PassengerItem.HEADPHONES
     }
+
+internal val PassengerActivity.usesLaptop: Boolean
+    get() = item == PassengerItem.LAPTOP
+
+internal val PassengerActivity.requiresUprightSeat: Boolean
+    get() = item.onTable
 
 /** 按乘客活动选择初始姿势，和画布上的座位下标、行驶方向及名单顺序无关。 */
 internal fun HsrCoachClass.recliningPassengers(peers: List<PassengerPeer>): Set<String> {

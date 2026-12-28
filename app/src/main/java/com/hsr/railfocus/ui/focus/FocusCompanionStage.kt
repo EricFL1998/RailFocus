@@ -64,6 +64,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.hsr.railfocus.R
+import com.hsr.railfocus.domain.model.PassengerActivity
 import com.hsr.railfocus.domain.model.PassengerDeltaEvent
 import com.hsr.railfocus.domain.model.PassengerPeer
 import com.hsr.railfocus.domain.model.PassengerSyncState
@@ -288,7 +289,10 @@ internal fun FocusCarriageDiorama(
         if (leaving.isEmpty() && arriving.isEmpty()) return@LaunchedEffect
         fun prepare(peer: PassengerPeer): BusinessDeparture? {
             val chair = businessSeats[before[peer.sessionId]] ?: return null
-            return BusinessDeparture(clockMs, peer.activity, chair.recline, chair.tray)
+            return BusinessDeparture(
+                clockMs, chair.currentActivity ?: peer.activity, chair.recline, chair.tray,
+                chair.packed, chair.lower,
+            )
         }
         // 同站下车的人同时开始收拾，留足走道错峰时间。补位和新上车的人要等原座腾空。
         val departures = leaving.associateWith { prepare(it) }
@@ -502,10 +506,10 @@ internal fun FocusCarriageDiorama(
                     val leaving = slot.index in preparing
                     val needsTable = peer?.activity?.requiresUprightSeat == true
                     val relax = peer != null && !needsTable && peer.sessionId in reclining
-                    LaunchedEffect(adjustment, peer?.sessionId, needsTable, relax, leaving, reduceMotion) {
+                    LaunchedEffect(adjustment, peer?.sessionId, peer?.activity, relax, leaving, reduceMotion) {
                         // 下车时由离座时间线接管，原椅复位，下一位乘客不继承之前的姿势。
-                        if (leaving) adjustment.adjust(null, false, false, reduced = true)
-                        else adjustment.adjust(peer?.sessionId, needsTable, relax, reduceMotion)
+                        if (leaving) adjustment.adjust(null, null, false, reduced = true)
+                        else adjustment.adjust(peer?.sessionId, peer?.activity, relax, reduceMotion)
                     }
                     adjustment
                 }
@@ -582,8 +586,8 @@ internal fun FocusCarriageDiorama(
                     while (left <= right) {
                         val mid = (rowSeats[left].first.x + rowSeats[right].first.x) * 0.5f
                         val (slot, peer) = rowSeats[if (view.eyeX >= mid) left++ else right--]
-                        val adjustment = adjustments.getOrNull(slot.index)
                         val departure = preparing[slot.index]?.departure
+                        val adjustment = if (departure == null) adjustments.getOrNull(slot.index) else null
                         val recline = reclineOf(slot.index)
                         val focus = primary[slot.column]?.first
                         // 商务座各自调节椅背。侧视时把主乘客和椅子一起放在近侧，抬高视角再回到票面位置。
@@ -619,12 +623,13 @@ internal fun FocusCarriageDiorama(
                         val center = if (fading) view.point(slot.x, -38f * scale, position.z) else null
                         if (center != null) beginChairLayer(center, fade)
                         val extension = departure?.trayAt(now) ?: adjustment?.tray ?: 0f
-                        val packed = departure?.packedAt(now) ?: 0f
+                        val packed = departure?.packedAt(now) ?: adjustment?.packed ?: 0f
+                        val carried = departure?.carriedActivity ?: adjustment?.currentActivity
                         val tray = if (chair != null && extension > 0f) {
                             BusinessTrayTable(
                                 chair, palette, extension, leftward,
                                 body = peer?.let { SpiritAppearance.fromSeed(it.avatarSeed).body },
-                                packed = packed, laptop = peer?.activity?.usesLaptop == true,
+                                packed = packed, laptop = carried?.usesLaptop == true,
                             )
                         } else null
                         chair?.drawSeat(palette, row.rear, own, outerEdge, deferBack, recline, leftward, tray)
@@ -643,7 +648,8 @@ internal fun FocusCarriageDiorama(
                                     drawPassenger(
                                         view, peer, position, now, reduceMotion, headClockMs,
                                         isNight = palette.dark, recline = recline, tray = tray,
-                                        packed = packed,
+                                        packed = packed, carriedActivity = carried,
+                                        lower = departure?.lowerAt(now) ?: adjustment?.lower ?: 0f,
                                     )
                                 }
                             }
@@ -655,10 +661,10 @@ internal fun FocusCarriageDiorama(
                     }
 
                     if (doorTransits.isEmpty() && walkingId == null) return@CarriageCanvas
-                    fun drawWalker(peer: PassengerPeer, position: CarriagePosition) {
+                    fun drawWalker(peer: PassengerPeer, position: CarriagePosition, carried: PassengerActivity? = null) {
                         if ((laneIndex > 0 && position.z < row.z) || position.z >= nextZ) return
                         drawPassenger(view, peer, position, now, reduceMotion, headClockMs, isNight = palette.dark,
-                            packed = if (business) 1f else 0f)
+                            packed = if (business) 1f else 0f, carriedActivity = carried)
                         if (position.pose == SpiritPose.SEATED && (nearest || reveal > 0f)) {
                             val chair = model(
                                 view, position.x, 0f, position.z, position.scale * view.figureScale,
@@ -669,7 +675,7 @@ internal fun FocusCarriageDiorama(
                         }
                     }
                     for (transit in doorTransits) {
-                        drawWalker(transit.peer, transit.position(now, cabin) ?: continue)
+                        drawWalker(transit.peer, transit.position(now, cabin) ?: continue, transit.departure?.carriedActivity)
                     }
                     activePeers.firstOrNull { it.sessionId == walkingId }?.let { walker ->
                         val position = activeStroll?.let { evaluateStrollPosition(it, now, cabin) }
