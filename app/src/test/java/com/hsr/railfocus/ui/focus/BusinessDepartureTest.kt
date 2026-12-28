@@ -15,6 +15,41 @@ class BusinessDepartureTest {
     private val start = 12_345L
 
     @Test
+    fun incomingBusinessPassengersCarryTheirDeskItemFromTheDoorToTheSeat() {
+        for (coach in HsrCoachClass.entries) {
+            val cabin = CarriageLayout(coach.rows, coach)
+            for (activity in PassengerActivity.entries) {
+                val peer = PassengerPeer("a", activity, 3, "南京南", "上海虹桥", false, seatClass = coach.seatClass)
+                val transit = DoorTransitAnimation(peer, 1, true, start, 1_800L)
+                val carried = activity.takeIf { coach == HsrCoachClass.BUSINESS && it.item.onTable }
+                assertEquals(carried, transit.carriedActivity)
+                assertEquals(SpiritPose.WALKING, transit.position(start, cabin)?.pose)
+                assertEquals(SpiritPose.SEATED, transit.position(start + transit.durationMs, cabin)?.pose)
+                assertNull(transit.copy(isBoarding = false).carriedActivity)
+            }
+        }
+    }
+
+    @Test
+    fun leavingBeforePlacementKeepsTheItemAndRetractsTheTrayFromItsCurrentAngle() {
+        for (activity in PassengerActivity.entries.filter { it.requiresUprightSeat }) {
+            for (progress in listOf(0f, 0.2f, 0.5f, 0.8f, TRAY_UNFOLDED)) {
+                val departure = BusinessDeparture(start, activity, 0f, progress, initialPacked = 1f)
+                assertEquals(activity, departure.carriedActivity)
+                assertEquals(progress, departure.trayAt(start))
+                if (progress > 0f) assertTrue(departure.trayAt(start + 80) < progress)
+                assertEquals(1f, departure.packedAt(start))
+                assertEquals(0f, departure.trayAt(departure.readyAtMs))
+                val transfer = DoorTransitAnimation(
+                    PassengerPeer("a", activity, 3, "南京南", "上海虹桥", false, seatClass = HsrCoachClass.BUSINESS.seatClass),
+                    1, false, departure.readyAtMs, 1_300L, fromSeatIndex = 2, departure = departure,
+                )
+                assertEquals(activity, transfer.carriedActivity)
+            }
+        }
+    }
+
+    @Test
     fun laptopClosesBeforeBeingPickedUpAndTableFoldsOnlyOnceClear() {
         for (activity in listOf(PassengerActivity.CODE, PassengerActivity.WORK)) {
             val departure = BusinessDeparture(start, activity, 0f, 1f)

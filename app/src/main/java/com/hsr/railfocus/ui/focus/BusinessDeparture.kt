@@ -14,10 +14,11 @@ internal class BusinessDeparture(
     private val initialPacked: Float = 0f,
     private val initialLower: Float = 0f,
 ) {
-    // 只带走已经拿出来的物品。换活动时恰逢到站，就从当前手势接着收。
-    val carriedActivity = activity.takeIf { it.item.visibleAt(initialTray) }
+    // 桌板还没展开时，刚上车的物品已经夹在左臂。此时离座，直接收板即可。
+    val carriedActivity = activity.takeIf { it.item.visibleAt(initialTray, initialPacked) }
     private val closeMs = if (carriedActivity?.usesLaptop == true && initialTray > TRAY_UNFOLDED) 340L else 0L
-    private val packMs = carriedActivity?.item?.packMs ?: 0L
+    private val alreadyHeld = initialPacked == 1f && initialLower == 0f
+    private val packMs = if (alreadyHeld) 0L else carriedActivity?.item?.packMs ?: 0L
     private val itemsAwayMs = startMs + closeMs + packMs
     private val foldedFrom = minOf(initialTray, TRAY_UNFOLDED)
     private val tableMs = (1_600L * foldedFrom).toLong()

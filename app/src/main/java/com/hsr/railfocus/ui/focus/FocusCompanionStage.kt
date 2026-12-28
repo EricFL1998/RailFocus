@@ -154,7 +154,13 @@ internal data class DoorTransitAnimation(
     val durationMs: Long,
     val fromSeatIndex: Int? = null,
     val departure: BusinessDeparture? = null,
-)
+) {
+    // 上车时从车门开始随身携带桌面物品。换座、下车沿用离座时实际拿走的那件。
+    val carriedActivity: PassengerActivity?
+        get() = if (isBoarding) {
+            peer.activity.takeIf { peer.seatClass == HsrCoachClass.BUSINESS.seatClass && it.requiresUprightSeat }
+        } else departure?.carriedActivity
+}
 
 private data class AisleStrollAnimation(
     val sessionId: String,
@@ -676,7 +682,7 @@ internal fun FocusCarriageDiorama(
                         }
                     }
                     for (transit in doorTransits) {
-                        drawWalker(transit.peer, transit.position(now, cabin) ?: continue, transit.departure?.carriedActivity)
+                        drawWalker(transit.peer, transit.position(now, cabin) ?: continue, transit.carriedActivity)
                     }
                     activePeers.firstOrNull { it.sessionId == walkingId }?.let { walker ->
                         val position = activeStroll?.let { evaluateStrollPosition(it, now, cabin) }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -714,6 +715,77 @@ class FocusCarriageDioramaTest {
         val lane = cabin.lanes.last()
         val rim = view.point(x + 31.5f, TraySlot.PIN_Y, lane.z + 13f * lane.depthScale) * scale
         return frame[rim.x.toInt(), rim.y.toInt()]
+    }
+
+    @Test
+    fun businessBoardingHoldsEachItemUntilTheTableIsFlatAndOpensTheLaptopLast() {
+        compose.mainClock.autoAdvance = false
+        val seats = PassengerActivity.entries.filter { it.requiresUprightSeat }.associateWith { BusinessSeatAdjustment() }
+        compose.setContent {
+            for ((activity, seat) in seats) {
+                LaunchedEffect(seat) { seat.adjust(activity.name, activity, relax = false, reduced = false) }
+            }
+        }
+        compose.mainClock.advanceTimeBy(160L)
+        for ((activity, seat) in seats) {
+            assertEquals(activity, seat.currentActivity)
+            assertEquals(0f, seat.tray)
+            assertEquals(1f, seat.packed)
+            assertEquals(0f, seat.lower)
+        }
+        compose.mainClock.advanceTimeBy(1_200L)
+        for ((activity, seat) in seats) {
+            assertTrue(seat.tray > 0f && seat.tray < TRAY_UNFOLDED)
+            assertEquals(1f, seat.packed)
+            assertEquals(TrayHand.TRAY, trayHand(seat.tray, seat.packed, activity.usesLaptop))
+        }
+        compose.mainClock.advanceTimeBy(800L)
+        for ((activity, seat) in seats) {
+            assertEquals(TRAY_UNFOLDED, seat.tray)
+            assertTrue("$activity placed too early", seat.packed in 0.4f..0.99f)
+            assertEquals(TrayHand.TRAY, trayHand(seat.tray, seat.packed, activity.usesLaptop))
+        }
+        compose.mainClock.advanceTimeBy(432L)
+        for ((activity, seat) in seats) {
+            if (activity.usesLaptop) {
+                assertEquals(0f, seat.packed)
+                assertEquals(TrayHand.LAPTOP_LID, trayHand(seat.tray, seat.packed, laptop = true))
+            } else {
+                assertEquals(TrayHand.ACTIVITY, trayHand(seat.tray, seat.packed, laptop = false))
+            }
+        }
+        compose.mainClock.advanceTimeBy(480L)
+        for ((activity, seat) in seats) {
+            assertEquals(0f, seat.packed)
+            assertEquals(1f, seat.tray)
+            assertEquals(TrayHand.ACTIVITY, trayHand(seat.tray, seat.packed, activity.usesLaptop))
+        }
+    }
+
+    @Test
+    fun changingLaptopActivityMidPlacementKeepsTheGripUntilReducedMotionFinishesSetup() {
+        compose.mainClock.autoAdvance = false
+        val seat = BusinessSeatAdjustment()
+        val activity = mutableStateOf(PassengerActivity.CODE)
+        val reduced = mutableStateOf(false)
+        compose.setContent {
+            LaunchedEffect(activity.value, reduced.value) {
+                seat.adjust("worker", activity.value, relax = false, reduced = reduced.value)
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_160L)
+        val before = seat.packed
+        assertTrue(before in 0.4f..0.99f)
+        compose.runOnIdle { activity.value = PassengerActivity.WORK }
+        compose.mainClock.advanceTimeBy(64L)
+        assertEquals(PassengerActivity.WORK, seat.currentActivity)
+        assertEquals(TRAY_UNFOLDED, seat.tray)
+        assertTrue(seat.packed > 0f && seat.packed <= before)
+        compose.runOnIdle { reduced.value = true }
+        compose.mainClock.advanceTimeBy(64L)
+        assertEquals(1f, seat.tray)
+        assertEquals(0f, seat.packed)
+        assertEquals(0f, seat.lower)
     }
 
     @Test

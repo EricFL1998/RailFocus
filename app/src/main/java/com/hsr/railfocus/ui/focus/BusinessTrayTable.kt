@@ -16,8 +16,11 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val seatAdjustment = tween<Float>(1_600, easing = CubicBezierEasing(0.38f, 0f, 0.62f, 1f))
-private val pullOut = tween<Float>(1_950, delayMillis = 280, easing = LinearEasing)
+private val settle = CubicBezierEasing(0.38f, 0f, 0.62f, 1f)
+private val seatAdjustment = tween<Float>(1_600, easing = settle)
+private val pullOut = tween<Float>(1_600, delayMillis = 280, easing = LinearEasing)
+// 收纳进度从桌面经过左臂夹持点，再到座位内侧。上车只反向走前一段。
+private const val HELD_AT_SIDE = 0.65f
 
 /** 每把椅子独立调节。先坐稳再取桌板，反向操作先收桌板再放倒椅背。 */
 internal class BusinessSeatAdjustment {
@@ -29,8 +32,8 @@ internal class BusinessSeatAdjustment {
         private set
     val recline get() = back.value
     val tray get() = table.value
-    val packed get() = (putAway.value / 0.65f).coerceAtMost(1f)
-    val lower get() = ((putAway.value - 0.65f) / 0.35f).coerceAtLeast(0f)
+    val packed get() = (putAway.value / HELD_AT_SIDE).coerceAtMost(1f)
+    val lower get() = ((putAway.value - HELD_AT_SIDE) / (1f - HELD_AT_SIDE)).coerceAtLeast(0f)
 
     suspend fun adjust(occupant: String?, activity: PassengerActivity?, relax: Boolean, reduced: Boolean) {
         val changed = occupant != owner
@@ -40,7 +43,7 @@ internal class BusinessSeatAdjustment {
         // 原来的道具放到座位内侧以后才切换，避免道具在手上直接变成另一件。
         val previous = currentActivity?.item
         if (!changed && !reduced && previous != null && activity != null &&
-            previous != activity.item && previous.visibleAt(tray)
+            previous != activity.item && previous.visibleAt(tray, packed)
         ) {
             if (previous == PassengerItem.LAPTOP && tray > TRAY_UNFOLDED) {
                 table.animateTo(TRAY_UNFOLDED, tween(240, easing = LinearEasing))
@@ -49,19 +52,32 @@ internal class BusinessSeatAdjustment {
             putAway.animateTo(1f, tween(duration, easing = LinearEasing))
         }
         currentActivity = activity
-        if (putAway.value > 0f) putAway.snapTo(0f)
+        // 新乘客接续过道里的握姿。同一物品切换用途时保留放到一半的进度。
+        if (changed && needsTable && !reduced) {
+            putAway.snapTo(HELD_AT_SIDE)
+        } else if (putAway.value > 0f && (reduced || !needsTable || previous != activity.item)) {
+            putAway.snapTo(0f)
+        }
         if (reduced) {
             back.snapTo(target)
             table.snapTo(if (needsTable) 1f else 0f)
         } else if (needsTable) {
             if (recline > 0f) back.animateTo(0f, tween(720))
             if (changed) table.snapTo(0f)
-            if (tray > TRAY_UNFOLDED && activity.usesLaptop && previous != PassengerItem.LAPTOP) {
+            // 坐稳后右手只展开桌板，左手保持夹持。桌板放平后反向播放取物动作。
+            if (tray < TRAY_UNFOLDED) {
+                table.animateTo(TRAY_UNFOLDED, pullOut)
+            } else if (tray > TRAY_UNFOLDED && activity.usesLaptop && previous != PassengerItem.LAPTOP) {
                 table.snapTo(TRAY_UNFOLDED)
             }
-            if (tray < 1f) {
-                val open = if (tray >= TRAY_UNFOLDED) tween<Float>(340, easing = LinearEasing) else pullOut
-                table.animateTo(1f, open)
+            if (packed > 0f) {
+                putAway.animateTo(0f, tween(activity.item.packMs.toInt(), easing = settle))
+            }
+            // 最后一段仅控制电脑开盖，机身完全放下后才交给右手。
+            if (tray < 1f && activity.usesLaptop) {
+                table.animateTo(1f, tween(340, easing = LinearEasing))
+            } else if (tray < 1f) {
+                table.snapTo(1f)
             }
         } else {
             if (tray > 0f) table.animateTo(0f, tween(480, easing = LinearEasing))

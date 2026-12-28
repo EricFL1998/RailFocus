@@ -33,7 +33,8 @@ internal enum class PassengerItem(val onTable: Boolean, val packMs: Long) {
     NONE(false, 420),
     HEADPHONES(false, 360);
 
-    fun visibleAt(tray: Float) = if (onTable) tray >= TRAY_UNFOLDED else tray == 0f
+    fun visibleAt(tray: Float, packed: Float) =
+        if (onTable) tray >= TRAY_UNFOLDED || packed > 0f else tray == 0f
 }
 
 internal val PassengerActivity.item: PassengerItem

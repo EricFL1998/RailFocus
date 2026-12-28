@@ -94,8 +94,8 @@ internal fun DrawScope.drawPassenger(
     with(torso) {
         val walkingItem = item?.takeIf { !seated && it.onTable }
         fun carryOnAisle(prop: PassengerItem) {
-            val pose = prop.pickupPose(1f, 0f, leftNear).copy(y = 27.3f)
-            turned(11f, 21f, step * 0.24f).drawLeftHandItem(body, pose)
+            // 夹在胸前随步伐轻晃，落座时沿用同一握点，杯子和饭盒保持水平。
+            shifted(0f, step * 0.45f).drawLeftHandItem(body, prop.pickupPose(1f, 0f, leftNear))
         }
         if (walkingItem != null && !leftNear) carryOnAisle(walkingItem)
         if (!leftNear && deskItem != null) {
@@ -103,7 +103,6 @@ internal fun DrawScope.drawPassenger(
         }
         if (farPickup && tray != null) tray.inFrontOfItems { drawPassengerTorso(body) }
         else drawPassengerTorso(body)
-        if (walkingItem != null && leftNear) carryOnAisle(walkingItem)
         if (!seated && item != null && !item.onTable) {
             // 随身物品和手臂共用摆动幅度，走到过道后仍握在手中。
             shifted(11f - step * 3.2f, 27.6f, 6.8f)
@@ -113,7 +112,7 @@ internal fun DrawScope.drawPassenger(
         // 手持活动已经带有手臂。只有空手休息、走路或桌板刚收好时才绘制默认手臂。
         val resting = if (seated) {
             activity == PassengerActivity.MUSIC || activity == PassengerActivity.NAP || needsTable && !leftNear
-        } else walkingItem == null
+        } else walkingItem == null || !leftNear
         if (tray == null && resting) {
             val handX = if (seated) 14.5f else 9f - step * 3.2f
             block(9f, 21f, 13f, 27f, 5f, 8f, paint[1], 1.2f, paint[2], dark, finish = CabinFinish.ENAMEL)
@@ -171,6 +170,7 @@ internal fun DrawScope.drawPassenger(
             head.drawHead(appearance, asleep || blink, headphones, reflected, gaze)
         }
         if (behindHead && tray?.ready == true) tray.inFrontOfItems(::paintHead) else paintHead()
+        if (walkingItem != null && leftNear) carryOnAisle(walkingItem)
         if (deskItem != null && leftNear) {
             figure.pickUpFromTable(deskItem, packed, lower, tray, body, activityMs, leftNear)
         } else if (holding != null && deskItem == null && holding != PassengerItem.HEADPHONES) {
