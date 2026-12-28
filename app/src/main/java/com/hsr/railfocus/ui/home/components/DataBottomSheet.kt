@@ -109,10 +109,7 @@ fun DataContent(
     mapButtonModifier: Modifier = Modifier,
     onShowDay: () -> Unit = {},
 ) {
-    // 数据统计只计入完成的旅程；取消的未完成车票不参与统计
-    val stats = remember(uiState.tickets) {
-        calculateDataStats(uiState.tickets.filter { it.isCompleted }.map { it.record })
-    }
+    val stats = uiState.dataStats
 
     Column(
         modifier = modifier
@@ -150,7 +147,9 @@ fun DataContent(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        DataStatsPanels(stats = stats, modifier = Modifier.fillMaxWidth())
+        HomePanelSection {
+            DataStatsPanels(stats = stats, modifier = Modifier.fillMaxWidth())
+        }
 
         Spacer(
             modifier = Modifier
@@ -657,55 +656,4 @@ private fun EmptyHint(
             )
         }
     }
-}
-
-data class DataStats(
-    val totalJourneys: Int,
-    val totalFocusMinutes: Int,
-    val totalDistanceKm: Double,
-    val uniqueCities: Int,
-    val longestJourneyKm: Double,
-    val shortestJourneyKm: Double,
-    val equatorLoops: Double,
-    val chinaCrossings: Double,
-    val averageFocusMinutes: Int,
-    val monthlyHeatmap: Map<YearMonth, MonthlyHeatmapMonth>,
-    val topDestinations: List<Pair<String, Int>>,
-)
-
-private fun calculateDataStats(records: List<com.hsr.railfocus.domain.model.JourneyRecord>): DataStats {
-    val totalJourneys = records.size
-    val totalFocusMinutes = records.sumOf { it.actualDurationMin }
-    val totalDistanceKm = records.sumOf { it.path.totalDistanceKm }
-    val uniqueCities = records.map { it.endStation.city }.distinct().size
-    val longestJourneyKm = records.maxOfOrNull { it.path.totalDistanceKm } ?: 0.0
-    val shortestJourneyKm = records.minOfOrNull { it.path.totalDistanceKm } ?: 0.0
-    val averageFocusMinutes = if (totalJourneys > 0) totalFocusMinutes / totalJourneys else 0
-    val equatorLoops = if (totalDistanceKm > 0) totalDistanceKm / 40075.0 else 0.0
-    val chinaCrossings = if (totalDistanceKm > 0) totalDistanceKm / 5500.0 else 0.0
-
-    val monthlyHeatmap = buildHeatmapByMonth(records)
-
-    val topDestinations = records
-        .groupingBy { it.endStation.city }
-        .eachCount()
-        .toList()
-        .asSequence()
-        .sortedByDescending { it.second }
-        .take(3)
-        .toList()
-
-    return DataStats(
-        totalJourneys = totalJourneys,
-        totalFocusMinutes = totalFocusMinutes,
-        totalDistanceKm = totalDistanceKm,
-        uniqueCities = uniqueCities,
-        longestJourneyKm = longestJourneyKm,
-        shortestJourneyKm = shortestJourneyKm,
-        equatorLoops = equatorLoops,
-        chinaCrossings = chinaCrossings,
-        averageFocusMinutes = averageFocusMinutes,
-        monthlyHeatmap = monthlyHeatmap,
-        topDestinations = topDestinations,
-    )
 }

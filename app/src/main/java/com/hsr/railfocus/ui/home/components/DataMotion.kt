@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -57,6 +58,7 @@ internal fun DataNumber(
                 for (index in text.indices) {
                     val bounds = result.getBoundingBox(index)
                     val start = 0.38f * index / text.lastIndex.coerceAtLeast(1)
+                    if (progress <= start) break
                     val t = ((progress - start) / 0.62f).coerceIn(0f, 1f)
                     // 先快速进入，再轻轻越过基线回落。
                     val u = 1f - t
@@ -65,6 +67,7 @@ internal fun DataNumber(
                         translate(top = y) { this@drawWithContent.drawContent() }
                     }
                 }
-            },
+            }
+            .graphicsLayer(),
     )
 }

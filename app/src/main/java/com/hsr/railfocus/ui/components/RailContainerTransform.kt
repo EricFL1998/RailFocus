@@ -1,6 +1,6 @@
 package com.hsr.railfocus.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.wrapContentSize
@@ -8,6 +8,7 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -15,8 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -28,11 +29,12 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
@@ -44,7 +46,6 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.hsr.railfocus.ui.theme.RailSmoothShape
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.first
 
 /** 遮罩随容器展开，避免系统再叠加一层暗色或窗口动画。 */
 @Composable
@@ -78,21 +79,18 @@ internal fun Modifier.railSheetTransform(
 ): Modifier {
     var viewportHeight by remember { mutableIntStateOf(0) }
     var panel by remember { mutableStateOf(IntSize.Zero) }
-    // 只在入口和第一个停靠点之间形变。半屏以上完全跟随原生抽屉，拖动不滞后。
     val height = if (sheet.hasPartiallyExpandedState) viewportHeight / 2 else panel.height
-    val fraction = if (!closing && height > 0 && sheet.hasExpandedState) {
-        ((viewportHeight - sheet.requireOffset()) / height).coerceIn(0f, 1f)
-    } else 0f
-    val progress = animateFloatAsState(
-        targetValue = fraction,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 490f, visibilityThreshold = 0.001f),
-        label = "rail_sheet_expansion",
-    )
-    LaunchedEffect(closing) {
-        if (closing) {
-            snapshotFlow { progress.value }.first { it <= 0.001f }
-            onDismiss()
+    val expansion = remember(sheet) { Animatable(0f, visibilityThreshold = 0.001f) }
+    val dismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(sheet, closing) {
+        // 拖动或系统返回已把抽屉收起时，无需再等一次收回动画。
+        if (!closing || sheet.isVisible || sheet.targetValue != SheetValue.Hidden) {
+            expansion.animateTo(
+                if (closing) 0f else 1f,
+                spring(dampingRatio = 0.88f, stiffness = if (closing) 490f else 270f),
+            )
         }
+        if (closing) dismiss()
     }
     return fillMaxSize()
         .onSizeChanged { viewportHeight = it.height }
@@ -101,7 +99,12 @@ internal fun Modifier.railSheetTransform(
             radius = anchor.radius,
             from = anchor.color,
             to = surface,
-            progress = { progress.value },
+            // 仅绘制时读取偏移。到达第一个停靠点后直接跟手，不逐帧重组或追赶手势。
+            progress = {
+                if (height > 0 && sheet.hasExpandedState) {
+                    minOf(expansion.value, (viewportHeight - sheet.requireOffset()) / height)
+                } else 0f
+            },
             sheetSize = IntSize(panel.width, height),
             sheetRadius = radius,
             sheetOffset = { sheet.requireOffset() },
@@ -135,7 +138,6 @@ internal fun Modifier.railContainerTransform(
             translate(inner.topLeft)
         }
     }
-    val paint = Paint()
     val initialRadius = radius.toPx()
     val finalRadius = sheetRadius.toPx()
     onDrawWithContent {
@@ -163,13 +165,8 @@ internal fun Modifier.railContainerTransform(
             }
             drawRect(color, alpha = cover)
 
-            val reveal = ((p - 0.18f) / 0.56f).coerceIn(0f, 1f)
-            if (reveal > 0f) {
+            if (p > 0.18f) {
                 val scale = minOf(0.91f + 0.09f * p, frame.width / end.width.coerceAtLeast(1f))
-                if (reveal < 1f) {
-                    paint.alpha = reveal
-                    drawContext.canvas.saveLayer(frame, paint)
-                }
                 withTransform({
                     translate(frame.center.x - size.width / 2f, frame.top)
                     scale(scale, scale, Offset(size.width / 2f, 0f))
@@ -177,8 +174,11 @@ internal fun Modifier.railContainerTransform(
                 }) {
                     this@onDrawWithContent.drawContent()
                 }
-                if (reveal < 1f) drawContext.canvas.restore()
             }
         }
     }
+}.graphicsLayer {
+    // 复用内容的绘制指令，轮廓变化时无需每帧重绘整张表单。
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+    alpha = if (origin.isEmpty) 1f else ((progress() - 0.18f) / 0.56f).coerceIn(0f, 1f)
 }

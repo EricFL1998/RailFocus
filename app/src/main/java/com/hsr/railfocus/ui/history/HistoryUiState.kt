@@ -2,6 +2,8 @@ package com.hsr.railfocus.ui.history
 
 import androidx.compose.runtime.Immutable
 import com.hsr.railfocus.domain.model.JourneyRecord
+import com.hsr.railfocus.ui.home.components.DataStats
+import com.hsr.railfocus.ui.home.components.calculateDataStats
 import com.hsr.railfocus.ui.passport.VisitedCityStamp
 import com.hsr.railfocus.util.ProvinceFormatter
 
@@ -19,6 +21,7 @@ data class HistoryUiState(
     val error: String? = null,
     val litProvinces: Set<String> = tickets.collectLitProvinces(),
     val visitedCityStamps: List<VisitedCityStamp> = tickets.collectVisitedCityStamps(),
+    val dataStats: DataStats = tickets.calculateDataStats(),
 ) {
     val isEmpty: Boolean
         get() = !isLoading && tickets.isEmpty() && error == null

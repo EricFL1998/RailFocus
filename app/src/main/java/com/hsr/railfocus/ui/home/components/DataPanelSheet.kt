@@ -3,7 +3,6 @@ package com.hsr.railfocus.ui.home.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -25,8 +24,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.dp
-import com.hsr.railfocus.ui.components.RailSheetAnchor
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import kotlinx.coroutines.launch
@@ -65,7 +62,7 @@ internal fun DataPanelSheet(
         sheetState = sheet,
         onDismiss = onDismiss,
         modifier = aperture,
-        anchor = RailSheetAnchor(origin, 28.dp, MaterialTheme.colorScheme.secondaryContainer),
+        origin = origin,
     ) {
         content(Modifier.onGloballyPositioned { button = it.boundsInWindow() }) {
             if (sheet.targetValue == SheetValue.PartiallyExpanded) scope.launch { sheet.expand() }

@@ -1,5 +1,7 @@
 package com.hsr.railfocus.ui.settings
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetValue
@@ -29,6 +31,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.FocusType
 import com.hsr.railfocus.ui.history.HistoryUiState
+import com.hsr.railfocus.ui.home.HomeMenuContent
 import com.hsr.railfocus.ui.home.components.HomePanelSheet
 import com.hsr.railfocus.ui.home.components.MyJourneysContent
 import com.hsr.railfocus.ui.navigation.Screen
@@ -46,7 +49,7 @@ class SceneTransitionsTest {
     private val scene get() = compose.onNodeWithText(FocusType.DEFAULT_LIST[3].displayName)
     private val back get() = compose.onNodeWithContentDescription(context.getString(R.string.selection_back))
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
     private fun showMyPanel(reduced: Boolean = false, expanded: Boolean = false) {
         compose.setContent {
             RailFocusTheme {
@@ -55,22 +58,34 @@ class SceneTransitionsTest {
                     val origin = remember { mutableStateOf(Rect.Zero) }
                     NavHost(nav, startDestination = Screen.Home) {
                         composable<Screen.Home> {
-                            val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = expanded)
-                            HomePanelSheet(sheet, onDismiss = {}) {
-                                MyJourneysContent(
-                                    uiState = HistoryUiState(isLoading = false),
-                                    onSettingsClick = {},
-                                    onFocusTypeSettingsClick = {
-                                        origin.value = it
-                                        nav.navigate(Screen.MyFocusScenes) { launchSingleTop = true }
-                                    },
-                                    onStatusFilter = {},
-                                    onFocusTypeFilter = {},
-                                    onSortOrder = {},
-                                    isFullyExpanded = sheet.targetValue == SheetValue.Expanded,
-                                    isSheetOpening = sheet.currentValue == SheetValue.Hidden,
-                                    modifier = Modifier.fillMaxWidth(),
+                            val myOrigin = remember { mutableStateOf<Rect?>(null) }
+                            SharedTransitionLayout {
+                                HomeMenuContent(
+                                    onStartJourney = {},
+                                    onMyJourneysClick = { myOrigin.value = it },
+                                    onDataClick = {},
+                                    sharedTransitionScope = this,
+                                    animatedVisibilityScope = null,
                                 )
+                            }
+                            myOrigin.value?.let { button ->
+                                val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = expanded)
+                                HomePanelSheet(sheet, onDismiss = { myOrigin.value = null }, origin = button) {
+                                    MyJourneysContent(
+                                        uiState = HistoryUiState(isLoading = false),
+                                        onSettingsClick = {},
+                                        onFocusTypeSettingsClick = {
+                                            origin.value = it
+                                            nav.navigate(Screen.MyFocusScenes) { launchSingleTop = true }
+                                        },
+                                        onStatusFilter = {},
+                                        onFocusTypeFilter = {},
+                                        onSortOrder = {},
+                                        isFullyExpanded = sheet.currentValue == SheetValue.Expanded,
+                                        isSheetOpening = sheet.currentValue == SheetValue.Hidden,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
                         }
                         dialog<Screen.MyFocusScenes>(dialogProperties = SceneWindowProperties) {
@@ -89,7 +104,18 @@ class SceneTransitionsTest {
                 }
             }
         }
+        compose.onNodeWithText(context.getString(R.string.home_my_journeys)).performTouchInput { click() }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun closingThePanelReturnsToTheHomeButtonAndAllowsReopening() {
+        showMyPanel()
+        entry.assertIsDisplayed()
+        Espresso.pressBack()
+        entry.assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.home_my_journeys)).performTouchInput { click() }
+        entry.assertIsDisplayed()
     }
 
     @Test

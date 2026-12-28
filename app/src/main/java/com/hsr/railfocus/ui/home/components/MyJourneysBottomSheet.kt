@@ -1,7 +1,5 @@
 package com.hsr.railfocus.ui.home.components
 
-import android.os.Looper
-import android.os.MessageQueue
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -64,7 +62,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -99,6 +96,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -117,11 +115,13 @@ import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.JourneyStatus
 import com.hsr.railfocus.ui.account.UserAvatarButton
 import com.hsr.railfocus.ui.components.BulletTrainIcon
-import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.components.PocketFront
 import com.hsr.railfocus.ui.components.PocketLining
 import com.hsr.railfocus.ui.components.PocketStyle
+import com.hsr.railfocus.ui.components.RailTransitionContent
+import com.hsr.railfocus.ui.components.rememberOpeningItems
 import com.hsr.railfocus.ui.components.rememberPocketPress
+import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.history.TrainTicketModel
@@ -180,29 +180,18 @@ fun MyJourneysContent(
     val deckExpandAnim = remember { Animatable(0f) }
     val shelfScrollState = rememberScrollState()
 
-    // 面板就位时先排车票夹，下一帧再准备更靠下的记录本，不把两个口袋挤在同一帧。
-    var passportReady by remember { mutableStateOf(!isSheetOpening) }
-    if (!isSheetOpening && !passportReady) {
-        LaunchedEffect(Unit) {
-            withFrameNanos { passportReady = true }
-        }
-    }
-
-    // 票证架就绪后趁主线程空闲预排隐藏的筛选栏和首屏车票。
+    // 半屏看不到票夹内页。上拉后再准备筛选栏和车票，直接点票夹仍可立即展开。
     val hasTickets = uiState.tickets.isNotEmpty()
     // 票夹展示全部收藏；列表未筛掉车票时，预览也跟随当前排序。
     val stack = rememberTicketStack(
         if (uiState.filteredTickets.size == uiState.tickets.size) uiState.filteredTickets else uiState.tickets,
     )
     var deckReady by remember(hasTickets) { mutableStateOf(false) }
-    DisposableEffect(hasTickets, passportReady) {
-        val queue = Looper.myQueue()
-        val prepare = MessageQueue.IdleHandler {
+    LaunchedEffect(hasTickets, isFullyExpanded, isSheetOpening) {
+        if (hasTickets && isFullyExpanded && !isSheetOpening && !deckReady) {
+            withFrameNanos { }
             deckReady = true
-            false
         }
-        if (hasTickets && passportReady) queue.addIdleHandler(prepare)
-        onDispose { queue.removeIdleHandler(prepare) }
     }
 
     // 精准追踪车票夹在视口中的实时 Y 坐标，确保无论滚动到哪都能从原位一镜到底展开与收回
@@ -402,69 +391,71 @@ fun MyJourneysContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .zIndex(if (isClubCardInteracting) 10f else 0f),
-                    animateSheen = !isSheetOpening && !isDeckMounted && !showPassport,
+                    animateSheen = !isSheetOpening && !isDeckMounted && !showPassport &&
+                        LocalWindowInfo.current.isWindowFocused,
                     onInteractionActiveChanged = { isClubCardInteracting = it },
                 )
 
                 // 半屏入场时只需要会员卡以上的内容。等面板就位再排版下方的票夹和记录本。
                 if (isSheetOpening) return@shelf
-
-                // 3) 「车票夹」（位于记录本之前，点击一镜到底展开全部车票）
-                if (uiState.isLoading) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                } else if (uiState.isEmpty) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RailSmoothShape(28.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ),
-                    ) {
-                        EmptyJourneysState(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp, horizontal = 20.dp),
-                        )
-                    }
-                } else {
-                    TicketHolderSlot(
-                        stack = stack,
-                        pouchInDeck = pouchInDeck,
-                        onPositionedInRoot = { topY -> holderSlotTopInRoot.floatValue = topY },
-                        onClick = { expandHolderSmoothly() },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                if (!passportReady) return@shelf
-
-                // 4) 暖栗鞍革斜切「记录本」
-                RailfanPassportPocketCard(
-                    litProvinceCount = litProvinces.size,
-                    cityStampCount = visitedCityStamps.size,
-                    latestStamp = visitedCityStamps.lastOrNull(),
-                    isPulledOut = { hideEmbeddedPassport },
-                    onAnchorChanged = { if (passportAnchor != it) passportAnchor = it },
-                    onClick = {
-                        if (!showPassport) {
-                            showPassport = true
+                HomePanelSection {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        // 3) 「车票夹」（位于记录本之前，点击一镜到底展开全部车票）
+                        if (uiState.isLoading) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(140.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        } else if (uiState.isEmpty) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RailSmoothShape(28.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                ),
+                            ) {
+                                EmptyJourneysState(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 32.dp, horizontal = 20.dp),
+                                )
+                            }
+                        } else {
+                            TicketHolderSlot(
+                                stack = stack,
+                                pouchInDeck = pouchInDeck,
+                                onPositionedInRoot = { topY -> holderSlotTopInRoot.floatValue = topY },
+                                onClick = { expandHolderSmoothly() },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
 
-                Spacer(
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .height(20.dp),
-                )
+                        RailTransitionContent {
+                            Column {
+                                // 4) 暖栗鞍革斜切「记录本」
+                                RailfanPassportPocketCard(
+                                    litProvinceCount = litProvinces.size,
+                                    cityStampCount = visitedCityStamps.size,
+                                    latestStamp = visitedCityStamps.lastOrNull(),
+                                    isPulledOut = { hideEmbeddedPassport },
+                                    onAnchorChanged = { if (passportAnchor != it) passportAnchor = it },
+                                    onClick = {
+                                        if (!showPassport) {
+                                            showPassport = true
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+
+                                Spacer(Modifier.navigationBarsPadding().height(36.dp))
+                            }
+                        }
+                    }
+                }
             }
 
             if (deckReady) {
@@ -1000,6 +991,9 @@ private fun TicketHolderDeck(
     }
     val isTailNearViewport by isTailNearViewportState
 
+    // 未打开的票夹每帧预排一张。提前点开时直接交还 LazyColumn 决定首屏张数。
+    val visibleTickets = rememberOpeningItems(tickets, batchSize = 1, enabled = stage == DeckStage.Closed)
+
     fun visibleDepth(index: Int) = (index - listState.firstVisibleItemIndex).coerceAtLeast(0)
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -1038,7 +1032,7 @@ private fun TicketHolderDeck(
                 verticalArrangement = Arrangement.spacedBy(-stack.overlap),
             ) {
                 itemsIndexed(
-                    items = tickets,
+                    items = visibleTickets,
                     key = { _, ticket -> ticket.record.id },
                     contentType = { index, _ -> if (index == tickets.lastIndex) "tail_ticket" else "ticket" },
                 ) { index, ticket ->
@@ -1192,6 +1186,7 @@ fun MyJourneysBottomSheet(
     onSettingsClick: () -> Unit,
     onFocusTypeSettingsClick: (Rect) -> Unit,
     onAccountClick: (isLoggedIn: Boolean) -> Unit = {},
+    origin: Rect = Rect.Zero,
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {
     val sheetState = rememberModalBottomSheetState(
@@ -1201,9 +1196,13 @@ fun MyJourneysBottomSheet(
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val frequentFlyer by viewModel.frequentFlyerState.collectAsStateWithLifecycle()
     val unlockedFacts by viewModel.unlockedCityFacts.collectAsStateWithLifecycle()
-    val isSheetFullyExpanded = sheetState.targetValue == SheetValue.Expanded
+    val isSheetFullyExpanded = sheetState.currentValue == SheetValue.Expanded
 
-    HomePanelSheet(sheetState = sheetState, onDismiss = onDismiss) {
+    HomePanelSheet(
+        sheetState = sheetState,
+        onDismiss = onDismiss,
+        origin = origin,
+    ) {
         WeatherPanel {
             MyJourneysContent(
                 uiState = uiState,

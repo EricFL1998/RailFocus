@@ -3,6 +3,7 @@ package com.hsr.railfocus.ui.home
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -21,6 +22,7 @@ import org.junit.runner.RunWith
 class HomeMenuTest {
     @get:Rule val compose = createComposeRule()
     private val actions = mutableListOf<String>()
+    private var myOrigin = Rect.Zero
 
     private fun showMenu(reduced: Boolean) {
         compose.setContent {
@@ -29,7 +31,10 @@ class HomeMenuTest {
                     SharedTransitionLayout {
                         HomeMenuContent(
                             onStartJourney = { actions.add("start") },
-                            onMyJourneysClick = { actions.add("tickets") },
+                            onMyJourneysClick = {
+                                myOrigin = it
+                                actions.add("tickets")
+                            },
                             onDataClick = { actions.add("data") },
                             sharedTransitionScope = this,
                             animatedVisibilityScope = null,
@@ -56,6 +61,22 @@ class HomeMenuTest {
         compose.runOnIdle { assertTrue(actions.isEmpty()) }
         data.performTouchInput { click() }
         compose.runOnIdle { assertEquals(listOf("data"), actions) }
+    }
+
+    @Test
+    fun myPanelUsesThePressedButtonsActualPositionAndWidth() {
+        showMenu(reduced = false)
+        val button = compose.onNodeWithText("我的")
+        val before = button.fetchSemanticsNode().boundsInWindow
+        button.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(400)
+        val pressed = button.fetchSemanticsNode().boundsInWindow
+        button.performTouchInput { up() }
+        compose.runOnIdle {
+            assertTrue(myOrigin.width > before.width)
+            assertTrue(myOrigin.contains(pressed.center))
+            assertEquals(listOf("tickets"), actions)
+        }
     }
 
     @Test

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +25,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.hsr.railfocus.ui.components.RailModalBottomSheet
 import com.hsr.railfocus.ui.components.RailMotionWindow
 import com.hsr.railfocus.ui.components.RailSheetAnchor
+import com.hsr.railfocus.ui.components.RailTransitionContent
 import com.hsr.railfocus.ui.components.railContainerTransform
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 
@@ -97,10 +99,12 @@ internal fun SceneEditorSheet(
         ),
         closing = closing,
     ) {
-        content(cancel) {
-            if (!closing) {
-                closing = true
-                onSave()
+        RailTransitionContent(Modifier.fillMaxHeight(0.88f), enabled = !origin.isEmpty) {
+            content(cancel) {
+                if (!closing) {
+                    closing = true
+                    onSave()
+                }
             }
         }
     }

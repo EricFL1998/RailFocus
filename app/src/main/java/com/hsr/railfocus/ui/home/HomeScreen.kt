@@ -146,6 +146,7 @@ fun HomeScreen(
     }
     // 抽屉收起时地图已在运动，等抽屉自身的退场结束再移除它。
     var closingData by remember { mutableStateOf(false) }
+    var myOrigin by remember { mutableStateOf(Rect.Zero) }
     var dataOrigin by remember { mutableStateOf(Rect.Zero) }
     val overviewVisible = phase == HomePhase.Overview
     val overviewActive = overviewVisible || phase == HomePhase.ReturningFromOverview
@@ -403,7 +404,10 @@ fun HomeScreen(
                     showMenu = !overviewVisible,
                     onAnnualSummaryClick = onAnnualSummaryClick,
                     onStartJourney = { phase = HomePhase.JourneySelection },
-                    onMyJourneysClick = { phase = HomePhase.MyJourneys },
+                    onMyJourneysClick = { bounds ->
+                        myOrigin = bounds
+                        phase = HomePhase.MyJourneys
+                    },
                     onDataClick = { bounds ->
                         dataOrigin = bounds
                         phase = HomePhase.Data
@@ -539,6 +543,7 @@ fun HomeScreen(
 
             if (phase == HomePhase.MyJourneys) {
                 MyJourneysBottomSheet(
+                    origin = myOrigin,
                     onDismiss = { phase = HomePhase.None },
                     onSettingsClick = {
                         phase = HomePhase.None
@@ -702,7 +707,7 @@ private fun HomeState(
     showMenu: Boolean,
     onAnnualSummaryClick: () -> Unit,
     onStartJourney: () -> Unit,
-    onMyJourneysClick: () -> Unit,
+    onMyJourneysClick: (Rect) -> Unit,
     onDataClick: (Rect) -> Unit,
 ) {
     // 按当前所在站点经纬度每分钟实时刷新当地天文日出日落，保证跨日落瞬间“下午好+太阳”同步变为“晚上好+月亮”
@@ -775,7 +780,7 @@ private fun HomeState(
 @Composable
 internal fun HomeMenuContent(
     onStartJourney: () -> Unit,
-    onMyJourneysClick: () -> Unit,
+    onMyJourneysClick: (Rect) -> Unit,
     onDataClick: (Rect) -> Unit,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope?,
@@ -880,14 +885,13 @@ internal fun HomeMenuContent(
                     modifier = Modifier.weight(1f + balance),
                     onClick = onMyJourneysClick,
                 )
-                var dataBounds by remember { mutableStateOf(Rect.Zero) }
                 HomeSecondaryAction(
                     label = stringResource(R.string.home_data),
                     icon = Icons.Default.QueryStats,
                     source = dataInteractionSource,
                     shape = RoundedCornerShape(10.dp, 28.dp, 28.dp, 10.dp),
-                    modifier = Modifier.weight(1f - balance).onGloballyPositioned { dataBounds = it.boundsInWindow() },
-                    onClick = { onDataClick(dataBounds) },
+                    modifier = Modifier.weight(1f - balance),
+                    onClick = onDataClick,
                 )
             }
         }
@@ -901,18 +905,21 @@ private fun HomeSecondaryAction(
     source: MutableInteractionSource,
     shape: Shape,
     modifier: Modifier,
-    onClick: () -> Unit,
+    onClick: (Rect) -> Unit,
 ) {
+    var bounds by remember { mutableStateOf(Rect.Zero) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     FilledTonalButton(
         onClick = {
             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-            onClick()
+            onClick(bounds)
         },
         interactionSource = source,
         shape = shape,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        modifier = modifier.heightIn(min = 54.dp).fillMaxHeight().railPress(source, shape),
+        modifier = modifier.heightIn(min = 54.dp).fillMaxHeight()
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .railPress(source, shape),
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))

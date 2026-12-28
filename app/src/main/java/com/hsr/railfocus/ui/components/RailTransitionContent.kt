@@ -1,0 +1,79 @@
+package com.hsr.railfocus.ui.components
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.SubcomposeLayoutState
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
+
+/**
+ * 展开时先确定容器的最终尺寸，再利用轮廓尚未展开的几帧分批组合正文。
+ * 面板占满可用空间，滚动区域内的后续内容按自身高度排版。子树只挂载一次。
+ */
+@Composable
+internal fun RailTransitionContent(
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val reduced = LocalReduceMotion.current
+    val state = remember { SubcomposeLayoutState() }
+    var ready by remember { mutableStateOf(reduced || !enabled) }
+    val latest by rememberUpdatedState(content)
+    // 准备和测量使用同一个内容实例；准备期间收到的新数据也交给这棵子树。
+    val body: @Composable () -> Unit = remember {
+        { Box(Modifier.fillMaxSize()) { latest() } }
+    }
+
+    SubcomposeLayout(state, modifier.fillMaxSize()) { constraints ->
+        val child = if (ready) subcompose(Unit, body).single().measure(constraints) else null
+        layout(constraints.maxWidth, child?.height ?: constraints.minHeight) { child?.place(0, 0) }
+    }
+
+    LaunchedEffect(state) {
+        if (ready) return@LaunchedEffect
+        val pending = state.createPausedPrecomposition(Unit, body)
+        try {
+            var frames = 0
+            while (!pending.isComplete) {
+                withFrameNanos { }
+                frames++
+                // 每帧预留绘制时间，最多让出四帧，避免正文在轮廓展开后仍长时间空白。
+                val deadline = System.nanoTime() + 5_000_000L
+                if (pending.resume { frames < 5 && System.nanoTime() >= deadline }) break
+            }
+            pending.apply()
+            ready = true
+        } finally {
+            if (!ready) pending.cancel()
+        }
+    }
+}
+
+/** LazyColumn 在测量时才组合每行。只分摊最初几帧的工作，滚动和增删始终使用完整列表。 */
+@Composable
+internal fun <T> rememberOpeningItems(items: List<T>, batchSize: Int, enabled: Boolean = true): List<T> {
+    var count by rememberSaveable { mutableIntStateOf(0) }
+    val stagger = enabled && !LocalReduceMotion.current
+    LaunchedEffect(stagger) {
+        if (stagger) {
+            while (count < minOf(items.size, 4 * batchSize)) {
+                withFrameNanos { }
+                count += batchSize
+            }
+        }
+        count = Int.MAX_VALUE
+    }
+    return if (stagger && count < items.size) items.subList(0, count) else items
+}

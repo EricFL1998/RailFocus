@@ -10,6 +10,7 @@ import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.JourneyRecord
 import com.hsr.railfocus.domain.usecase.GetJourneyHistoryUseCase
+import com.hsr.railfocus.ui.home.components.calculateDataStats
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +76,7 @@ class HistoryViewModel @Inject constructor(
                 val availableTypes = tickets.asSequence().mapNotNull { it.record.focusType }.distinct().sorted().toList()
                 val litProvinces = tickets.collectLitProvinces()
                 val visitedCityStamps = tickets.collectVisitedCityStamps()
+                val dataStats = tickets.calculateDataStats()
                 // 制票期间筛选条件可能变化，原子更新时按最新条件重新筛选。
                 _uiState.update { current ->
                     val filtered = filterAndSort(
@@ -90,6 +92,7 @@ class HistoryViewModel @Inject constructor(
                         availableFocusTypes = availableTypes,
                         litProvinces = litProvinces,
                         visitedCityStamps = visitedCityStamps,
+                        dataStats = dataStats,
                         error = null,
                     )
                 }

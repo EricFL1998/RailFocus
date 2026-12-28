@@ -80,13 +80,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.FocusName
 import com.hsr.railfocus.domain.model.PassengerActivityMapper
-import com.hsr.railfocus.domain.model.PermissionStatus
 import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.ui.components.RailExpand
 import com.hsr.railfocus.ui.components.RailTextButton
+import com.hsr.railfocus.ui.components.RailTransitionContent
+import com.hsr.railfocus.ui.components.rememberOpeningItems
 import com.hsr.railfocus.ui.focus.*
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
@@ -108,20 +110,18 @@ private val SCENE_PRESET_COLORS = listOf(
 @Composable
 fun FocusTypeSettingsScreen(
     onBack: () -> Unit,
-    viewModel: SettingsViewModel,
+    viewModel: FocusTypeSettingsViewModel,
 ) {
-    val focusTypes by viewModel.focusTypes.collectAsState()
-    val permissions by viewModel.permissionStates.collectAsState()
+    val focusTypes by viewModel.focusTypes.collectAsStateWithLifecycle()
+    val missing by viewModel.missingPermissions.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshPermissions() }
-    val missing = listOf(PermissionType.USAGE_STATS, PermissionType.SYSTEM_ALERT_WINDOW).filter { permission ->
-        permissions.none { it.type == permission && it.status == PermissionStatus.GRANTED }
-    }
     FocusTypeSettingsContent(
-        focusTypes = focusTypes,
+        focusTypes = focusTypes.orEmpty(),
+        loading = focusTypes == null,
         missingPermissions = missing,
         onBack = onBack,
         onGrant = viewModel::requestPausePermission,
-        onSave = viewModel::addFocusType,
+        onSave = viewModel::saveFocusType,
         onDelete = viewModel::deleteFocusType,
     )
 }
@@ -135,12 +135,19 @@ internal fun FocusTypeSettingsContent(
     onGrant: (PermissionType) -> Unit,
     onSave: (FocusType) -> Unit,
     onDelete: (String) -> Unit,
+    loading: Boolean = false,
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     // 仅保存本次点击的窗口坐标，旋转、重建后不复用旧屏幕的位置。
     var origin by remember { mutableStateOf(Rect.Zero) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // 首帧优先提供导航，避免用户快速返回时等待列表和悬浮按钮的布局。
+    val reduced = LocalReduceMotion.current
+    var ready by rememberSaveable { mutableStateOf(reduced) }
+    LaunchedEffect(Unit) {
+        if (!ready) withFrameNanos { ready = true }
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -181,7 +188,8 @@ internal fun FocusTypeSettingsContent(
                 ),
             )
         },
-        floatingActionButton = {
+        floatingActionButton = fab@{
+            if (!ready) return@fab
             val fabSource = remember { MutableInteractionSource() }
             val fabShape = railPressShape(fabSource, 24.dp)
             var bounds by remember { mutableStateOf(Rect.Zero) }
@@ -208,10 +216,12 @@ internal fun FocusTypeSettingsContent(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
-        val removableFocusTypes = focusTypes.filter { it.isRemovable }
+        val removableFocusTypes = remember(focusTypes) { focusTypes.filter { it.isRemovable } }
         var typeToDelete by remember { mutableStateOf<FocusType?>(null) }
 
-        if (removableFocusTypes.isEmpty()) {
+        if (loading || !ready) {
+            Spacer(Modifier.fillMaxSize())
+        } else if (removableFocusTypes.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -253,6 +263,8 @@ internal fun FocusTypeSettingsContent(
                 }
             }
         } else {
+            // 入场时先让顶栏跟着轮廓展开，再逐批排版首屏。之后的增删、滚动仍由列表接管。
+            val rows = rememberOpeningItems(removableFocusTypes, batchSize = 2)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -260,7 +272,7 @@ internal fun FocusTypeSettingsContent(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(removableFocusTypes, key = { it.id }) { type ->
+                items(rows, key = { it.id }) { type ->
                     var bounds by remember { mutableStateOf(Rect.Zero) }
                     FocusTypeItem(
                         type = type,
@@ -569,8 +581,7 @@ internal fun EditFocusTypeSheet(
     SceneEditorSheet(origin, creating, onDismiss, onSave = { onSave(draft) }) { cancel, save ->
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.88f)
+                .fillMaxSize()
                 .navigationBarsPadding(),
         ) {
             Row(
@@ -600,13 +611,7 @@ internal fun EditFocusTypeSheet(
                 PickerCloseButton(cancel)
             }
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState(), overscrollEffect = null)
-                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+            SceneEditorFields(animate = !origin.isEmpty) {
                 ExpressiveGroupCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -882,6 +887,21 @@ internal fun EditFocusTypeSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ColumnScope.SceneEditorFields(animate: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    // 标题、关闭和保存按钮先就位。输入框和规则按最终可用高度分帧准备。
+    RailTransitionContent(Modifier.weight(1f), enabled = animate) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState(), overscrollEffect = null)
+                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
     }
 }
 

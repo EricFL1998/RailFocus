@@ -12,7 +12,6 @@ import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.domain.service.DestinationCalculator
 import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.PermissionState
-import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.domain.repository.PermissionRepository
 import com.hsr.railfocus.domain.usecase.ExportUserDataUseCase
 import com.hsr.railfocus.domain.usecase.ImportUserDataUseCase
@@ -68,16 +67,6 @@ class SettingsViewModel @Inject constructor(
     fun refreshPermissions() {
         viewModelScope.launch {
             _permissionStates.value = permissionRepository.checkAllPermissions()
-        }
-    }
-
-    fun requestPausePermission(type: PermissionType) {
-        viewModelScope.launch {
-            try {
-                permissionRepository.requestSpecialPermission(type)
-            } catch (_: android.content.ActivityNotFoundException) {
-                android.widget.Toast.makeText(context, R.string.scene_pause_permission_error, android.widget.Toast.LENGTH_LONG).show()
-            }
         }
     }
 
@@ -213,13 +202,6 @@ class SettingsViewModel @Inject constructor(
     /** 已发现但尚未处理的新版本，用于设置页“检查更新”行的版本提示 */
     val pendingUpdate: StateFlow<AppUpdateInfo?> = _pendingUpdate.asStateFlow()
 
-    val focusTypes = focusTypeRepository.getFocusTypesFlow()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = emptyList(),
-        )
-
     fun setThemeMode(mode: String) {
         viewModelScope.launch {
             userPreferencesRepository.setThemeMode(mode)
@@ -235,18 +217,6 @@ class SettingsViewModel @Inject constructor(
     fun setStationAnnouncementEnabled(enabled: Boolean) {
         viewModelScope.launch {
             userPreferencesRepository.setStationAnnouncementEnabled(enabled)
-        }
-    }
-
-    fun addFocusType(focusType: com.hsr.railfocus.domain.model.FocusType) {
-        viewModelScope.launch {
-            focusTypeRepository.saveFocusType(focusType)
-        }
-    }
-
-    fun deleteFocusType(id: String) {
-        viewModelScope.launch {
-            focusTypeRepository.deleteFocusType(id)
         }
     }
 
