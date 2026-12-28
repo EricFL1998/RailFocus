@@ -11,7 +11,9 @@ import androidx.compose.ui.graphics.lerp
 import com.hsr.railfocus.domain.model.PassengerActivity
 import com.hsr.railfocus.ui.components.SpiritBody
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 internal fun Long.phase(periodMs: Int): Float = (this % periodMs) / periodMs.toFloat()
@@ -68,11 +70,25 @@ internal fun CarriageModel.drawActivity(
     }
 }
 
-internal fun CarriageModel.hand(body: SpiritBody, x: Float, y: Float) {
-    front(6.8f) {
-        drawLine(body.bodyRamp[2], Offset(14f, 26f), Offset(x, y), 2.3f, StrokeCap.Round)
-    }
-    block(x - 1.3f, y - 1.25f, x + 1.3f, y + 1.25f, 4.4f, 7.5f, body.bodyRamp[3], 0.65f)
+internal fun CarriageModel.sleeve(
+    x: Float, y: Float, z: Float,
+    endX: Float, endY: Float, endZ: Float,
+    radius: Float, color: Color, cap: Color,
+) {
+    val dx = endX - x
+    val dy = endY - y
+    val dz = endZ - z
+    val length = hypot(dx, dy)
+    val depth = radius * 0.8f
+    shifted(x, y, z).turned(0f, 0f, atan2(dy, dx), -atan2(dz, length)).block(
+        -depth, -radius, hypot(length, dz) + depth, radius, -depth, depth, color, depth, cap,
+    )
+}
+
+internal fun CarriageModel.hand(body: SpiritBody, x: Float, y: Float, z: Float = 6f) {
+    val paint = body.bodyRamp
+    sleeve(11.5f, 24.6f, z, x, y, z, 1.15f, paint[2], paint[3])
+    block(x - 1.3f, y - 1.25f, x + 1.3f, y + 1.25f, z - 1.35f, z + 1.35f, paint[3], 0.65f)
 }
 
 internal fun laptopLidAngle(open: Float) = 0.17f - 1.74f * (1f - open)
@@ -160,7 +176,7 @@ internal fun CarriageModel.tuckAgainstBody(
     hands.hand(body, gripX * reach + (x + 2f) * pull, gripY * reach + (y + 1.4f) * pull)
 }
 
-private fun CarriageModel.drawLaptop(body: SpiritBody, time: Long, light: Float, open: Float) {
+internal fun CarriageModel.drawLaptop(body: SpiritBody?, time: Long, light: Float, open: Float) {
     if (open == 0f) {
         shifted(LAPTOP_X, LAPTOP_Y).drawClosedLaptop(0f)
         return
@@ -178,9 +194,9 @@ private fun CarriageModel.drawLaptop(body: SpiritBody, time: Long, light: Float,
             panel(cyan, 23f, 18.7f, 0.7f, 7.3f)
         }
     }
-    if (open < 1f) return
+    if (open < 1f || body == null) return
     val tap = if (time.phase(2800) < 0.68f) time.wave(340) else 0f
-    block(18.8f, 23.4f + tap, 21.5f, 25.4f + tap, -4.8f, -2.3f, body.extrude, 0.65f)
+    hand(body, 20.15f, 24.4f + tap, z = -3.55f)
     hand(body, 18.2f + time.wave(1420), 24.1f - tap)
 }
 

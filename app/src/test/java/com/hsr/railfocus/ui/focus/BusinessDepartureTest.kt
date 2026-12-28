@@ -90,6 +90,23 @@ class BusinessDepartureTest {
     }
 
     @Test
+    fun rightHandChangesTasksOnlyWhenThePenOrLidHasBeenPutAway() {
+        assertEquals(TrayHand.ACTIVITY, trayHand(1f, 0f, laptop = true))
+        assertEquals(TrayHand.LAPTOP_LID, trayHand(0.98f, 0f, laptop = true))
+        assertEquals(TrayHand.LAPTOP_LID, trayHand(TRAY_UNFOLDED, 0f, laptop = true))
+        assertEquals(TrayHand.TRAY, trayHand(TRAY_UNFOLDED, 0.01f, laptop = true))
+        for (progress in listOf(1f, TRAY_UNFOLDED)) {
+            assertEquals(TrayHand.ACTIVITY, trayHand(progress, 0f, laptop = false))
+            assertEquals(TrayHand.ACTIVITY, trayHand(progress, TOOLS_STOWED - 0.01f, laptop = false))
+            assertEquals(TrayHand.TRAY, trayHand(progress, TOOLS_STOWED, laptop = false))
+        }
+        for (laptop in listOf(false, true)) {
+            assertEquals(TrayHand.TRAY, trayHand(0.4f, 0f, laptop))
+            assertEquals(TrayHand.TRAY, trayHand(0.4f, 1f, laptop))
+        }
+    }
+
+    @Test
     fun theLeftHandKeepsTheItemBehindTheTrayEdgeWhileTheRightArmFoldsIt() {
         for (item in PassengerItem.entries.filter { it.onTable }) {
             val held = item.pickupPose(1f, 0f, rightArmFar = false)

@@ -2,8 +2,6 @@ package com.hsr.railfocus.ui.focus
 
 import com.hsr.railfocus.ui.components.SpiritBody
 import kotlin.math.PI
-import kotlin.math.atan2
-import kotlin.math.hypot
 import kotlin.math.sin
 
 /** 乘客局部坐标。左手先把物品取到左侧，再贴近身体。右手始终留在桌板一侧。 */
@@ -30,7 +28,7 @@ internal fun PassengerItem.pickupPose(lift: Float, lower: Float, rightArmFar: Bo
     val turn = if (flat) ((lift - 0.61f) / 0.27f).coerceIn(0f, 1f) else 0f
     // 笔记本的外沿越过桌沿以后才转竖。最后一小段给右手让开、伸向折缝。
     return TablePickup(
-        x = startX + (10.3f - startX) * pull,
+        x = startX + (7.4f - startX) * pull,
         y = startY + (20f - startY) * pull - 2.6f * sin(PI.toFloat() * lift) + 13f * lower,
         z = (if (rightArmFar) side else -side) * across,
         turn = turn,
@@ -47,7 +45,7 @@ internal fun CarriageModel.pickUpFromTable(
     time: Long,
     rightArmFar: Boolean,
 ) {
-    val prepare = if (item == PassengerItem.LAPTOP) 0f else 0.36f
+    val prepare = if (item == PassengerItem.LAPTOP) 0f else TOOLS_STOWED
     if (packed < prepare && tray != null) {
         val surface = shifted(WORKSPACE_X, WORKSPACE_Y)
         val stow = packed / prepare
@@ -69,41 +67,38 @@ internal fun CarriageModel.pickUpFromTable(
     }
 }
 
-/** 掌心与物品共用局部坐标，右臂抬起、折板和盖扶手时都不会把这只手带走。 */
-private fun CarriageModel.drawLeftHandItem(
+/** 本子夹在左臂与躯干之间。看向右扶手时整条左臂都在封面后，不能再补一只贴在书上的手。 */
+internal fun CarriageModel.drawLeftHandItem(
     item: PassengerItem,
     body: SpiritBody,
     pose: TablePickup,
-    rightArmFar: Boolean,
+    leftNear: Boolean,
 ) {
-    val side = if (rightArmFar) 1f else -1f
+    val side = if (leftNear) 1f else -1f
     val edge = when (item) {
         PassengerItem.CUP -> 2.75f
         PassengerItem.BENTO -> 5f
         PassengerItem.LAPTOP -> 4.8f
         else -> 5.4f
     }
-    val palmX = -edge + 0.4f
-    val palmY = -0.45f + 1.15f * pose.grip
-    val palmZ = side * 2f * (1f - pose.grip)
-    val dx = pose.x + palmX - 10f
-    val dy = pose.y + palmY - 22.8f
-    val dz = pose.z + palmZ - side * 5.6f
-    val length = hypot(dx, dy)
+    val depth = when (item) {
+        PassengerItem.CUP -> 2.6f
+        PassengerItem.BENTO -> 4.4f
+        else -> 1.2f + 2.5f * (1f - pose.turn)
+    }
+    val palmX = pose.x - edge + 1.3f + (edge - 2.1f) * pose.grip
+    val palmY = pose.y - 0.45f + 1.15f * pose.grip
+    val palmZ = pose.z + side * (depth + 0.65f)
     val paint = body.bodyRamp
-    shifted(10f, 22.8f, side * 5.6f).turned(0f, 0f, atan2(dy, dx), -atan2(dz, length))
-        .block(-1f, -1.25f, hypot(length, dz), 1.25f, -1.15f, 1.15f, paint[2], 1f, paint[3])
-    with(shifted(pose.x, pose.y, pose.z)) {
-        drawPackedItem(item, pose.turn)
-        // 手指绕住靠身体这一边，拇指贴着外壳，不随右侧铰链转动。
-        val front = when (item) {
-            PassengerItem.CUP -> 2.6f
-            PassengerItem.BENTO -> 4.4f
-            else -> palmZ + 1.2f
-        }
-        block(palmX - 1.5f, palmY - 1.1f, -edge + 0.1f, palmY + 1.1f, palmZ - 1f, front + 0.4f,
-            paint[2], 0.55f)
-        block(palmX - 1.4f, palmY - 1.18f, palmX + 1.45f, palmY + 1.18f, front, front + 1.2f,
+    fun drawArm() {
+        // 先从身侧伸向物品，转竖时托到封面的下半部。手腕和前臂使用同一个端点。
+        val elbowZ = palmZ + (side * 6.1f - palmZ) * (1f - pose.grip)
+        sleeve(12f, 21.6f, side * 5.6f, 12.6f, 23.4f, elbowZ, 1.28f, paint[1], paint[2])
+        sleeve(12.6f, 23.4f, elbowZ, palmX, palmY, palmZ, 1.15f, paint[2], paint[3])
+        block(palmX - 1.4f, palmY - 1.18f, palmX + 1.4f, palmY + 1.18f, palmZ - 0.85f, palmZ + 0.85f,
             paint[3], 0.7f, body.headRamp[4], body.extrude)
     }
+    if (!leftNear) drawArm()
+    shifted(pose.x, pose.y, pose.z).drawPackedItem(item, pose.turn)
+    if (leftNear) drawArm()
 }

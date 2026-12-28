@@ -797,7 +797,9 @@ class FocusCarriageDioramaTest {
         val coach = HsrCoachClass.BUSINESS
         val camera = CarriageCamera(64f, Offset.Zero)
         val palette = CarriagePalette(androidx.compose.material3.lightColorScheme(), coach = coach)
-        fun frame(worker: PassengerPeer, departure: BusinessDeparture, ms: Long, carry: Boolean): IntArray {
+        fun frame(
+            worker: PassengerPeer, departure: BusinessDeparture, ms: Long, carry: Boolean, leftNear: Boolean = false,
+        ): IntArray {
             val walking = ms > departure.readyAtMs
             val image = ImageBitmap(128, 128)
             val pose = if (walking) SpiritPose.WALKING else SpiritPose.SEATED
@@ -808,16 +810,17 @@ class FocusCarriageDioramaTest {
                     val packed = departure.packedAt(ms)
                     val tray = departure.trayAt(ms).takeIf { it > 0f }?.let {
                         BusinessTrayTable(
-                            chair, palette, it, body = SpiritAppearance.fromSeed(worker.avatarSeed).body,
+                            chair, palette, it, leftward = leftNear, body = SpiritAppearance.fromSeed(worker.avatarSeed).body,
                             packed = packed, laptop = worker.activity.usesLaptop,
                         )
                     }
+                    if (!walking && leftNear) chair.drawArmrest(palette, -20f, leftward = true, tray = tray)
                     drawPassenger(
                         camera, worker, position, ms, true, tray = tray, packed = packed,
                         carriedActivity = if (carry) departure.carriedActivity else null,
-                        recline = departure.reclineAt(ms),
+                        recline = departure.reclineAt(ms), rightArmFar = leftNear,
                     )
-                    if (!walking) chair.drawArmrest(palette, tray = tray)
+                    if (!walking) chair.drawArmrest(palette, leftward = leftNear, tray = tray)
                 }
             }
             return IntArray(128 * 128).also { image.asAndroidBitmap().getPixels(it, 0, 128, 0, 0, 128, 128) }
@@ -828,16 +831,23 @@ class FocusCarriageDioramaTest {
             val departure = BusinessDeparture(0L, activity, if (desk) 0f else 1f, if (desk) 1f else 0f)
             val packedAt = activity.item.packMs + if (activity.usesLaptop) 340L else 0L
             if (activity == PassengerActivity.WRITE || activity == PassengerActivity.DRAW) {
-                // 折第二片、抬起叠板这段时间，书脊处必须始终能看见同一只手。
-                val thumb = camera.point(
-                    62f + (5.3f - 13f) * PASSENGER_UNIT,
-                    (20.7f - SEATED_HEIGHT) * PASSENGER_UNIT,
-                    NEAR_Z - 5.85f * PASSENGER_UNIT,
-                )
-                val index = (thumb.y.toInt() - 116) * 128 + thumb.x.toInt()
+                // 右侧视角应看见身体挡住本子，只有从左侧看时手掌才在封面外面。
+                fun index(x: Float, y: Float, z: Float): Int {
+                    val p = camera.point(
+                        62f + (x - 13f) * PASSENGER_UNIT,
+                        (y - SEATED_HEIGHT) * PASSENGER_UNIT, NEAR_Z + z * PASSENGER_UNIT,
+                    )
+                    return (p.y.toInt() - 116) * 128 + p.x.toInt()
+                }
+                val grip = index(6.6f, 20.7f, 10.1f)
+                val chest = index(10.5f, 18.5f, 0f)
                 val color = SpiritAppearance.fromSeed(worker.avatarSeed).body.bodyRamp[3].toArgb()
                 for (ms in packedAt..packedAt + 500L step 50L) {
-                    assertEquals("Left grip moved at $ms ms", color, frame(worker, departure, ms, true)[index])
+                    val right = frame(worker, departure, ms, true)
+                    val left = frame(worker, departure, ms, true, leftNear = true)
+                    assertEquals("Left grip moved at $ms ms", color, left[grip])
+                    assertNotEquals("Extra hand on the right at $ms ms", color, right[grip])
+                    assertEquals("Notebook crossed the body at $ms ms", frame(worker, departure, ms, false)[chest], right[chest])
                 }
             }
             // 收好物品、收板或坐直、扶手复位、走到过道时都应有可见面积。

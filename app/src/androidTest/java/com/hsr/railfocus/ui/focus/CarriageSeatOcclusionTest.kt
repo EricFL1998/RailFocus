@@ -133,6 +133,25 @@ class CarriageSeatOcclusionTest {
     }
 
     @Test
+    fun theTrayDoesNotAddASecondRightArmWhileWritingOrTyping() {
+        val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
+        val body = SpiritAppearance.fromSeed(1).body
+        val view = CarriageCamera(400f, Offset(0f, 1f))
+        for (leftward in listOf(false, true)) {
+            fun frame(person: Boolean, laptop: Boolean, packed: Float) = render(view, 400f, 1.4f) {
+                BusinessTrayTable(
+                    this, business, 1f, leftward, if (person) body else null, packed, laptop,
+                ).draw()
+            }
+            val bare = frame(false, false, 0f)
+            assertTrue(bare.contentEquals(frame(true, true, 0f)))
+            assertTrue(bare.contentEquals(frame(true, false, 0f)))
+            assertTrue(bare.contentEquals(frame(true, false, TOOLS_STOWED - 0.01f)))
+            assertFalse(bare.contentEquals(frame(true, false, 1f)))
+        }
+    }
+
+    @Test
     fun armStaysBehindTheRisingTrayAndClearsTheHingeAsItLowers() {
         val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
         val body = SpiritAppearance.fromSeed(1).body

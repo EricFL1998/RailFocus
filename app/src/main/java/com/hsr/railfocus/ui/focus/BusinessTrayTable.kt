@@ -13,9 +13,7 @@ import androidx.compose.ui.graphics.lerp
 import com.hsr.railfocus.domain.model.PassengerActivity
 import com.hsr.railfocus.ui.components.SpiritBody
 import kotlin.math.PI
-import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sin
 
 private val seatAdjustment = tween<Float>(1_600, easing = CubicBezierEasing(0.38f, 0f, 0.62f, 1f))
@@ -74,6 +72,18 @@ internal class BusinessSeatAdjustment {
 
 private const val TRAY_HALF = 13f
 internal const val TRAY_UNFOLDED = 0.82f
+internal const val TOOLS_STOWED = 0.36f
+
+// 每一帧只有一处负责右臂。桌板展开后由活动接手，拿走物品后再交还桌板。
+internal enum class TrayHand { ACTIVITY, LAPTOP_LID, TRAY }
+
+internal fun trayHand(progress: Float, packed: Float, laptop: Boolean): TrayHand = when {
+    progress < TRAY_UNFOLDED -> TrayHand.TRAY
+    laptop && packed > 0f -> TrayHand.TRAY
+    laptop && progress < 1f -> TrayHand.LAPTOP_LID
+    packed >= TOOLS_STOWED -> TrayHand.TRAY
+    else -> TrayHand.ACTIVITY
+}
 private const val THICKNESS = 2.4f
 private const val OUTER_EDGE = 34f
 
@@ -145,6 +155,7 @@ internal class BusinessTrayTable(
     private val unfold = phase(0.65f, TRAY_UNFOLDED)
     val ready = progress >= TRAY_UNFOLDED
     val open = phase(TRAY_UNFOLDED, 0.94f)
+    val rightHand = trayHand(progress, packed, laptop)
 
     // 每帧每席一张桌板。右扶手在近侧时，等桌面画好再放上物品，返程时扶手已经画好。
     private var contents: (() -> Unit)? = null
@@ -169,14 +180,16 @@ internal class BusinessTrayTable(
     fun draw() {
         // 侧面抽出时，前臂在竖起的叠板内侧。手到达上沿以后才越过板面。
         val behind = !leftward && swing < 1f
+        val operator = body.takeUnless { rightHand == TrayHand.ACTIVITY }
         if (!behind) drawTray()
         if (leftward) {
-            if (body != null) drawArm(body)
-        } else if (body != null || contents != null) {
+            if (operator != null) drawArm(operator)
+        } else if (operator != null || contents != null) {
             // 收拾时手和物品降到腿边，近侧扶手要遮住它们，桌板和轴套始终留在外面。
             seat.aboveRim(TraySlot.TOP, TraySlot.LID_EDGE) {
-                if (body != null) drawArm(body)
+                if (operator != null && rightHand == TrayHand.LAPTOP_LID) drawArm(operator)
                 contents?.invoke()
+                if (operator != null && rightHand == TrayHand.TRAY) drawArm(operator)
             }
         }
         if (behind) drawTray()
@@ -237,28 +250,21 @@ internal class BusinessTrayTable(
         val gripZ = seamZ + radius * phase(0.61f, 0.67f) * cos(fold)
         val lift = radius * ratio * sin(fold) * (1f - release)
         // 左手接稳物品后，右肘移到身前，空出来的右手再去抓桌板折缝。
-        val free = ((packed - 0.48f) / 0.34f).coerceIn(0f, 1f)
-        val pickup = sin(PI.toFloat() * packed) * (1f - free)
+        val free = ((packed - TOOLS_STOWED) / 0.44f).coerceIn(0f, 1f)
+        val releaseTool = if (ready && !laptop) 7.5f * (1f - free) else 0f
         // 手扶着屏幕上沿开合，完全展开后才回到键盘。屏幕长度换算为座椅单位。
-        val screen = if (laptop && ready) 8.3f * PASSENGER_UNIT * (1f - phase(0.94f, 1f)) else 0f
+        val screen = if (rightHand == TrayHand.LAPTOP_LID) 8.3f * PASSENGER_UNIT * (1f - phase(0.94f, 1f)) else 0f
         val stretch = screen * (1f + sin(laptopLidAngle(open)))
         val raise = lift + screen * cos(laptopLidAngle(open))
-        val handX = 3f + (gripX - 3f) * reach - 10f * release - 7f * pickup + stretch
-        val handY = -28f + (gripY + 28f) * reach + 1.2f * release - 2f * pickup - raise
+        val handX = 3f + (gripX - 3f) * reach - 10f * release + releaseTool + stretch
+        val handY = -28f + (gripY + 28f) * reach + 1.2f * release - raise
         val handZ = 10f + (gripZ - 10f) * (reach - release)
         val elbowX = -6f + (7f + 2f * free) * swing + 0.4f * stretch
         val elbowY = -28f - 7f * reach - 4f * swing + 0.4f * minOf(0f, handY + 39f)
         val elbowZ = 10f + 1.5f * reach
-        val dx = handX - elbowX
-        val dy = handY - elbowY
-        val dz = handZ - elbowZ
-        val length = hypot(dx, dy)
         val paint = body.bodyRamp
-        seat.block(-9f + 6f * free * swing, minOf(-39f, elbowY - 2f), elbowX + 3f, maxOf(-33f, elbowY + 2f),
-            7f, elbowZ + 1f, paint[1], 2f, paint[2], body.extrude)
-        seat.shifted(elbowX, elbowY, elbowZ).turned(0f, 0f, atan2(dy, dx), -atan2(dz, length)).block(
-            -1f, -2.1f, hypot(length, dz), 2.1f, -1.6f, 1.6f, paint[2], 1.3f, paint[3],
-        )
+        seat.sleeve(-5f, -37f, 8f, elbowX, elbowY, elbowZ, 2.25f, paint[1], paint[2])
+        seat.sleeve(elbowX, elbowY, elbowZ, handX, handY, handZ, 2.1f, paint[2], paint[3])
         seat.block(handX - 2.6f, handY - 2.3f, handX + 2.6f, handY + 2.3f,
             handZ - 1.8f, handZ + 1.8f, paint[3], 1.3f)
     }

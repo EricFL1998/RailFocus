@@ -86,22 +86,35 @@ internal fun DrawScope.drawPassenger(
             front(z + 2f) { panel(body.bootHi, knee + 3f, toe + 1f, 1.6f, 0.85f) }
         }
     }
+    val holding = item?.takeIf { seated && packed > 0f }
+    val deskItem = holding?.takeIf { it.onTable }
+    // 返程时镜头看到乘客左侧，向车门转身时左右再交换一次。左臂、物品一起换层。
+    val leftNear = rightArmFar != position.leftward
+    val farPickup = !leftNear && deskItem != null && tray?.rightHand != TrayHand.ACTIVITY
     with(torso) {
-        drawPassengerTorso(body)
-        if (!seated && item != null && item.onTable) {
-            // 转身朝车门走时仍是左手拿着，换向后左手在镜头的另一侧。
-            val side = if (position.leftward != rightArmFar) 1f else -1f
-            val arm = shifted(0f, 0f, 7.4f * side).turned(11f, 21f, step * 0.24f)
-            arm.block(9f, 20.5f, 12.5f, 27.3f, -2f, 1f, paint[1], 1f, paint[2], dark)
-            arm.shifted(12f, 27.3f).drawPackedItem(item)
-            arm.block(9.4f, 24.4f, 12.3f, 27.3f, 1.1f, 3.1f, paint[3], 0.7f)
-        } else if (!seated && item != null) {
+        val walkingItem = item?.takeIf { !seated && it.onTable }
+        fun carryOnAisle(prop: PassengerItem) {
+            val pose = prop.pickupPose(1f, 0f, rightArmFar = leftNear).copy(x = 8.6f, y = 27.3f)
+            turned(11f, 21f, step * 0.24f).drawLeftHandItem(prop, body, pose, leftNear)
+        }
+        if (walkingItem != null && !leftNear) carryOnAisle(walkingItem)
+        if (!leftNear && deskItem != null) {
+            figure.pickUpFromTable(deskItem, packed, lower, tray, body, activityMs, rightArmFar)
+        }
+        if (farPickup && tray != null) tray.inFrontOfItems { drawPassengerTorso(body) }
+        else drawPassengerTorso(body)
+        if (walkingItem != null && leftNear) carryOnAisle(walkingItem)
+        if (!seated && item != null && !item.onTable) {
             // 随身物品和手臂共用摆动幅度，走到过道后仍握在手中。
             shifted(11f - step * 3.2f, 27.6f, 6.8f)
                 .turned(0f, -2f, step * 0.12f)
                 .drawPackedItem(item)
         }
-        if (tray == null && (seated || item?.onTable != true)) {
+        // 手持活动已经带有手臂。只有空手休息、走路或桌板刚收好时才绘制默认手臂。
+        val resting = if (seated) {
+            activity == PassengerActivity.MUSIC || activity == PassengerActivity.NAP || needsTable && !leftNear
+        } else walkingItem == null
+        if (tray == null && resting) {
             val handX = if (seated) 14.5f else 9f - step * 3.2f
             block(9f, 21f, 13f, 27f, 5f, 8f, paint[1], 1.2f, paint[2], dark, finish = CabinFinish.ENAMEL)
             block(minOf(9f, handX), 25f, maxOf(12f, handX + 2.5f), 27.6f, 5f, 8f, paint[2], 1f, paint[3],
@@ -136,30 +149,29 @@ internal fun DrawScope.drawPassenger(
         if (showActivity && tray != null) {
             // 桌上的物品与座椅对齐，不跟随人物呼吸浮动。
             tray.onTable {
-                figure.shifted(WORKSPACE_X, WORKSPACE_Y).drawActivity(
-                    activity, body, activityMs, light, open = tray.open, raisedGrip = true,
-                )
+                val surface = figure.shifted(WORKSPACE_X, WORKSPACE_Y)
+                if (tray.rightHand == TrayHand.LAPTOP_LID) {
+                    surface.drawLaptop(null, activityMs, light, tray.open)
+                } else {
+                    surface.drawActivity(activity, body, activityMs, light, open = tray.open, raisedGrip = true)
+                }
             }
         } else if (showActivity) {
             // 后仰时手腕略向膝部回转，书页和屏幕仍朝向乘客。
             val hands = if (lean == 0f) this else turned(15f, 26f, 0.42f * lean)
             hands.drawActivity(activity, body, activityMs, light, raisedGrip = peer.seatClass == PassengerSeatClass.SPECIAL)
         }
-        val holding = item?.takeIf { seated && packed > 0f }
-        val deskItem = holding?.takeIf { it.onTable }
-        // 俯视时远侧左臂在头壳后面。近侧手里的物品仍能遮住身侧，不能盖到头顶。
-        val behindHead = !rightArmFar && camera.reveal > 0.28f
-        if (deskItem != null && behindHead) {
-            figure.pickUpFromTable(deskItem, packed, lower, tray, body, activityMs, rightArmFar)
-        }
-        if (appearance.headwear == SpiritHeadwear.SCARF) drawScarf()
+        val behindHead = farPickup || !leftNear && camera.reveal > 0.28f
         // 屏幕在乘客正前方，扭头望向过道时落在风挡上的光随之减弱。
         val reflected = if (light > 0f) light * sin(yaw) else 0f
         val headphones = listening || item == PassengerItem.HEADPHONES
         val head = turned(13f, 19f, tilt, yaw)
-        fun paintHead() = head.drawHead(appearance, asleep || blink, headphones, reflected, gaze)
+        fun paintHead() {
+            if (appearance.headwear == SpiritHeadwear.SCARF) drawScarf()
+            head.drawHead(appearance, asleep || blink, headphones, reflected, gaze)
+        }
         if (behindHead && tray?.ready == true) tray.inFrontOfItems(::paintHead) else paintHead()
-        if (deskItem != null && !behindHead) {
+        if (deskItem != null && leftNear) {
             figure.pickUpFromTable(deskItem, packed, lower, tray, body, activityMs, rightArmFar)
         } else if (holding != null && deskItem == null && holding != PassengerItem.HEADPHONES) {
             tuckAgainstBody(holding, packed, lower, lean, body, activityMs)
