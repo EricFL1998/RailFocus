@@ -839,14 +839,16 @@ class FocusCarriageDioramaTest {
                     )
                     return (p.y.toInt() - 116) * 128 + p.x.toInt()
                 }
-                val grip = index(6.6f, 20.7f, 10.1f)
+                val grip = index(14.3f, 20.3f, 10.1f)
+                val rearEdge = index(6.6f, 20.7f, 10.1f)
                 val chest = index(10.5f, 18.5f, 0f)
                 val color = SpiritAppearance.fromSeed(worker.avatarSeed).body.bodyRamp[3].toArgb()
                 for (ms in packedAt..packedAt + 500L step 50L) {
                     val right = frame(worker, departure, ms, true)
                     val left = frame(worker, departure, ms, true, leftNear = true)
                     assertEquals("Left grip moved at $ms ms", color, left[grip])
-                    assertNotEquals("Extra hand on the right at $ms ms", color, right[grip])
+                    assertNotEquals("Hand folded backwards at $ms ms", color, left[rearEdge])
+                    assertNotEquals("Extra hand on the right at $ms ms", color, right[rearEdge])
                     assertEquals("Notebook crossed the body at $ms ms", frame(worker, departure, ms, false)[chest], right[chest])
                 }
             }

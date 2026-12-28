@@ -11,10 +11,22 @@ internal data class TablePickup(
     val z: Float,
     val turn: Float,
     val grip: Float,
-)
+    val halfWidth: Float,
+) {
+    // 局部 +x 始终朝乘客正前方。收拢时肘向后弯，掌心从靠身的边缘移向封面前端。
+    val palmX get() = x + (halfWidth - 1.3f) * (2f * grip - 1f)
+    val elbowX get() = minOf(12.6f - 6.1f * grip, palmX - 3.6f)
+    val elbowY get() = 23.4f - 0.3f * grip
+}
 
 internal fun PassengerItem.pickupPose(lift: Float, lower: Float, rightArmFar: Boolean): TablePickup {
     val flat = this != PassengerItem.CUP && this != PassengerItem.BENTO
+    val halfWidth = when (this) {
+        PassengerItem.CUP -> 2.75f
+        PassengerItem.BENTO -> 5f
+        PassengerItem.LAPTOP -> 4.8f
+        else -> 5.4f
+    }
     val startX = WORKSPACE_X + if (this == PassengerItem.LAPTOP) LAPTOP_X else PAD_X
     val startY = WORKSPACE_Y + when (this) {
         PassengerItem.LAPTOP -> LAPTOP_Y
@@ -26,13 +38,15 @@ internal fun PassengerItem.pickupPose(lift: Float, lower: Float, rightArmFar: Bo
     val side = if (flat) 8.25f else 7.5f
     val pull = ((lift - 0.18f) / 0.56f).coerceIn(0f, 1f)
     val turn = if (flat) ((lift - 0.61f) / 0.27f).coerceIn(0f, 1f) else 0f
-    // 笔记本的外沿越过桌沿以后才转竖。最后一小段给右手让开、伸向折缝。
+    // 将后沿靠在左上臂旁，宽的物品自然多向前伸一段。越过桌沿以后才转竖。
+    val tuckedX = 4.8f + halfWidth
     return TablePickup(
-        x = startX + (7.4f - startX) * pull,
+        x = startX + (tuckedX - startX) * pull,
         y = startY + (20f - startY) * pull - 2.6f * sin(PI.toFloat() * lift) + 13f * lower,
         z = (if (rightArmFar) side else -side) * across,
         turn = turn,
-        grip = (lift / 0.45f).coerceAtMost(1f),
+        grip = pull,
+        halfWidth = halfWidth,
     )
 }
 
@@ -75,30 +89,24 @@ internal fun CarriageModel.drawLeftHandItem(
     leftNear: Boolean,
 ) {
     val side = if (leftNear) 1f else -1f
-    val edge = when (item) {
-        PassengerItem.CUP -> 2.75f
-        PassengerItem.BENTO -> 5f
-        PassengerItem.LAPTOP -> 4.8f
-        else -> 5.4f
-    }
     val depth = when (item) {
         PassengerItem.CUP -> 2.6f
         PassengerItem.BENTO -> 4.4f
         else -> 1.2f + 2.5f * (1f - pose.turn)
     }
-    val palmX = pose.x - edge + 1.3f + (edge - 2.1f) * pose.grip
-    val palmY = pose.y - 0.45f + 1.15f * pose.grip
+    val palmX = pose.palmX
+    val palmY = pose.y - 0.45f + 0.75f * pose.grip
     val palmZ = pose.z + side * (depth + 0.65f)
     val paint = body.bodyRamp
-    fun drawArm() {
-        // 先从身侧伸向物品，转竖时托到封面的下半部。手腕和前臂使用同一个端点。
-        val elbowZ = palmZ + (side * 6.1f - palmZ) * (1f - pose.grip)
-        sleeve(12f, 21.6f, side * 5.6f, 12.6f, 23.4f, elbowZ, 1.28f, paint[1], paint[2])
-        sleeve(12.6f, 23.4f, elbowZ, palmX, palmY, palmZ, 1.15f, paint[2], paint[3])
+    // 上臂留在物品内侧，只有前臂从下方绕到封面上。
+    val elbowZ = palmZ + (side * 6.1f - palmZ) * (1f - pose.grip)
+    sleeve(11.3f, 20.9f, side * 5.6f, pose.elbowX, pose.elbowY, elbowZ, 1.28f, paint[1], paint[2])
+    fun drawForearm() {
+        sleeve(pose.elbowX, pose.elbowY, elbowZ, palmX, palmY, palmZ, 1.15f, paint[2], paint[3])
         block(palmX - 1.4f, palmY - 1.18f, palmX + 1.4f, palmY + 1.18f, palmZ - 0.85f, palmZ + 0.85f,
             paint[3], 0.7f, body.headRamp[4], body.extrude)
     }
-    if (!leftNear) drawArm()
+    if (!leftNear) drawForearm()
     shifted(pose.x, pose.y, pose.z).drawPackedItem(item, pose.turn)
-    if (leftNear) drawArm()
+    if (leftNear) drawForearm()
 }

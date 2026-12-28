@@ -107,13 +107,29 @@ class BusinessDepartureTest {
     }
 
     @Test
+    fun leftForearmPointsForwardThroughoutPickupAndOnBothSidesOfTheTrain() {
+        for (item in PassengerItem.entries.filter { it.onTable }) {
+            for (rightArmFar in listOf(false, true)) {
+                for (i in 0..100) {
+                    val pose = item.pickupPose(i / 100f, 0f, rightArmFar)
+                    assertTrue("$item at step $i", pose.palmX > pose.elbowX)
+                    assertTrue(pose.palmX in (pose.x - pose.halfWidth)..(pose.x + pose.halfWidth))
+                }
+                val tucked = item.pickupPose(1f, 0f, rightArmFar)
+                assertTrue(tucked.palmX > tucked.x)
+                if (tucked.turn == 1f) assertTrue(tucked.palmX > 13f)
+            }
+        }
+    }
+
+    @Test
     fun theLeftHandKeepsTheItemBehindTheTrayEdgeWhileTheRightArmFoldsIt() {
         for (item in PassengerItem.entries.filter { it.onTable }) {
             val held = item.pickupPose(1f, 0f, rightArmFar = false)
             assertTrue(held.z < -5.3f)
             assertEquals(1f, held.grip)
             assertEquals(held.copy(z = -held.z), item.pickupPose(1f, 0f, rightArmFar = true))
-            assertTrue((held.x + 5.5f - 13f) * PASSENGER_UNIT - 2f < TraySlot.PIN_X)
+            assertTrue((held.x + held.halfWidth - 13f) * PASSENGER_UNIT - 2f < TraySlot.PIN_X)
             if (item == PassengerItem.CUP || item == PassengerItem.BENTO) assertEquals(0f, held.turn)
             else assertEquals(1f, held.turn)
         }

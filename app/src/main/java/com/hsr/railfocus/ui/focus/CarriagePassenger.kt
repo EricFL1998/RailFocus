@@ -94,7 +94,7 @@ internal fun DrawScope.drawPassenger(
     with(torso) {
         val walkingItem = item?.takeIf { !seated && it.onTable }
         fun carryOnAisle(prop: PassengerItem) {
-            val pose = prop.pickupPose(1f, 0f, rightArmFar = leftNear).copy(x = 8.6f, y = 27.3f)
+            val pose = prop.pickupPose(1f, 0f, rightArmFar = leftNear).copy(y = 27.3f)
             turned(11f, 21f, step * 0.24f).drawLeftHandItem(prop, body, pose, leftNear)
         }
         if (walkingItem != null && !leftNear) carryOnAisle(walkingItem)
