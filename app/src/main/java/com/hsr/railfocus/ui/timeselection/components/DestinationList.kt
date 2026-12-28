@@ -6,11 +6,16 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.TargetedFlingBehavior
+import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -163,10 +168,7 @@ private fun DestinationSnapPicker(
         pageSpacing = spacing,
         contentPadding = PaddingValues(horizontal = centerPadding),
         beyondViewportPageCount = 2,
-        flingBehavior = PagerDefaults.flingBehavior(
-            state = pagerState,
-            snapPositionalThreshold = 0.5f,
-        ),
+        flingBehavior = rememberDestinationFlingBehavior(pagerState),
         modifier = Modifier.fillMaxWidth(),
     ) { page ->
         val destination = destinations[page]
@@ -202,6 +204,38 @@ private fun DestinationSnapPicker(
                     }
                 },
         )
+    }
+}
+
+@Composable
+private fun rememberDestinationFlingBehavior(state: PagerState): TargetedFlingBehavior {
+    // 慢拖时按已高亮的卡片归位。默认吸附按拖动距离对卡宽取余，跨过卡宽但尚未
+    // 跨过间距时，可能把已经选中的下一站拉回上一站。
+    val centered = remember(state) {
+        object : SnapLayoutInfoProvider {
+            override fun calculateApproachOffset(velocity: Float, decayOffset: Float) = 0f
+
+            override fun calculateSnapOffset(velocity: Float): Float {
+                val layout = state.layoutInfo
+                return -state.currentPageOffsetFraction * (layout.pageSize + layout.pageSpacing)
+            }
+        }
+    }
+    val settle = rememberSnapFlingBehavior(centered)
+    val fling = PagerDefaults.flingBehavior(state)
+    // 与 Compose 的快速拨动阈值一致，保留原来顺着手势翻页的行为。
+    val flingThreshold = with(LocalDensity.current) { 400.dp.toPx() }
+    return remember(settle, fling, flingThreshold) {
+        object : TargetedFlingBehavior {
+            override suspend fun ScrollScope.performFling(
+                initialVelocity: Float,
+                onRemainingDistanceUpdated: (Float) -> Unit,
+            ): Float = if (initialVelocity.absoluteValue < flingThreshold) {
+                with(settle) { performFling(0f, onRemainingDistanceUpdated) }
+            } else {
+                with(fling) { performFling(initialVelocity, onRemainingDistanceUpdated) }
+            }
+        }
     }
 }
 

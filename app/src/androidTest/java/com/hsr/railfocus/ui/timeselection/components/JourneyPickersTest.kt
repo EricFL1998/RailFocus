@@ -5,16 +5,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeWithVelocity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -69,6 +74,76 @@ class JourneyPickersTest {
         compose.onNodeWithText("镇江南").performClick()
         compose.mainClock.advanceTimeBy(1000)
         compose.runOnIdle { assertEquals(listOf(2), selections) }
+    }
+
+    private fun showStationsWithZhenjiangSelected(): List<Int> {
+        val destinations = listOf("全椒", "滁州", "镇江南", "丹阳北", "常州").map { name ->
+            DestinationOption(Station(id = name, name = name), 25, 65.0, 1.0)
+        }
+        val selected = mutableStateOf(2)
+        val changes = mutableListOf<Int>()
+        compose.setContent {
+            RailFocusTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
+                    DestinationList(
+                        destinations = destinations,
+                        selectedIndex = selected.value,
+                        isLoading = false,
+                        onDestinationSelected = {
+                            selected.value = it
+                            changes.add(it)
+                        },
+                    )
+                }
+            }
+        }
+        return changes
+    }
+
+    @Test
+    fun releasingJustPastOneCardWidthKeepsTheHighlightedStationInBothDirections() {
+        val changes = showStationsWithZhenjiangSelected()
+        fun dragAndRelease(from: String, to: String, direction: Int) {
+            val start = compose.onNodeWithText(from).fetchSemanticsNode().boundsInRoot.center
+            // 拖过 92dp 的卡片宽度，但不到含 8dp 间距的完整步长。
+            compose.onRoot().performTouchInput {
+                down(start)
+                moveBy(Offset(direction * 94.dp.toPx(), 0f), 220L)
+            }
+            compose.mainClock.advanceTimeBy(220L)
+            val target = compose.onNodeWithText(to)
+            target.assertIsSelected()
+            compose.onRoot().performTouchInput {
+                advanceEventTime(220L)
+                up()
+            }
+            compose.mainClock.advanceTimeBy(1000L)
+            target.assertIsSelected()
+        }
+
+        dragAndRelease("镇江南", "丹阳北", direction = -1)
+        dragAndRelease("丹阳北", "镇江南", direction = 1)
+        compose.runOnIdle { assertEquals(listOf(3, 2), changes) }
+    }
+
+    @Test
+    fun shortDragStaysPutButQuickFlickAdvancesOneStation() {
+        val changes = showStationsWithZhenjiangSelected()
+        val current = compose.onNodeWithText("镇江南")
+        fun drag(velocityDp: Int) {
+            val start = current.fetchSemanticsNode().boundsInRoot.center
+            compose.onRoot().performTouchInput {
+                swipeWithVelocity(start, start - Offset(40.dp.toPx(), 0f), velocityDp.dp.toPx())
+            }
+            compose.mainClock.advanceTimeBy(1000L)
+        }
+
+        drag(velocityDp = 0)
+        current.assertIsSelected()
+        compose.runOnIdle { assertTrue(changes.isEmpty()) }
+        drag(velocityDp = 700)
+        compose.onNodeWithText("丹阳北").assertIsSelected()
+        compose.runOnIdle { assertEquals(listOf(3), changes) }
     }
 
     @Test
