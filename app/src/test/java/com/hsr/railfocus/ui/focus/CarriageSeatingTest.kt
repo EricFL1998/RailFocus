@@ -100,6 +100,36 @@ class CarriageSeatingTest {
     }
 
     @Test
+    fun ticketRowsStartAtTheFrontAndWindowSeatsStayOnTheCorrectSide() {
+        for (coach in HsrCoachClass.entries) for (leftward in listOf(false, true)) {
+            val base = CarriageLayout(coach.rows, coach, leftward = leftward)
+            val crowded = CarriageLayout(coach.rows + 3, coach, leftward = leftward)
+            val letters = coach.leftColumns + coach.rightColumns
+            for (scene in listOf(base, base.forLandscape(790f), crowded)) {
+                val slots = (0 until scene.seatCount).map { scene.seatForTicket(it) }
+                assertEquals(scene.seatCount, slots.map { it.index }.toSet().size)
+                assertEquals(scene.slots.last().x, slots.first().x, 0.001f)
+                assertEquals(scene.slots.first().x, slots.last().x, 0.001f)
+                for (row in 1..coach.rows) {
+                    val ordered = letters.map { letter ->
+                        val seat = CarriageSeating(coach, "0$row$letter")
+                        val slot = scene.seatForTicket(seat.ownSeat)
+                        assertEquals(letter, slot.row.letter)
+                        assertEquals(scene.rowXFromHead(row - 1), slot.x, 0.001f)
+                        assertEquals((row - 1) * scene.pitch, slots.first().x - slot.x, 0.001f)
+                        slot.row.z
+                    }
+                    assertTrue(ordered.zipWithNext().all { (a, b) -> if (leftward) a > b else a < b })
+                }
+            }
+            // 车尾扩编时，首排和末排相对前门的距离都不能发生变化。
+            for (row in 0 until coach.rows) {
+                assertEquals(base.frontDoorX - base.rowXFromHead(row), crowded.frontDoorX - crowded.rowXFromHead(row), 0.001f)
+            }
+        }
+    }
+
+    @Test
     fun onlyTheLastRowMovesUpToReplaceDepartures() {
         val layout = CarriageSeating(HsrCoachClass.SECOND, "05F")
         val crowd = List(45, ::passenger)

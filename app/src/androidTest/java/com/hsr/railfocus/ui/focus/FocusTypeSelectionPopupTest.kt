@@ -16,6 +16,7 @@ import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +55,9 @@ class FocusTypeSelectionPopupTest {
             selection = Triple(type, seat, carriage)
         }
         compose.onNodeWithText("泉州南 → 厦门北").assertIsDisplayed()
+        val first = compose.onNodeWithContentDescription("座位 01A 靠窗").fetchSemanticsNode().boundsInRoot
+        val second = compose.onNodeWithContentDescription("座位 02A 靠窗").fetchSemanticsNode().boundsInRoot
+        assertTrue(first.center.y < second.center.y)
         compose.onNodeWithText("车厢", substring = true).assertIsDisplayed()
         compose.onNodeWithText("二等座", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("座位 06F 靠窗").assertDoesNotExist()

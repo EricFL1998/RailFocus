@@ -46,8 +46,8 @@ class CarriageDoorTest {
     @Test
     fun passengersEnterAtTheFrontAndLeaveAtTheRearWalkingLeftAlongTheAisle() {
         for (cabin in cabins) for (index in 0 until cabin.seatCount) {
-            val seat = CarriageSeatSlot(index, cabin.lanes)
-            val boarding = DoorTransitAnimation(peer, seat, isBoarding = true, startMs = 120L, durationMs = 1_800L)
+            val seat = cabin.seatForTicket(index)
+            val boarding = DoorTransitAnimation(peer, index, isBoarding = true, startMs = 120L, durationMs = 1_800L)
             val leaving = boarding.copy(isBoarding = false)
             val start = boarding.startMs
             val end = start + boarding.durationMs
@@ -55,8 +55,8 @@ class CarriageDoorTest {
             val entry = requireNotNull(boarding.position(start, cabin))
             assertEquals(cabin.frontDoorX, entry.x, 0.01f)
             assertEquals(cabin.wallZ, entry.z, 0.01f)
-            assertSeated(cabin, seat, boarding.position(end, cabin))
-            assertSeated(cabin, seat, leaving.position(start, cabin))
+            assertSeated(seat, boarding.position(end, cabin))
+            assertSeated(seat, leaving.position(start, cabin))
             val exit = requireNotNull(leaving.position(end - 1, cabin))
             assertEquals(cabin.rearDoorX, exit.x, 1f)
             assertEquals(cabin.wallZ, exit.z, 1f)
@@ -68,7 +68,7 @@ class CarriageDoorTest {
                 assertTrue(label, steps.all { (a, b) -> b.x <= a.x + 0.01f })
                 // 在两步之间取样，排除刚好转向座位或离座的边界帧。
                 val aisle = steps.filter { (a, b) ->
-                    a.z == AISLE_Z && b.z == AISLE_Z && b.x < a.x && abs(a.x - cabin.sceneX(seat.x)) > 0.01f
+                    a.z == AISLE_Z && b.z == AISLE_Z && b.x < a.x && abs(a.x - seat.x) > 0.01f
                 }
                 assertTrue(label, aisle.isNotEmpty())
                 assertTrue(label, aisle.all { (a, _) -> a.pose == SpiritPose.WALKING && a.leftward })
@@ -79,17 +79,17 @@ class CarriageDoorTest {
     @Test
     fun transfersGoDirectlyBetweenSeatsWithoutRevisitingEitherDoor() {
         for (cabin in cabins) {
-            val first = CarriageSeatSlot(0, cabin.lanes)
-            val last = CarriageSeatSlot(cabin.seatCount - 1, cabin.lanes)
-            val left = cabin.sceneX(first.x)
-            val right = cabin.sceneX(last.x)
+            val first = 0
+            val last = cabin.seatCount - 1
+            val left = cabin.seatForTicket(last).x
+            val right = cabin.seatForTicket(first).x
             assertTrue(left > cabin.rearDoorX + 38f && right < cabin.frontDoorX - 38f)
             for ((from, to) in listOf(first to last, last to first)) {
                 val transfer = DoorTransitAnimation(
-                    peer, to, isBoarding = false, startMs = 120L, durationMs = 1_300L, fromSeat = from,
+                    peer, to, isBoarding = false, startMs = 120L, durationMs = 1_300L, fromSeatIndex = from,
                 )
-                assertSeated(cabin, from, transfer.position(transfer.startMs, cabin))
-                assertSeated(cabin, to, transfer.position(transfer.startMs + transfer.durationMs, cabin))
+                assertSeated(cabin.seatForTicket(from), transfer.position(transfer.startMs, cabin))
+                assertSeated(cabin.seatForTicket(to), transfer.position(transfer.startMs + transfer.durationMs, cabin))
                 val path = transfer.frames(cabin)
                 assertTrue(path.all { it.x >= left - 0.01f && it.x <= right + 0.01f })
                 assertTrue(path.any { it.z == AISLE_Z && it.x > left && it.x < right })
@@ -100,10 +100,10 @@ class CarriageDoorTest {
     private fun DoorTransitAnimation.frames(cabin: CarriageLayout) =
         (startMs until startMs + durationMs step 20L).map { requireNotNull(position(it, cabin)) }
 
-    private fun assertSeated(cabin: CarriageLayout, seat: CarriageSeatSlot, position: CarriagePosition?) {
+    private fun assertSeated(seat: CarriageSeatSlot, position: CarriagePosition?) {
         requireNotNull(position)
         assertEquals(SpiritPose.SEATED, position.pose)
-        assertEquals(cabin.sceneX(seat.x), position.x, 0.01f)
+        assertEquals(seat.x, position.x, 0.01f)
         assertEquals(seat.row.z, position.z, 0.01f)
     }
 }

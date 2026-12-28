@@ -55,8 +55,12 @@ internal class CarriageLayout(
     val coach: HsrCoachClass,
     minWidth: Float = 0f,
     luggageWidth: Float = LUGGAGE_WIDTH,
+    val leftward: Boolean = false,
 ) {
-    val lanes = coach.seatLanes()
+    // 面向车头，A 始终在左窗，F 始终在右窗。向左行驶时镜头看到车厢的另一侧。
+    val lanes = coach.seatLanes().let { lanes ->
+        if (leftward) lanes.asReversed().map { it.copy(z = -it.z) } else lanes
+    }
     val wallZ = lanes.first().let { it.z - it.width / 2f - 8f }
     val seatCount = columnCount * lanes.size
     val fittedToScreen = minWidth > 0f
@@ -79,7 +83,7 @@ internal class CarriageLayout(
         return next - x - 12f
     }
 
-    /** 横屏只在画面末端添空排，原始车厢和每位旅客的座次不变。 */
+    /** 横屏只在车尾添空排，01 排仍然紧靠车头。 */
     fun forLandscape(viewWidth: Float): CarriageLayout {
         val sceneWidth = viewWidth + 2f * VESTIBULE_WIDTH
         val available = viewWidth - LUGGAGE_WIDTH
@@ -89,7 +93,7 @@ internal class CarriageLayout(
         val columns = desired.coerceIn(columnCount, fitting)
         // 余量不足以容纳完整一排时留给行李区，不拉开前面的座位。
         val extra = (available - columns * MAX_LANDSCAPE_PITCH).coerceAtLeast(0f)
-        return CarriageLayout(columns, coach, sceneWidth, LUGGAGE_WIDTH + extra)
+        return CarriageLayout(columns, coach, sceneWidth, LUGGAGE_WIDTH + extra, leftward)
     }
 
     // 仅把座位区内的座位和散步目标映射到加宽后的场景，门的位置直接取两端门厅中心。
@@ -98,7 +102,19 @@ internal class CarriageLayout(
         return if (x <= start || pitch == SEAT_PITCH) x else start + (x - start) * pitch / SEAT_PITCH
     }
 
-    val aisleStops = FloatArray(columnCount) { SEATS_START + (it + 0.5f) * SEAT_PITCH + 9f }
+    // 画布从车尾向车头绘制，票面排号则从车头往后数。入座、上下车和镜头共用这一处转换。
+    val slots = List(seatCount) { index ->
+        CarriageSeatSlot(index, lanes, sceneX(seatCenter(index / lanes.size)))
+    }
+
+    fun seatForTicket(index: Int): CarriageSeatSlot {
+        val column = columnCount - 1 - index / lanes.size
+        val letterIndex = index % lanes.size
+        val lane = if (leftward) lanes.lastIndex - letterIndex else letterIndex
+        return slots[column * lanes.size + lane]
+    }
+
+    fun rowXFromHead(rowIndex: Int) = seatForTicket(rowIndex * lanes.size).x
 
     // 靠墙的大箱子常驻，随后在前排两侧添箱，商务座的窗侧只有两排箱子的空间。
     val suitcases = buildList {

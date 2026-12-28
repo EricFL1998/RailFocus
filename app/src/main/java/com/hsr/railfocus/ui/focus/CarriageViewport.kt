@@ -95,7 +95,6 @@ internal fun CarriageViewport(
     cabin: CarriageLayout,
     palette: CarriagePalette,
     reduceMotion: Boolean,
-    leftward: Boolean,
     modifier: Modifier,
     onInspecting: (Boolean) -> Unit,
     ownColumn: Int,
@@ -112,6 +111,7 @@ internal fun CarriageViewport(
     ) -> Unit,
 ) {
     val scroll = rememberScrollState()
+    val leftward = cabin.leftward
     var orbit by remember(leftward) { mutableStateOf(CarriageOrbit()) }
     val direction = if (leftward) -1f else 1f
     val gesture = Modifier.pointerInput(scroll, leftward, reduceMotion) {
@@ -133,7 +133,7 @@ internal fun CarriageViewport(
                         dragging = true
                         last = pointer.position
                         pointer.consume()
-                        scroll.dispatchRawDelta(-delta.x * direction * (1f - 0.55f * orbit.lift))
+                        scroll.dispatchRawDelta(delta.x * direction * (1f - 0.55f * orbit.lift))
                         val turn = filter.cameraDelta(delta)
                         if (turn == Offset.Zero) continue
                         orbit = orbit.drag(
@@ -161,7 +161,12 @@ internal fun CarriageViewport(
     }
     CarriageFrame(modifier, palette, journeyPanel, mapPanel, counter, rotateButton) {
         val columns = ((maxWidth.value - SEATS_START) / SEAT_PITCH).roundToInt().coerceIn(4, cabin.columnCount)
-        val naturalWidth = if (columns == cabin.columnCount) cabin.width else SEATS_START + columns * SEAT_PITCH
+        // 从前门开始取景时，将车头的行李区也算进去，保证最后一排完整可见。
+        val naturalWidth = if (columns == cabin.columnCount) {
+            cabin.width
+        } else {
+            cabin.width - cabin.rowXFromHead(columns - 1) + cabin.pitch / 2f
+        }
         // 取景范围由屏幕比例决定。横屏时两端各留一段门厅可以滑入，不让短车厢恰好卡在一屏。
         if (constraints.maxHeight == 0) return@CarriageFrame
         // 横屏按可用高度等比投影，较窄的屏幕可横向浏览，同样铺满地板。
@@ -173,12 +178,12 @@ internal fun CarriageViewport(
         val unit = if (landscape) maxWidth / viewWidth else minOf(maxWidth / viewWidth, 1.2.dp)
         val currentOrbit = { orbit }
         val unitPx = with(LocalDensity.current) { unit.toPx() }
-        // 只在切换视口或本人座位时定位。旅客增减、车厢扩编不应打断横滑。
+        // 滚动距离从车头量起。车尾加排或减排时，正在看的座位不会被推走。
         LaunchedEffect(ownColumn, leftward, landscape, viewWidth, unitPx) {
-            val ownX = scene.sceneX(seatCenter(ownColumn))
+            val fromHead = scene.width - scene.rowXFromHead(ownColumn)
             val start = if (scene.width == viewWidth + 2f * panInset ||
-                ((landscape || ownColumn < columns) && ownX + scene.pitch / 2f <= viewWidth + panInset)
-            ) panInset else ownX - viewWidth / 2f
+                fromHead + scene.pitch / 2f <= viewWidth + panInset
+            ) panInset else fromHead - viewWidth / 2f
             scroll.scrollTo((start * unitPx).roundToInt())
         }
         Surface(
@@ -193,13 +198,14 @@ internal fun CarriageViewport(
                     Modifier
                         .fillMaxWidth()
                         .then(gesture)
-                        .horizontalScroll(scroll, reverseScrolling = leftward, overscrollEffect = null),
+                        .horizontalScroll(scroll, reverseScrolling = !leftward, overscrollEffect = null),
                 ) {
                     BoxWithConstraints(
                         Modifier.size(unit * scene.width, unit * CABIN_HEIGHT).graphicsLayer { scaleX = direction },
                     ) {
                         val travel = {
-                            scroll.value * scene.width / constraints.maxWidth.coerceAtLeast(1)
+                            val fromHead = scroll.value * scene.width / constraints.maxWidth.coerceAtLeast(1)
+                            (scene.width - viewWidth - fromHead).coerceAtLeast(0f)
                         }
                         content(currentOrbit, travel, viewWidth, scene)
                     }
@@ -231,7 +237,7 @@ internal fun CarriageViewport(
                         val radius = CornerRadius(1.dp.toPx())
                         drawRoundRect(palette.edge.copy(alpha = 0.28f), size = Size(size.width, radius.x * 2), cornerRadius = radius)
                         drawRoundRect(
-                            palette.edge, Offset((size.width - thumb) * (if (leftward) 1f - fraction else fraction), 0f),
+                            palette.edge, Offset((size.width - thumb) * (if (leftward) fraction else 1f - fraction), 0f),
                             Size(thumb, radius.x * 2), radius,
                         )
                     }

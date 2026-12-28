@@ -36,7 +36,7 @@ internal fun seatCenter(column: Int) = SEATS_START + (column + 0.5f) * SEAT_PITC
 internal data class CarriageSeatSlot(
     val index: Int,
     val lanes: List<SeatLane>,
-    val x: Float = seatCenter(index / lanes.size),
+    val x: Float,
 ) {
     val column = index / lanes.size
     val row = lanes[index % lanes.size]
@@ -48,6 +48,7 @@ internal class CarriageSeating(val coach: HsrCoachClass, seatNumber: String?) {
     val lanes = coach.seatLanes()
     private val ticket = seatNumber.orEmpty().trim().uppercase()
     private val letter = lanes.indexOfFirst { ticket.endsWith(it.letter) }.takeIf { it >= 0 } ?: lanes.lastIndex
+    // 选座图顶端为车头。逻辑排号从 0 开始，始终与车票一致，不随行驶方向变化。
     val ownColumn = (ticket.dropLast(1).toIntOrNull() ?: 1).coerceIn(1, coach.rows) - 1
     val ownSeat = ownColumn * lanes.size + letter
     private var assignments = emptyMap<String, Int>()
