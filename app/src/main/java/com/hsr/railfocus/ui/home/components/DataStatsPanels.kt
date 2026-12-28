@@ -44,6 +44,7 @@ import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.railPressShape
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -95,7 +96,7 @@ private fun DataPanel(
     )
     val state = stringResource(if (expanded) R.string.data_panel_open else R.string.data_panel_closed)
     val source = remember { MutableInteractionSource() }
-    val shape = homeCardShape(source, if (expanded) 28.dp else 32.dp)
+    val shape = railPressShape(source, if (expanded) 28.dp else 32.dp)
     Surface(
         modifier = Modifier.railPress(source, shape),
         shape = shape,

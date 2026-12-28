@@ -1,6 +1,5 @@
 package com.hsr.railfocus.ui.account
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -46,7 +44,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,7 +78,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import com.hsr.railfocus.R
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.components.RailExpand
+import com.hsr.railfocus.ui.components.RailTextButton
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.railPressShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -150,6 +151,7 @@ internal fun AuthScreenContent(
 
     if (uiState.showPricingNotice && uiState.mode != AuthMode.RESET_PASSWORD) {
         AlertDialog(
+            shape = RailSmoothShape(28.dp),
             onDismissRequest = onDismissPricingNotice,
             icon = { Icon(Icons.Outlined.Info, contentDescription = null) },
             title = {
@@ -185,9 +187,14 @@ internal fun AuthScreenContent(
                 }
             },
             confirmButton = {
+                val source = remember { MutableInteractionSource() }
                 Button(
                     onClick = onDismissPricingNotice,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    interactionSource = source,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .railPress(source, CircleShape, pressedScale = 0.97f),
                 ) {
                     Text(
                         text = stringResource(R.string.account_pricing_notice_dismiss),
@@ -223,7 +230,7 @@ internal fun AuthScreenContent(
                         shape = CircleShape,
                         modifier = Modifier
                             .padding(start = 8.dp)
-                            .pressScale(backSource),
+                            .railPress(backSource, CircleShape, pressedScale = 0.965f),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -255,7 +262,7 @@ internal fun AuthScreenContent(
             // 登录 / 注册 双段切换胶囊（找回密码时收起）
             if (uiState.mode != AuthMode.RESET_PASSWORD) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RailSmoothShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -283,7 +290,7 @@ internal fun AuthScreenContent(
 
             // 表单卡片
             Card(
-                shape = RoundedCornerShape(28.dp),
+                shape = RailSmoothShape(28.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ),
@@ -304,14 +311,14 @@ internal fun AuthScreenContent(
                             keyboardType = KeyboardType.Email,
                             imeAction = ImeAction.Next,
                         ),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RailSmoothShape(18.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
 
                     // 将协议放在首次联网操作之前，获取验证码也需要先同意。
                     if (needsOtp) consent()
 
-                    AnimatedVisibility(visible = needsOtp) {
+                    RailExpand(visible = needsOtp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -335,18 +342,22 @@ internal fun AuthScreenContent(
                                     keyboardType = KeyboardType.Number,
                                     imeAction = ImeAction.Next,
                                 ),
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RailSmoothShape(18.dp),
                                 modifier = Modifier.weight(1f),
                             )
+                            val otpSource = remember { MutableInteractionSource() }
+                            val otpShape = railPressShape(otpSource, 18.dp)
                             FilledTonalButton(
                                 onClick = onSendOtp,
                                 enabled = uiState.canSendOtp,
-                                shape = RoundedCornerShape(18.dp),
+                                interactionSource = otpSource,
+                                shape = otpShape,
                                 contentPadding = PaddingValues(horizontal = 8.dp),
                                 modifier = Modifier
                                     .padding(top = 6.dp)
                                     .width(114.dp)
-                                    .height(56.dp),
+                                    .height(56.dp)
+                                    .railPress(otpSource, otpShape, pressedScale = 0.97f),
                             ) {
                                 if (uiState.isSendingOtp) {
                                     CircularProgressIndicator(
@@ -389,7 +400,12 @@ internal fun AuthScreenContent(
                         placeholder = { Text(stringResource(R.string.account_password_hint)) },
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                         trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            val source = remember { MutableInteractionSource() }
+                            IconButton(
+                                onClick = { passwordVisible = !passwordVisible },
+                                interactionSource = source,
+                                modifier = Modifier.railPress(source, CircleShape, pressedScale = 0.95f),
+                            ) {
                                 Icon(
                                     imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                     contentDescription = null,
@@ -406,11 +422,11 @@ internal fun AuthScreenContent(
                             keyboardType = KeyboardType.Password,
                             imeAction = if (uiState.mode == AuthMode.REGISTER) ImeAction.Next else ImeAction.Done,
                         ),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RailSmoothShape(18.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    AnimatedVisibility(visible = uiState.mode == AuthMode.REGISTER) {
+                    RailExpand(visible = uiState.mode == AuthMode.REGISTER) {
                         OutlinedTextField(
                             value = uiState.nickname,
                             onValueChange = onNicknameChange,
@@ -419,14 +435,14 @@ internal fun AuthScreenContent(
                             leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RailSmoothShape(18.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
                     uiState.infoMessage?.let { info ->
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RailSmoothShape(14.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -441,7 +457,7 @@ internal fun AuthScreenContent(
 
                     uiState.errorMessage?.let { err ->
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RailSmoothShape(14.dp),
                             color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -462,13 +478,17 @@ internal fun AuthScreenContent(
                         AuthMode.RESET_PASSWORD -> stringResource(R.string.account_action_reset)
                     }
 
+                    val submitSource = remember { MutableInteractionSource() }
+                    val submitShape = railPressShape(submitSource, 20.dp)
                     Button(
                         onClick = onSubmit,
                         enabled = uiState.canSubmit,
-                        shape = RoundedCornerShape(20.dp),
+                        interactionSource = submitSource,
+                        shape = submitShape,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
+                            .height(52.dp)
+                            .railPress(submitSource, submitShape, pressedScale = 0.975f),
                     ) {
                         if (uiState.isSubmitting) {
                             CircularProgressIndicator(
@@ -493,10 +513,10 @@ internal fun AuthScreenContent(
                 horizontalArrangement = Arrangement.Center,
             ) {
                 when (uiState.mode) {
-                    AuthMode.LOGIN -> TextButton(onClick = { onModeChange(AuthMode.RESET_PASSWORD) }) {
+                    AuthMode.LOGIN -> RailTextButton(onClick = { onModeChange(AuthMode.RESET_PASSWORD) }) {
                         Text(stringResource(R.string.account_forgot_password))
                     }
-                    AuthMode.RESET_PASSWORD -> TextButton(onClick = { onModeChange(AuthMode.LOGIN) }) {
+                    AuthMode.RESET_PASSWORD -> RailTextButton(onClick = { onModeChange(AuthMode.LOGIN) }) {
                         Text(stringResource(R.string.account_back_to_login))
                     }
                     AuthMode.REGISTER -> Unit
@@ -535,10 +555,14 @@ private fun AuthConsent(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val source = remember { MutableInteractionSource() }
         Checkbox(
+            interactionSource = source,
             checked = checked,
             onCheckedChange = onCheckedChange,
-            modifier = Modifier.semantics { contentDescription = label.text },
+            modifier = Modifier
+                .railPress(source, CircleShape, pressedScale = 0.95f)
+                .semantics { contentDescription = label.text },
         )
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(text = label, style = MaterialTheme.typography.bodyMedium)
@@ -561,10 +585,13 @@ private fun ModeChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val source = remember { MutableInteractionSource() }
+    val shape = railPressShape(source, if (selected) 18.dp else 14.dp)
     Surface(
         selected = selected,
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
+        interactionSource = source,
+        shape = shape,
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
@@ -575,7 +602,7 @@ private fun ModeChip(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        modifier = modifier.height(44.dp),
+        modifier = modifier.height(44.dp).railPress(source, shape, pressedScale = 0.965f),
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),

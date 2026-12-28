@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material3.Icon
@@ -40,8 +39,9 @@ import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.components.SpiritBody
 import com.hsr.railfocus.ui.components.SpiritHeadwear
 import com.hsr.railfocus.ui.focus.PassengerAvatar
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.railPressShape
 
 /**
  * 统一的 Material 3 Expressive 圆形用户头像组件。
@@ -120,6 +120,7 @@ fun SpiritBodyOption(
 ) {
     val bareAppearance = remember(body) { SpiritAppearance(body = body, headwear = SpiritHeadwear.NONE) }
     val interactionSource = remember { MutableInteractionSource() }
+    val shape = railPressShape(interactionSource, if (selected) 24.dp else 20.dp)
     val containerColor = if (selected) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
@@ -130,10 +131,10 @@ fun SpiritBodyOption(
     Column(
         modifier = modifier
             .width(68.dp)
-            .pressScale(interactionSource)
-            .clip(RoundedCornerShape(20.dp))
+            .railPress(interactionSource, shape, pressedScale = 0.965f)
+            .clip(shape)
             .background(containerColor)
-            .border(width = if (selected) 2.dp else 0.dp, color = borderColor, shape = RoundedCornerShape(20.dp))
+            .border(width = if (selected) 2.dp else 0.dp, color = borderColor, shape = shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -182,6 +183,7 @@ fun SpiritHeadwearOption(
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val shape = railPressShape(interactionSource, if (selected) 24.dp else 20.dp)
     val containerColor = if (selected) {
         MaterialTheme.colorScheme.secondaryContainer
     } else {
@@ -199,10 +201,10 @@ fun SpiritHeadwearOption(
     Column(
         modifier = modifier
             .width(68.dp)
-            .pressScale(interactionSource)
-            .clip(RoundedCornerShape(20.dp))
+            .railPress(interactionSource, shape, pressedScale = 0.965f)
+            .clip(shape)
             .background(containerColor)
-            .border(width = if (selected) 2.dp else 0.dp, color = borderColor, shape = RoundedCornerShape(20.dp))
+            .border(width = if (selected) 2.dp else 0.dp, color = borderColor, shape = shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -215,7 +217,7 @@ fun SpiritHeadwearOption(
         Box(
             modifier = Modifier
                 .size(42.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RailSmoothShape(14.dp))
                 .background(iconSlotBg),
             contentAlignment = Alignment.Center,
         ) {

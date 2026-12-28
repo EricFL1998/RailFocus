@@ -132,6 +132,7 @@ import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.railPressShape
 import kotlinx.coroutines.CancellationException
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -912,7 +913,7 @@ private fun FilterChip(
         animationSpec = spring(dampingRatio = 1f, stiffness = 800f),
         label = "filter_chip_fg",
     )
-    val shape = homeCardShape(interactionSource, if (selected) 12.dp else 22.dp)
+    val shape = railPressShape(interactionSource, if (selected) 12.dp else 22.dp)
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
@@ -1226,7 +1227,7 @@ fun FocusManagementCard(
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val shape = homeCardShape(interactionSource, 32.dp)
+    val shape = railPressShape(interactionSource, 32.dp)
     Card(
         onClick = onClick,
         interactionSource = interactionSource,

@@ -18,19 +18,16 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -47,8 +44,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,7 +55,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -76,12 +72,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.AuthState
+import com.hsr.railfocus.ui.components.RailModalBottomSheet
+import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.components.SpiritBody
 import com.hsr.railfocus.ui.components.SpiritHeadwear
 import com.hsr.railfocus.ui.focus.PassengerAvatar
 import com.hsr.railfocus.ui.legal.LegalLinks
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railAction
+import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.railPressShape
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -163,7 +164,7 @@ internal fun AccountSettingsContent(
                         shape = CircleShape,
                         modifier = Modifier
                             .padding(start = 8.dp)
-                            .pressScale(backSource),
+                            .railPress(backSource, CircleShape, pressedScale = 0.965f),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -224,7 +225,7 @@ internal fun AccountSettingsContent(
         ) {
             // 1. 账户身份概览卡
             Card(
-                shape = RoundedCornerShape(28.dp),
+                shape = RailSmoothShape(28.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ),
@@ -240,7 +241,7 @@ internal fun AccountSettingsContent(
                     val editLabel = stringResource(R.string.account_edit_avatar)
                     val avatarSource = remember { MutableInteractionSource() }
                     Box(
-                        Modifier.size(70.dp).pressScale(avatarSource)
+                        Modifier.size(70.dp).railPress(avatarSource, CircleShape, pressedScale = 0.965f)
                             .semantics { contentDescription = editLabel }
                             .clickable(
                                 interactionSource = avatarSource,
@@ -286,7 +287,7 @@ internal fun AccountSettingsContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RailSmoothShape(10.dp),
                                 color = if (isPro) {
                                     MaterialTheme.colorScheme.primaryContainer
                                 } else {
@@ -319,7 +320,7 @@ internal fun AccountSettingsContent(
 
             // 2. 权益码兑换
             Card(
-                shape = RoundedCornerShape(28.dp),
+                shape = RailSmoothShape(28.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ),
@@ -334,13 +335,17 @@ internal fun AccountSettingsContent(
             }
 
             // 3. 退出登录与注销账号
+            val logoutSource = remember { MutableInteractionSource() }
+            val logoutShape = railPressShape(logoutSource, 22.dp)
             FilledTonalButton(
                 onClick = { showLogoutDialog = true },
+                interactionSource = logoutSource,
                 enabled = !uiState.isBusy,
-                shape = RoundedCornerShape(22.dp),
+                shape = logoutShape,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
+                    .height(52.dp)
+                    .railPress(logoutSource, logoutShape, pressedScale = 0.975f),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Logout,
@@ -356,7 +361,7 @@ internal fun AccountSettingsContent(
             }
 
             Card(
-                shape = RoundedCornerShape(28.dp),
+                shape = RailSmoothShape(28.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ),
@@ -390,6 +395,7 @@ internal fun AccountSettingsContent(
     if (showRedeemDialog) {
         var codeDraft by remember { mutableStateOf("") }
         AlertDialog(
+            shape = RailSmoothShape(28.dp),
             onDismissRequest = { showRedeemDialog = false },
             title = { Text(stringResource(R.string.account_redeem_title)) },
             text = {
@@ -398,12 +404,12 @@ internal fun AccountSettingsContent(
                     onValueChange = { codeDraft = it.take(32) },
                     singleLine = true,
                     placeholder = { Text(stringResource(R.string.account_redeem_placeholder)) },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RailSmoothShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
             confirmButton = {
-                TextButton(
+                RailTextButton(
                     onClick = {
                         showRedeemDialog = false
                         onRedeemCode(codeDraft)
@@ -413,7 +419,7 @@ internal fun AccountSettingsContent(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRedeemDialog = false }) {
+                RailTextButton(onClick = { showRedeemDialog = false }) {
                     Text(stringResource(R.string.account_cancel))
                 }
             },
@@ -422,11 +428,12 @@ internal fun AccountSettingsContent(
 
     if (showLogoutDialog) {
         AlertDialog(
+            shape = RailSmoothShape(28.dp),
             onDismissRequest = { showLogoutDialog = false },
             title = { Text(stringResource(R.string.account_logout_confirm_title)) },
             text = { Text(stringResource(R.string.account_logout_confirm_msg)) },
             confirmButton = {
-                TextButton(
+                RailTextButton(
                     onClick = {
                         showLogoutDialog = false
                         onLogout()
@@ -436,7 +443,7 @@ internal fun AccountSettingsContent(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showLogoutDialog = false }) {
+                RailTextButton(onClick = { showLogoutDialog = false }) {
                     Text(stringResource(R.string.account_cancel))
                 }
             },
@@ -446,6 +453,7 @@ internal fun AccountSettingsContent(
     if (showDeleteDialog) {
         var passwordDraft by remember { mutableStateOf("") }
         AlertDialog(
+            shape = RailSmoothShape(28.dp),
             onDismissRequest = { showDeleteDialog = false },
             title = { Text(stringResource(R.string.account_delete_confirm_title)) },
             text = {
@@ -457,13 +465,13 @@ internal fun AccountSettingsContent(
                         singleLine = true,
                         label = { Text(stringResource(R.string.account_password_label)) },
                         visualTransformation = PasswordVisualTransformation(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RailSmoothShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             },
             confirmButton = {
-                TextButton(
+                RailTextButton(
                     onClick = {
                         showDeleteDialog = false
                         onDeleteAccount(passwordDraft)
@@ -476,7 +484,7 @@ internal fun AccountSettingsContent(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                RailTextButton(onClick = { showDeleteDialog = false }) {
                     Text(stringResource(R.string.account_cancel))
                 }
             },
@@ -490,10 +498,9 @@ private fun AvatarSelectionSheet(seed: Int, onDismiss: () -> Unit, onSave: (Int)
     var draft by rememberSaveable(seed) { mutableStateOf(seed) }
     val original = remember(seed) { SpiritAppearance.fromSeed(seed) }
     val appearance = remember(draft) { SpiritAppearance.fromSeed(draft) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
+    RailModalBottomSheet(
+        onDismiss = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.fillMaxWidth()) {
             Column(
@@ -506,7 +513,7 @@ private fun AvatarSelectionSheet(seed: Int, onDismiss: () -> Unit, onSave: (Int)
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Box(
-                        Modifier.size(88.dp).background(appearance.body.avatarBackdrop, RoundedCornerShape(28.dp)),
+                        Modifier.size(88.dp).background(appearance.body.avatarBackdrop, RailSmoothShape(28.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         PassengerAvatar(appearance, size = 82.dp, fullBody = true)
@@ -564,13 +571,26 @@ private fun AvatarSelectionSheet(seed: Int, onDismiss: () -> Unit, onSave: (Int)
                 modifier = Modifier.fillMaxWidth().padding(20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                FilledTonalButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(50.dp)) {
+                val cancelSource = remember { MutableInteractionSource() }
+                val saveSource = remember { MutableInteractionSource() }
+                FilledTonalButton(
+                    onClick = onDismiss,
+                    interactionSource = cancelSource,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .railPress(cancelSource, CircleShape, pressedScale = 0.97f),
+                ) {
                     Text(stringResource(R.string.account_cancel))
                 }
                 Button(
                     enabled = appearance != original,
                     onClick = { onSave(appearance.encodeSeed()) },
-                    modifier = Modifier.weight(1.5f).height(50.dp),
+                    interactionSource = saveSource,
+                    modifier = Modifier
+                        .weight(1.5f)
+                        .height(50.dp)
+                        .railPress(saveSource, CircleShape, pressedScale = 0.97f),
                 ) {
                     Text(stringResource(R.string.account_save))
                 }
@@ -590,7 +610,7 @@ private fun AccountActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .railAction(onClick = onClick, radius = 28.dp)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),

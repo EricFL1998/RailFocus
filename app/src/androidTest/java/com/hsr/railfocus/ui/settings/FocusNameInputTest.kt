@@ -20,7 +20,7 @@ class FocusNameInputTest {
     fun previewFollowsTheSameSceneNameAsThePassenger() {
         compose.setContent {
             RailFocusTheme {
-                AddFocusTypeDialog(onDismiss = {}, onConfirm = { _, _, _ -> })
+                EditFocusTypeSheet(null, emptyList(), onGrant = {}, onDismiss = {}, onSave = {})
             }
         }
         val field = compose.onNode(hasSetTextAction())
@@ -37,7 +37,7 @@ class FocusNameInputTest {
         var name = ""
         compose.setContent {
             RailFocusTheme {
-                AddFocusTypeDialog(onDismiss = {}, onConfirm = { text, _, _ -> name = text })
+                EditFocusTypeSheet(null, emptyList(), onGrant = {}, onDismiss = {}, onSave = { name = it.displayName })
             }
         }
         val field = compose.onNode(hasSetTextAction())

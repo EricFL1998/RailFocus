@@ -71,6 +71,8 @@ class AppPauseSettingsTest {
         val name = appLabel(app.packageName)
         val original = FocusType.DEFAULT_LIST.first().copy(pausedAppPackages = setOf("app.music"))
         val scene = showEditor(original)
+        val rules = compose.onNodeWithText(context.getString(R.string.scene_priority_rules))
+        rules.performScrollTo().performClick()
         val whitelist = compose.onNodeWithText(context.getString(R.string.settings_app_whitelist_card_title))
         val save = compose.onNodeWithText(context.getString(R.string.settings_save_settings))
         val icon = compose.onNodeWithContentDescription(name, useUnmergedTree = true)
@@ -109,6 +111,7 @@ class AppPauseSettingsTest {
         compose.onNodeWithContentDescription(summary, useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText(summary, useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText(original.displayName).performClick()
+        rules.performScrollTo().performClick()
         checkIcon()
         whitelist.performClick()
         compose.onNodeWithText(context.getString(R.string.settings_app_picker_clear_all)).performClick()
@@ -118,6 +121,28 @@ class AppPauseSettingsTest {
         compose.runOnIdle {
             assertTrue(scene.value.allowedAppPackages.isEmpty())
             assertEquals(original.pausedAppPackages, scene.value.pausedAppPackages)
+        }
+    }
+
+    @Test
+    fun unavailableAppsFromAnOldPauseListCanBeRemovedIndividually() {
+        val original = FocusType.DEFAULT_LIST.first().copy(
+            pausedAppPackages = setOf("old.device.reader", "old.device.radio"),
+            allowedAppPackages = "old.device.reader",
+        )
+        val scene = showEditor(original)
+        compose.onNodeWithText(context.getString(R.string.scene_pause_apps)).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.settings_app_picker_cat_selected) + " 2").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("old.device.radio")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("old.device.radio").performClick()
+        compose.onNodeWithText("old.device.reader").assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.settings_app_picker_confirm, 1)).performClick()
+        compose.runOnIdle { assertEquals(original, scene.value) }
+        compose.onNodeWithText(context.getString(R.string.settings_save_settings)).performClick()
+        compose.runOnIdle {
+            assertEquals(original.copy(pausedAppPackages = setOf("old.device.reader")), scene.value)
         }
     }
 

@@ -7,20 +7,12 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -32,10 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -47,16 +39,21 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.data.repository.FactsSyncStatus
+import com.hsr.railfocus.data.repository.UpdateCheckResult
 import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.PermissionType
-import kotlinx.coroutines.launch
-import com.hsr.railfocus.data.repository.UpdateCheckResult
 import com.hsr.railfocus.ui.account.UserAvatar
+import com.hsr.railfocus.ui.components.RailExpand
+import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
 import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railAction
 import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.railPressShape
+import com.hsr.railfocus.ui.theme.railToggle
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.launch
 
 /**
  * 设置页面
@@ -222,7 +219,7 @@ fun SettingsScreen(
                         shape = CircleShape,
                         modifier = Modifier
                             .padding(start = 8.dp)
-                            .railPress(backSource, CircleShape),
+                            .railPress(backSource, CircleShape, pressedScale = 0.965f),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -306,11 +303,7 @@ fun SettingsScreen(
                     checked = ambientEnabled,
                     onToggle = viewModel::setAmbientSoundEnabled,
                 )
-                AnimatedVisibility(
-                    visible = ambientEnabled,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
-                ) {
+                RailExpand(visible = ambientEnabled) {
                     AmbientVolumeSlider(ambientVolume, viewModel::setAmbientSoundVolume)
                 }
                 SettingsToggleRow(
@@ -422,11 +415,12 @@ fun SettingsScreen(
 
         if (showClearDataDialog) {
             AlertDialog(
+                shape = SettingsGroupShape,
                 onDismissRequest = { showClearDataDialog = false },
                 title = { Text(stringResource(R.string.settings_clear_data)) },
                 text = { Text(stringResource(R.string.settings_clear_data_confirm)) },
                 confirmButton = {
-                    TextButton(
+                    RailTextButton(
                         onClick = {
                             viewModel.clearAllData()
                             showClearDataDialog = false
@@ -437,7 +431,7 @@ fun SettingsScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showClearDataDialog = false }) {
+                    RailTextButton(onClick = { showClearDataDialog = false }) {
                         Text(stringResource(R.string.settings_cancel))
                     }
                 }
@@ -446,11 +440,12 @@ fun SettingsScreen(
 
         pendingImportUri?.let { uri ->
             AlertDialog(
+                shape = SettingsGroupShape,
                 onDismissRequest = { pendingImportUri = null },
                 title = { Text(stringResource(R.string.settings_import_data)) },
                 text = { Text(stringResource(R.string.settings_import_data_summary)) },
                 confirmButton = {
-                    TextButton(
+                    RailTextButton(
                         onClick = {
                             pendingImportUri = null
                             try {
@@ -472,7 +467,7 @@ fun SettingsScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingImportUri = null }) {
+                    RailTextButton(onClick = { pendingImportUri = null }) {
                         Text(stringResource(R.string.settings_cancel))
                     }
                 }
@@ -537,7 +532,7 @@ private fun PermissionReminderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
+            .railAction(onClick = onClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -583,7 +578,6 @@ private fun permissionIcon(name: String): ImageVector = when (name) {
 }
 
 private val SettingsGroupShape = RailSmoothShape(28.dp)
-private val ChoiceShape = RailSmoothShape(20.dp)
 
 @Composable
 private fun SettingsIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary) {
@@ -596,13 +590,14 @@ private fun ClearDataSection(
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val shape = railPressShape(interactionSource, 28.dp)
     Card(
         onClick = onClearClick,
         interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .railPress(interactionSource, SettingsGroupShape),
-        shape = SettingsGroupShape,
+            .railPress(interactionSource, shape, pressedScale = 0.98f),
+        shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -691,7 +686,7 @@ private fun SettingsToggleRow(
     modifier: Modifier = Modifier,
 ) {
     val rowModifier = if (onToggle != null) {
-        modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onToggle)
+        modifier.railToggle(checked, onToggle)
     } else {
         modifier
     }
@@ -742,6 +737,7 @@ private fun SettingsChoiceSection(
                 options.forEach { (key, label, optionIcon) ->
                     val selected = key == selectedKey
                     val source = remember { MutableInteractionSource() }
+                    val shape = railPressShape(source, if (selected) 20.dp else 16.dp)
                     Surface(
                         selected = selected,
                         onClick = { onSelect(key) },
@@ -749,8 +745,8 @@ private fun SettingsChoiceSection(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .railPress(source, ChoiceShape),
-                        shape = ChoiceShape,
+                            .railPress(source, shape, pressedScale = 0.965f),
+                        shape = shape,
                         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                         contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -845,8 +841,11 @@ internal fun FactsSyncSection(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    val syncSource = remember { MutableInteractionSource() }
                     FilledTonalButton(
                         onClick = onSync,
+                        interactionSource = syncSource,
+                        modifier = Modifier.railPress(syncSource, CircleShape, pressedScale = 0.97f),
                         enabled = !syncing,
                         contentPadding = PaddingValues(horizontal = 14.dp),
                     ) {
@@ -901,7 +900,7 @@ private fun SettingsClickableItem(
         icon = icon,
         title = title,
         summary = summary,
-        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+        modifier = Modifier.railAction(onClick = onClick),
         summaryColor = summaryColor,
     ) {
         SettingsChevron()
@@ -965,13 +964,14 @@ internal fun SettingsAccountCard(
 ) {
     val user = (authState as? AuthState.LoggedIn)?.user
     val interactionSource = remember { MutableInteractionSource() }
+    val shape = railPressShape(interactionSource, 28.dp)
     Card(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .railPress(interactionSource, SettingsGroupShape),
-        shape = SettingsGroupShape,
+            .railPress(interactionSource, shape, pressedScale = 0.98f),
+        shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,

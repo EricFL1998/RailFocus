@@ -1,16 +1,24 @@
 package com.hsr.railfocus.ui.theme
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -20,8 +28,49 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+
+@Composable
+internal fun railPressShape(source: InteractionSource, radius: Dp): RailSmoothShape {
+    val pressed by source.collectIsPressedAsState()
+    val reduced = LocalReduceMotion.current
+    val corner by animateDpAsState(
+        targetValue = if (pressed && !reduced) radius * 0.7f else radius,
+        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.62f, stiffness = 590f),
+        label = "rail_press_radius",
+    )
+    return RailSmoothShape(corner)
+}
+
+@Composable
+internal fun Modifier.railAction(onClick: () -> Unit, radius: Dp = 20.dp): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val shape = railPressShape(source, radius)
+    return railPress(source, shape)
+        .clip(shape)
+        .clickable(interactionSource = source, role = Role.Button, onClick = onClick)
+}
+
+@Composable
+internal fun Modifier.railToggle(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    radius: Dp = 20.dp,
+): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val shape = railPressShape(source, radius)
+    return railPress(source, shape)
+        .clip(shape)
+        .toggleable(
+            value = checked,
+            interactionSource = source,
+            role = Role.Switch,
+            onValueChange = onCheckedChange,
+        )
+}
 
 /**
  * Observe the finger without claiming the gesture. The Material component owns the

@@ -1,14 +1,18 @@
 package com.hsr.railfocus.ui.settings
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,11 +23,12 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,6 +41,7 @@ import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DoNotDisturbOff
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Palette
@@ -59,6 +65,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -73,28 +82,26 @@ import com.hsr.railfocus.domain.model.FocusName
 import com.hsr.railfocus.domain.model.PassengerActivityMapper
 import com.hsr.railfocus.domain.model.PermissionStatus
 import com.hsr.railfocus.domain.model.PermissionType
+import com.hsr.railfocus.ui.components.RailExpand
+import com.hsr.railfocus.ui.components.RailModalBottomSheet
+import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.focus.*
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
-import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.railPressShape
+import com.hsr.railfocus.ui.theme.railToggle
 import java.util.UUID
 
 private val SCENE_PRESET_COLORS = listOf(
-    Color(0xFF2E7D32), // 铁路绿
-    Color(0xFF1565C0), // 晴空蓝
-    Color(0xFF6A1B9A), // 墨紫
-    Color(0xFFAD1457), // 绛红
-    Color(0xFFE65100), // 暖橙
+    Color(0xFF2E7D32) to R.string.fts_color_green,
+    Color(0xFF1565C0) to R.string.fts_color_blue,
+    Color(0xFF6A1B9A) to R.string.fts_color_purple,
+    Color(0xFFAD1457) to R.string.fts_color_red,
+    Color(0xFFE65100) to R.string.fts_color_orange,
 )
 
-/**
- * 专注场景管理页面 — Material 3 Expressive 风格
- *
- * 设计原则：
- * - 克制的色调层级（Calm Tonal Hierarchy）：列表卡片统一使用柔和中性容器，场景主题色聚焦于图标徽章与选中态，避免花哨杂乱；
- * - 零嵌套边框（Zero Box-in-Box）：编辑面板采用宽敞的底部弹层与无边框分组卡片，分组清晰、一屏易扫；
- * - 弹性微动效（Spring Tactility）：胶囊分段选择、颜色切换与触感反馈自然顺滑。
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FocusTypeSettingsScreen(
@@ -107,7 +114,7 @@ fun FocusTypeSettingsScreen(
     val missing = listOf(PermissionType.USAGE_STATS, PermissionType.SYSTEM_ALERT_WINDOW).filter { permission ->
         permissions.none { it.type == permission && it.status == PermissionStatus.GRANTED }
     }
-    var showAddDialog by remember { mutableStateOf(false) }
+    var creating by rememberSaveable { mutableStateOf(false) }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -130,7 +137,7 @@ fun FocusTypeSettingsScreen(
                         shape = CircleShape,
                         modifier = Modifier
                             .padding(start = 8.dp)
-                            .railPress(backSource, CircleShape),
+                            .railPress(backSource, CircleShape, pressedScale = 0.965f),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -152,11 +159,11 @@ fun FocusTypeSettingsScreen(
         },
         floatingActionButton = {
             val fabSource = remember { MutableInteractionSource() }
-            val fabShape = RailSmoothShape(24.dp)
+            val fabShape = railPressShape(fabSource, 24.dp)
             ExtendedFloatingActionButton(
-                onClick = { showAddDialog = true },
+                onClick = { creating = true },
                 interactionSource = fabSource,
-                modifier = Modifier.railPress(fabSource, fabShape),
+                modifier = Modifier.railPress(fabSource, fabShape, pressedScale = 0.97f),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = fabShape,
@@ -184,7 +191,7 @@ fun FocusTypeSettingsScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(32.dp),
+                    shape = RailSmoothShape(32.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -195,7 +202,7 @@ fun FocusTypeSettingsScreen(
                     ) {
                         Surface(
                             modifier = Modifier.size(60.dp),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RailSmoothShape(20.dp),
                             color = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         ) {
@@ -235,15 +242,20 @@ fun FocusTypeSettingsScreen(
             }
         }
 
-        focusTypes.firstOrNull { it.id == editingId }?.let { type ->
+        val editing = focusTypes.firstOrNull { it.id == editingId }
+        if (creating || editing != null) {
+            fun closeEditor() {
+                creating = false
+                editingId = null
+            }
             EditFocusTypeSheet(
-                focusType = type,
+                focusType = editing,
                 missingPermissions = missing,
                 onGrant = viewModel::requestPausePermission,
-                onDismiss = { editingId = null },
+                onDismiss = ::closeEditor,
                 onSave = { updated ->
                     viewModel.addFocusType(updated)
-                    editingId = null
+                    closeEditor()
                 },
             )
         }
@@ -251,7 +263,7 @@ fun FocusTypeSettingsScreen(
         typeToDelete?.let { type ->
             AlertDialog(
                 onDismissRequest = { typeToDelete = null },
-                shape = RoundedCornerShape(28.dp),
+                shape = RailSmoothShape(28.dp),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 title = {
                     Text(
@@ -266,7 +278,10 @@ fun FocusTypeSettingsScreen(
                     )
                 },
                 confirmButton = {
+                    val confirmSource = remember { MutableInteractionSource() }
                     Button(
+                        interactionSource = confirmSource,
+                        modifier = Modifier.railPress(confirmSource, CircleShape, pressedScale = 0.97f),
                         onClick = {
                             viewModel.deleteFocusType(type.id)
                             typeToDelete = null
@@ -281,38 +296,15 @@ fun FocusTypeSettingsScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { typeToDelete = null }) {
+                    RailTextButton(onClick = { typeToDelete = null }) {
                         Text(stringResource(R.string.settings_cancel))
                     }
                 },
             )
         }
     }
-
-    if (showAddDialog) {
-        AddFocusTypeDialog(
-            onDismiss = { showAddDialog = false },
-            onConfirm = { name, iconName, color ->
-                val id = UUID.randomUUID().toString()
-                val containerColor = color.copy(alpha = 0.2f)
-                val newType = FocusType(
-                    id = id,
-                    displayName = name,
-                    icon = FocusType.ICON_MAP[iconName] ?: Icons.Default.Lightbulb,
-                    iconName = iconName,
-                    color = color,
-                    containerColor = containerColor,
-                )
-                viewModel.addFocusType(newType)
-                showAddDialog = false
-            },
-        )
-    }
 }
 
-/**
- * 简洁有序的场景卡片：统一中性色调底板 + 场景主题色方圆图标徽章，点击整卡即进入编辑。
- */
 @Composable
 internal fun FocusTypeItem(
     type: FocusType,
@@ -322,14 +314,14 @@ internal fun FocusTypeItem(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val deleteSource = remember { MutableInteractionSource() }
-    val cardShape = RailSmoothShape(28.dp)
+    val cardShape = railPressShape(interactionSource, 28.dp)
 
     Surface(
         onClick = onEdit,
         interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .railPress(interactionSource, cardShape),
+            .railPress(interactionSource, cardShape, pressedScale = 0.98f),
         shape = cardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -340,17 +332,16 @@ internal fun FocusTypeItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 主题色方圆图标徽章（清晰区分场景，画面干净不杂乱）
             Surface(
                 modifier = Modifier.size(48.dp),
                 shape = RailSmoothShape(16.dp),
-                color = type.color.copy(alpha = 0.14f),
+                color = type.color.copy(alpha = 1f),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = type.icon,
                         contentDescription = null,
-                        tint = type.color,
+                        tint = type.color.sceneForeground(),
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -366,21 +357,23 @@ internal fun FocusTypeItem(
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                ScenePreferenceIcons(type)
+                ScenePreferenceSummary(type)
             }
 
             if (type.isRemovable) {
-                IconButton(
+                FilledTonalIconButton(
                     onClick = onDelete,
                     interactionSource = deleteSource,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .railPress(deleteSource, CircleShape),
+                    modifier = Modifier.railPress(deleteSource, CircleShape, pressedScale = 0.965f),
+                    shape = CircleShape,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
                         contentDescription = stringResource(R.string.settings_delete),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -389,21 +382,18 @@ internal fun FocusTypeItem(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = stringResource(R.string.settings_edit_scene),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }
     }
 }
 
-/* ========================================================================= */
-/*                Material 3 Expressive 专注场景编辑底部弹层                  */
-/* ========================================================================= */
-
+/** 新建和编辑共用同一份表单，只有新建会初始化场景。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EditFocusTypeSheet(
-    focusType: FocusType,
+    focusType: FocusType?,
     missingPermissions: List<PermissionType>,
     onGrant: (PermissionType) -> Unit,
     onDismiss: () -> Unit,
@@ -412,47 +402,97 @@ internal fun EditFocusTypeSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
 
-    var displayName by remember(focusType.id) { mutableStateOf(focusType.displayName) }
-    var selectedIconName by remember(focusType.id) { mutableStateOf(focusType.iconName) }
-    var selectedColor by remember(focusType.id) { mutableStateOf(focusType.color) }
+    val creating = focusType == null
+    val initial = focusType ?: run {
+        val id = rememberSaveable { UUID.randomUUID().toString() }
+        remember(id) {
+            val color = SCENE_PRESET_COLORS.first().first
+            FocusType(
+                id = id,
+                displayName = "",
+                iconName = "Lightbulb",
+                colorHex = color.toArgb(),
+                containerColorHex = color.copy(alpha = 0.2f).toArgb(),
+                dndMode = DND_OFF,
+            )
+        }
+    }
+    var displayName by rememberSaveable(initial.id) { mutableStateOf(initial.displayName) }
+    var selectedIconName by rememberSaveable(initial.id) { mutableStateOf(initial.iconName) }
+    var colorHex by rememberSaveable(initial.id) { mutableIntStateOf(initial.colorHex) }
+    val selectedColor = Color(colorHex)
+    var keepScreenOn by rememberSaveable(initial.id) { mutableStateOf(initial.keepScreenOn) }
+    var pausedApps by rememberSaveable(initial.id) { mutableStateOf(initial.pausedAppPackages) }
 
-    var allowNotifications by remember(focusType.id) { mutableStateOf(focusType.allowNotifications) }
-    var muteNotificationPreview by remember(focusType.id) { mutableStateOf(focusType.muteNotificationPreview) }
-    var dndMode by remember(focusType.id) { mutableStateOf(focusType.dndMode) }
-    var callFilter by remember(focusType.id) { mutableStateOf(focusType.callFilter) }
-    var allowRepeatedCalls by remember(focusType.id) { mutableStateOf(focusType.allowRepeatedCalls) }
-    var autoReplySms by remember(focusType.id) { mutableStateOf(focusType.autoReplySms) }
-    var keepScreenOn by remember(focusType.id) { mutableStateOf(focusType.keepScreenOn) }
-
-    var selectedAppPackages by rememberSaveable(focusType.id) {
-        mutableStateOf(
-            focusType.allowedAppPackages
-                .split(",")
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .toSet()
-        )
+    // 收起规则时只改变显示状态，旧版的来电、通知和名单设置保留到下次展开。
+    var dndMode by rememberSaveable(initial.id) { mutableStateOf(initial.dndMode) }
+    var lastLevel by rememberSaveable(initial.id) { mutableStateOf(DND_PRIORITY) }
+    val activeLevel = dndChoices.firstOrNull { it.key == dndMode }
+    val dndEnabled = activeLevel != null
+    var allowNotifications by rememberSaveable(initial.id) { mutableStateOf(initial.allowNotifications) }
+    var muteNotificationPreview by rememberSaveable(initial.id) { mutableStateOf(initial.muteNotificationPreview) }
+    var callFilter by rememberSaveable(initial.id) { mutableStateOf(initial.callFilter) }
+    var allowRepeatedCalls by rememberSaveable(initial.id) { mutableStateOf(initial.allowRepeatedCalls) }
+    var autoReplySms by rememberSaveable(initial.id) { mutableStateOf(initial.autoReplySms) }
+    var allowedAppPackages by rememberSaveable(initial.id) { mutableStateOf(initial.allowedAppPackages) }
+    val selectedAppPackages = remember(allowedAppPackages) {
+        allowedAppPackages.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     }
 
-    var showAppPicker by remember { mutableStateOf(false) }
-    var showPausePicker by remember { mutableStateOf(false) }
-    var pausedApps by rememberSaveable(focusType.id) { mutableStateOf(focusType.pausedAppPackages) }
-    var showIconPicker by remember { mutableStateOf(false) }
-    var showFullColorPicker by remember { mutableStateOf(false) }
-
-    val animatedAccent by animateColorAsState(
-        targetValue = selectedColor,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-        label = "edit_scene_accent",
+    var showAppPicker by rememberSaveable { mutableStateOf(false) }
+    var showPausePicker by rememberSaveable { mutableStateOf(false) }
+    var showIconPicker by rememberSaveable { mutableStateOf(false) }
+    var showFullColorPicker by rememberSaveable { mutableStateOf(false) }
+    var showTemplateDialog by rememberSaveable { mutableStateOf(false) }
+    val unchanged = !creating && displayName == initial.displayName
+    val draft = initial.copy(
+        displayName = if (unchanged) displayName else FocusName.clean(displayName),
+        iconName = selectedIconName,
+        colorHex = colorHex,
+        containerColorHex = if (colorHex == initial.colorHex) {
+            initial.containerColorHex
+        } else {
+            selectedColor.copy(alpha = 0.2f).toArgb()
+        },
+        allowNotifications = allowNotifications,
+        muteNotificationPreview = muteNotificationPreview,
+        dndMode = dndMode,
+        callFilter = callFilter,
+        allowRepeatedCalls = allowRepeatedCalls,
+        autoReplySms = autoReplySms,
+        keepScreenOn = keepScreenOn,
+        allowedAppPackages = allowedAppPackages,
+        pausedAppPackages = pausedApps,
     )
+    val canSave = draft != initial && (FocusName.isValid(displayName) || (unchanged && displayName.isNotBlank()))
+    var rulesExpanded by rememberSaveable(initial.id) { mutableStateOf(false) }
+    val reveal = remember { BringIntoViewRequester() }
+    val reduced = LocalReduceMotion.current
+    val levelRequester = remember { BringIntoViewRequester() }
+    var revealLevel by remember { mutableStateOf(false) }
 
-    val unchanged = displayName == focusType.displayName
-    val canSave = FocusName.isValid(displayName) || (unchanged && displayName.isNotBlank())
+    fun changeDndMode(mode: String) {
+        if (mode == DND_OFF) lastLevel = dndMode
+        dndMode = mode
+        rulesExpanded = false
+        revealLevel = mode != DND_OFF && !reduced
+    }
+
+    if (showTemplateDialog) {
+        TemplateSelectionDialog(
+            onDismiss = { showTemplateDialog = false },
+            onTemplateSelected = { name, iconName, color ->
+                displayName = name
+                selectedIconName = iconName
+                colorHex = color.toArgb()
+                showTemplateDialog = false
+            },
+        )
+    }
 
     if (showPausePicker) {
         AppPickerDialog(
             initialSelectedPackages = pausedApps,
-            themeColor = animatedAccent,
             forPause = true,
             onDismiss = { showPausePicker = false },
             onConfirm = {
@@ -465,10 +505,9 @@ internal fun EditFocusTypeSheet(
     if (showAppPicker) {
         AppPickerDialog(
             initialSelectedPackages = selectedAppPackages,
-            themeColor = animatedAccent,
             onDismiss = { showAppPicker = false },
             onConfirm = { updatedSet ->
-                selectedAppPackages = updatedSet
+                if (updatedSet != selectedAppPackages) allowedAppPackages = updatedSet.joinToString(",")
                 showAppPicker = false
             },
         )
@@ -477,7 +516,6 @@ internal fun EditFocusTypeSheet(
     if (showIconPicker) {
         IconPickerSheet(
             selectedIconName = selectedIconName,
-            tintColor = animatedAccent,
             onDismiss = { showIconPicker = false },
             onIconSelected = { iconName ->
                 selectedIconName = iconName
@@ -491,22 +529,17 @@ internal fun EditFocusTypeSheet(
             initialColor = selectedColor,
             onDismiss = { showFullColorPicker = false },
             onColorSelected = { color ->
-                selectedColor = color
+                colorHex = color.toArgb()
                 showFullColorPicker = false
             },
         )
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
+    RailModalBottomSheet(
+        onDismiss = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-            )
-        },
+        expandedRadius = 36.dp,
+        handleColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
     ) {
         Column(
             modifier = Modifier
@@ -514,7 +547,6 @@ internal fun EditFocusTypeSheet(
                 .fillMaxHeight(0.88f)
                 .navigationBarsPadding(),
         ) {
-            // 1. 极简顶栏：主标题 + 圆形关闭按钮
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -523,95 +555,40 @@ internal fun EditFocusTypeSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = stringResource(R.string.settings_edit_scene_title),
+                    text = stringResource(if (creating) R.string.settings_add_scene else R.string.settings_edit_scene_title),
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.4).sp,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-
-                val closeSource = remember { MutableInteractionSource() }
-                FilledTonalIconButton(
-                    onClick = onDismiss,
-                    interactionSource = closeSource,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .pressScale(closeSource),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.settings_cancel),
-                        modifier = Modifier.size(18.dp),
-                    )
+                if (creating) {
+                    RailTextButton(onClick = { showTemplateDialog = true }) {
+                        Text(stringResource(R.string.fts_template))
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
+                PickerCloseButton(onDismiss)
             }
 
-            // 2. 主滚动内容区：四段极简无边框分组卡片，呼吸感充足
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState(), overscrollEffect = null)
                     .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // ====== 分组 1：外观与名称（直接可改图标、名称、主题色） ======
                 ExpressiveGroupCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        val iconSource = remember { MutableInteractionSource() }
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .pressScale(iconSource)
-                                .clickable(
-                                    interactionSource = iconSource,
-                                    indication = null,
-                                    onClick = { showIconPicker = true },
-                                ),
-                        ) {
-                            Surface(
-                                modifier = Modifier.fillMaxSize(),
-                                shape = RoundedCornerShape(18.dp),
-                                color = animatedAccent,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = FocusTypeIcons.ICON_MAP[selectedIconName] ?: Icons.Default.Lightbulb,
-                                        contentDescription = stringResource(R.string.fts_change_icon_cd),
-                                        tint = Color.White,
-                                        modifier = Modifier.size(28.dp),
-                                    )
-                                }
-                            }
-                            Surface(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .offset(x = 3.dp, y = 3.dp)
-                                    .size(20.dp),
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                shadowElevation = 2.dp,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(11.dp),
-                                    )
-                                }
-                            }
-                        }
+                        SceneIconButton(selectedIconName, selectedColor, onClick = { showIconPicker = true })
 
-                        // 简洁圆角名称输入槽
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
@@ -629,7 +606,7 @@ internal fun EditFocusTypeSheet(
                                     Text(
                                         text = stringResource(R.string.fts_name_placeholder),
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 BasicTextField(
@@ -641,21 +618,21 @@ internal fun EditFocusTypeSheet(
                                         fontWeight = FontWeight.Bold,
                                     ),
                                     singleLine = true,
-                                    cursorBrush = SolidColor(animatedAccent),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 )
                             }
                         }
                     }
 
-                    FocusNameHint(displayName, selectedIconName, focusType.id, unchanged)
-                    Spacer(modifier = Modifier.height(14.dp))
+                    FocusNameHint(displayName, selectedIconName, initial.id, unchanged)
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     // 紧凑一行主题色圆点 + 完整调色盘入口
                     ColorSwatchRow(
                         selectedColor = selectedColor,
                         onColorSelected = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedColor = it
+                            colorHex = it.toArgb()
                         },
                         onOpenFullPicker = { showFullColorPicker = true },
                     )
@@ -671,7 +648,6 @@ internal fun EditFocusTypeSheet(
                         },
                         icon = Icons.Default.PauseCircle,
                         packages = pausedApps,
-                        accent = animatedAccent,
                         onClick = { showPausePicker = true },
                     )
                     if (pausedApps.isNotEmpty() && missingPermissions.isNotEmpty()) {
@@ -682,147 +658,151 @@ internal fun EditFocusTypeSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         for (permission in missingPermissions) {
-                            TextButton(onClick = { onGrant(permission) }) {
+                            RailTextButton(onClick = { onGrant(permission) }) {
                                 Text(stringResource(permission.titleRes))
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                             }
                         }
                     }
+                    EditorInsetDivider()
+                    EditorSwitchRow(
+                        icon = Icons.Default.BrightnessHigh,
+                        title = stringResource(R.string.settings_keep_screen_on_label),
+                        subtitle = stringResource(R.string.settings_keep_screen_on_desc),
+                        checked = keepScreenOn,
+                        onCheckedChange = { keepScreenOn = it },
+                    )
                 }
 
-                // ====== 分组 2：勿扰与通知 ======
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EditorSectionLabel(text = "勿扰与通知")
-                    ExpressiveGroupCard {
-                        Text(
-                            text = stringResource(R.string.settings_dnd_mode_label),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        ExpressiveOptionGrid(
-                            options = dndChoices,
-                            selectedKey = dndMode,
-                            accentColor = animatedAccent,
-                            onSelect = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                dndMode = it
-                            },
-                        )
-
-                        EditorInsetDivider()
-
-                        EditorSwitchRow(
-                            icon = notificationIcon(allowNotifications, selectedAppPackages.isNotEmpty()),
-                            title = stringResource(R.string.settings_allow_notif),
-                            subtitle = stringResource(R.string.settings_allow_notif_desc),
-                            checked = allowNotifications,
-                            accentColor = animatedAccent,
-                            onCheckedChange = { allowNotifications = it },
-                        )
-
-                        // 开启允许通知后平滑展开子选项（扁平同层，无嵌套边框卡片）
-                        AnimatedVisibility(
-                            visible = allowNotifications,
-                            enter = expandVertically(spring(dampingRatio = 1f, stiffness = 420f)) + fadeIn(),
-                            exit = shrinkVertically(spring(dampingRatio = 1f, stiffness = 460f)) + fadeOut(),
-                        ) {
-                            Column {
-                                EditorInsetDivider()
-
-                                SceneAppsEditor(
-                                    title = stringResource(R.string.settings_app_whitelist_card_title),
-                                    summary = if (selectedAppPackages.isEmpty()) {
-                                        stringResource(R.string.settings_app_whitelist_all_apps)
-                                    } else {
-                                        stringResource(R.string.settings_app_whitelist_selected_count, selectedAppPackages.size)
-                                    },
-                                    icon = Icons.Default.Apps,
-                                    packages = selectedAppPackages,
-                                    accent = animatedAccent,
-                                    onClick = { showAppPicker = true },
+                ExpressiveGroupCard {
+                    EditorSwitchRow(
+                        icon = activeLevel?.icon ?: Icons.Default.DoNotDisturbOff,
+                        title = stringResource(R.string.settings_dnd_section),
+                        subtitle = stringResource(R.string.settings_dnd_hint),
+                        checked = dndEnabled,
+                        onCheckedChange = { changeDndMode(if (it) lastLevel else DND_OFF) },
+                    )
+                    RailExpand(visible = dndEnabled) {
+                        val level = if (dndEnabled) dndMode else lastLevel
+                        // 打开旧场景不滚动。用户开启勿扰时，等展开完成再按实际高度定位。
+                        LaunchedEffect(level, transition.currentState) {
+                            if (revealLevel && transition.currentState == EnterExitState.Visible) {
+                                revealLevel = false
+                                withFrameNanos { }
+                                levelRequester.bringIntoView()
+                            }
+                        }
+                        Column(
+                            Modifier
+                                .animateContentSize(
+                                    animationSpec = if (reduced) snap() else spring(dampingRatio = 0.86f, stiffness = 490f),
                                 )
-
+                                .bringIntoViewRequester(levelRequester),
+                        ) {
+                            Spacer(Modifier.height(10.dp))
+                            DndLevelSelector(level = level, onSelect = ::changeDndMode)
+                            if (level == DND_PRIORITY) {
                                 EditorInsetDivider()
-
-                                EditorSwitchRow(
-                                    icon = Icons.Default.VisibilityOff,
-                                    title = stringResource(R.string.settings_mute_preview),
-                                    subtitle = stringResource(R.string.settings_mute_preview_desc),
-                                    checked = muteNotificationPreview,
-                                    accentColor = animatedAccent,
-                                    onCheckedChange = { muteNotificationPreview = it },
+                                PriorityRulesHeader(
+                                    draft = draft,
+                                    appCount = selectedAppPackages.size,
+                                    expanded = rulesExpanded,
+                                    onClick = { rulesExpanded = !rulesExpanded },
+                                )
+                            } else {
+                                Text(
+                                    text = stringResource(
+                                        if (level == DND_ALARMS) R.string.settings_dnd_alarms_hint
+                                        else R.string.settings_dnd_silence_hint,
+                                    ),
+                                    modifier = Modifier.padding(top = 12.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
                     }
                 }
 
-                // ====== 分组 3：通话过滤 ======
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EditorSectionLabel(text = stringResource(R.string.settings_call_section))
-                    ExpressiveGroupCard {
-                        Text(
-                            text = stringResource(R.string.settings_call_filter_label),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        ExpressiveOptionGrid(
-                            options = callChoices,
-                            selectedKey = callFilter,
-                            accentColor = animatedAccent,
-                            onSelect = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                callFilter = it
-                            },
-                        )
-
-                        EditorInsetDivider()
-
-                        EditorSwitchRow(
-                            icon = Icons.AutoMirrored.Filled.PhoneCallback,
-                            title = stringResource(R.string.settings_call_repeat),
-                            subtitle = stringResource(R.string.settings_call_repeat_desc),
-                            checked = allowRepeatedCalls,
-                            accentColor = animatedAccent,
-                            onCheckedChange = { allowRepeatedCalls = it },
-                        )
-
-                        EditorInsetDivider()
-
-                        EditorSwitchRow(
-                            icon = Icons.Default.Sms,
-                            title = stringResource(R.string.settings_auto_reply_sms),
-                            subtitle = stringResource(R.string.settings_auto_reply_sms_desc),
-                            checked = autoReplySms,
-                            accentColor = animatedAccent,
-                            onCheckedChange = { autoReplySms = it },
-                        )
+                RailExpand(visible = dndMode == DND_PRIORITY && rulesExpanded) {
+                    LaunchedEffect(transition.currentState) {
+                        if (!reduced && transition.currentState == EnterExitState.Visible && rulesExpanded) {
+                            withFrameNanos { }
+                            reveal.bringIntoView()
+                        }
                     }
-                }
-
-                // ====== 分组 4：屏幕显示 ======
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EditorSectionLabel(text = "屏幕显示")
-                    ExpressiveGroupCard {
-                        EditorSwitchRow(
-                            icon = Icons.Default.BrightnessHigh,
-                            title = stringResource(R.string.settings_keep_screen_on_label),
-                            subtitle = stringResource(R.string.settings_keep_screen_on_desc),
-                            checked = keepScreenOn,
-                            accentColor = animatedAccent,
-                            onCheckedChange = { keepScreenOn = it },
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ExpressiveGroupCard(modifier = Modifier.bringIntoViewRequester(reveal)) {
+                            EditorSwitchRow(
+                                icon = notificationIcon(allowNotifications, selectedAppPackages.isNotEmpty()),
+                                title = stringResource(R.string.settings_allow_notif),
+                                subtitle = stringResource(R.string.settings_allow_notif_desc),
+                                checked = allowNotifications,
+                                onCheckedChange = { allowNotifications = it },
+                            )
+                            RailExpand(visible = allowNotifications) {
+                                Column {
+                                    EditorInsetDivider()
+                                    SceneAppsEditor(
+                                        title = stringResource(R.string.settings_app_whitelist_card_title),
+                                        summary = if (selectedAppPackages.isEmpty()) {
+                                            stringResource(R.string.settings_app_whitelist_all_apps)
+                                        } else {
+                                            stringResource(R.string.settings_app_whitelist_selected_count, selectedAppPackages.size)
+                                        },
+                                        icon = Icons.Default.Apps,
+                                        packages = selectedAppPackages,
+                                        onClick = { showAppPicker = true },
+                                    )
+                                    EditorInsetDivider()
+                                    EditorSwitchRow(
+                                        icon = Icons.Default.VisibilityOff,
+                                        title = stringResource(R.string.settings_mute_preview),
+                                        subtitle = stringResource(R.string.settings_mute_preview_desc),
+                                        checked = muteNotificationPreview,
+                                        onCheckedChange = { muteNotificationPreview = it },
+                                    )
+                                }
+                            }
+                        }
+                        ExpressiveGroupCard {
+                            Text(
+                                text = stringResource(R.string.settings_call_filter_label),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            CallFilterGrid(selectedKey = callFilter, onSelect = { callFilter = it })
+                            RailExpand(visible = allowsRepeatOverride(callFilter)) {
+                                Column {
+                                    EditorInsetDivider()
+                                    EditorSwitchRow(
+                                        icon = Icons.AutoMirrored.Filled.PhoneCallback,
+                                        title = stringResource(R.string.settings_call_repeat),
+                                        subtitle = stringResource(R.string.settings_call_repeat_desc),
+                                        checked = allowRepeatedCalls,
+                                        onCheckedChange = { allowRepeatedCalls = it },
+                                    )
+                                }
+                            }
+                            RailExpand(visible = callFilter != "EVERYONE") {
+                                Column {
+                                    EditorInsetDivider()
+                                    EditorSwitchRow(
+                                        icon = Icons.Default.Sms,
+                                        title = stringResource(R.string.settings_auto_reply_sms),
+                                        subtitle = stringResource(R.string.settings_auto_reply_sms_desc),
+                                        checked = autoReplySms,
+                                        onCheckedChange = { autoReplySms = it },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            // 3. 底部固定胶囊操作栏（大圆角高触感，单手易达）
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 tonalElevation = 2.dp,
@@ -840,7 +820,7 @@ internal fun EditFocusTypeSheet(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 52.dp)
-                            .railPress(cancelSource, CircleShape),
+                            .railPress(cancelSource, CircleShape, pressedScale = 0.97f),
                         shape = CircleShape,
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -855,33 +835,13 @@ internal fun EditFocusTypeSheet(
 
                     val saveSource = remember { MutableInteractionSource() }
                     Button(
-                        onClick = {
-                            if (canSave) {
-                                val trimmed = if (unchanged) displayName else FocusName.clean(displayName)
-                                val updated = focusType.copy(
-                                    displayName = trimmed,
-                                    iconName = selectedIconName,
-                                    colorHex = selectedColor.toArgb(),
-                                    containerColorHex = selectedColor.copy(alpha = 0.2f).toArgb(),
-                                    allowNotifications = allowNotifications,
-                                    muteNotificationPreview = muteNotificationPreview,
-                                    dndMode = dndMode,
-                                    callFilter = callFilter,
-                                    allowRepeatedCalls = allowRepeatedCalls,
-                                    autoReplySms = autoReplySms,
-                                    keepScreenOn = keepScreenOn,
-                                    allowedAppPackages = selectedAppPackages.joinToString(","),
-                                    pausedAppPackages = pausedApps,
-                                )
-                                onSave(updated)
-                            }
-                        },
+                        onClick = { onSave(draft) },
                         enabled = canSave,
                         interactionSource = saveSource,
                         modifier = Modifier
                             .weight(1.5f)
                             .heightIn(min = 52.dp)
-                            .railPress(saveSource, CircleShape),
+                            .railPress(saveSource, CircleShape, pressedScale = 0.97f),
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -889,7 +849,7 @@ internal fun EditFocusTypeSheet(
                         ),
                     ) {
                         Text(
-                            text = stringResource(R.string.settings_save_settings),
+                            text = stringResource(if (creating) R.string.action_done else R.string.settings_save_settings),
                             fontWeight = FontWeight.ExtraBold,
                         )
                     }
@@ -899,35 +859,20 @@ internal fun EditFocusTypeSheet(
     }
 }
 
-/* ========================================================================= */
-/*                Material 3 Expressive 编辑器通用原子组件                    */
-/* ========================================================================= */
-
-@Composable
-private fun EditorSectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.ExtraBold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 6.dp),
-    )
-}
-
-/** 扁平无边框色调分组卡片（彻底消除多层嵌套描边与视觉杂乱） */
 @Composable
 private fun ExpressiveGroupCard(
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         shape = RailSmoothShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
+                .padding(horizontal = 18.dp, vertical = 12.dp),
             content = content,
         )
     }
@@ -938,7 +883,7 @@ private fun EditorInsetDivider() {
     HorizontalDivider(
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
         thickness = 0.75.dp,
-        modifier = Modifier.padding(vertical = 12.dp),
+        modifier = Modifier.padding(vertical = 8.dp),
     )
 }
 
@@ -948,15 +893,13 @@ private fun EditorSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    accentColor: Color,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .railToggle(checked, onCheckedChange, radius = 14.dp)
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -964,7 +907,7 @@ private fun EditorSwitchRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (checked) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(21.dp),
         )
         Column(
@@ -986,94 +929,62 @@ private fun EditorSwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = accentColor,
-            ),
         )
     }
 }
 
-/**
- * M3E 2×2 无边框弹性胶囊选择器：
- * 未选中采用柔和圆角矩形，选中后弹变为饱满全胶囊，填充主题色与白色粗体字，干脆利落。
- */
 @Composable
-private fun ExpressiveOptionGrid(
-    options: List<PreferenceChoice>,
-    selectedKey: String,
-    accentColor: Color,
-    onSelect: (String) -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+private fun SceneIconButton(iconName: String, color: Color, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val shape = railPressShape(source, 18.dp)
+    val reduced = LocalReduceMotion.current
+    val background by animateColorAsState(
+        targetValue = color.copy(alpha = 1f),
+        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.9f, stiffness = 500f),
+        label = "scene_icon_color",
+    )
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .railPress(source, shape, pressedScale = 0.955f)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
     ) {
-        options.chunked(2).forEach { rowOptions ->
-            Row(
-                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                rowOptions.forEach { (key, label, icon) ->
-                    val isSelected = selectedKey == key
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val bgColor by animateColorAsState(
-                        targetValue = if (isSelected) accentColor else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 600f),
-                        label = "opt_bg",
-                    )
-                    val textColor by animateColorAsState(
-                        targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 600f),
-                        label = "opt_fg",
-                    )
-                    val cornerRadius by animateDpAsState(
-                        targetValue = if (isSelected) 22.dp else 14.dp,
-                        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
-                        label = "opt_corner",
-                    )
-
-                    Surface(
-                        selected = isSelected,
-                        onClick = { onSelect(key) },
-                        interactionSource = interactionSource,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .heightIn(min = 48.dp)
-                            .pressScale(interactionSource, pressedScale = 0.96f),
-                        shape = RoundedCornerShape(cornerRadius),
-                        color = bgColor,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 6.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = textColor,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = stringResource(label),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                color = textColor,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
+        Surface(modifier = Modifier.fillMaxSize(), shape = shape, color = background) {
+            AnimatedContent(
+                modifier = Modifier.wrapContentSize(),
+                targetState = iconName,
+                contentAlignment = Alignment.Center,
+                transitionSpec = {
+                    if (reduced) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (scaleIn(animationSpec = Motion.press, initialScale = 0.72f) + fadeIn(tween(Motion.Fast))) togetherWith
+                            fadeOut(tween(Motion.Instant))
                     }
-                }
+                },
+                label = "scene_icon",
+            ) { name ->
+                Icon(
+                    imageVector = FocusTypeIcons.ICON_MAP[name] ?: Icons.Default.Lightbulb,
+                    contentDescription = stringResource(R.string.fts_change_icon_cd),
+                    tint = background.sceneForeground(),
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+        }
+        Surface(
+            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp).size(20.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shadowElevation = 2.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(11.dp))
             }
         }
     }
 }
 
-/** 复用主题色圆点选择条（5 种精选配色 + 彩虹调色盘入口） */
 @Composable
 private fun ColorSwatchRow(
     selectedColor: Color,
@@ -1081,11 +992,12 @@ private fun ColorSwatchRow(
     onOpenFullPicker: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SCENE_PRESET_COLORS.forEach { color ->
+        SCENE_PRESET_COLORS.forEach { (color, label) ->
+            val description = stringResource(label)
             val isSelected = (selectedColor == color)
             val source = remember { MutableInteractionSource() }
             Box(
@@ -1094,8 +1006,18 @@ private fun ColorSwatchRow(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .pressScale(source, pressedScale = 0.9f)
+                        .sizeIn(maxWidth = 46.dp, maxHeight = 46.dp)
+                        .aspectRatio(1f)
+                        .semantics { contentDescription = description }
+                        .selectable(
+                            selected = isSelected,
+                            interactionSource = source,
+                            indication = null,
+                            role = Role.RadioButton,
+                            onClick = { onColorSelected(color) },
+                        )
+                        .padding(4.dp)
+                        .railPress(source, CircleShape, pressedScale = 0.9f)
                         .border(
                             width = if (isSelected) 2.5.dp else 0.dp,
                             color = if (isSelected) color else Color.Transparent,
@@ -1103,19 +1025,14 @@ private fun ColorSwatchRow(
                         )
                         .padding(if (isSelected) 3.5.dp else 2.dp)
                         .clip(CircleShape)
-                        .background(color)
-                        .clickable(
-                            interactionSource = source,
-                            indication = null,
-                            onClick = { onColorSelected(color) },
-                        ),
+                        .background(color),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isSelected) {
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = color.sceneForeground(),
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -1124,15 +1041,24 @@ private fun ColorSwatchRow(
         }
 
         val paletteSource = remember { MutableInteractionSource() }
-        val isCustomSelected = SCENE_PRESET_COLORS.none { it == selectedColor }
+        val isCustomSelected = SCENE_PRESET_COLORS.none { it.first == selectedColor }
         Box(
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .pressScale(paletteSource, pressedScale = 0.9f)
+                    .sizeIn(maxWidth = 46.dp, maxHeight = 46.dp)
+                    .aspectRatio(1f)
+                    .semantics { selected = isCustomSelected }
+                    .clickable(
+                        interactionSource = paletteSource,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onOpenFullPicker,
+                    )
+                    .padding(4.dp)
+                    .railPress(paletteSource, CircleShape, pressedScale = 0.9f)
                     .border(
                         width = if (isCustomSelected) 2.5.dp else 0.dp,
                         color = if (isCustomSelected) selectedColor else Color.Transparent,
@@ -1153,11 +1079,6 @@ private fun ColorSwatchRow(
                                 Color(0xFFFF3B30),
                             )
                         )
-                    )
-                    .clickable(
-                        interactionSource = paletteSource,
-                        indication = null,
-                        onClick = onOpenFullPicker,
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1165,290 +1086,45 @@ private fun ColorSwatchRow(
                     modifier = Modifier
                         .size(20.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                        .background(if (isCustomSelected) selectedColor else MaterialTheme.colorScheme.surfaceContainer),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Palette,
+                        imageVector = if (isCustomSelected) Icons.Default.Check else Icons.Default.Palette,
                         contentDescription = stringResource(R.string.fts_palette_open_cd),
                         modifier = Modifier.size(12.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (isCustomSelected) selectedColor.sceneForeground() else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         }
     }
 }
-
-/* ========================================================================= */
-/*                添加专注场景弹窗 — Material 3 Expressive 精简三段式          */
-/* ========================================================================= */
 
 @Composable
-internal fun AddFocusTypeDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (String, String, Color) -> Unit,
-) {
-    val haptic = LocalHapticFeedback.current
-    var name by remember { mutableStateOf("") }
-    var selectedIconName by remember { mutableStateOf("Add") }
-    var selectedColor by remember { mutableStateOf(SCENE_PRESET_COLORS.first()) }
-    var showIconPicker by remember { mutableStateOf(false) }
-    var showTemplateDialog by remember { mutableStateOf(false) }
-    var showFullColorPicker by remember { mutableStateOf(false) }
-
-    val animatedColor by animateColorAsState(
-        targetValue = selectedColor,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-        label = "selectedColor",
-    )
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+private fun PickerCloseButton(onDismiss: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    FilledTonalIconButton(
+        onClick = onDismiss,
+        interactionSource = source,
+        shape = CircleShape,
+        modifier = Modifier.size(36.dp).railPress(source, CircleShape, pressedScale = 0.965f),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        ),
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .wrapContentHeight(),
-            shape = RoundedCornerShape(34.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
-            shadowElevation = 12.dp,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 22.dp, vertical = 22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                // 顶部栏：关闭 + 标题 + 模板胶囊
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        val closeSource = remember { MutableInteractionSource() }
-                        FilledTonalIconButton(
-                            onClick = onDismiss,
-                            interactionSource = closeSource,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .pressScale(closeSource),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.settings_cancel),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.fts_dialog_add),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Black,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-
-                    val templateSource = remember { MutableInteractionSource() }
-                    Surface(
-                        onClick = { showTemplateDialog = true },
-                        interactionSource = templateSource,
-                        modifier = Modifier.pressScale(templateSource),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.fts_template),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // 第一段：大尺寸触感图标焦点（带轻微按压缩放）
-                val heroIconSource = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .size(132.dp)
-                        .pressScale(heroIconSource, pressedScale = 0.93f)
-                        .shadow(10.dp, RoundedCornerShape(42.dp))
-                        .clip(RoundedCornerShape(42.dp))
-                        .background(animatedColor)
-                        .clickable(
-                            interactionSource = heroIconSource,
-                            indication = null,
-                            onClick = { showIconPicker = true },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val currentIcon = if (selectedIconName == "Add") {
-                        Icons.Default.Add
-                    } else {
-                        FocusTypeIcons.ICON_MAP[selectedIconName] ?: Icons.Default.Add
-                    }
-                    Icon(
-                        imageVector = currentIcon,
-                        contentDescription = stringResource(R.string.fts_change_icon_cd),
-                        modifier = Modifier.size(56.dp),
-                        tint = Color.White,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // 第二段：居中圆角名称输入栏
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 54.dp),
-                    shape = RailSmoothShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (name.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.fts_name_placeholder),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                textAlign = TextAlign.Center,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                        BasicTextField(
-                            value = name,
-                            onValueChange = { name = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                            textStyle = MaterialTheme.typography.titleMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            singleLine = true,
-                            cursorBrush = SolidColor(animatedColor),
-                        )
-                    }
-                }
-
-                FocusNameHint(name, selectedIconName)
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 第三段：精选主题色排 + 调色盘
-                ColorSwatchRow(
-                    selectedColor = selectedColor,
-                    onColorSelected = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        selectedColor = it
-                    },
-                    onOpenFullPicker = { showFullColorPicker = true },
-                )
-
-                Spacer(modifier = Modifier.height(26.dp))
-
-                // 底部全宽完成胶囊按钮
-                val doneSource = remember { MutableInteractionSource() }
-                Button(
-                    onClick = {
-                        if (FocusName.isValid(name)) {
-                            val actualIcon = if (selectedIconName == "Add") "Lightbulb" else selectedIconName
-                            onConfirm(FocusName.clean(name), actualIcon, selectedColor)
-                        }
-                    },
-                    enabled = FocusName.isValid(name),
-                    interactionSource = doneSource,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .railPress(doneSource, CircleShape),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = animatedColor,
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_done),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                }
-            }
-        }
-    }
-
-    if (showIconPicker) {
-        IconPickerSheet(
-            selectedIconName = selectedIconName,
-            tintColor = animatedColor,
-            onDismiss = { showIconPicker = false },
-            onIconSelected = { iconName ->
-                selectedIconName = iconName
-                showIconPicker = false
-            },
-        )
-    }
-
-    if (showTemplateDialog) {
-        TemplateSelectionDialog(
-            onDismiss = { showTemplateDialog = false },
-            onTemplateSelected = { tName, tIcon, tColor ->
-                name = tName
-                selectedIconName = tIcon
-                selectedColor = tColor
-                showTemplateDialog = false
-            },
-        )
-    }
-
-    if (showFullColorPicker) {
-        FullColorPickerDialog(
-            initialColor = selectedColor,
-            onDismiss = { showFullColorPicker = false },
-            onColorSelected = { color ->
-                selectedColor = color
-                showFullColorPicker = false
-            },
+        Icon(
+            Icons.Default.Close,
+            contentDescription = stringResource(R.string.action_close),
+            modifier = Modifier.size(18.dp),
         )
     }
 }
 
-/**
- * 图标选择器弹窗：三列清爽网格（无文字干扰）
- */
+/** 图标选择器弹窗 */
 @Composable
 private fun IconPickerSheet(
     selectedIconName: String,
-    tintColor: Color,
     onDismiss: () -> Unit,
     onIconSelected: (String) -> Unit,
 ) {
@@ -1460,7 +1136,7 @@ private fun IconPickerSheet(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .fillMaxHeight(0.72f),
-            shape = RoundedCornerShape(32.dp),
+            shape = RailSmoothShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
             shadowElevation = 12.dp,
@@ -1481,20 +1157,7 @@ private fun IconPickerSheet(
                         fontWeight = FontWeight.Black,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    FilledTonalIconButton(
-                        onClick = onDismiss,
-                        shape = CircleShape,
-                        modifier = Modifier.size(36.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ),
-                    ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = stringResource(R.string.action_close),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    PickerCloseButton(onDismiss)
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -1511,15 +1174,17 @@ private fun IconPickerSheet(
                         val isSelected = (selectedIconName == iconName)
                         val icon = FocusTypeIcons.ICON_MAP[iconName] ?: Icons.Default.Lightbulb
                         val source = remember { MutableInteractionSource() }
+                        val shape = railPressShape(source, if (isSelected) 24.dp else 18.dp)
                         Surface(
+                            selected = isSelected,
                             onClick = { onIconSelected(iconName) },
                             interactionSource = source,
-                            shape = RoundedCornerShape(if (isSelected) 24.dp else 18.dp),
-                            color = if (isSelected) tintColor else MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = shape,
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(72.dp)
-                                .pressScale(source, pressedScale = 0.94f),
+                                .railPress(source, shape, pressedScale = 0.94f),
                         ) {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
@@ -1529,7 +1194,7 @@ private fun IconPickerSheet(
                                     imageVector = icon,
                                     contentDescription = iconName,
                                     modifier = Modifier.size(30.dp),
-                                    tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
@@ -1591,7 +1256,7 @@ private fun FullColorPickerDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .wrapContentHeight(),
-            shape = RoundedCornerShape(32.dp),
+            shape = RailSmoothShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
             shadowElevation = 14.dp,
@@ -1612,27 +1277,14 @@ private fun FullColorPickerDialog(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Black,
                     )
-                    FilledTonalIconButton(
-                        onClick = onDismiss,
-                        shape = CircleShape,
-                        modifier = Modifier.size(36.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ),
-                    ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = stringResource(R.string.action_close),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    PickerCloseButton(onDismiss)
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RailSmoothShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Row(
@@ -1663,16 +1315,17 @@ private fun FullColorPickerDialog(
                             )
                         }
 
+                        val confirmSource = remember { MutableInteractionSource() }
                         Button(
                             onClick = { onColorSelected(currentColor) },
+                            interactionSource = confirmSource,
+                            modifier = Modifier.railPress(confirmSource, CircleShape, pressedScale = 0.97f),
                             shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = currentColor),
                             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.action_confirm),
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color.White,
                             )
                         }
                     }
@@ -1758,9 +1411,11 @@ private fun FullColorPickerDialog(
                 ) {
                     items(palettePresets) { pColor ->
                         val isPicked = (currentColor == pColor)
+                        val source = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
                                 .size(30.dp)
+                                .railPress(source, CircleShape, pressedScale = 0.9f)
                                 .clip(CircleShape)
                                 .background(pColor)
                                 .border(
@@ -1768,7 +1423,7 @@ private fun FullColorPickerDialog(
                                     color = if (isPicked) MaterialTheme.colorScheme.primary else Color.Transparent,
                                     shape = CircleShape,
                                 )
-                                .clickable {
+                                .clickable(interactionSource = source) {
                                     val newHsv = FloatArray(3)
                                     val argb = android.graphics.Color.argb(
                                         255,
@@ -1787,7 +1442,7 @@ private fun FullColorPickerDialog(
                                 Icon(
                                     Icons.Default.Check,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = pColor.sceneForeground(),
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -1816,7 +1471,7 @@ private fun FocusNameHint(name: String, iconName: String, id: String = "", uncha
             text = when {
                 overLimit && unchanged -> stringResource(R.string.focus_name_legacy_hint, max)
                 overLimit -> stringResource(R.string.focus_name_too_long, max)
-                else -> stringResource(R.string.focus_name_visibility)
+                else -> stringResource(R.string.scene_name_visibility)
             },
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall,
@@ -1869,7 +1524,7 @@ private fun TemplateSelectionDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
-            shape = RoundedCornerShape(32.dp),
+            shape = RailSmoothShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
             shadowElevation = 12.dp,
@@ -1886,20 +1541,7 @@ private fun TemplateSelectionDialog(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Black,
                     )
-                    FilledTonalIconButton(
-                        onClick = onDismiss,
-                        shape = CircleShape,
-                        modifier = Modifier.size(36.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ),
-                    ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = stringResource(R.string.action_close),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    PickerCloseButton(onDismiss)
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -1913,11 +1555,12 @@ private fun TemplateSelectionDialog(
                     items(templates) { (name, iconName, color) ->
                         val icon = FocusTypeIcons.ICON_MAP[iconName] ?: Icons.Default.Lightbulb
                         val source = remember { MutableInteractionSource() }
+                        val shape = railPressShape(source, 20.dp)
                         Surface(
                             onClick = { onTemplateSelected(name, iconName, color) },
                             interactionSource = source,
-                            modifier = Modifier.pressScale(source, pressedScale = 0.96f),
-                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.railPress(source, shape, pressedScale = 0.96f),
+                            shape = shape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                         ) {
                             Row(
@@ -1927,14 +1570,14 @@ private fun TemplateSelectionDialog(
                             ) {
                                 Surface(
                                     modifier = Modifier.size(36.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = color.copy(alpha = 0.14f),
+                                    shape = RailSmoothShape(12.dp),
+                                    color = color,
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             icon,
                                             contentDescription = null,
-                                            tint = color,
+                                            tint = color.sceneForeground(),
                                             modifier = Modifier.size(19.dp),
                                         )
                                     }

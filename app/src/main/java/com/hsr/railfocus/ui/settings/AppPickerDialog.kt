@@ -10,6 +10,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
@@ -30,10 +30,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -46,7 +46,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.hsr.railfocus.R
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.components.RailTextButton
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.railPressShape
 import com.hsr.railfocus.util.protectedFocusPackages
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -143,23 +147,24 @@ enum class AppCategoryFilter {
 @Composable
 fun AppPickerDialog(
     initialSelectedPackages: Set<String>,
-    themeColor: Color,
     forPause: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (Set<String>) -> Unit,
 ) {
     val context = LocalContext.current
-    var selectedPackages by remember { mutableStateOf(initialSelectedPackages) }
-    var searchQuery by remember { mutableStateOf("") }
-    var currentFilter by remember { mutableStateOf(AppCategoryFilter.ALL) }
+    val colors = MaterialTheme.colorScheme
+    val reduced = LocalReduceMotion.current
+    var selectedPackages by rememberSaveable { mutableStateOf(initialSelectedPackages) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var currentFilter by rememberSaveable { mutableStateOf(AppCategoryFilter.ALL) }
 
     val appListState = produceState<List<AppItem>?>(initialValue = null, forPause) {
         val installed = AppListLoader.getInstalledApps(context, refresh = forPause)
         if (forPause) {
             val excluded = withContext(Dispatchers.IO) { context.protectedFocusPackages() }
-            val eligible = installed.filterNot { it.packageName in excluded }
-            selectedPackages = selectedPackages.intersect(eligible.map { it.packageName }.toSet())
-            value = eligible
+            // 设备上暂时不可见的旧应用仍保留在名单里，除非用户主动清空。
+            selectedPackages = selectedPackages - excluded
+            value = installed.filterNot { it.packageName in excluded }
         } else {
             value = installed
         }
@@ -173,7 +178,7 @@ fun AppPickerDialog(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .fillMaxHeight(0.88f),
-            shape = RoundedCornerShape(32.dp),
+            shape = RailSmoothShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 6.dp,
             shadowElevation = 14.dp,
@@ -208,7 +213,7 @@ fun AppPickerDialog(
                         shape = CircleShape,
                         modifier = Modifier
                             .size(36.dp)
-                            .pressScale(closeSource),
+                            .railPress(closeSource, CircleShape, pressedScale = 0.965f),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -252,7 +257,7 @@ fun AppPickerDialog(
                                 Text(
                                     text = stringResource(R.string.settings_app_picker_search_hint),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                    color = colors.onSurfaceVariant,
                                 )
                             }
                             BasicTextField(
@@ -264,13 +269,17 @@ fun AppPickerDialog(
                                     fontWeight = FontWeight.Medium,
                                 ),
                                 singleLine = true,
-                                cursorBrush = SolidColor(themeColor),
+                                cursorBrush = SolidColor(colors.primary),
                             )
                         }
                         if (searchQuery.isNotEmpty()) {
+                            val clearSource = remember { MutableInteractionSource() }
                             IconButton(
                                 onClick = { searchQuery = "" },
-                                modifier = Modifier.size(28.dp),
+                                interactionSource = clearSource,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .railPress(clearSource, CircleShape, pressedScale = 0.95f),
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Clear,
@@ -287,22 +296,24 @@ fun AppPickerDialog(
 
                 // 3. 分类过滤胶囊（无边框色调切换）
                 val allApps = appListState.value ?: emptyList()
-
-                val filteredApps = remember(allApps, searchQuery, currentFilter, selectedPackages) {
-                    allApps.filter { app ->
-                        val matchesCategory = when (currentFilter) {
-                            AppCategoryFilter.ALL -> true
-                            AppCategoryFilter.SELECTED -> selectedPackages.contains(app.packageName)
-                            AppCategoryFilter.USER -> !app.isSystemApp
-                            AppCategoryFilter.SYSTEM -> app.isSystemApp
+                val unavailable = stringResource(R.string.scene_pause_unavailable)
+                val categoryApps = remember(allApps, currentFilter, selectedPackages, unavailable) {
+                    when (currentFilter) {
+                        AppCategoryFilter.ALL -> allApps
+                        AppCategoryFilter.USER -> allApps.filterNot { it.isSystemApp }
+                        AppCategoryFilter.SYSTEM -> allApps.filter { it.isSystemApp }
+                        AppCategoryFilter.SELECTED -> {
+                            // 旧名单中的应用可能暂时不可见，仍允许在「已选」里逐项取消。
+                            val missing = selectedPackages.toMutableSet()
+                            val visible = allApps.filter { missing.remove(it.packageName) }
+                            visible + missing.map { AppItem(it, unavailable, isSystemApp = false, iconBitmap = null) }
                         }
-                        val matchesSearch = if (searchQuery.isBlank()) {
-                            true
-                        } else {
-                            val q = searchQuery.trim().lowercase()
-                            app.appName.lowercase().contains(q) || app.packageName.lowercase().contains(q)
-                        }
-                        matchesCategory && matchesSearch
+                    }
+                }
+                val filteredApps = remember(categoryApps, searchQuery) {
+                    val query = searchQuery.trim()
+                    if (query.isEmpty()) categoryApps else categoryApps.filter { app ->
+                        app.appName.contains(query, ignoreCase = true) || app.packageName.contains(query, ignoreCase = true)
                     }
                 }
 
@@ -323,17 +334,21 @@ fun AppPickerDialog(
                     filterTabs.forEach { (filter, label) ->
                         val isSelected = currentFilter == filter
                         val pillBg by animateColorAsState(
-                            targetValue = if (isSelected) themeColor else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            animationSpec = spring(dampingRatio = 0.9f, stiffness = 600f),
+                            targetValue = if (isSelected) colors.primaryContainer else colors.surfaceContainerHigh,
+                            animationSpec = if (reduced) snap() else spring(dampingRatio = 0.9f, stiffness = 600f),
                             label = "filter_pill_bg",
                         )
                         val pillFg by animateColorAsState(
-                            targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                            animationSpec = spring(dampingRatio = 0.9f, stiffness = 600f),
+                            targetValue = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                            animationSpec = if (reduced) snap() else spring(dampingRatio = 0.9f, stiffness = 600f),
                             label = "filter_pill_fg",
                         )
+                        val source = remember { MutableInteractionSource() }
                         Surface(
+                            selected = isSelected,
                             onClick = { currentFilter = filter },
+                            interactionSource = source,
+                            modifier = Modifier.railPress(source, CircleShape, pressedScale = 0.965f),
                             shape = CircleShape,
                             color = pillBg,
                         ) {
@@ -359,7 +374,8 @@ fun AppPickerDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "已选 ${selectedPackages.size} 款 · 当前 ${filteredApps.size} 款",
+                        text = stringResource(R.string.settings_app_picker_count, filteredApps.size),
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -368,7 +384,7 @@ fun AppPickerDialog(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(
+                        RailTextButton(
                             onClick = {
                                 selectedPackages = selectedPackages + filteredApps.map { it.packageName }
                             },
@@ -381,9 +397,13 @@ fun AppPickerDialog(
                                 maxLines = 1,
                             )
                         }
-                        TextButton(
+                        RailTextButton(
                             onClick = {
-                                selectedPackages = selectedPackages - filteredApps.map { it.packageName }.toSet()
+                                val clearAll = searchQuery.isBlank() &&
+                                    (currentFilter == AppCategoryFilter.ALL || currentFilter == AppCategoryFilter.SELECTED)
+                                selectedPackages = if (clearAll) emptySet() else {
+                                    selectedPackages - filteredApps.map { it.packageName }.toSet()
+                                }
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         ) {
@@ -410,7 +430,7 @@ fun AppPickerDialog(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            CircularProgressIndicator(color = themeColor, modifier = Modifier.size(34.dp))
+                            CircularProgressIndicator(modifier = Modifier.size(34.dp))
                             Text(
                                 text = stringResource(R.string.settings_app_picker_loading),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -445,26 +465,30 @@ fun AppPickerDialog(
                         ) {
                             items(filteredApps, key = { it.packageName }) { app ->
                                 val isChecked = selectedPackages.contains(app.packageName)
+                                val source = remember { MutableInteractionSource() }
+                                val shape = railPressShape(source, if (isChecked) 22.dp else 18.dp)
                                 val rowBg by animateColorAsState(
                                     targetValue = if (isChecked) {
-                                        themeColor.copy(alpha = 0.12f)
+                                        colors.primaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.surfaceContainer
                                     },
-                                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 600f),
+                                    animationSpec = if (reduced) snap() else spring(dampingRatio = 0.9f, stiffness = 600f),
                                     label = "app_row_bg",
                                 )
                                 Surface(
-                                    onClick = {
-                                        selectedPackages = if (isChecked) {
+                                    onCheckedChange = { checked ->
+                                        selectedPackages = if (!checked) {
                                             selectedPackages - app.packageName
                                         } else {
                                             selectedPackages + app.packageName
                                         }
                                     },
-                                    shape = RoundedCornerShape(18.dp),
+                                    interactionSource = source,
+                                    checked = isChecked,
+                                    shape = shape,
                                     color = rowBg,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().railPress(source, shape),
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -479,12 +503,12 @@ fun AppPickerDialog(
                                                 contentDescription = app.appName,
                                                 modifier = Modifier
                                                     .size(40.dp)
-                                                    .clip(RoundedCornerShape(12.dp)),
+                                                    .clip(RailSmoothShape(12.dp)),
                                             )
                                         } else {
                                             Surface(
                                                 modifier = Modifier.size(40.dp),
-                                                shape = RoundedCornerShape(12.dp),
+                                                shape = RailSmoothShape(12.dp),
                                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
@@ -533,7 +557,7 @@ fun AppPickerDialog(
                                             Text(
                                                 text = app.packageName,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                                color = colors.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -545,7 +569,7 @@ fun AppPickerDialog(
                                                 .size(24.dp)
                                                 .clip(CircleShape)
                                                 .background(
-                                                    if (isChecked) themeColor else MaterialTheme.colorScheme.surfaceContainerHigh
+                                                    if (isChecked) colors.primary else colors.surfaceContainerHigh
                                                 ),
                                             contentAlignment = Alignment.Center,
                                         ) {
@@ -553,7 +577,7 @@ fun AppPickerDialog(
                                                 Icon(
                                                     imageVector = Icons.Default.Check,
                                                     contentDescription = null,
-                                                    tint = Color.White,
+                                                    tint = colors.onPrimary,
                                                     modifier = Modifier.size(15.dp),
                                                 )
                                             }
@@ -579,7 +603,7 @@ fun AppPickerDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .pressScale(cancelSource),
+                            .railPress(cancelSource, CircleShape, pressedScale = 0.965f),
                         shape = CircleShape,
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -597,12 +621,8 @@ fun AppPickerDialog(
                         modifier = Modifier
                             .weight(1.5f)
                             .height(48.dp)
-                            .pressScale(confirmSource),
+                            .railPress(confirmSource, CircleShape, pressedScale = 0.965f),
                         shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = themeColor,
-                            contentColor = Color.White,
-                        ),
                     ) {
                         Text(
                             text = stringResource(R.string.settings_app_picker_confirm, selectedPackages.size),
