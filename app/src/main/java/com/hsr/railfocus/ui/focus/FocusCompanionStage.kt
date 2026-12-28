@@ -650,6 +650,7 @@ internal fun FocusCarriageDiorama(
                                         isNight = palette.dark, recline = recline, tray = tray,
                                         packed = packed, carriedActivity = carried,
                                         lower = departure?.lowerAt(now) ?: adjustment?.lower ?: 0f,
+                                        rightArmFar = leftward,
                                     )
                                 }
                             }
@@ -664,7 +665,7 @@ internal fun FocusCarriageDiorama(
                     fun drawWalker(peer: PassengerPeer, position: CarriagePosition, carried: PassengerActivity? = null) {
                         if ((laneIndex > 0 && position.z < row.z) || position.z >= nextZ) return
                         drawPassenger(view, peer, position, now, reduceMotion, headClockMs, isNight = palette.dark,
-                            packed = if (business) 1f else 0f, carriedActivity = carried)
+                            packed = if (business) 1f else 0f, carriedActivity = carried, rightArmFar = leftward)
                         if (position.pose == SpiritPose.SEATED && (nearest || reveal > 0f)) {
                             val chair = model(
                                 view, position.x, 0f, position.z, position.scale * view.figureScale,

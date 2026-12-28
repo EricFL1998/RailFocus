@@ -153,6 +153,19 @@ internal class BusinessTrayTable(
         if (leftward) draw() else contents = draw
     }
 
+    // 桌面物品还在等待绘制时，遮住它的前景也要等到同一层，避免交接时突然改变遮挡关系。
+    fun inFrontOfItems(draw: () -> Unit) {
+        val items = contents
+        if (items == null) {
+            draw()
+        } else {
+            contents = {
+                items()
+                draw()
+            }
+        }
+    }
+
     fun draw() {
         // 侧面抽出时，前臂在竖起的叠板内侧。手到达上沿以后才越过板面。
         val behind = !leftward && swing < 1f
@@ -223,7 +236,9 @@ internal class BusinessTrayTable(
         val radius = TRAY_HALF - 1.6f
         val gripZ = seamZ + radius * phase(0.61f, 0.67f) * cos(fold)
         val lift = radius * ratio * sin(fold) * (1f - release)
-        val pickup = sin(PI.toFloat() * packed)
+        // 左手接稳物品后，右肘移到身前，空出来的右手再去抓桌板折缝。
+        val free = ((packed - 0.48f) / 0.34f).coerceIn(0f, 1f)
+        val pickup = sin(PI.toFloat() * packed) * (1f - free)
         // 手扶着屏幕上沿开合，完全展开后才回到键盘。屏幕长度换算为座椅单位。
         val screen = if (laptop && ready) 8.3f * PASSENGER_UNIT * (1f - phase(0.94f, 1f)) else 0f
         val stretch = screen * (1f + sin(laptopLidAngle(open)))
@@ -231,7 +246,7 @@ internal class BusinessTrayTable(
         val handX = 3f + (gripX - 3f) * reach - 10f * release - 7f * pickup + stretch
         val handY = -28f + (gripY + 28f) * reach + 1.2f * release - 2f * pickup - raise
         val handZ = 10f + (gripZ - 10f) * (reach - release)
-        val elbowX = -6f + 7f * swing + 0.4f * stretch
+        val elbowX = -6f + (7f + 2f * free) * swing + 0.4f * stretch
         val elbowY = -28f - 7f * reach - 4f * swing + 0.4f * minOf(0f, handY + 39f)
         val elbowZ = 10f + 1.5f * reach
         val dx = handX - elbowX
@@ -239,7 +254,7 @@ internal class BusinessTrayTable(
         val dz = handZ - elbowZ
         val length = hypot(dx, dy)
         val paint = body.bodyRamp
-        seat.block(-9f, minOf(-39f, elbowY - 2f), elbowX + 3f, maxOf(-33f, elbowY + 2f),
+        seat.block(-9f + 6f * free * swing, minOf(-39f, elbowY - 2f), elbowX + 3f, maxOf(-33f, elbowY + 2f),
             7f, elbowZ + 1f, paint[1], 2f, paint[2], body.extrude)
         seat.shifted(elbowX, elbowY, elbowZ).turned(0f, 0f, atan2(dy, dx), -atan2(dz, length)).block(
             -1f, -2.1f, hypot(length, dz), 2.1f, -1.6f, 1.6f, paint[2], 1.3f, paint[3],

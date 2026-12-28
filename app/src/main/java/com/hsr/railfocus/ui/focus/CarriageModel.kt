@@ -76,8 +76,10 @@ internal class CarriageModel(
         val canvas = scope.drawContext.canvas.nativeCanvas
         val a = point(-80f, y, z)
         val b = point(80f, y, z)
-        val c = point(80f, y - 90f, z)
-        val d = point(-80f, y - 90f, z)
+        // 只沿槽口的投影线裁剪。俯视时竖轴会缩短，按模型高度截断会裁掉远侧桌面上的物品。
+        val up = Offset(0f, -scope.size.height)
+        val c = b + up
+        val d = a + up
         path.rewind()
         path.moveTo(a.x, a.y)
         path.lineTo(b.x, b.y)

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -826,12 +827,26 @@ class FocusCarriageDioramaTest {
             val desk = activity.requiresUprightSeat
             val departure = BusinessDeparture(0L, activity, if (desk) 0f else 1f, if (desk) 1f else 0f)
             val packedAt = activity.item.packMs + if (activity.usesLaptop) 340L else 0L
+            if (activity == PassengerActivity.WRITE || activity == PassengerActivity.DRAW) {
+                // 折第二片、抬起叠板这段时间，书脊处必须始终能看见同一只手。
+                val thumb = camera.point(
+                    62f + (5.3f - 13f) * PASSENGER_UNIT,
+                    (20.7f - SEATED_HEIGHT) * PASSENGER_UNIT,
+                    NEAR_Z - 5.85f * PASSENGER_UNIT,
+                )
+                val index = (thumb.y.toInt() - 116) * 128 + thumb.x.toInt()
+                val color = SpiritAppearance.fromSeed(worker.avatarSeed).body.bodyRamp[3].toArgb()
+                for (ms in packedAt..packedAt + 500L step 50L) {
+                    assertEquals("Left grip moved at $ms ms", color, frame(worker, departure, ms, true)[index])
+                }
+            }
             // 收好物品、收板或坐直、扶手复位、走到过道时都应有可见面积。
             for (ms in listOf(packedAt, packedAt + 480, departure.readyAtMs - 90, departure.readyAtMs + 300)) {
                 val withItem = frame(worker, departure, ms, carry = true)
                 val without = frame(worker, departure, ms, carry = false)
                 val visible = withItem.indices.count { withItem[it] != without[it] }
-                assertTrue("$activity visible at only $visible pixels at $ms ms", visible > 20)
+                if (activity == PassengerActivity.NAP) assertEquals(0, visible)
+                else assertTrue("$activity visible at only $visible pixels at $ms ms", visible > 20)
             }
         }
     }

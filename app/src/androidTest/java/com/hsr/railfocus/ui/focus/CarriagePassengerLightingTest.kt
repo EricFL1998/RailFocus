@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 class CarriagePassengerLightingTest {
     private val screens = setOf(
         PassengerActivity.CODE, PassengerActivity.WORK, PassengerActivity.VIDEO, PassengerActivity.GAME,
+        PassengerActivity.PHONE,
     )
 
     private fun frame(activity: PassengerActivity, night: Boolean, pose: SpiritPose = SpiritPose.SEATED): ImageBitmap {

@@ -14,6 +14,7 @@ class CarriageSeatingTest {
     private val deskActivities = listOf(
         PassengerActivity.CODE, PassengerActivity.WORK, PassengerActivity.LEARN,
         PassengerActivity.WRITE, PassengerActivity.RESEARCH, PassengerActivity.OTHER,
+        PassengerActivity.DRAW, PassengerActivity.DRINK, PassengerActivity.EAT,
     )
 
     private fun passenger(id: Int) = PassengerPeer(

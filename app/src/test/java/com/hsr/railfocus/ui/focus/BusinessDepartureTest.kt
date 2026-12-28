@@ -90,6 +90,19 @@ class BusinessDepartureTest {
     }
 
     @Test
+    fun theLeftHandKeepsTheItemBehindTheTrayEdgeWhileTheRightArmFoldsIt() {
+        for (item in PassengerItem.entries.filter { it.onTable }) {
+            val held = item.pickupPose(1f, 0f, rightArmFar = false)
+            assertTrue(held.z < -5.3f)
+            assertEquals(1f, held.grip)
+            assertEquals(held.copy(z = -held.z), item.pickupPose(1f, 0f, rightArmFar = true))
+            assertTrue((held.x + 5.5f - 13f) * PASSENGER_UNIT - 2f < TraySlot.PIN_X)
+            if (item == PassengerItem.CUP || item == PassengerItem.BENTO) assertEquals(0f, held.turn)
+            else assertEquals(1f, held.turn)
+        }
+    }
+
+    @Test
     fun aFullCoachCanPackInParallelWithinTheStopWindow() {
         val wait = BusinessDeparture(start, PassengerActivity.CODE, 0f, 1f).readyAtMs - start
         for (count in listOf(1, 2, 4, 12, 30)) {

@@ -17,6 +17,22 @@ class FocusNameInputTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
+    fun previewFollowsTheSameSceneNameAsThePassenger() {
+        compose.setContent {
+            RailFocusTheme {
+                AddFocusTypeDialog(onDismiss = {}, onConfirm = { _, _, _ -> })
+            }
+        }
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextReplacement("画漫画")
+        compose.onNodeWithText("同车动作 · 画画").assertIsDisplayed()
+        field.performTextReplacement("写作业")
+        compose.onNodeWithText("同车动作 · 学习").assertIsDisplayed()
+        field.performTextReplacement("午间小憩")
+        compose.onNodeWithText("同车动作 · 小睡").assertIsDisplayed()
+    }
+
+    @Test
     fun preventSavingMoreThanFourCharacters() {
         var name = ""
         compose.setContent {

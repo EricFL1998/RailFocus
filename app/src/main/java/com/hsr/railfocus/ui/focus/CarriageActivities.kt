@@ -28,6 +28,7 @@ internal fun PassengerActivity.screenLight(time: Long): Float = when (this) {
     PassengerActivity.CODE, PassengerActivity.WORK -> 1f
     PassengerActivity.VIDEO -> time.videoBrightness()
     PassengerActivity.GAME -> 0.62f
+    PassengerActivity.PHONE -> 0.75f
     else -> 0f
 }
 
@@ -58,11 +59,16 @@ internal fun CarriageModel.drawActivity(
         PassengerActivity.RESEARCH -> drawMagnifier(body, time)
         PassengerActivity.VIDEO -> drawPlayer(body, time, light)
         PassengerActivity.GAME -> drawHandheld(body, time, light, raisedGrip)
+        PassengerActivity.DRAW -> drawSketch(body, time)
+        PassengerActivity.DRINK -> drawDrink(body, time, onTray = raisedGrip)
+        PassengerActivity.EAT -> drawLunch(body, time, onTray = raisedGrip)
+        PassengerActivity.PHONE -> drawPhone(body, time, light)
+        PassengerActivity.NAP -> front(7f) { drawSleep(time) }
         PassengerActivity.MUSIC -> front(8f) { drawMusicNote(time) }
     }
 }
 
-private fun CarriageModel.hand(body: SpiritBody, x: Float, y: Float) {
+internal fun CarriageModel.hand(body: SpiritBody, x: Float, y: Float) {
     front(6.8f) {
         drawLine(body.bodyRamp[2], Offset(14f, 26f), Offset(x, y), 2.3f, StrokeCap.Round)
     }
@@ -71,8 +77,8 @@ private fun CarriageModel.hand(body: SpiritBody, x: Float, y: Float) {
 
 internal fun laptopLidAngle(open: Float) = 0.17f - 1.74f * (1f - open)
 
-private const val LAPTOP_X = 20.8f
-private const val LAPTOP_Y = 26.2f
+internal const val LAPTOP_X = 20.8f
+internal const val LAPTOP_Y = 26.2f
 
 /** 合盖的机身沿长边转竖，屏幕背面的标记随外壳转动。 */
 private fun CarriageModel.drawClosedLaptop(upright: Float) {
@@ -90,8 +96,8 @@ private fun CarriageModel.drawClosedLaptop(upright: Float) {
     }
 }
 
-private const val PAD_X = 21.4f
-private const val PAD_Y = 26.15f
+internal const val PAD_X = 21.4f
+internal const val PAD_Y = 26.15f
 private const val HALF_PI = (PI / 2).toFloat()
 private const val GAME_GRIP_Y = 21.9f
 
@@ -99,50 +105,26 @@ private const val GAME_GRIP_Y = 21.9f
 internal fun CarriageModel.drawPackedItem(item: PassengerItem, turn: Float = 1f) {
     when (item) {
         PassengerItem.LAPTOP -> drawClosedLaptop(turn)
-        PassengerItem.NOTEBOOK, PassengerItem.DOCUMENTS -> {
+        PassengerItem.NOTEBOOK, PassengerItem.DOCUMENTS, PassengerItem.SKETCHPAD -> {
             val pad = hinged(0f, 0f, -HALF_PI * turn).shifted(-PAD_X, -PAD_Y)
-            if (item == PassengerItem.DOCUMENTS) pad.drawMagnifier(null, 0L, 1f)
-            else pad.drawNotebook(null, 0L, 1f)
+            pad.drawPaperItem(item, null, 0L, 1f)
         }
+        PassengerItem.CUP -> drawCup(1f)
+        PassengerItem.BENTO -> drawBento(1f)
+        PassengerItem.PHONE -> phone(0L, 0f, 1f)
         PassengerItem.BOOK -> book(1f)
         PassengerItem.PLAYER -> player(0L, 0f, 1f)
         PassengerItem.HANDHELD -> handheld(0L, 0f, 0f)
-        PassengerItem.HEADPHONES -> Unit // 耳机一直戴在头上
+        PassengerItem.HEADPHONES, PassengerItem.NONE -> Unit
     }
 }
 
-internal fun CarriageModel.pickUpFromTable(
-    item: PassengerItem,
-    packed: Float,
-    lower: Float,
-    tray: BusinessTrayTable?,
-    body: SpiritBody,
-    time: Long,
-) {
-    // 先把笔别在本子上，或把放大镜平放到资料上。电脑已在上一阶段合盖。
-    val laptop = item == PassengerItem.LAPTOP
-    val prepare = if (laptop) 0f else 0.35f
-    if (packed < prepare && tray != null) {
-        val surface = shifted(WORKSPACE_X, WORKSPACE_Y)
-        tray.onTable {
-            if (item == PassengerItem.DOCUMENTS) surface.drawMagnifier(body, time, packed / prepare)
-            else surface.drawNotebook(body, time, packed / prepare)
-        }
-        return
+internal fun CarriageModel.drawPaperItem(item: PassengerItem, body: SpiritBody?, time: Long, stow: Float) {
+    when (item) {
+        PassengerItem.SKETCHPAD -> drawSketch(body, time, stow)
+        PassengerItem.DOCUMENTS -> drawMagnifier(body, time, stow)
+        else -> drawNotebook(body, time, stow)
     }
-    // 先水平移过桌沿再转竖，底边不会扫过桌板。
-    val lift = ((packed - prepare) / (1f - prepare)).coerceAtLeast(0f)
-    val pull = (lift / 0.66f).coerceAtMost(1f)
-    val turn = ((lift - 0.5f) * 2f).coerceAtLeast(0f)
-    val startX = WORKSPACE_X + if (laptop) LAPTOP_X else PAD_X
-    val startY = WORKSPACE_Y + if (laptop) LAPTOP_Y else PAD_Y
-    val held = shifted(
-        startX + (12f - startX) * pull,
-        startY - 2.3f * sin(PI.toFloat() * lift) + 12f * lower,
-        7.6f * lift,
-    )
-    if (tray != null && lift < 0.56f) tray.onTable { held.drawPackedItem(item, turn) }
-    else held.drawPackedItem(item, turn)
 }
 
 /** 手持物品先合拢或熄屏，手腕回正。靠背升起时仍以乘客的上身为基准。 */
@@ -167,6 +149,7 @@ internal fun CarriageModel.tuckAgainstBody(
         PassengerItem.BOOK -> center(19.15f, 21.4f)
             .turned(-0.15f, 4.6f, 0.855f * reach).book(close)
         PassengerItem.PLAYER -> center(20.55f, 22.2f).player(time, 0f, pull)
+        PassengerItem.PHONE -> center(20.9f, 20.9f).phone(time, 0f, pull)
         PassengerItem.HANDHELD -> center(21.2f, GAME_GRIP_Y + 0.42f * time.wave(530))
             .handheld(time, 0f, 1f - close)
         else -> return
@@ -232,7 +215,7 @@ private fun CarriageModel.book(closed: Float, page: Float = 0f) {
     }
 }
 
-private fun CarriageModel.pad(color: Color) {
+internal fun CarriageModel.pad(color: Color) {
     block(16f, 26.1f, 26.8f, 27.3f, -5f, 5f, color, 0.4f)
     block(16.4f, 25f, 26.4f, 26.4f, -4.7f, 4.7f, paper, 0.35f)
     top(25f) {

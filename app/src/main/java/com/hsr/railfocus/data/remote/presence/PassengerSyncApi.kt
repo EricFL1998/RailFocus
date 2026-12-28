@@ -4,6 +4,7 @@ import com.hsr.railfocus.data.remote.BackendHttpClient
 import com.hsr.railfocus.domain.model.FocusName
 import com.hsr.railfocus.domain.model.MatchScope
 import com.hsr.railfocus.domain.model.PassengerActivity
+import com.hsr.railfocus.domain.model.PassengerActivityMapper
 import com.hsr.railfocus.domain.model.PassengerBubble
 import com.hsr.railfocus.domain.model.PassengerPeer
 import com.hsr.railfocus.domain.model.TrainRoomSnapshot
@@ -151,7 +152,7 @@ class PassengerSyncApi @Inject constructor(
             val visible = members.values.filter {
                 it.seatClass == coach.code || (it.seatClass.isEmpty() && (it.isSelf || coach == PassengerSeatClass.SECOND))
             }
-            PresenceApiResult.Success(snapshot.copy(peers = visible).toDomain(coach))
+            PresenceApiResult.Success(snapshot.copy(peers = visible).toDomain(coach, request.activityCode))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -178,7 +179,7 @@ class PassengerSyncApi @Inject constructor(
         }
     }
 
-    private fun PresenceSyncResponseWire.toDomain(coach: PassengerSeatClass): TrainRoomSnapshot {
+    private fun PresenceSyncResponseWire.toDomain(coach: PassengerSeatClass, ownCode: String): TrainRoomSnapshot {
         val mappedCounts = linkedMapOf<PassengerActivity, Int>()
         for ((k, v) in activityCounts) {
             if (v > 0) {
@@ -199,15 +200,23 @@ class PassengerSyncApi @Inject constructor(
             nationwideCount = nationwideCount.coerceAtLeast(0),
             activityCounts = mappedCounts,
             peers = peers.map { p ->
+                val name = FocusName.forBubble(p.focusName)
+                // 旧服务会把新动作回写成 other。本人的图标匹配结果保留，同行者只用已有短名补全。
+                val reported = PassengerActivity.fromCode(p.activityCode)
+                val activity = when {
+                    reported != PassengerActivity.OTHER -> reported
+                    p.isSelf -> PassengerActivity.fromCode(ownCode)
+                    else -> PassengerActivityMapper.fromName(name) ?: PassengerActivity.OTHER
+                }
                 PassengerPeer(
                     sessionId = p.sessionId,
-                    activity = PassengerActivity.fromCode(p.activityCode),
+                    activity = activity,
                     avatarSeed = p.avatarSeed,
                     startStationId = p.startStationId,
                     endStationId = p.endStationId,
                     isSelf = p.isSelf,
                     seatClass = coach,
-                    focusName = FocusName.forBubble(p.focusName),
+                    focusName = name,
                     bubble = p.bubble?.takeIf { it.payload.isNotBlank() }?.let { b ->
                         PassengerBubble(
                             kind = b.kind,

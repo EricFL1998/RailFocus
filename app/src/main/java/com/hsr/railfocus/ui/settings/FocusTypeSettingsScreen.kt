@@ -70,6 +70,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.FocusName
+import com.hsr.railfocus.domain.model.PassengerActivityMapper
 import com.hsr.railfocus.domain.model.PermissionStatus
 import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.ui.focus.*
@@ -646,7 +647,7 @@ internal fun EditFocusTypeSheet(
                         }
                     }
 
-                    FocusNameHint(displayName, unchanged)
+                    FocusNameHint(displayName, selectedIconName, focusType.id, unchanged)
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // 紧凑一行主题色圆点 + 完整调色盘入口
@@ -1359,7 +1360,7 @@ internal fun AddFocusTypeDialog(
                     }
                 }
 
-                FocusNameHint(name)
+                FocusNameHint(name, selectedIconName)
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // 第三段：精选主题色排 + 调色盘
@@ -1800,7 +1801,7 @@ private fun FullColorPickerDialog(
 
 // 保留输入法的拼音组合串，超限时即时提示并禁用保存。
 @Composable
-private fun FocusNameHint(name: String, unchanged: Boolean = false) {
+private fun FocusNameHint(name: String, iconName: String, id: String = "", unchanged: Boolean = false) {
     val count = FocusName.length(name)
     val max = FocusName.MAX_LENGTH
     val overLimit = count > max
@@ -1827,6 +1828,15 @@ private fun FocusNameHint(name: String, unchanged: Boolean = false) {
             color = color,
         )
     }
+    if (count in 1..max || unchanged && overLimit) {
+        val activity = remember(name, iconName, id) { PassengerActivityMapper.match(name, iconName, id) }
+        Text(
+            text = stringResource(R.string.focus_scene_activity, activity.label),
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp),
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
 }
 
 /**
@@ -1846,6 +1856,12 @@ private fun TemplateSelectionDialog(
         Triple("写作随笔", "Pen", Color(0xFFE65100)),
         Triple("运动健身", "Fitness", Color(0xFF0097A7)),
         Triple("休闲时光", "Coffee", Color(0xFF8D6E63)),
+        Triple("随手画画", "Palette", Color(0xFF804D9D)),
+        Triple("喝咖啡", "Coffee", Color(0xFF8D5944)),
+        Triple("吃便当", "Food", Color(0xFFBF501F)),
+        Triple("刷手机", "Smartphone", Color(0xFF176C89)),
+        Triple("小睡", "Yoga", Color(0xFF4F5D98)),
+        Triple("听音乐", "Music", Color(0xFF16796E)),
     )
 
     Dialog(

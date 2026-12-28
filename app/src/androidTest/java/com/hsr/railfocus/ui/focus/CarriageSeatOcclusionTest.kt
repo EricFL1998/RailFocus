@@ -172,6 +172,39 @@ class CarriageSeatOcclusionTest {
     }
 
     @Test
+    fun lookingDownKeepsTheFarSideOfTheDeskVisibleAndBehindThePassenger() {
+        val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
+        val depth = HsrCoachClass.BUSINESS.seatLanes().first().depthScale
+        val view = CarriageCamera(400f, Offset(0f, 1f))
+        fun CarriageModel.paper() = block(12f, -36f, 31f, -34f, -9f, 1f, business.seatShell, 0.4f)
+        fun CarriageModel.foreground() = block(5f, -52f, 20f, -40f, -7f, 3f, business.seatBase, 1f)
+        val expected = render(view, 400f, depth) {
+            BusinessTrayTable(this, business, 1f).draw()
+            paper()
+            foreground()
+        }
+        val actual = render(view, 400f, depth) {
+            val tray = BusinessTrayTable(this, business, 1f)
+            tray.onTable { paper() }
+            tray.inFrontOfItems { foreground() }
+            tray.draw()
+        }
+        // clipPath 会对抗锯齿边缘取整。逐像素比较透明度和预乘颜色，保留两个色阶的舍入余量。
+        fun channel(pixel: Int, shift: Int) = ((pixel ushr shift) and 255) * (pixel ushr 24) / 255
+        var maxDifference = 0
+        for (i in expected.indices) {
+            val a = expected[i]
+            val b = actual[i]
+            if (a == b) continue
+            maxDifference = maxOf(maxDifference, abs((a ushr 24) - (b ushr 24)))
+            for (shift in 0..16 step 8) {
+                maxDifference = maxOf(maxDifference, abs(channel(a, shift) - channel(b, shift)))
+            }
+        }
+        assertTrue("Maximum channel difference was $maxDifference", maxDifference <= 2)
+    }
+
+    @Test
     fun nearArmrestHidesClosedLaptopAsItLowersToTheLap() {
         val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
         val view = CarriageCamera(400f, Offset.Zero)

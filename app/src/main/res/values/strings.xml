@@ -636,6 +636,7 @@
     <string name="focus_name_legacy_hint">同车气泡只显示前 %1$d 个字</string>
     <string name="focus_name_too_long">名称最多 %1$d 个字，请缩短后保存</string>
     <string name="focus_name_length">%1$d/%2$d</string>
+    <string name="focus_scene_activity">同车动作 · %1$s</string>
     <string name="settings_passenger_sync_need_login">登录后可使用同车同步</string>
     <string name="companion_login_prompt">登录后查看同车旅客</string>
     <string name="companion_syncing">正在连接同车车厢…</string>

@@ -15,6 +15,11 @@ private const val SWAY_INTERVAL_MS = 28_000L
 internal val PassengerActivity.focusPitch: Float
     get() = when (this) {
         PassengerActivity.MUSIC -> 0f
+        PassengerActivity.NAP -> 0.19f
+        PassengerActivity.DRINK -> 0.07f
+        PassengerActivity.EAT -> 0.16f
+        PassengerActivity.PHONE -> 0.20f
+        PassengerActivity.DRAW -> 0.24f
         PassengerActivity.CODE, PassengerActivity.WORK -> 0.12f
         PassengerActivity.RESEARCH -> 0.10f
         PassengerActivity.VIDEO -> 0.17f

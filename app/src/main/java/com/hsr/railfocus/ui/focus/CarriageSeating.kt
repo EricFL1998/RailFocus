@@ -26,6 +26,11 @@ internal enum class PassengerItem(val onTable: Boolean, val packMs: Long) {
     BOOK(false, 560),
     PLAYER(false, 520),
     HANDHELD(false, 520),
+    SKETCHPAD(true, 820),
+    CUP(true, 840),
+    BENTO(true, 880),
+    PHONE(false, 520),
+    NONE(false, 420),
     HEADPHONES(false, 360);
 
     fun visibleAt(tray: Float) = if (onTable) tray >= TRAY_UNFOLDED else tray == 0f
@@ -39,6 +44,11 @@ internal val PassengerActivity.item: PassengerItem
         PassengerActivity.READ -> PassengerItem.BOOK
         PassengerActivity.VIDEO -> PassengerItem.PLAYER
         PassengerActivity.GAME -> PassengerItem.HANDHELD
+        PassengerActivity.DRAW -> PassengerItem.SKETCHPAD
+        PassengerActivity.DRINK -> PassengerItem.CUP
+        PassengerActivity.EAT -> PassengerItem.BENTO
+        PassengerActivity.PHONE -> PassengerItem.PHONE
+        PassengerActivity.NAP -> PassengerItem.NONE
         PassengerActivity.MUSIC -> PassengerItem.HEADPHONES
     }
 

@@ -1,6 +1,7 @@
 package com.hsr.railfocus.data.remote.presence
 
 import com.hsr.railfocus.data.remote.BackendHttpClient
+import com.hsr.railfocus.domain.model.PassengerActivity
 import com.hsr.railfocus.domain.model.PassengerSeatClass
 import com.hsr.railfocus.util.appJson
 import io.mockk.coEvery
@@ -62,6 +63,25 @@ class PassengerSyncApiTest {
         assertEquals(72, api.alight("token", "self"))
         assertEquals(null, api.alight("token", "self"))
         assertEquals(0, api.alight("token", "self"))
+    }
+
+    @Test
+    fun olderServersKeepTheLocalActionAndCanUsePeersShortNames() = runTest {
+        coEvery { http.request(any(), any(), any(), any(), any(), any()) } returns BackendHttpClient.HttpResponse(
+            200,
+            """{"seatClass":"first","coachCount":4,"peers":[
+                {"sessionId":"self","isSelf":true,"activityCode":"other","focusName":"午间"},
+                {"sessionId":"a","seatClass":"first","activityCode":"other","focusName":"喝咖啡"},
+                {"sessionId":"b","seatClass":"first","activityCode":"draw","focusName":"学习"},
+                {"sessionId":"c","seatClass":"first","activityCode":"other","focusName":"未知场景刷题"}
+            ]}""",
+        )
+        val result = api.sync("token", request.copy(activityCode = "nap")) as PresenceApiResult.Success
+        assertEquals(
+            listOf(PassengerActivity.NAP, PassengerActivity.DRINK, PassengerActivity.DRAW, PassengerActivity.OTHER),
+            result.data.peers.map { it.activity },
+        )
+        assertEquals("未知场景", result.data.peers.last().focusName)
     }
 
     @Test

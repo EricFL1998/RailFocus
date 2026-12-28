@@ -17,6 +17,11 @@ enum class PassengerActivity(
     RESEARCH("research", "研究", "钻研思考"),
     WRITE("write", "写作", "码字记录"),
     MUSIC("music", "听音乐", "听歌放松"),
+    DRAW("draw", "画画", "随手画画"),
+    DRINK("drink", "喝饮料", "喝口热饮"),
+    EAT("eat", "用餐", "享用便当"),
+    PHONE("phone", "刷手机", "看看手机"),
+    NAP("nap", "小睡", "闭目小憩"),
     OTHER("other", "专注", "安静专注"),
     ;
 
@@ -26,52 +31,6 @@ enum class PassengerActivity(
             return entries.firstOrNull { it.code == normalized } ?: OTHER
         }
     }
-}
-
-/**
- * 将本地 FocusType（含用户自定义场景）安全映射为白名单 [PassengerActivity]。
- */
-object PassengerActivityMapper {
-    fun fromFocusType(focusType: FocusType?): PassengerActivity {
-        if (focusType == null) return PassengerActivity.OTHER
-
-        // 1. 优先匹配内置预设 ID
-        val byId = PassengerActivity.entries.firstOrNull {
-            it.code.equals(focusType.id.trim(), ignoreCase = true)
-        }
-        if (byId != null && byId != PassengerActivity.OTHER) return byId
-
-        // 2. 匹配图标语义
-        when (focusType.iconName.trim().lowercase()) {
-            "code", "terminal", "laptop", "computer" -> return PassengerActivity.CODE
-            "movie", "camera", "photography" -> return PassengerActivity.VIDEO
-            "game" -> return PassengerActivity.GAME
-            "learn", "math" -> return PassengerActivity.LEARN
-            "work" -> return PassengerActivity.WORK
-            "read" -> return PassengerActivity.READ
-            "research", "mind" -> return PassengerActivity.RESEARCH
-            "pen" -> return PassengerActivity.WRITE
-            "music" -> return PassengerActivity.MUSIC
-        }
-
-        // 3. 未匹配到图标时，再按名称判断动画
-        val name = focusType.displayName.trim().lowercase()
-        return when {
-            name.containsAny("编程", "代码", "开发", "写码", "算法", "code", "dev", "debug") -> PassengerActivity.CODE
-            name.containsAny("视频", "影视", "电影", "追剧", "番剧", "b站", "video", "youtube") -> PassengerActivity.VIDEO
-            name.containsAny("游戏", "手游", "端游", "开黑", "game", "gaming") -> PassengerActivity.GAME
-            name.containsAny("学习", "备考", "复习", "考研", "考公", "作业", "网课", "背单词", "刷题", "learn", "study") -> PassengerActivity.LEARN
-            name.containsAny("工作", "办公", "会议", "方案", "汇报", "上班", "work", "office") -> PassengerActivity.WORK
-            name.containsAny("阅读", "读书", "看书", "文献", "小说", "read", "book") -> PassengerActivity.READ
-            name.containsAny("研究", "论文", "实验", "调研", "research", "paper") -> PassengerActivity.RESEARCH
-            name.containsAny("写作", "手账", "日记", "文案", "笔记", "码字", "write", "note") -> PassengerActivity.WRITE
-            name.containsAny("音乐", "白噪音", "听歌", "播客", "music", "podcast") -> PassengerActivity.MUSIC
-            else -> PassengerActivity.OTHER
-        }
-    }
-
-    private fun String.containsAny(vararg keywords: String): Boolean =
-        keywords.any { this.contains(it) }
 }
 
 /**
