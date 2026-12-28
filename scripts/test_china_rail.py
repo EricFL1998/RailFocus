@@ -5,9 +5,9 @@ import sqlite3
 import unittest
 
 if __package__:
-    from .check_edges import ASSETS, validate
+    from .check_edges import ASSETS, SCENERY_RUN, read_index, validate
 else:
-    from check_edges import ASSETS, validate
+    from check_edges import ASSETS, SCENERY_RUN, read_index, validate
 
 
 class ChinaRailTest(unittest.TestCase):
@@ -26,6 +26,17 @@ class ChinaRailTest(unittest.TestCase):
 
     def test_graph_and_scenery(self):
         validate(self.db)
+
+    def test_riverside_sections_leave_room_for_fields_and_skip_brief_crossings(self):
+        profiles = read_index("window_scenery.tsv")
+        for leg in [("太仓", "常熟"), ("南京南", "镇江南"), ("武汉", "红安西")]:
+            with self.subTest(leg=leg):
+                self.assertIn("F", profiles[leg])
+                self.assertIn("W", profiles[leg])
+        for leg, profile in profiles.items():
+            for scene, count in SCENERY_RUN.findall(profile):
+                if scene == "W":
+                    self.assertGreaterEqual(int(count), 8, leg)
 
     def test_named_corridors(self):
         paths = {

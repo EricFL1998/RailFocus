@@ -46,6 +46,13 @@ internal fun DrawScope.drawLandscapeJunction(
                 // 右侧多铺 32，起始边藏在左侧的坡顶后面。坡脚斜向伸入水面或下一个山谷。
                 farBank(right, sky, join - 32f, alternate)
                 drawMiddleBank(left, sky, join, alternate)
+                if (left == FIELDS && right == WATERSIDE && alternate) {
+                    // 村舍留在田埂一侧。反向绘制河岸时，门上的福字仍要正读。
+                    val village = if (reverse && sky.springFestival) sky.copy(leftward = !sky.leftward) else sky
+                    val tile = sky.ink(0xFF475E6C, 0xFF24344B)
+                    railsideCottage(village, join - 46f, 88f, 0.58f, tile)
+                    railsideCottage(village, join - 22f, 91f, 0.78f, tile)
+                }
             }
         }
     }

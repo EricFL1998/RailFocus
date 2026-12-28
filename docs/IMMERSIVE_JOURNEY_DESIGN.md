@@ -22,7 +22,7 @@ Rail Focus 的核心是将“番茄钟专注”与“中国高铁长途旅行”
 
 春节夜空偶尔会有一朵烟花。旅程每隔 20 至 40 分钟随机安排一次，以旅程开始时间为随机种子，暂停、转屏和重开车厢不改变安排。烟花位于山脊和建筑后方，低能见度、停车、减弱动效时跳过，错过后不补播。
 
-路网变更后运行 `python scripts/build_window_scenery.py` 和 `python scripts/check_edges.py`。生成器沿地图折线约每 250 米采样一次，参考 [OpenStreetMap](https://www.openstreetmap.org/copyright) 的城市、海岸线和铁路隧道。地貌按区域和隧道密度估算，连续约 1.5 公里以上的隧道路段才切换暗景。景物是示意插画，无法逐栋复现沿线实景。应用首次显示车厢时才读取离线索引。
+路网变更后运行 `python scripts/build_window_scenery.py` 和 `python scripts/check_edges.py`。生成器沿地图折线约每 250 米采样一次，参考 [OpenStreetMap](https://www.openstreetmap.org/copyright) 的城市、河湖、海岸线和铁路隧道。平原路段沿有名称的河流、运河、湖泊或水库连续行驶约 2 公里才切换到水乡，短暂跨河仍保留田野。山地按区域和隧道密度估算，连续约 1.5 公里以上的隧道路段才切换暗景。景物是示意插画，应用首次显示车厢时才读取离线索引。
 
 以下是原始体验规划，包含尚未实施的设想。
 
