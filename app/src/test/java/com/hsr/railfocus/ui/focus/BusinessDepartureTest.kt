@@ -7,6 +7,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 class BusinessDepartureTest {
     private val start = 12_345L
@@ -109,15 +112,33 @@ class BusinessDepartureTest {
     @Test
     fun leftForearmPointsForwardThroughoutPickupAndOnBothSidesOfTheTrain() {
         for (item in PassengerItem.entries.filter { it.onTable }) {
-            for (rightArmFar in listOf(false, true)) {
+            for (leftNear in listOf(false, true)) {
+                val tucked = item.pickupPose(1f, 0f, leftNear)
+                assertTrue("$item held behind the chest", tucked.palmX > 13f)
                 for (i in 0..100) {
-                    val pose = item.pickupPose(i / 100f, 0f, rightArmFar)
+                    val pose = item.pickupPose(i / 100f, 0f, leftNear)
                     assertTrue("$item at step $i", pose.palmX > pose.elbowX)
-                    assertTrue(pose.palmX in (pose.x - pose.halfWidth)..(pose.x + pose.halfWidth))
+                    assertTrue(pose.palmX in pose.x..(pose.x + pose.halfWidth))
+                    assertEquals("$item slipped at step $i", tucked.palmX - tucked.x, pose.palmX - pose.x, 0.001f)
+                    assertTrue(if (leftNear) pose.palmZ > pose.z else pose.palmZ < pose.z)
                 }
-                val tucked = item.pickupPose(1f, 0f, rightArmFar)
-                assertTrue(tucked.palmX > tucked.x)
-                if (tucked.turn == 1f) assertTrue(tucked.palmX > 13f)
+            }
+        }
+    }
+
+    @Test
+    fun leftPalmStaysOnTheOuterCoverAsItTurnsUpright() {
+        for (item in PassengerItem.entries.filter { it.onTable }) {
+            if (item == PassengerItem.CUP || item == PassengerItem.BENTO) continue
+            for (leftNear in listOf(false, true)) {
+                for (i in 0..100) {
+                    val pose = item.pickupPose(i / 100f, 0f, leftNear)
+                    val angle = pose.turn * PI / 2
+                    // 沿封面法线量掌心高度，手不能陷进封面或离开表面。
+                    val outward = if (leftNear) pose.palmZ - pose.z else pose.z - pose.palmZ
+                    val height = outward * sin(angle) + (pose.y - pose.palmY) * cos(angle)
+                    assertTrue("$item at step $i, palm height $height", height in 1.2..1.95)
+                }
             }
         }
     }
@@ -125,10 +146,13 @@ class BusinessDepartureTest {
     @Test
     fun theLeftHandKeepsTheItemBehindTheTrayEdgeWhileTheRightArmFoldsIt() {
         for (item in PassengerItem.entries.filter { it.onTable }) {
-            val held = item.pickupPose(1f, 0f, rightArmFar = false)
+            val held = item.pickupPose(1f, 0f, leftNear = false)
             assertTrue(held.z < -5.3f)
             assertEquals(1f, held.grip)
-            assertEquals(held.copy(z = -held.z), item.pickupPose(1f, 0f, rightArmFar = true))
+            val opposite = item.pickupPose(1f, 0f, leftNear = true)
+            assertEquals(-held.z, opposite.z)
+            assertEquals(-held.palmZ, opposite.palmZ)
+            assertEquals(held.palmX, opposite.palmX)
             assertTrue((held.x + held.halfWidth - 13f) * PASSENGER_UNIT - 2f < TraySlot.PIN_X)
             if (item == PassengerItem.CUP || item == PassengerItem.BENTO) assertEquals(0f, held.turn)
             else assertEquals(1f, held.turn)

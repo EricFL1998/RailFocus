@@ -830,8 +830,8 @@ class FocusCarriageDioramaTest {
             val desk = activity.requiresUprightSeat
             val departure = BusinessDeparture(0L, activity, if (desk) 0f else 1f, if (desk) 1f else 0f)
             val packedAt = activity.item.packMs + if (activity.usesLaptop) 340L else 0L
-            if (activity == PassengerActivity.WRITE || activity == PassengerActivity.DRAW) {
-                // 右侧视角应看见身体挡住本子，只有从左侧看时手掌才在封面外面。
+            if (desk) {
+                // 右手收板的整个过程中，左手都留在物品前端，右侧视角由身体遮住左臂。
                 fun index(x: Float, y: Float, z: Float): Int {
                     val p = camera.point(
                         62f + (x - 13f) * PASSENGER_UNIT,
@@ -839,17 +839,21 @@ class FocusCarriageDioramaTest {
                     )
                     return (p.y.toInt() - 116) * 128 + p.x.toInt()
                 }
-                val grip = index(14.3f, 20.3f, 10.1f)
-                val rearEdge = index(6.6f, 20.7f, 10.1f)
+                val held = activity.item.pickupPose(1f, 0f, leftNear = true)
+                val grip = index(held.palmX, held.palmY, held.palmZ)
+                val rearEdge = index(held.x - held.halfWidth + 1.8f, held.palmY, held.palmZ)
                 val chest = index(10.5f, 18.5f, 0f)
                 val color = SpiritAppearance.fromSeed(worker.avatarSeed).body.bodyRamp[3].toArgb()
-                for (ms in packedAt..packedAt + 500L step 50L) {
-                    val right = frame(worker, departure, ms, true)
+                for (ms in packedAt until departure.readyAtMs step 80L) {
                     val left = frame(worker, departure, ms, true, leftNear = true)
-                    assertEquals("Left grip moved at $ms ms", color, left[grip])
-                    assertNotEquals("Hand folded backwards at $ms ms", color, left[rearEdge])
-                    assertNotEquals("Extra hand on the right at $ms ms", color, right[rearEdge])
-                    assertEquals("Notebook crossed the body at $ms ms", frame(worker, departure, ms, false)[chest], right[chest])
+                    assertEquals("$activity grip moved at $ms ms", color, left[grip])
+                    assertNotEquals("$activity hand folded backwards at $ms ms", color, left[rearEdge])
+                    val right = frame(worker, departure, ms, true)
+                    val empty = frame(worker, departure, ms, false)
+                    // 右手合扶手盖时也会经过窄物品的后沿，空手收板的同一帧应有相同遮挡。
+                    assertEquals("$activity extra hand at $ms ms", empty[rearEdge] == color, right[rearEdge] == color)
+                    assertEquals("$activity switched hands at $ms ms", empty[grip], right[grip])
+                    assertEquals("$activity crossed the body at $ms ms", empty[chest], right[chest])
                 }
             }
             // 收好物品、收板或坐直、扶手复位、走到过道时都应有可见面积。

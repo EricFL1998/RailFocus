@@ -94,12 +94,12 @@ internal fun DrawScope.drawPassenger(
     with(torso) {
         val walkingItem = item?.takeIf { !seated && it.onTable }
         fun carryOnAisle(prop: PassengerItem) {
-            val pose = prop.pickupPose(1f, 0f, rightArmFar = leftNear).copy(y = 27.3f)
-            turned(11f, 21f, step * 0.24f).drawLeftHandItem(prop, body, pose, leftNear)
+            val pose = prop.pickupPose(1f, 0f, leftNear).copy(y = 27.3f)
+            turned(11f, 21f, step * 0.24f).drawLeftHandItem(body, pose)
         }
         if (walkingItem != null && !leftNear) carryOnAisle(walkingItem)
         if (!leftNear && deskItem != null) {
-            figure.pickUpFromTable(deskItem, packed, lower, tray, body, activityMs, rightArmFar)
+            figure.pickUpFromTable(deskItem, packed, lower, tray, body, activityMs, leftNear)
         }
         if (farPickup && tray != null) tray.inFrontOfItems { drawPassengerTorso(body) }
         else drawPassengerTorso(body)
@@ -172,7 +172,7 @@ internal fun DrawScope.drawPassenger(
         }
         if (behindHead && tray?.ready == true) tray.inFrontOfItems(::paintHead) else paintHead()
         if (deskItem != null && leftNear) {
-            figure.pickUpFromTable(deskItem, packed, lower, tray, body, activityMs, rightArmFar)
+            figure.pickUpFromTable(deskItem, packed, lower, tray, body, activityMs, leftNear)
         } else if (holding != null && deskItem == null && holding != PassengerItem.HEADPHONES) {
             tuckAgainstBody(holding, packed, lower, lean, body, activityMs)
         }
