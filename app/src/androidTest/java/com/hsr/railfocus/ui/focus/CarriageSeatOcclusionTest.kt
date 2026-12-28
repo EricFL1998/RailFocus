@@ -25,13 +25,15 @@ class CarriageSeatOcclusionTest {
     private fun IntArray.occupied(x: Int, y: Int) =
         this[(120 + (y + 38) * 2) * 240 + 120 + x * 2] ushr 24 > 128
 
-    private fun render(camera: CarriageCamera, x: Float, draw: CarriageModel.() -> Unit): IntArray {
+    private fun render(
+        camera: CarriageCamera, x: Float, depthScale: Float = 1.1f, draw: CarriageModel.() -> Unit,
+    ): IntArray {
         val image = ImageBitmap(240, 240)
         val center = camera.point(x, -38f * camera.figureScale, NEAR_Z)
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(240f, 240f)) {
             scale(2f, 2f, Offset.Zero) {
                 translate(60f - center.x, 60f - center.y) {
-                    model(camera, x, 0f, NEAR_Z, camera.figureScale, depthScale = 1.1f).draw()
+                    model(camera, x, 0f, NEAR_Z, camera.figureScale, depthScale = depthScale).draw()
                 }
             }
         }
@@ -119,6 +121,38 @@ class CarriageSeatOcclusionTest {
             assertTrue(pixels.all { (it / 240 - 120) * side > 0 })
             assertTrue(pixels.any { slot[it] ushr 24 > 128 })
             assertTrue(pixels.none { it % 240 > 144 })
+        }
+    }
+
+    @Test
+    fun extendedRailAndPivotStayInContactWithTheRightArmrest() {
+        val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
+        val depth = HsrCoachClass.BUSINESS.seatLanes().first().depthScale
+        for (leftward in listOf(false, true)) {
+            val side = if (leftward) -1f else 1f
+            fun frame(camera: CarriageCamera, progress: Float) = render(camera, 400f, depth) {
+                val tray = BusinessTrayTable(this, business, progress, leftward)
+                if (!tray.atArmrest) tray.draw()
+                drawArmrest(business, z = side * 20f, leftward = leftward, tray = tray)
+            }
+            // 从侧面检查刚拔出、前推一半和推到头时，仍在槽口上方的板沿下没有透光缝。
+            val view = CarriageCamera(400f, Offset.Zero)
+            val y = if (leftward) -37 else -34
+            for ((phase, start) in listOf(0.36f to -14, 0.435f to -3, 0.51f to 7)) {
+                val image = frame(view, phase)
+                for (x in start..9) assertTrue("leftward=$leftward phase=$phase x=$x", image.occupied(x, y))
+            }
+            // 俯视时，翻平前后滑座都要露在槽中，不能随桌面换层而消失。
+            val overhead = CarriageCamera(400f, Offset(0f, 1f))
+            val center = overhead.point(400f, -38f * overhead.figureScale, NEAR_Z)
+            val pin = overhead.point(400f + 8.5f * overhead.figureScale, -35f * overhead.figureScale,
+                NEAR_Z + side * TraySlot.CENTER * depth)
+            val delta = (pin - center) * 2f
+            val index = (120f + delta.y).toInt() * 240 + (120f + delta.x).toInt()
+            val empty = frame(overhead, 0f)[index]
+            for (phase in listOf(0.51f, 0.57f, 0.58f, 0.67f, 0.82f, 1f)) {
+                assertTrue("leftward=$leftward phase=$phase", frame(overhead, phase)[index] != empty)
+            }
         }
     }
 

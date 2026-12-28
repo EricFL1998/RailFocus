@@ -52,6 +52,7 @@ private const val THICKNESS = 2.4f
 internal object TraySlot {
     const val CENTER = 16f
     const val TOP = -34f
+    const val FLOOR = TOP + 1.2f
     const val START = -17f
     const val END = 11f
     const val GRIP = -3f
@@ -86,7 +87,8 @@ internal class BusinessTrayTable(
 
     private val travel = (6f - TraySlot.START) * slide
     private val stowedY = TraySlot.TOP + TRAY_HALF * ratio
-    private val hingeY = stowedY + (TRAY_TOP + THICKNESS / 2 - stowedY) * lift
+    private val raisedY = TRAY_TOP + THICKNESS / 2
+    private val hingeY = stowedY + (raisedY - stowedY) * lift
     private val stowedZ = TraySlot.CENTER - THICKNESS / (2 * ratio)
     private val hingeZ = stowedZ + (TRAY_HALF - stowedZ) * slide
 
@@ -106,6 +108,21 @@ internal class BusinessTrayTable(
             handZ - 1.8f, handZ + 1.8f, body.bodyRamp[3], 1.3f)
     }
 
+    /** 滑座一直嵌在右扶手的槽底，翻板移到膝前后仍在扶手这一层绘制。 */
+    fun drawMount() {
+        if (hingeY >= TraySlot.FLOOR) return
+        val p = palette
+        val pinX = 2f + 6.5f * slide
+        val faceZ = TraySlot.CENTER + 1.9f
+        val metal = lerp(p.brass, p.seatBase, 0.45f)
+        seat.block(pinX - 3.4f, hingeY - 0.25f, pinX + 3.4f, TraySlot.FLOOR + 0.8f,
+            hingeZ - 0.65f, faceZ, metal, 0.6f, p.brass, p.seatBase)
+        if (hingeY < TraySlot.TOP) seat.front(faceZ) {
+            drawCircle(p.seatBase, 1.25f, Offset(pinX, hingeY + 1.5f))
+            drawCircle(p.brass, 0.78f, Offset(pinX, hingeY + 1.5f))
+        }
+    }
+
     private fun drawPanels() {
         val p = palette
         val wood = lerp(p.wainscot, p.brass, 0.46f)
@@ -122,8 +139,9 @@ internal class BusinessTrayTable(
         val exposed = minOf(TRAY_HALF, (stowedY - hingeY) / ratio)
         if (exposed <= 0f) return
         if (hingeY < TraySlot.TOP) {
-            seat.block(6f, hingeY - 0.6f, 11f, TraySlot.TOP + 1f, hingeZ - 0.5f, 17f,
-                p.brass, 0.6f, top, rim)
+            // 底边的导轨沿滑座前推。翻平时只转动两片桌板，导轨始终搭在扶手上。
+            seat.block(left + 0.5f, hingeY - 0.55f, right - 0.5f, TraySlot.TOP + 0.35f,
+                hingeZ - 1.2f, hingeZ + 1.2f, rim, 0.4f, p.brass, p.seatBase)
         }
         half.block(left, y, right, y + THICKNESS, seam, seam + exposed, wood, 0.6f, top, rim,
             finish = CabinFinish.ENAMEL)

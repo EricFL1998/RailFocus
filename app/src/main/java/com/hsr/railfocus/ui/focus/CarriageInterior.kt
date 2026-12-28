@@ -489,7 +489,7 @@ internal fun CarriageModel.drawArmrest(
             val start = TraySlot.START - 0.8f
             val end = TraySlot.END + 0.8f
             val rimY = TraySlot.TOP
-            block(start, rimY + 1.2f, end, -29.5f, side - 2.6f, side + 2.6f, support, 0.4f, support)
+            block(start, TraySlot.FLOOR, end, -29.5f, side - 2.6f, side + 2.6f, support, 0.4f, support)
             block(-26f, rimY, start, -29.5f, side - 3.3f, side + 3.3f, cover, 1.6f, pad, support)
             block(end, rimY, 14f, -29.5f, side - 3.3f, side + 3.3f, cover, 1f, pad, support)
             block(start, rimY, end, -29.5f, side - 3.3f, side - 2.3f, cover, 0.45f, pad, support)
@@ -497,6 +497,7 @@ internal fun CarriageModel.drawArmrest(
                 panel(p.brass, TraySlot.GRIP - 4f, side - 1.1f, 8f, 2.2f, 0.6f)
             }
             if (tray?.atArmrest == true) tray.draw()
+            tray?.drawMount()
             block(start, rimY, end, -29.5f, side + 2.3f, side + 3.3f, cover, 0.45f, pad, support)
             return
         }
