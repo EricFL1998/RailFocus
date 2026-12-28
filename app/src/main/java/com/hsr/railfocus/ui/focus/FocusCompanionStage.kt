@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,7 @@ import com.hsr.railfocus.domain.model.PassengerSyncState
 import com.hsr.railfocus.domain.model.TrainRoomSnapshot
 import com.hsr.railfocus.domain.model.WeatherCondition
 import com.hsr.railfocus.domain.model.journey.TrainSpeedModel
+import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.components.SpiritPose
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
@@ -210,6 +212,12 @@ internal fun FocusCarriageDiorama(
     val activePeers = remember(snapshot?.peers, coach) {
         snapshot?.peers?.filter { it.seatClass == coach.seatClass }.orEmpty()
     }
+    val strollCandidates = remember(activePeers, coach) {
+        if (coach == HsrCoachClass.BUSINESS) activePeers.filterNot { it.activity.requiresUprightSeat } else activePeers
+    }
+    val reclining = if (previewSeats != null) {
+        remember(coach, activePeers) { coach.recliningPassengers(activePeers) }
+    } else seating.businessMotion?.reclining.orEmpty()
 
     // 帧时钟（驱动呼吸、眨眼、车窗云移、车门进出与偶发散步）
     var clockMs by remember { mutableLongStateOf(0L) }
@@ -255,7 +263,11 @@ internal fun FocusCarriageDiorama(
             latestDelta?.let { lastHandledDeltaAt = it.atMs }
             return@LaunchedEffect
         }
-        activeStroll?.let { if (seatAssignments[it.sessionId] != it.seatIndex) activeStroll = null }
+        activeStroll?.let { stroll ->
+            if (seatAssignments[stroll.sessionId] != stroll.seatIndex ||
+                strollCandidates.none { it.sessionId == stroll.sessionId }
+            ) activeStroll = null
+        }
         val delta = latestDelta ?: return@LaunchedEffect
         if (delta.atMs == lastHandledDeltaAt) return@LaunchedEffect
         lastHandledDeltaAt = delta.atMs
@@ -349,12 +361,13 @@ internal fun FocusCarriageDiorama(
                     activeStroll = null
                 }
 
-                // 暂停、停站、上下车和拖动观察时都不累计散步时间。
-                if (isRunning && !isDwelling && !inspecting && previewWalkerSessionId == null &&
-                    activeStroll == null && doorTransits.isEmpty() && activePeers.isNotEmpty() &&
-                    strollTimer.advance(dt, seatAssignments.size)
-                ) {
-                    val candidate = activePeers[strollRotationIdx % activePeers.size]
+                // 暂停、停站、上下车和拖动观察时都不安排调座或散步。
+                if (!isRunning || isDwelling || inspecting || previewWalkerSessionId != null ||
+                    activeStroll != null || doorTransits.isNotEmpty() || strollCandidates.isEmpty() ||
+                    seatAssignments.isEmpty()
+                ) return@withFrameMillis
+                if (strollTimer.advance(dt, strollCandidates.size)) {
+                    val candidate = strollCandidates[strollRotationIdx % strollCandidates.size]
                     strollRotationIdx += 1
                     val slotIdx = seatAssignments[candidate.sessionId]
                     if (slotIdx != null) {
@@ -366,6 +379,8 @@ internal fun FocusCarriageDiorama(
                             startMs = clockMs,
                         )
                     }
+                } else {
+                    seating.businessMotion?.advance(dt)
                 }
             }
         }
@@ -401,8 +416,8 @@ internal fun FocusCarriageDiorama(
         if (inTunnel) 1f else 0f, tween(if (reduceMotion) 0 else 460), label = "cabin_tunnel",
     )
     val embedded = header != null
-    val palette = remember(colors, tunnel, weather, embedded, platformReveal) {
-        CarriagePalette(colors, tunnel, weather, embedded, platformReveal)
+    val palette = remember(colors, tunnel, weather, embedded, platformReveal, coach) {
+        CarriagePalette(colors, tunnel, weather, embedded, platformReveal, coach)
     }
     val transitIds = remember(doorTransits) { doorTransits.map { it.peer.sessionId }.toSet() }
     val walkingId = activeStroll?.sessionId ?: previewWalkerSessionId
@@ -454,6 +469,19 @@ internal fun FocusCarriageDiorama(
             val seats = cabin.slots.mapIndexed { index, slot ->
                 slot to seated[index]?.takeUnless { it.sessionId in transitIds || it.sessionId == walkingId }
             }
+            // 进出车厢和换座期间不提前摆出桌板。票面排号和字母不随镜头、横竖屏变化。
+            val business = coach == HsrCoachClass.BUSINESS
+            val adjustments = if (business) seats.map { (slot, peer) ->
+                key(cabin.columnCount - slot.column, slot.row.letter) {
+                    val adjustment = remember { BusinessSeatAdjustment() }
+                    val needsTable = peer?.activity?.requiresUprightSeat == true
+                    val relax = peer != null && !needsTable && peer.sessionId in reclining
+                    LaunchedEffect(peer?.sessionId, needsTable, relax, reduceMotion) {
+                        adjustment.adjust(peer?.sessionId, needsTable, relax, reduceMotion)
+                    }
+                    adjustment
+                }
+            } else emptyList()
             val unit = maxWidth / cabin.width
             val topInset = if (header == null) carriageTopInset(unit) else 0f
             val camera by remember(orbit, travel, viewWidth, topInset, cabin.wallZ) {
@@ -512,42 +540,61 @@ internal fun FocusCarriageDiorama(
                     // 同排从两端往观察点画，左右转动时前排的头枕不能被远处的道具盖住。
                     var left = 0
                     var right = rowSeats.lastIndex
-                    val fade = if (laneIndex == cabin.lanes.lastIndex) 1f else (view.reveal * 10f).coerceIn(0f, 1f)
+                    val nearest = laneIndex == cabin.lanes.lastIndex
+                    val reveal = (view.reveal * 10f).coerceIn(0f, 1f)
                     val canvas = drawContext.canvas.nativeCanvas
-                    fun beginChairLayer(center: Offset) {
+                    fun beginChairLayer(center: Offset, fade: Float) {
                         canvas.saveLayerAlpha(
-                            center.x - 46f, center.y - 48f, center.x + 46f, center.y + 49f,
+                            center.x - (if (business) 76f else 46f), center.y - 48f, center.x + 46f, center.y + 49f,
                             (fade * 255).toInt(),
                         )
                     }
                     while (left <= right) {
                         val mid = (rowSeats[left].first.x + rowSeats[right].first.x) * 0.5f
                         val (slot, peer) = rowSeats[if (view.eyeX >= mid) left++ else right--]
-                        if (!view.visible(slot.x, row.z)) continue
-                        if (fade == 0f && peer == null) continue
-                        val chair = model(
-                            view, slot.x, 0f, row.z, row.scale * view.figureScale,
+                        val adjustment = adjustments.getOrNull(slot.index)
+                        val recline = adjustment?.recline ?: 0f
+                        val focus = primary[slot.column]?.first
+                        // 商务座各自调节椅背。侧视时把主乘客和椅子一起放在近侧，抬高视角再回到票面位置。
+                        val foreground = if (business && focus != null) focus == slot else nearest
+                        val fade = if (foreground) 1f else reveal
+                        if (fade == 0f && (peer == null || business)) continue
+                        val position = if (business && foreground && !nearest && reveal < 1f) {
+                            val front = groups[slot.column].last().first.seated
+                            if (reveal == 0f) front else slot.seated.copy(
+                                z = lerp(front.z, row.z, reveal),
+                                scale = lerp(front.scale, row.scale, reveal),
+                            )
+                        } else slot.seated
+                        if (!view.visible(slot.x, position.z, 54f + 22f * recline)) continue
+                        val scale = position.scale * view.figureScale
+                        val chair = if (fade == 0f) null else model(
+                            view, slot.x, 0f, position.z, scale,
                             depthScale = row.depthScale,
                         )
                         // 侧视时只保留最近座位的落影，拉高视角后再逐渐分开。
-                        val shadowAlpha = if (laneIndex == cabin.lanes.lastIndex) 0.65f else view.reveal
+                        val shadowAlpha = if (foreground) 0.65f else view.reveal
                         if (shadowAlpha > 0f) onPlane(view.horizontal(0f)) {
                             val radius = 24f * view.figureScale
                             drawOval(
-                                palette.shadow, Offset(slot.x - radius, row.z - radius),
+                                palette.shadow, Offset(slot.x - radius, position.z - radius),
                                 Size(radius * 2f, radius * 2f), alpha = shadowAlpha,
                             )
                         }
                         val own = peer?.isSelf == true
-                        val deferBack = peer != null && chair.backrestFacesViewer()
+                        val deferBack = peer != null && chair?.backrestFacesViewer(recline) == true
                         // 只在侧视展开的最初几帧对整张椅子合成透明度，避免透出内部的面。
                         val fading = fade > 0f && fade < 1f
-                        val center = if (fading) view.point(slot.x, -38f * row.scale * view.figureScale, row.z) else null
-                        if (center != null) beginChairLayer(center)
-                        chair.drawSeat(palette, row.rear, own, outerEdge, deferBackrest = deferBack)
-                        if (fading && peer != null) canvas.restore()
+                        val center = if (fading) view.point(slot.x, -38f * scale, position.z) else null
+                        if (center != null) beginChairLayer(center, fade)
+                        val tray = if (chair != null && adjustment != null && adjustment.tray > 0f) {
+                            BusinessTrayTable(chair, palette, adjustment.tray, leftward,
+                                peer?.let { SpiritAppearance.fromSeed(it.avatarSeed).body })
+                        } else null
+                        chair?.drawSeat(palette, row.rear, own, outerEdge, deferBack, recline, leftward, tray)
+                        if (peer == null && tray?.atArmrest == false) tray.draw()
+                        if (fading && peer != null && !business) canvas.restore()
                         if (peer != null) {
-                            val focus = primary[slot.column]?.first
                             // 侧视时只裁剪会遮住本人的前景乘客，后排乘客先露出头部。
                             val top = if (focus != null && row.z > focus.row.z && view.reveal < 0.85f) {
                                 view.point(slot.x, 0f, row.z).y + 20f - (view.reveal - 0.12f) * 178f
@@ -558,13 +605,16 @@ internal fun FocusCarriageDiorama(
                             } else CABIN_HEIGHT
                             if (top < bottom) {
                                 clipRect(top = top, bottom = bottom, right = cabin.width) {
-                                    drawPassenger(view, peer, slot.seated, now, reduceMotion, headClockMs, isNight = palette.dark)
+                                    drawPassenger(
+                                        view, peer, position, now, reduceMotion, headClockMs,
+                                        isNight = palette.dark, recline = recline, tray = tray,
+                                    )
                                 }
                             }
                         }
-                        if (center != null && peer != null) beginChairLayer(center)
-                        if (deferBack) chair.drawBackrest(palette, row.rear, own)
-                        chair.drawArmrest(palette, own = own)
+                        if (center != null && peer != null && !business) beginChairLayer(center, fade)
+                        if (deferBack) chair.drawBackrest(palette, row.rear, own, recline)
+                        chair?.drawArmrest(palette, own = own, leftward = leftward, tray = tray)
                         if (fading) canvas.restore()
                     }
 
@@ -572,13 +622,13 @@ internal fun FocusCarriageDiorama(
                     fun drawWalker(peer: PassengerPeer, position: CarriagePosition) {
                         if ((laneIndex > 0 && position.z < row.z) || position.z >= nextZ) return
                         drawPassenger(view, peer, position, now, reduceMotion, headClockMs, isNight = palette.dark)
-                        if (position.pose == SpiritPose.SEATED) {
+                        if (position.pose == SpiritPose.SEATED && (nearest || reveal > 0f)) {
                             val chair = model(
                                 view, position.x, 0f, position.z, position.scale * view.figureScale,
                                 depthScale = row.depthScale,
                             )
                             if (chair.backrestFacesViewer()) chair.drawBackrest(palette, row.rear, peer.isSelf)
-                            chair.drawArmrest(palette, own = peer.isSelf)
+                            chair.drawArmrest(palette, own = peer.isSelf, leftward = leftward)
                         }
                     }
                     for (transit in doorTransits) {
@@ -586,7 +636,7 @@ internal fun FocusCarriageDiorama(
                     }
                     activePeers.firstOrNull { it.sessionId == walkingId }?.let { walker ->
                         val position = activeStroll?.let { evaluateStrollPosition(it, now, cabin) }
-                            ?: CarriagePosition(cabin.sceneX(204f), AISLE_Z, WALKER_SCALE, SpiritPose.WALKING, 0.22f)
+                            ?: CarriagePosition(cabin.seatCenter(1) - 12f, AISLE_Z, WALKER_SCALE, SpiritPose.WALKING, 0.22f)
                         drawWalker(walker, position)
                     }
                 }
@@ -616,15 +666,23 @@ internal fun FocusCarriageDiorama(
                             .graphicsLayer {
                                 val view = camera
                                 val lift = view.reveal
-                                val head = view.point(slot.x, -78f * slot.row.scale * view.figureScale, slot.row.z)
-                                val next = view.point(slot.x + SEAT_PITCH, -78f * slot.row.scale * view.figureScale, slot.row.z)
-                                val projected = ((next.x - head.x) / SEAT_PITCH).coerceIn(0.57f, 0.68f)
+                                val recline = adjustments.getOrNull(slot.index)?.recline ?: 0f
+                                val scale = slot.row.scale * view.figureScale
+                                val headX = slot.x - 23f * recline * scale
+                                val head = view.point(headX, -78f * scale, slot.row.z)
+                                val next = view.point(headX + cabin.pitch, -78f * scale, slot.row.z)
+                                val projected = ((next.x - head.x) / cabin.pitch).coerceIn(0.57f, 0.68f)
                                 val shrink = lerp(1f - 0.035f * depth, projected, lift)
                                 scaleX = if (leftward) -shrink else shrink
                                 scaleY = shrink
-                                val stackTip = minOf(main.headTop(view), far.headTop(view))
+                                val front = groups[i].last().first
+                                val stackTip = if (business) front.headTop(view) else minOf(main.headTop(view), far.headTop(view))
+                                val stackX = if (business) {
+                                    val shift = 23f * adjustments[main.index].recline * view.figureScale
+                                    view.point(front.x - shift, -78f * view.figureScale, front.row.z).x
+                                } else head.x
                                 // 前景压住第二颗气泡的下缘，越往后越紧凑，斜拖后完全分开。
-                                val rise = when (depth) {
+                                val rise = if (business) 20f * depth else when (depth) {
                                     0 -> 0f
                                     1 -> 16f
                                     2 -> 28f + 5f * platformReveal
@@ -640,12 +698,12 @@ internal fun FocusCarriageDiorama(
                                 }
                                 // 连座之间没有放气泡的缝隙，内侧气泡移到脸前的腿部空间上方。
                                 val anchor = if (insideBank) {
-                                    view.point(slot.x + 37f, -64f * slot.row.scale * view.figureScale, slot.row.z)
+                                    view.point(headX + 37f, -64f * scale, slot.row.z)
                                 } else {
                                     Offset(head.x, slot.headTop(view) + 2f)
                                 }
                                 val tip = lerp(stackTip - rise, anchor.y, lift)
-                                val x = lerp(head.x + stagger, anchor.x, lift)
+                                val x = lerp(stackX + stagger, anchor.x, lift)
                                 val top = 2f
                                 translationX = (x - slot.x) * unit.toPx()
                                 translationY = (tip.coerceAtLeast(top + 24f * shrink) - 12f * shrink - 112f) * unit.toPx()

@@ -21,6 +21,10 @@ import org.junit.runner.RunWith
 class CarriageSeatOcclusionTest {
     private val palette = CarriagePalette(lightColorScheme())
 
+    // 侧视图以座位中心上方 38 为原点，每车厢单位对应两个像素。
+    private fun IntArray.occupied(x: Int, y: Int) =
+        this[(120 + (y + 38) * 2) * 240 + 120 + x * 2] ushr 24 > 128
+
     private fun render(camera: CarriageCamera, x: Float, draw: CarriageModel.() -> Unit): IntArray {
         val image = ImageBitmap(240, 240)
         val center = camera.point(x, -38f * camera.figureScale, NEAR_Z)
@@ -54,6 +58,67 @@ class CarriageSeatOcclusionTest {
                 // 允许圆角上多次抗锯齿合成产生少量舍入差。
                 assertTrue("$frame: $changed / $opaque", changed < 0.025f * opaque)
             }
+        }
+    }
+
+    @Test
+    fun businessSeatLowersTheBackAndExtendsTheFootrestTogether() {
+        val view = CarriageCamera(400f, Offset.Zero)
+        val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
+        fun seat(recline: Float) = render(view, 400f) {
+            drawSeat(business, rear = false, recline = recline)
+            drawArmrest(business)
+        }
+        val upright = seat(0f)
+        val reclined = seat(1f)
+        assertTrue(upright.occupied(-22, -67))
+        assertFalse(reclined.occupied(-22, -67))
+        assertFalse(upright.occupied(-47, -38))
+        assertTrue(reclined.occupied(-47, -38))
+        assertFalse(upright.occupied(34, -18))
+        assertTrue(reclined.occupied(34, -18))
+    }
+
+    @Test
+    fun trayRisesFromTheArmrestBeforeSpanningThePassengersLap() {
+        val view = CarriageCamera(400f, Offset.Zero)
+        val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
+        fun tray(progress: Float, ready: Boolean) = render(view, 400f) {
+            val table = BusinessTrayTable(this, business, progress)
+            assertTrue(table.ready == ready)
+            table.draw()
+        }
+        assertTrue(tray(0f, ready = false).all { it == 0 })
+        val lifting = tray(0.33f, ready = false)
+        assertTrue(lifting.occupied(-14, -43))
+        assertTrue(lifting.occupied(9, -43))
+        assertFalse(lifting.occupied(13, -43))
+        assertFalse(lifting.occupied(32, -36))
+        val sliding = tray(0.48f, ready = false)
+        assertFalse(sliding.occupied(-14, -43))
+        assertTrue(sliding.occupied(26, -43))
+        val open = tray(1f, ready = true)
+        assertFalse(open.occupied(16, -43))
+        assertTrue(open.occupied(32, -36))
+    }
+
+    @Test
+    fun foldedTrayStaysInsideThePassengersRightArmrestUntilItClearsTheSlot() {
+        val view = CarriageCamera(400f, Offset(0f, 1f))
+        val business = CarriagePalette(lightColorScheme(), coach = HsrCoachClass.BUSINESS)
+        for (leftward in listOf(false, true)) {
+            val side = if (leftward) -1f else 1f
+            val tray = render(view, 400f) {
+                BusinessTrayTable(this, business, 0.25f, leftward).draw()
+            }
+            val slot = render(view, 400f) {
+                drawArmrest(business, z = side * 20f, leftward = leftward)
+            }
+            val pixels = tray.indices.filter { tray[it] ushr 24 > 128 }
+            assertTrue(pixels.size > 100)
+            assertTrue(pixels.all { (it / 240 - 120) * side > 0 })
+            assertTrue(pixels.any { slot[it] ushr 24 > 128 })
+            assertTrue(pixels.none { it % 240 > 144 })
         }
     }
 

@@ -70,9 +70,9 @@ internal class CarriageCamera(
     fun project(u: Float, v: Float, w: Float) = Offset(center + u / w, pivotY + v / w)
 
     // 长车厢只绘制取景框内和边缘可能露出的模型。
-    fun visible(x: Float, z: Float): Boolean {
+    fun visible(x: Float, z: Float, margin: Float = 54f): Boolean {
         val p = origin(x, -40f, z)
-        return p.w > 0f && abs(p.u) < (viewWidth * 0.5f + 54f) * p.w
+        return p.w > 0f && abs(p.u) < (viewWidth * 0.5f + margin) * p.w
     }
 
     fun point(x: Float, y: Float, z: Float): Offset {

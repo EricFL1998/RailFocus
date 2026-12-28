@@ -37,6 +37,7 @@ class CarriageLandscapeTest {
     @get:Rule val compose = createComposeRule()
 
     private val cabin = CarriageLayout(5, HsrCoachClass.SECOND)
+    private val windows = CarriageWindowSamples(cabin)
     private val cellWidth = 348
     private val cellHeight = 120
     private val left = 90
@@ -78,7 +79,7 @@ class CarriageLandscapeTest {
         for (y in ys) for (x in xs) add(this@sample[x0 + x, y0 + y])
     }
 
-    private fun PixelMap.view(cell: Int) = sample(cell, 114..414 step 4, 55..114 step 3)
+    private fun PixelMap.view(cell: Int) = windows.glass.flatMap { sample(cell, it step 4, 55..114 step 3) }
 
     @Test
     fun bothCityBlocksHaveTowersAboveTheLowRoofs() {
@@ -94,7 +95,7 @@ class CarriageLandscapeTest {
         val image = frame()
         for (block in 0..1) {
             // 只取上半窗，蓝色塔身要明显深于天空；排除窗柱。
-            val skyline = image.sample(block, 113..242, 48..56) + image.sample(block, 288..412, 48..56)
+            val skyline = windows.glass.flatMap { image.sample(block, it, 48..56) }
             val tower = skyline.count { it.red < 0.51f && it.blue > it.red + 0.18f }
             assertTrue("街区 $block 的天际线过低或遮满天空", tower in 55..skyline.size / 2)
         }
@@ -117,7 +118,7 @@ class CarriageLandscapeTest {
         val moving = frame()
         compose.runOnIdle { phase.floatValue = 8f }
         val end = frame()
-        for (window in listOf(114..239, 290..412)) {
+        for (window in windows.glass) {
             val sky = 38..61
             val cloudy = start.sample(1, window, sky)
             val clear = start.sample(0, window, sky)
@@ -238,7 +239,7 @@ class CarriageLandscapeTest {
                 assertTrue("$label 窗景重复", seen.add(view))
                 assertTrue("$label 景物静止", moving.view(i) != view)
                 assertTrue("$label 循环错位", wrapped.view(i) == view)
-                val wall = moving.sample(i, 264..264, 32..136 step 4) +
+                val wall = moving.sample(i, windows.pillar, 32..136 step 4) +
                     moving.sample(i, 100..420 step 8, 28..28) + moving.sample(i, 100..420 step 8, 141..141)
                 assertTrue("$label 越过窗框", wall.all { it == Color.Magenta })
             }
@@ -322,8 +323,7 @@ class CarriageLandscapeTest {
     fun reducedMotionSwitchesImmediatelyAndTheStationSignStaysReadable() {
         compose.mainClock.autoAdvance = false
         val scene = mutableStateOf(WindowLandscape.CITY)
-        val seed = (0..1000).first { signCenter(160f, 62f, it, 0) in 77f..83f }
-        val station = CarriagePlatform("南京南站", 0f, seed)
+        val station = CarriagePlatform("南京南站", 0f, windows.signSeed)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f), LocalReduceMotion provides true) {
                 Column(Modifier.testTag("windows")) {
@@ -334,7 +334,7 @@ class CarriageLandscapeTest {
                 }
             }
         }
-        fun PixelMap.sign(cell: Int) = sample(cell, 150..206, 53..69)
+        fun PixelMap.sign(cell: Int) = sample(cell, windows.sign, 53..69)
         val before = frame()
         assertTrue(before.sign(1) != before.sign(0))
         compose.runOnIdle { scene.value = WindowLandscape.COAST }

@@ -128,7 +128,7 @@ private fun DrawScope.floorLight(cabin: CarriageLayout, p: CarriagePalette) {
         val width = minOf(cabin.pitch - 34f, cabin.pitch * 0.56f)
         val front = cabin.lanes.last().z
         repeat(cabin.columnCount) { column ->
-            val x = cabin.sceneX(seatCenter(column))
+            val x = cabin.seatCenter(column)
             val center = x + cabin.pitch * 0.46f
             // 渐进加亮中心，留下薄薄的半影，不需要离屏模糊整个车厢。
             for (i in 0..2) {
@@ -146,8 +146,8 @@ private fun DrawScope.floorLight(cabin: CarriageLayout, p: CarriagePalette) {
     }
     val lamp = if (p.dark) 0.14f else p.tunnel * 0.11f
     if (lamp > 0f) repeat(cabin.columnCount) { column ->
-        val x = cabin.sceneX(seatCenter(column)) + 12f
-        translate(x, NEAR_Z) {
+        val x = cabin.seatCenter(column) + 12f
+        translate(x, cabin.lanes.last().z) {
             scale(cabin.pitch * 0.6f, 220f, Offset.Zero) {
                 drawCircle(warmPool, 1f, Offset.Zero, alpha = lamp)
             }

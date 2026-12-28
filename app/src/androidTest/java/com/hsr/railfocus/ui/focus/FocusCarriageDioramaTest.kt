@@ -105,6 +105,7 @@ class FocusCarriageDioramaTest {
         dark: Boolean = true,
         walker: () -> String? = { null },
         seatNumber: String? = null,
+        coach: HsrCoachClass = HsrCoachClass.SECOND,
         reduced: Boolean = true,
         leftward: Boolean = false,
         delta: PassengerDeltaEvent? = null,
@@ -130,6 +131,7 @@ class FocusCarriageDioramaTest {
                         isNight = isNight(),
                         previewWalkerSessionId = walker(),
                         seatNumber = seatNumber,
+                        coach = coach,
                         modifier = Modifier.width(width).testTag("carriage"),
                     )
                 }
@@ -478,7 +480,7 @@ class FocusCarriageDioramaTest {
             val inset = carriageTopInset(with(compose.density) { scale.toDp() })
             val cabin = CarriageLayout(5, HsrCoachClass.SECOND)
             val wall = CarriageCamera(0f, Offset.Zero, wallZ = cabin.wallZ, topInset = inset).wall(scale)
-            fun at(y: Float) = wall.map(Offset(seatCenter(0) + 7f, y) * scale).let {
+            fun at(y: Float) = wall.map(Offset(cabin.seatCenter(0) + 7f, y) * scale).let {
                 pixels[it.x.toInt(), it.y.toInt()]
             }
             Triple(at(41f), at(5f), at(7.35f))
@@ -696,6 +698,118 @@ class FocusCarriageDioramaTest {
             assertNotEquals(before[x, row], before[x, row + (12 * scale).toInt()])
             assertEquals(before[x, row], seated[x, row])
         }
+    }
+
+    @Test
+    fun workTrayWaitsForBoardingAndRetractsWhenTheSeatIsVacated() {
+        compose.mainClock.autoAdvance = false
+        val coach = HsrCoachClass.BUSINESS
+        val peer = peers.first().copy(seatClass = coach.seatClass)
+        val walker = mutableStateOf<String?>(null)
+        val passengers = listOf(peer)
+        showCarriage(
+            passengers, dark = false, reduced = false, seatNumber = "02F", coach = coach,
+            walker = { walker.value }, delta = PassengerDeltaEvent.Boarded(passengers, 1L),
+        )
+        val cabin = CarriageLayout(coach.rows, coach)
+        val lane = cabin.lanes.last()
+        val node = compose.onNodeWithTag("carriage")
+        // 取电脑前方的桌板包边，避开手、屏幕和腿部。
+        fun edgeAfter(elapsedMs: Long): androidx.compose.ui.graphics.Color {
+            compose.mainClock.advanceTimeBy(elapsedMs)
+            val frame = node.captureToImage().toPixelMap()
+            val scale = frame.height / CABIN_HEIGHT
+            val inset = carriageTopInset(with(compose.density) { scale.toDp() })
+            val view = CarriageCamera(0f, Offset.Zero, wallZ = cabin.wallZ, topInset = inset)
+            val x = frame.width / scale - cabin.width + cabin.rowXFromHead(1)
+            val rim = view.point(x + 31.5f, -36f, lane.z + 13f * lane.depthScale) * scale
+            return frame[rim.x.toInt(), rim.y.toInt()]
+        }
+        val empty = edgeAfter(100L)
+        val justSeated = edgeAfter(2_120L)
+        compose.onNodeWithText(peer.activity.bubblePhrase).assertIsDisplayed()
+        assertEquals(empty, justSeated)
+        assertNotEquals(empty, edgeAfter(2_300L))
+        compose.runOnIdle { walker.value = peer.sessionId }
+        assertEquals(empty, edgeAfter(700L))
+    }
+
+    @Test
+    fun businessReaderChangesPostureWhileRunningAndSitsUpToUseTheLaptop() {
+        compose.mainClock.autoAdvance = false
+        val coach = HsrCoachClass.BUSINESS
+        val peer = peers.first().copy(activity = PassengerActivity.READ, seatClass = coach.seatClass)
+        val seating = CarriageSeating(coach, "02F")
+        val motion = requireNotNull(seating.businessMotion)
+        val running = mutableStateOf(false)
+        val room = mutableStateOf(PassengerSyncState.Active(snapshot(listOf(peer))))
+        compose.setContent {
+            RailFocusTheme(darkTheme = false) {
+                CompositionLocalProvider(LocalReduceMotion provides false) {
+                    FocusCarriageDiorama(
+                        syncState = room.value, isDwelling = false, isRunning = running.value,
+                        weather = WeatherCondition.CLEAR, isNight = false,
+                        onNavigateToAuth = {}, onRetry = {}, coach = coach, seating = seating,
+                        modifier = Modifier.width(394.dp),
+                    )
+                }
+            }
+        }
+        val label = compose.onNodeWithText(peer.activity.bubblePhrase)
+        fun headX() = label.fetchSemanticsNode().boundsInRoot.center.x
+        compose.mainClock.advanceTimeBy(46_000L)
+        assertTrue(peer.sessionId in motion.reclining)
+        val reclined = headX()
+        compose.runOnIdle { running.value = true }
+        compose.mainClock.advanceTimeUntil(timeoutMillis = 46_000L) { peer.sessionId !in motion.reclining }
+        compose.mainClock.advanceTimeBy(832L)
+        val rising = headX()
+        compose.mainClock.advanceTimeBy(960L)
+        val upright = headX()
+        assertTrue(reclined < rising && rising < upright)
+        // 跳过两次调节之间的静止时间，保留完整的反向动画。
+        compose.runOnIdle { motion.advance(120_000L) }
+        compose.mainClock.advanceTimeBy(832L)
+        val lowering = headX()
+        assertTrue(reclined < lowering && lowering < upright)
+        compose.mainClock.advanceTimeBy(960L)
+        assertEquals(reclined, headX(), 1f)
+
+        val coder = peer.copy(activity = PassengerActivity.CODE)
+        compose.runOnIdle { room.value = PassengerSyncState.Active(snapshot(listOf(coder))) }
+        compose.mainClock.advanceTimeBy(64L)
+        val laptop = compose.onNodeWithText(coder.activity.bubblePhrase)
+        assertEquals(upright, laptop.fetchSemanticsNode().boundsInRoot.center.x, 1f)
+        compose.runOnIdle { motion.advance(120_000L) }
+        compose.mainClock.advanceTimeBy(2_000L)
+        assertEquals(upright, laptop.fetchSemanticsNode().boundsInRoot.center.x, 1f)
+        assertTrue(motion.reclining.isEmpty())
+
+        // 重新阅读时先收回桌板，再允许人物和椅背后仰。
+        compose.runOnIdle { room.value = PassengerSyncState.Active(snapshot(listOf(peer))) }
+        compose.mainClock.advanceTimeBy(320L)
+        assertEquals(upright, headX(), 1f)
+        compose.mainClock.advanceTimeBy(2_100L)
+        assertEquals(reclined, headX(), 1f)
+    }
+
+    @Test
+    fun businessWindowSeatRemainsVisibleOnTheSingleSeatSideOfTheReturnTrain() {
+        val coach = HsrCoachClass.BUSINESS
+        showCarriage(
+            listOf(peers.first().copy(seatClass = coach.seatClass)),
+            dark = false, leftward = true, seatNumber = "02A", coach = coach,
+        )
+        val pixels = compose.onNodeWithTag("carriage").captureToImage().toPixelMap()
+        val scale = pixels.height / CABIN_HEIGHT
+        val cabin = CarriageLayout(coach.rows, coach, leftward = true)
+        val inset = carriageTopInset(with(compose.density) { scale.toDp() })
+        val view = CarriageCamera(0f, Offset.Zero, wallZ = cabin.wallZ, topInset = inset)
+        // 返程车头在左边，取空置的 01A 酒红色头枕侧翼。单座比二等座的近窗座更靠近过道。
+        val x = cabin.width - cabin.rowXFromHead(0)
+        val wing = view.point(x + 20f, -61f, cabin.lanes.last().z) * scale
+        val color = pixels[wing.x.toInt(), wing.y.toInt()]
+        assertTrue(color.red > color.green + 0.2f)
     }
 
     @Test
@@ -955,40 +1069,80 @@ class FocusCarriageDioramaTest {
 
     @Test
     fun propsStayClearOfTheSeatAheadAtTheEdgesOfTheOrbit() {
-        val palette = CarriagePalette(androidx.compose.material3.darkColorScheme())
         // 分别渲染乘客和相邻座椅的轮廓。两者分层后即使遮挡看不出来，也能找到交叠像素。
         fun mask(draw: DrawScope.() -> Unit): IntArray {
             val image = ImageBitmap(240, 240)
             CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(240f, 240f), draw)
             return IntArray(240 * 240).also { image.asAndroidBitmap().getPixels(it, 0, 240, 0, 0, 240, 240) }
         }
-        val narrowPitch = CarriageLayout(5, HsrCoachClass.SECOND).forLandscape(759f).pitch
-        for (pitch in listOf(SEAT_PITCH, narrowPitch)) for (sign in listOf(-1f, 1f)) {
-            for (tilt in listOf(0f, 0.5f, 1f)) {
-                val view = CarriageCamera(220f, Offset(sign, tilt), viewWidth = 440f)
+        for (coach in HsrCoachClass.entries) for (sign in listOf(-1f, 1f)) {
+            val palette = CarriagePalette(androidx.compose.material3.darkColorScheme(), coach = coach)
+            val cabin = CarriageLayout(coach.rows, coach)
+            val lane = cabin.lanes.last()
+            val pitch = coach.landscapePitch.start
+            val reclines = if (coach == HsrCoachClass.BUSINESS) listOf(0f, 0.5f, 1f) else listOf(0f)
+            for (tilt in listOf(0f, 0.5f, 1f)) for (recline in reclines) {
+                val view = CarriageCamera(220f, Offset(sign, tilt), viewWidth = 440f, wallZ = cabin.wallZ)
                 val x = 220f + sign * 205f - pitch * 0.5f
-                val center = view.point(x + pitch * 0.5f, -40f, NEAR_Z)
+                val center = view.point(x + pitch * 0.5f, -40f, lane.z)
                 fun silhouette(draw: DrawScope.() -> Unit) = mask {
                     scale(2f, 2f, Offset.Zero) { translate(60f - center.x, 60f - center.y, draw) }
                 }
                 val seat = silhouette {
-                    val chair = model(view, x + pitch, 0f, NEAR_Z, 1f)
-                    chair.drawSeat(palette, false)
+                    val chair = model(view, x + pitch, 0f, lane.z, view.figureScale, depthScale = lane.depthScale)
+                    chair.drawSeat(palette, false, recline = recline)
                     chair.drawArmrest(palette)
                 }
                 assertTrue(seat.any { it != 0 })
-                val position = CarriagePosition(x, NEAR_Z, 1f, SpiritPose.SEATED)
+                val position = CarriagePosition(x, lane.z, lane.scale, SpiritPose.SEATED)
                 for (activity in PassengerActivity.entries) {
+                    val peer = peers.first().copy(activity = activity, seatClass = coach.seatClass)
                     val passenger = silhouette {
-                        drawPassenger(view, peers.first().copy(activity = activity), position, 0L, true)
+                        val tray = if (coach == HsrCoachClass.BUSINESS && activity.requiresUprightSeat) {
+                            val chair = model(view, x, 0f, lane.z, view.figureScale, depthScale = lane.depthScale)
+                            BusinessTrayTable(chair, palette, 1f)
+                        } else null
+                        drawPassenger(view, peer, position, 0L, true, recline = if (tray == null) recline else 0f, tray = tray)
                     }
                     assertTrue(passenger.any { it != 0 })
-                    assertFalse("Collision at $sign, $tilt with $activity", seat.indices.any { i ->
+                    assertFalse("Collision in $coach at $sign, $tilt, $recline with $activity", seat.indices.any { i ->
                         seat[i] ushr 24 > 64 && passenger[i] ushr 24 > 64
                     })
                 }
             }
         }
+    }
+
+    private fun passengerFrame(
+        time: Long,
+        pose: SpiritPose = SpiritPose.SEATED,
+        reduced: Boolean = false,
+        recline: Float = 0f,
+    ): android.graphics.Bitmap {
+        val camera = CarriageCamera(64f, Offset.Zero)
+        val peer = peers.first { it.activity == PassengerActivity.MUSIC }
+        val image = ImageBitmap(128, 128)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(128f, 128f)) {
+            translate(0f, -116f) {
+                val position = CarriagePosition(64f, NEAR_Z, 1f, pose)
+                drawPassenger(camera, peer, position, 0L, reduced, time, recline = recline)
+            }
+        }
+        return image.asAndroidBitmap()
+    }
+
+    @Test
+    fun recliningMovesTheHeadBackAndFeetForwardOnlyWhileSeated() {
+        val upright = passengerFrame(0L, reduced = true)
+        val reclined = passengerFrame(0L, reduced = true, recline = 1f)
+        fun android.graphics.Bitmap.occupies(xs: IntRange) =
+            xs.any { x -> (0 until height).any { y -> getPixel(x, y) ushr 24 > 128 } }
+        for (edge in listOf(0..31, 95..127)) {
+            assertFalse(upright.occupies(edge))
+            assertTrue(reclined.occupies(edge))
+        }
+        val walking = passengerFrame(0L, SpiritPose.WALKING)
+        assertTrue(walking.sameAs(passengerFrame(0L, SpiritPose.WALKING, recline = 1f)))
     }
 
     @Test
@@ -1000,17 +1154,8 @@ class FocusCarriageDioramaTest {
         val sway = times.first { passengerHeadYaw(seed, it) == RESTING_HEAD_YAW && passengerHeadSway(seed, it) > 0.6f }
         val left = times.first { passengerHeadYaw(seed, it) < 0.55f }
         val right = times.first { passengerHeadYaw(seed, it) > 1.25f }
-        val camera = CarriageCamera(64f, Offset.Zero)
-        fun frame(time: Long, pose: SpiritPose = SpiritPose.SEATED, reduced: Boolean = false): android.graphics.Bitmap {
-            val image = ImageBitmap(128, 128)
-            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(128f, 128f)) {
-                translate(0f, -116f) {
-                    val position = CarriagePosition(64f, NEAR_Z, 1f, pose)
-                    drawPassenger(camera, peer, position, clockMs = 0L, reduceMotion = reduced, headClockMs = time)
-                }
-            }
-            return image.asAndroidBitmap()
-        }
+        fun frame(time: Long, pose: SpiritPose = SpiritPose.SEATED, reduced: Boolean = false) =
+            passengerFrame(time, pose, reduced)
         val still = frame(rest)
         assertFalse(still.sameAs(frame(sway)))
         assertTrue(frame(rest, reduced = true).sameAs(frame(sway, reduced = true)))

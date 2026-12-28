@@ -160,7 +160,9 @@ internal fun CarriageViewport(
         }
     }
     CarriageFrame(modifier, palette, journeyPanel, mapPanel, counter, rotateButton) {
-        val columns = ((maxWidth.value - SEATS_START) / SEAT_PITCH).roundToInt().coerceIn(4, cabin.columnCount)
+        // 商务座多留一段腿部空间，窄屏少取一排，避免把座椅和乘客整体缩小。
+        val minColumns = if (cabin.coach == HsrCoachClass.BUSINESS) 3 else 4
+        val columns = ((maxWidth.value - SEATS_START) / cabin.pitch).roundToInt().coerceIn(minColumns, cabin.columnCount)
         // 从前门开始取景时，将车头的行李区也算进去，保证最后一排完整可见。
         val naturalWidth = if (columns == cabin.columnCount) {
             cabin.width

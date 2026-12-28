@@ -41,6 +41,8 @@ class CarriageWeatherMatrixTest {
         val weather = mutableStateOf(WeatherCondition.CLEAR)
         val festive = mutableStateOf(true)
         val cabin = CarriageLayout(5, HsrCoachClass.SECOND)
+        val windows = CarriageWindowSamples(cabin)
+        val left = 90
         val station = CarriagePlatform("南京南站", 0f)
         val rows = WindowLandscape.entries + WindowLandscape.CITY
         val width = 348
@@ -55,7 +57,7 @@ class CarriageWeatherMatrixTest {
                                 Box(Modifier.size(width.dp, height.dp).clipToBounds()) {
                                     Box(
                                         Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
-                                            .offset((-90).dp, (-24).dp).size(cabin.width.dp, CABIN_HEIGHT.dp),
+                                            .offset((-left).dp, (-24).dp).size(cabin.width.dp, CABIN_HEIGHT.dp),
                                     ) {
                                         CarriageWindows(
                                             cabin, weather.value, night, darkTheme = night, tilt = { Offset.Zero },
@@ -83,10 +85,10 @@ class CarriageWeatherMatrixTest {
             for (column in 0..1) {
                 rows.forEachIndexed { row, scene ->
                     val sample = buildList {
-                        // 跳过两扇窗的圆角和半透明边缘。
-                        for (y in 18..104 step 4) for (x in 22..324 step 4) {
-                            if (x in 155..193) continue
-                            add(pixels[column * width + x, row * height + y])
+                        for (glass in windows.glass) {
+                            for (y in 18..104 step 4) for (x in glass step 4) {
+                                add(pixels[column * width + x - left, row * height + y])
+                            }
                         }
                     }
                     assertTrue("重复窗景 $condition $column $row", seen.add(sample))

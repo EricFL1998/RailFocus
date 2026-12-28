@@ -9,7 +9,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import com.hsr.railfocus.domain.model.PassengerActivity
 import com.hsr.railfocus.domain.model.PassengerPeer
+import com.hsr.railfocus.domain.model.PassengerSeatClass
 import com.hsr.railfocus.ui.components.SpiritAppearance
+import com.hsr.railfocus.ui.components.SpiritBody
 import com.hsr.railfocus.ui.components.SpiritHeadwear
 import com.hsr.railfocus.ui.components.SpiritPose
 import com.hsr.railfocus.ui.components.drawPixelVisorFace
@@ -26,11 +28,14 @@ internal fun DrawScope.drawPassenger(
     reduceMotion: Boolean,
     headClockMs: Long = clockMs,
     isNight: Boolean = false,
+    recline: Float = 0f,
+    tray: BusinessTrayTable? = null,
 ) {
     if (!camera.visible(position.x, position.z)) return
     val appearance = SpiritAppearance.fromSeed(peer.avatarSeed)
     val seed = peer.sessionId.hashCode() and 0x7FFFFFFF
     val seated = position.pose == SpiritPose.SEATED
+    val needsTable = peer.seatClass == PassengerSeatClass.SPECIAL && peer.activity.requiresUprightSeat
     val step = if (position.pose == SpiritPose.WALKING) sin(position.walkPhase * 2f * PI.toFloat()) else 0f
     val blink = !reduceMotion && (clockMs + (seed and 15) * 310L) % (3600L + (seed and 7) * 410L) < 130L
     val breath = if (reduceMotion) 0f else 0.32f * sin((clockMs % 2400L) * PI.toFloat() / 1200f + seed % 16)
@@ -41,7 +46,9 @@ internal fun DrawScope.drawPassenger(
     val x = center + (if (position.leftward) 13f else -13f) * unit
     val y = (if (seated) -40.5f else -35.6f) * unit
     val figure = model(camera, x, y, position.z, unit, position.leftward)
-    val torso = model(camera, x, y + (breath - abs(step) * 0.8f) * unit, position.z, unit, position.leftward)
+    val upright = model(camera, x, y + (breath - abs(step) * 0.8f) * unit, position.z, unit, position.leftward)
+    val lean = if (seated) recline else 0f
+    val torso = if (lean == 0f) upright else upright.turned(10f, 25.5f, BUSINESS_RECLINE * lean)
     val body = appearance.body
     val dark = body.extrude
     val paint = body.bodyRamp
@@ -55,29 +62,32 @@ internal fun DrawScope.drawPassenger(
     for (i in 0..1) {
         val side = 2f * i - 1f
         val z = side * 3.2f
-        val knee = if (seated) 22f - i * 2.6f else 11.5f + side * (1.7f + 2.9f * step)
+        val knee = if (seated) 22f - i * 2.6f + lean * 1.2f else 11.5f + side * (1.7f + 2.9f * step)
+        val raise = lean * 2.1f
         val lift = if (seated) 0f else (step * side).coerceAtMost(0f) * 1.8f
         val toe = if (seated) 32f + i - i * beat.coerceAtLeast(0f) * 1.25f else 32.5f + lift
-        with(figure) {
-            if (seated) block(12f, 26.8f, knee + 3f, 30f, z - 1.8f, z + 1.8f, dark, 0.8f, paint[2])
-            block(knee, 27.6f + lift, knee + 3f, toe + 1f, z - 1.7f, z + 1.7f, paint[1], 0.6f, paint[2], dark)
+        // 大腿连着坐垫，只有小腿和鞋沿膝关节跟随脚托抬起。
+        if (seated) figure.block(12f, 26.8f - raise, knee + 3f, 30f - raise, z - 1.8f, z + 1.8f,
+            dark, 0.8f, paint[2])
+        val shin = if (lean == 0f) figure else figure.turned(knee + 1.5f, 28.5f - raise, -1.44f * lean)
+        with(shin) {
+            block(knee, 27.6f + lift - raise, knee + 3f, toe + 1f, z - 1.7f, z + 1.7f, paint[1], 0.6f, paint[2], dark)
             block(knee, toe, knee + 5.2f, toe + 3f, z - 2f, z + 2f, body.boot, 0.8f, paint[2],
                 finish = CabinFinish.ENAMEL)
             front(z + 2f) { panel(body.bootHi, knee + 3f, toe + 1f, 1.6f, 0.85f) }
         }
     }
     with(torso) {
-        block(7.6f, 18.4f, 18.4f, 29.6f, -5.3f, 5.3f, paint[2], 1.8f, paint[3], dark,
-            finish = CabinFinish.ENAMEL)
-        front(5.3f) {
-            panel(body.stripe, 7.7f, 23.3f, 10.7f, 1.2f)
-            panel(body.led, 16.4f, 25.5f, 1.6f, 1.2f)
+        drawPassengerTorso(body)
+        if (seated && tray != null) {
+            if (!tray.atArmrest) tray.draw()
+        } else {
+            val handX = if (seated) 14.5f else 9f - step * 3.2f
+            block(9f, 21f, 13f, 27f, 5f, 8f, paint[1], 1.2f, paint[2], dark, finish = CabinFinish.ENAMEL)
+            block(minOf(9f, handX), 25f, maxOf(12f, handX + 2.5f), 27.6f, 5f, 8f, paint[2], 1f, paint[3],
+                finish = CabinFinish.ENAMEL)
+            block(handX, 25f, handX + 2.6f, 27.5f, 5f, 8.1f, paint[3], 0.7f)
         }
-        val handX = if (seated) 14.5f else 9f - step * 3.2f
-        block(9f, 21f, 13f, 27f, 5f, 8f, paint[1], 1.2f, paint[2], dark, finish = CabinFinish.ENAMEL)
-        block(minOf(9f, handX), 25f, maxOf(12f, handX + 2.5f), 27.6f, 5f, 8f, paint[2], 1f, paint[3],
-            finish = CabinFinish.ENAMEL)
-        block(handX, 25f, handX + 2.6f, 27.5f, 5f, 8.1f, paint[3], 0.7f)
         // 看向道具时眼睛先动，头部稍后跟上。真正转头张望时抬起视线，避免两套动作叠加。
         val animated = seated && !reduceMotion
         val glance = if (animated) passengerHeadYaw(seed, headClockMs) else RESTING_HEAD_YAW
@@ -98,12 +108,30 @@ internal fun DrawScope.drawPassenger(
             x = (0.7f * focus + eyeSway * 0.75f + (glance - RESTING_HEAD_YAW) * 2f).coerceIn(-1.1f, 1.1f),
             y = pitch * 4f,
         ) else Offset.Zero
-        val light = if (isNight && seated) peer.activity.screenLight(activityMs) else 0f
-        if (seated) drawActivity(peer.activity, body, activityMs, light)
+        val showActivity = seated && if (needsTable) tray?.ready == true else tray == null
+        val light = if (isNight && showActivity) peer.activity.screenLight(activityMs) * (tray?.open ?: 1f) else 0f
+        if (showActivity && tray != null) {
+            // 桌上的物品与座椅对齐，不跟随人物呼吸浮动。
+            tray.workspace(figure).drawActivity(peer.activity, body, activityMs, light, tray.open)
+        } else if (showActivity) {
+            // 后仰时手腕略向膝部回转，书页和屏幕仍朝向乘客。
+            val hands = if (lean == 0f) this else turned(15f, 26f, 0.42f * lean)
+            hands.drawActivity(peer.activity, body, activityMs, light)
+        }
         if (appearance.headwear == SpiritHeadwear.SCARF) drawScarf()
         // 屏幕在乘客正前方，扭头望向过道时落在风挡上的光随之减弱。
         val reflected = if (light > 0f) light * sin(yaw) else 0f
         turned(13f, 19f, tilt, yaw).drawHead(appearance, blink, listening, reflected, gaze)
+    }
+}
+
+internal fun CarriageModel.drawPassengerTorso(body: SpiritBody) {
+    val paint = body.bodyRamp
+    block(7.6f, 18.4f, 18.4f, 29.6f, -5.3f, 5.3f, paint[2], 1.8f, paint[3], body.extrude,
+        finish = CabinFinish.ENAMEL)
+    front(5.3f) {
+        panel(body.stripe, 7.7f, 23.3f, 10.7f, 1.2f)
+        panel(body.led, 16.4f, 25.5f, 1.6f, 1.2f)
     }
 }
 
@@ -120,7 +148,7 @@ private val visorGlass = Brush.linearGradient(
 )
 
 /** 头壳随身体转动，LED 表情贴在风挡上，耳机卡在侧边，头饰落在顶面。 */
-private fun CarriageModel.drawHead(
+internal fun CarriageModel.drawHead(
     appearance: SpiritAppearance,
     blink: Boolean,
     listening: Boolean,
@@ -186,7 +214,7 @@ private fun CarriageModel.drawHead(
     drawHat(wear)
 }
 
-private fun CarriageModel.drawScarf() {
+internal fun CarriageModel.drawScarf() {
     val red = Color(0xFFD0473C)
     block(6.5f, 19.4f, 19.6f, 22.7f, -5.7f, 6.5f, red, 0.8f)
     block(15.2f, 21.5f, 18.2f, 25.3f, 4.8f, 6.3f, red, 0.45f)

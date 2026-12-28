@@ -29,12 +29,30 @@ internal class CarriageModel(
         strokeJoin = Paint.Join.ROUND
     },
     private val path: Path = Path(),
-    private val laneZ: Float = 0f,
+    val depthRatio: Float = 1f,
 ) {
-    // F 座始终在最前排。侧视时同列的 3–5 把椅子重合，抬高视角才显出各自的轮廓。
-    val seatVisible: Boolean get() = laneZ >= NEAR_Z || camera.reveal > 0f
-
     val reveal: Float get() = camera.reveal
+
+    fun shifted(x: Float, y: Float, z: Float = 0f) = CarriageModel(
+        scope, camera, origin + xAxis * x + yAxis * y + zAxis * z, xAxis, yAxis, zAxis,
+        mirrored, scale, brush, path, depthRatio,
+    )
+
+    fun reversedDepth() = CarriageModel(
+        scope, camera, origin, xAxis, yAxis, zAxis * -1f, !mirrored, scale, brush, path, depthRatio,
+    )
+
+    // 沿车厢纵向的铰链旋转，桌板两侧与折缝始终共用同一个支点。
+    fun hinged(y: Float, z: Float, angle: Float): CarriageModel {
+        if (angle == 0f) return this
+        val c = cos(angle)
+        val s = sin(angle)
+        // 座宽和座高的缩放不同，先换算成同一单位，翻动时板长才不变。
+        val v = yAxis * c + zAxis * (s / depthRatio)
+        val w = zAxis * c + yAxis * (-s * depthRatio)
+        val pivot = origin + yAxis * y + zAxis * z
+        return CarriageModel(scope, camera, pivot + v * -y + w * -z, xAxis, v, w, mirrored, scale, brush, path, depthRatio)
+    }
 
     fun turned(x: Float, y: Float, roll: Float, yaw: Float = 0f): CarriageModel {
         val c = cos(roll)
@@ -44,7 +62,7 @@ internal class CarriageModel(
         val u = tilted * cos(yaw) + zAxis * -sin(yaw)
         val w = tilted * sin(yaw) + zAxis * cos(yaw)
         val pivot = origin + xAxis * x + yAxis * y
-        return CarriageModel(scope, camera, pivot + u * -x + v * -y, u, v, w, mirrored, scale, brush, path, laneZ)
+        return CarriageModel(scope, camera, pivot + u * -x + v * -y, u, v, w, mirrored, scale, brush, path, depthRatio)
     }
 
     fun point(x: Float, y: Float, z: Float) = camera.project(
@@ -137,5 +155,5 @@ internal fun DrawScope.model(
     depthScale: Float = scale,
 ) = CarriageModel(
     this, camera, camera.origin(x, y, z), camera.along * (if (mirrored) -scale else scale),
-    camera.vertical * scale, camera.across * depthScale, mirrored, scale, laneZ = z,
+    camera.vertical * scale, camera.across * depthScale, mirrored, scale, depthRatio = depthScale / scale,
 )

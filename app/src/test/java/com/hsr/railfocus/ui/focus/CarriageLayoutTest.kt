@@ -7,18 +7,38 @@ import org.junit.Test
 
 class CarriageLayoutTest {
     @Test
+    fun rowsStayProgressivelyFurtherApartAcrossScreenSizes() {
+        val second = CarriageLayout(5, HsrCoachClass.SECOND)
+        val first = CarriageLayout(5, HsrCoachClass.FIRST)
+        val business = CarriageLayout(4, HsrCoachClass.BUSINESS)
+        assertTrue(second.pitch < 86f)
+        assertTrue(second.pitch < first.pitch && first.pitch < business.pitch)
+        for (width in 360..1400) {
+            val compact = second.forLandscape(width.toFloat()).pitch
+            val wide = first.forLandscape(width.toFloat()).pitch
+            val suite = business.forLandscape(width.toFloat()).pitch
+            assertTrue("width=$width", compact < wide && wide < suite)
+        }
+    }
+
+    @Test
     fun landscapeAddsWholeColumnsWithoutChangingPassengerGroups() {
         for (coach in HsrCoachClass.entries) {
             val base = CarriageLayout(coach.rows, coach)
-            for ((viewport, count) in listOf(640f to 7, 680f to 8, 790f to 9, 804f to 9)) {
+            val counts = when (coach) {
+                HsrCoachClass.SECOND -> listOf(7, 8, 9, 9)
+                HsrCoachClass.FIRST -> listOf(6, 7, 8, 8)
+                HsrCoachClass.BUSINESS -> listOf(4, 5, 5, 6)
+            }
+            for ((viewport, count) in listOf(640f, 680f, 790f, 804f).zip(counts)) {
                 val scene = base.forLandscape(viewport)
                 assertEquals(count, scene.columnCount)
                 assertEquals(count * base.lanes.size, scene.seatCount)
                 assertEquals(base.lanes, scene.lanes)
                 assertEquals(coach.rows, base.columnCount)
                 assertEquals(viewport + 2f * SEATS_START, scene.width, 0.001f)
-                assertTrue(scene.pitch in 79f..88f)
-                assertEquals(3, scene.windowStarts.size)
+                assertTrue(scene.pitch in coach.landscapePitch)
+                assertEquals(if (count <= 5) 2 else 3, scene.windowStarts.size)
                 for ((i, x) in scene.windowStarts.withIndex()) {
                     val gap = scene.windowWidth(x)
                     assertTrue(gap >= 2 * scene.pitch - 12.001f)
@@ -27,7 +47,7 @@ class CarriageLayoutTest {
                     assertEquals(next, x + gap + 12f, 0.001f)
                 }
                 for (column in 1 until scene.columnCount) {
-                    val gap = scene.sceneX(seatCenter(column)) - scene.sceneX(seatCenter(column - 1))
+                    val gap = scene.rowXFromHead(column - 1) - scene.rowXFromHead(column)
                     assertEquals(scene.pitch, gap, 0.001f)
                 }
             }
@@ -38,14 +58,14 @@ class CarriageLayoutTest {
     fun nextColumnWaitsForTheFullMinimumPitchAlongsideLuggage() {
         for (coach in HsrCoachClass.entries) {
             val base = CarriageLayout(coach.rows, coach)
-            val required = (coach.rows + 1) * 79f + 48f
+            val required = (coach.rows + 1) * coach.landscapePitch.start + 48f
             val before = base.forLandscape(required - 0.25f)
             assertEquals(coach.rows, before.columnCount)
-            assertEquals(88f, before.pitch, 0.001f)
+            assertEquals(coach.landscapePitch.endInclusive, before.pitch, 0.001f)
             assertEquals(required - 0.25f + 2f * SEATS_START, before.width, 0.001f)
             val after = base.forLandscape(required)
             assertEquals(coach.rows + 1, after.columnCount)
-            assertEquals(79f, after.pitch, 0.001f)
+            assertEquals(coach.landscapePitch.start, after.pitch, 0.001f)
             assertEquals(required + 2f * SEATS_START, after.width, 0.001f)
         }
     }

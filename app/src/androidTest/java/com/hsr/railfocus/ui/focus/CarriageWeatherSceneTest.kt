@@ -37,8 +37,8 @@ class CarriageWeatherSceneTest {
         val weather = mutableStateOf(WeatherCondition.CLEAR)
         val clock = mutableLongStateOf(1_200L)
         val cabin = CarriageLayout(5, HsrCoachClass.SECOND)
-        val seed = (0..1000).first { signCenter(160f, 62f, it, 0) in 77f..83f }
-        val station = CarriagePlatform("南京南站", 0f, seed)
+        val windows = CarriageWindowSamples(cabin)
+        val station = CarriagePlatform("南京南站", 0f, windows.signSeed)
         val distant = station.copy(phase = 1f)
         // 一张截图包含白天行驶、白天停靠、夜间行驶、夜间停靠。取前两扇窗，每车厢单位一像素。
         val left = 90
@@ -75,7 +75,7 @@ class CarriageWeatherSceneTest {
         }
         // 在车厢坐标中稀疏采样窗景，只对首扇窗内的站名逐像素比较。
         fun PixelMap.view(row: Int) = sample(row, 114..392 step 5, 42..132 step 4)
-        fun PixelMap.sign(row: Int) = sample(row, 150..206, 53..69)
+        fun PixelMap.sign(row: Int) = sample(row, windows.sign, 53..69)
 
         val seen = mutableMapOf<List<Color>, String>()
         for (condition in WeatherCondition.entries) {
@@ -88,7 +88,7 @@ class CarriageWeatherSceneTest {
                 val scene = "$condition [$row]"
                 val duplicate = seen.put(image.view(row), scene)
                 assertTrue("$scene 与 $duplicate 窗景相同", duplicate == null)
-                val wall = image.sample(row, 264..264, 32..136 step 4) +
+                val wall = image.sample(row, windows.pillar, 32..136 step 4) +
                     image.sample(row, 105..390 step 10, 28..28) +
                     image.sample(row, 105..390 step 10, 141..141)
                 assertTrue("$scene 天气越过窗框", wall.all { it == Color.Magenta })

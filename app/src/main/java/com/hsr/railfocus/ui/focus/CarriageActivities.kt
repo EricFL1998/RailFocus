@@ -41,9 +41,15 @@ private fun DrawScope.screenGlow(x: Float, y: Float, intensity: Float) {
 }
 
 /** 与机身共用像素坐标，手掌跟随道具运动，起身后收起。 */
-internal fun CarriageModel.drawActivity(activity: PassengerActivity, body: SpiritBody, time: Long, light: Float = 0f) {
+internal fun CarriageModel.drawActivity(
+    activity: PassengerActivity,
+    body: SpiritBody,
+    time: Long,
+    light: Float = 0f,
+    open: Float = 1f,
+) {
     when (activity) {
-        PassengerActivity.CODE, PassengerActivity.WORK -> drawLaptop(body, time, light)
+        PassengerActivity.CODE, PassengerActivity.WORK -> drawLaptop(body, time, light, open)
         PassengerActivity.READ -> drawBook(body, time)
         PassengerActivity.LEARN, PassengerActivity.WRITE, PassengerActivity.OTHER -> drawNotebook(body, time)
         PassengerActivity.RESEARCH -> drawMagnifier(body, time)
@@ -60,10 +66,10 @@ private fun CarriageModel.hand(body: SpiritBody, x: Float, y: Float) {
     block(x - 1.3f, y - 1.25f, x + 1.3f, y + 1.25f, 4.4f, 7.5f, body.bodyRamp[3], 0.65f)
 }
 
-private fun CarriageModel.drawLaptop(body: SpiritBody, time: Long, light: Float) {
+private fun CarriageModel.drawLaptop(body: SpiritBody, time: Long, light: Float, open: Float) {
     block(16f, 26f, 25.6f, 27.3f, -5.8f, 5.8f, Color(0xFFA3B6C9), 0.4f, Color(0xFFEAF1F8))
     top(26f) { panel(Color(0xFF627892), 18.7f, -5.3f, 4.3f, 10.6f, 0.45f) }
-    with(turned(24.5f, 26f, 0.17f)) {
+    with(turned(24.5f, 26f, 0.17f - 1.74f * (1f - open))) {
         block(23.4f, 17.7f, 25.4f, 26.8f, -5.8f, 5.8f, Color(0xFF8597AB), 0.45f)
         inside(23.4f) {
             panel(ink, -5.6f, 18f, 11.2f, 8.3f, 0.5f)
@@ -74,6 +80,7 @@ private fun CarriageModel.drawLaptop(body: SpiritBody, time: Long, light: Float)
             panel(cyan, 23f, 18.7f, 0.7f, 7.3f)
         }
     }
+    if (open < 1f) return
     val tap = if (time.phase(2800) < 0.68f) time.wave(340) else 0f
     block(18.8f, 23.4f + tap, 21.5f, 25.4f + tap, -4.8f, -2.3f, body.extrude, 0.65f)
     hand(body, 18.2f + time.wave(1420), 24.1f - tap)
