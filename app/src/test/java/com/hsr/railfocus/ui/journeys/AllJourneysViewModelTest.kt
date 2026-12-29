@@ -111,8 +111,8 @@ class AllJourneysViewModelTest {
         assertEquals(3, loaded.maxSegmentPassCount)
         assertEquals(RouteHeatTier.fromCount(3), loaded.highestTier)
         val center = requireNotNull(loaded.cameraCenter)
-        assertEquals(31.5, center.latitude, 0.0)
-        assertEquals(119.0, center.longitude, 0.0)
+        assertEquals(31.5, center.lat, 0.0)
+        assertEquals(119.0, center.lng, 0.0)
         coVerify(exactly = 1) { graph.resolveRouteEdgesWithGeometry(listOf(a, b)) }
     }
 

@@ -45,6 +45,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.RailFocus">
 
+        <meta-data
+            android:name="com.amap.api.v2.apikey"
+            android:value="${amapAndroidKey}" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -25,14 +25,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import com.hsr.railfocus.service.FocusTimerService
+import com.hsr.railfocus.ui.components.map.MapPreferences
 import com.hsr.railfocus.ui.navigation.RailFocusNavGraph
 import com.hsr.railfocus.ui.navigation.StartDestinationViewModel
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import org.maplibre.android.LibraryLoader
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -48,12 +47,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-
-        // 后台线程提前加载 MapLibre 原生 .so，与 DataStore/Compose 初始化并行，消除主线程 dlopen 卡顿；
-        // 仅在 Activity 启动时触发，不影响桌面小组件或后台计时服务的轻量冷启动。
-        lifecycleScope.launch(Dispatchers.IO) {
-            runCatching { LibraryLoader.load() }
-        }
 
         if (savedInstanceState == null) {
             setupExtendedSplashScreen()
@@ -72,12 +65,14 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     val navController = rememberNavController()
-                    SharedTransitionLayout {
-                        RailFocusNavGraph(
-                            navController = navController,
-                            sharedTransitionScope = this,
-                            startDestinationViewModel = startupViewModel,
-                        )
+                    MapPreferences {
+                        SharedTransitionLayout {
+                            RailFocusNavGraph(
+                                navController = navController,
+                                sharedTransitionScope = this,
+                                startDestinationViewModel = startupViewModel,
+                            )
+                        }
                     }
                 }
             }
@@ -87,7 +82,7 @@ class MainActivity : ComponentActivity() {
     /**
      * 两段式无缝开屏延展（Android 12+ 原生 SplashScreen API）：
      * 1. PreDraw 短暂保持系统开屏，等待主题与初始路由解析（通常 < 50ms），避免首帧主题错位或空屏闪现；
-     * 2. 首帧放行后，由 [SplashScreenView] 继续覆盖在窗口最顶层，让底层的 MapLibre TextureView
+     * 2. 首帧放行后，由 [SplashScreenView] 继续覆盖在窗口最顶层，让底层的 高德地图
      *    与天气加载并行完成，待地图首帧完整渲染且天气就绪（或安全超时）后柔和淡出移除。
      */
     @SuppressLint("ClickableViewAccessibility")

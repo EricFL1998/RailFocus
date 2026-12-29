@@ -8,15 +8,18 @@ import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.data.repository.AppUpdateInfo
 import com.hsr.railfocus.data.repository.AppUpdateRepository
 import com.hsr.railfocus.data.repository.FactsSyncRepository
+import com.hsr.railfocus.data.repository.StationRepository
 import com.hsr.railfocus.data.repository.UpdateCheckResult
+import com.hsr.railfocus.data.repository.WeatherRepository
 import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.Station
-import com.hsr.railfocus.data.repository.StationRepository
-import com.hsr.railfocus.data.repository.WeatherRepository
 import com.hsr.railfocus.domain.model.WeatherInfo
 import com.hsr.railfocus.domain.service.WeatherManager
+import com.hsr.railfocus.util.GeoPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Calendar
+import javax.inject.Inject
 import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,9 +32,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import org.maplibre.android.geometry.LatLng
-import java.util.Calendar
-import javax.inject.Inject
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -169,7 +169,7 @@ class HomeViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 currentStation = station,
-                currentLocation = LatLng(station.lat, station.lng),
+                currentLocation = GeoPoint(station.lat, station.lng),
                 currentStationName = station.city,
                 currentStationDisplayName = station.name,
                 greeting = getGreeting(station.lat, station.lng),
@@ -306,7 +306,7 @@ class HomeViewModel @Inject constructor(
 
 data class HomeUiState(
     val currentStation: Station = Station.DEFAULT,
-    val currentLocation: LatLng = LatLng(31.9728, 118.8047),
+    val currentLocation: GeoPoint = GeoPoint(31.9728, 118.8047),
     val currentStationName: String = "南京",
     val currentStationDisplayName: String = "南京南站",
     val greeting: String = "你好",

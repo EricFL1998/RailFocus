@@ -1,6 +1,6 @@
 package com.hsr.railfocus.domain.model
 
-import org.maplibre.android.geometry.LatLng
+import com.hsr.railfocus.util.GeoPoint
 
 /**
  * 总旅程视图「轨道热度 / 里程荣耀」7 档阶梯配色体系。
@@ -149,7 +149,7 @@ enum class RouteHeatTier(
  * 带累计经过次数与颜色档位的单段铁路折线，供总旅程视图按热度阶梯渲染。
  */
 data class WeightedRouteSegment(
-    val points: List<LatLng>,
+    val points: List<GeoPoint>,
     val passCount: Int,
     val tier: RouteHeatTier = RouteHeatTier.fromCount(passCount),
 )

@@ -2,7 +2,7 @@ package com.hsr.railfocus.ui.journeys
 
 import com.hsr.railfocus.domain.model.RouteHeatTier
 import com.hsr.railfocus.domain.model.WeightedRouteSegment
-import org.maplibre.android.geometry.LatLng
+import com.hsr.railfocus.util.GeoPoint
 
 /**
  * 总旅程视图状态
@@ -27,5 +27,5 @@ data class AllJourneysUiState(
     val routes: List<WeightedRouteSegment> = emptyList(),
     val maxSegmentPassCount: Int = 0,
     val highestTier: RouteHeatTier? = null,
-    val cameraCenter: LatLng? = null,
+    val cameraCenter: GeoPoint? = null,
 )

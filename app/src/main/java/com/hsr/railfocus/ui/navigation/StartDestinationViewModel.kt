@@ -30,7 +30,7 @@ import javax.inject.Inject
  * 1. 启动引导阶段（[isBootstrapReady]）：在 IO 线程并行读取单次 DataStore 快照（主题、引导状态、上次位置）
  *    与权限检查，同时提前预热 Room 数据库、当前站单站索引与当前站天气，大幅压缩冷启动串行等待。
  * 2. 开屏延展阶段（[isSplashReady]）：进入首页时，继续平滑保持系统开屏遮罩，
- *    直到地图矢量瓦片完成首帧完整渲染且当前车站天气加载落定后，再一次性淡出展示。
+ *    待地图首次显示或确定不可用，且当前车站天气加载落定后，再淡出展示。
  */
 @HiltViewModel
 class StartDestinationViewModel internal constructor(
@@ -118,7 +118,7 @@ class StartDestinationViewModel internal constructor(
                 initialWelcomePage = unread.firstOrNull() ?: welcomeFlags.keys.lastOrNull()
             }
 
-            // 拿到上次位置的第一时间即启动天气与单站预取（与 MapLibre 渲染完全并行，不等待 HomeScreen 组合）
+            // 拿到上次位置的第一时间即启动天气与单站预取（与 地图渲染完全并行，不等待 HomeScreen 组合）
             snapshot.lastLocation?.let { loc ->
                 launch(ioDispatcher) {
                     runCatching { weatherRepository.get().getWeather(loc.latitude, loc.longitude) }
@@ -184,7 +184,7 @@ class StartDestinationViewModel internal constructor(
         }
     }
 
-    /** 首页地图样式加载、相机落位且完成首帧完整渲染后调用 */
+    /** 首页已绘制高德地图或已确定当前不展示地图时调用 */
     fun onHomeMapRendered() {
         if (mapReady) return
         mapReady = true

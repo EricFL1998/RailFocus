@@ -71,26 +71,15 @@ import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.pressScale
 import com.hsr.railfocus.ui.theme.railAction
 import com.hsr.railfocus.ui.theme.railNumberMotion
-import com.hsr.railfocus.util.ChinaBounds
-import org.maplibre.android.geometry.LatLng
+import com.hsr.railfocus.util.GeoPoint
 import java.text.NumberFormat
 import java.util.Locale
 
-/**
- * 总旅程视图的默认缩放级别：往外缩到底图仍然铺满屏幕的最远一级。
- *
- * 打包的矢量瓦片覆盖 z0-10（见 MapLibreView 里底图 source 的 minzoom/maxzoom），
- * 但源数据只有中国范围内的要素，瓦片只覆盖到「赤道以北、东经 45° 以东」这一片。
- * z3 的瓦片正好覆盖 lat 0-66.5、lng 45-180，屏幕（约 2.2:1）能完整落在这片范围内：
- * 43.95°N 处一屏约装下 26 个经度、40 个纬度，再往外缩上下就会出现没有地图的空白带。
- */
+/** 总旅程以全国视野展示已走过的线路。 */
 internal const val JourneyOverviewZoom = 3.5
 
 /** 没有任何已完成旅程时的兜底中心：整片中国 */
-internal val JourneyOverviewCenter: LatLng = LatLng(
-    (ChinaBounds.bounds.latitudeNorth + ChinaBounds.bounds.latitudeSouth) / 2,
-    (ChinaBounds.bounds.longitudeEast + ChinaBounds.bounds.longitudeWest) / 2,
-)
+internal val JourneyOverviewCenter = GeoPoint(36.0, 104.5)
 
 /** 首页地图始终在下层接收手势，只有上下两组控件随概览镜头进出。 */
 @Composable

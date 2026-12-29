@@ -29,7 +29,7 @@ import kotlinx.coroutines.delay
 
 /**
  * 活地图效果层：基于当地真实日出/日落的昼夜天光色温 + 当前站呼吸环。
- * 叠加在 MapLibreView 上方，由 Compose 驱动，不占用地图线程。
+ * 叠加在 RailMap 上方，由 Compose 驱动，不占用地图线程。
  */
 @Composable
 fun LivingMapEffects(

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -6,12 +8,33 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// 仅在构建时读取，开发机可用 local.properties，CI 可用同名环境变量。
+val localMapConfig = Properties().apply {
+    providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull
+        ?.let { load(it.reader()) }
+}
+fun mapSetting(name: String): String = providers.gradleProperty(name)
+    .orElse(providers.environmentVariable(name))
+    .orNull?.trim() ?: localMapConfig.getProperty(name, "").trim()
+
+val amapKey = mapSetting("AMAP_ANDROID_KEY")
+
+fun mapStyleId(name: String): String {
+    val id = mapSetting(name)
+    require(id.all { it.isLetterOrDigit() || it == '-' || it == '_' }) { "Invalid $name" }
+    return "\"$id\""
+}
+
 android {
     namespace = "com.hsr.railfocus"
     compileSdk = 37
 
     defaultConfig {
         applicationId = "com.railfocus.focus"
+        manifestPlaceholders["amapAndroidKey"] = amapKey
+        buildConfigField("boolean", "AMAP_CONFIGURED", amapKey.isNotBlank().toString())
+        buildConfigField("String", "AMAP_DAY_STYLE_ID", mapStyleId("AMAP_DAY_STYLE_ID"))
+        buildConfigField("String", "AMAP_NIGHT_STYLE_ID", mapStyleId("AMAP_NIGHT_STYLE_ID"))
         minSdk = 31
         targetSdk = 37
         versionCode = 22
@@ -130,8 +153,8 @@ dependencies {
     // Coil for Compose image loading
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    // MapLibre GL Native (for free OSM tiles)
-    implementation("org.maplibre.gl:android-sdk:13.3.1")
+    // 高德 3D 地图。定位仍由现有系统服务提供。
+    implementation("com.amap.api:3dmap-location-search:11.3.300_loc11.3.300_sea9.8.1")
 
     // Testing
     testImplementation(libs.junit)

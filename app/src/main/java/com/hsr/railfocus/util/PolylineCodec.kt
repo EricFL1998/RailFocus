@@ -10,7 +10,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 轻量纯 Kotlin 地理坐标（WGS-84），不依赖 Android/MapLibre 类型，便于纯 JVM 单元测试。
+ * 轻量纯 Kotlin 地理坐标（WGS-84），不依赖 Android 或地图 SDK 类型，便于纯 JVM 单元测试。
  */
 data class GeoPoint(
     val lat: Double,

@@ -23,12 +23,12 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.WeightedRouteSegment
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
+import com.hsr.railfocus.util.GeoPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.maplibre.android.geometry.LatLng
 
 @RunWith(AndroidJUnit4::class)
 class AllJourneysTransitionTest {
@@ -107,7 +107,7 @@ class AllJourneysTransitionTest {
 
     @Test
     fun controlsEnterFromOppositeEdgesAndCanReverseMidTransition() {
-        val points = listOf(LatLng(31.2, 121.3), LatLng(30.3, 120.2))
+        val points = listOf(GeoPoint(31.2, 121.3), GeoPoint(30.3, 120.2))
         state = AllJourneysUiState(
             isLoading = false,
             journeyCount = 1,

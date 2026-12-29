@@ -31,10 +31,13 @@
 -keep class * extends androidx.room.RoomDatabase
 -dontwarn androidx.room.paging.**
 
-# MapLibre GL Native JNI callbacks & GeoJSON
--keep class org.maplibre.android.** { *; }
--keep class org.maplibre.geojson.** { *; }
--dontwarn org.maplibre.**
+# AMap loads its renderer and overlay callbacks through JNI and reflection.
+-keep class com.amap.api.** { *; }
+-keep class com.autonavi.** { *; }
+# The combined SDK references these only in its GNSS and APS location paths.
+# Rail Focus uses its existing system and Play Services location providers.
+-dontwarn com.amap.ams.gnss.GnssSoftLocator
+-dontwarn net.jafama.FastMath
 
 # Glance AppWidget & EntryPoint
 -keep class com.hsr.railfocus.ui.widget.** { *; }

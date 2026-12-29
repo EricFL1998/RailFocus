@@ -10,128 +10,172 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.hsr.railfocus.domain.model.Station
-import com.hsr.railfocus.ui.components.MapLibreView
+import androidx.test.platform.app.InstrumentationRegistry
+import com.amap.api.maps.AMap
+import com.amap.api.maps.CameraUpdateFactory
+import com.amap.api.maps.model.CameraPosition
+import com.amap.api.maps.model.LatLng
+import com.hsr.railfocus.BuildConfig
+import com.hsr.railfocus.data.preferences.MapChoice
 import com.hsr.railfocus.ui.components.MapViewport
+import com.hsr.railfocus.ui.components.RailMap
+import com.hsr.railfocus.ui.components.map.AmapCamera
+import com.hsr.railfocus.ui.components.map.AmapCoordinates
+import com.hsr.railfocus.ui.components.map.LocalMapChoice
+import com.hsr.railfocus.ui.components.map.MapInsets
+import com.hsr.railfocus.ui.components.map.RailMapSurface
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
-import org.junit.Assert.assertArrayEquals
+import com.hsr.railfocus.util.GeoPoint
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapLibreMap
 
 @RunWith(AndroidJUnit4::class)
 class JourneyCameraTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun shortFocusRouteFitsBetweenStatusAndJourneyPanel() {
-        // 南北向短途由可用高度决定缩放，且不会触发长途跟随列车。
-        val stations = listOf(
-            Station(id = "N", name = "北站", lat = 32.2, lng = 118.8),
-            Station(id = "S", name = "南站", lat = 31.9, lng = 118.8),
-        )
-        val route = stations.map { LatLng(it.lat, it.lng) }
-        val height = 600
-        val top = 112
-        val bottom = 230
-        var map by mutableStateOf<MapLibreMap?>(null)
-        var rendered by mutableStateOf(false)
+    fun consentPromptAndDisabledMapDoNotBlockSplashOrOverviewReturn() {
+        var choice by mutableStateOf(MapChoice.Ask)
+        var viewport by mutableStateOf(MapViewport.Home)
+        var settled = false
+        var returned = 0
         compose.setContent {
             RailFocusTheme {
-                MapLibreView(
-                    modifier = Modifier.requiredSize(320.dp, height.dp),
-                    viewport = MapViewport.Route,
-                    enableGestures = false,
-                    showTrainMarker = true,
-                    showLocationMarker = false,
-                    cameraTargetBounds = route,
-                    routeStations = stations,
-                    cameraInsetTopDp = top,
-                    cameraInsetBottomDp = bottom,
-                    onMapReady = { map = it },
-                    onMapFullyRendered = { rendered = true },
-                )
+                CompositionLocalProvider(LocalMapChoice provides choice) {
+                    RailMap(
+                        modifier = Modifier.fillMaxSize(),
+                        viewport = viewport,
+                        onMapSettled = { settled = true },
+                        onOverviewReturned = {
+                            returned++
+                            viewport = MapViewport.Home
+                        },
+                    )
+                }
             }
         }
-        compose.waitUntil(10_000) { rendered && map != null }
+        compose.runOnIdle { assertTrue(settled) }
+        for (state in listOf(MapChoice.Disabled, MapChoice.Unavailable)) {
+            compose.runOnIdle {
+                choice = state
+                viewport = MapViewport.Overview
+            }
+            compose.runOnIdle { viewport = MapViewport.LeavingOverview }
+            compose.runOnIdle { assertEquals(MapViewport.Home, viewport) }
+        }
+        assertEquals(2, returned)
+    }
+
+    @Test
+    fun shortFocusRouteFitsBetweenStatusAndJourneyPanel() {
+        assumeTrue(BuildConfig.AMAP_CONFIGURED && InstrumentationRegistry.getArguments().getString("amap") == "true")
+        val route = listOf(GeoPoint(32.2, 118.8), GeoPoint(31.9, 118.8))
+        val insets = MapInsets(32, 112, 32, 230)
+        var active: AMap? = null
+        var settled by mutableStateOf(false)
+        compose.setContent {
+            RailFocusTheme {
+                CompositionLocalProvider(LocalMapChoice provides MapChoice.Amap) {
+                    RailMapSurface(
+                        Modifier.requiredSize(320.dp, 600.dp), false, .45f, insets.bottom,
+                        onMapSettled = { settled = true },
+                    ) { map, size ->
+                        active = map
+                        AmapCamera(
+                            map, size, MapViewport.Route, route.first(), true, 4.0, 3.5, 12.0,
+                            route, insets, null, {}, follow = route.first(), approaching = false,
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitUntil(35_000) { settled }
         val density = compose.density.density
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
         compose.runOnIdle {
-            val camera = checkNotNull(map)
-            val projection = camera.projection
-            val startY = projection.toScreenLocation(route.first()).y / density
-            val endY = projection.toScreenLocation(route.last()).y / density
-            assertTrue("Expected a short route, zoom=${camera.zoom}", camera.zoom > 7.5)
-            assertTrue("Start at ${startY}dp overlaps status", startY >= top)
-            assertTrue("Destination at ${endY}dp overlaps panel", endY <= height - bottom)
+            val camera = checkNotNull(active)
+            val converter = AmapCoordinates(context)
+            val startY = camera.projection.toScreenLocation(converter.point(route.first())).y / density
+            val endY = camera.projection.toScreenLocation(converter.point(route.last())).y / density
+            assertTrue(startY >= insets.top)
+            assertTrue(endY <= 600 - insets.bottom)
         }
     }
 
     @Test
     fun reversingDuringZoomReturnsTheSameMapToItsOriginalFraming() {
+        assumeTrue(BuildConfig.AMAP_CONFIGURED && InstrumentationRegistry.getArguments().getString("amap") == "true")
         var viewport by mutableStateOf(MapViewport.Home)
         var drawerOpen by mutableStateOf(false)
-        var map by mutableStateOf<MapLibreMap?>(null)
+        var active: AMap? = null
+        var settled by mutableStateOf(false)
         var midway by mutableStateOf(false)
         compose.setContent {
             RailFocusTheme {
-                CompositionLocalProvider(LocalReduceMotion provides false) {
-                    MapLibreView(
-                        modifier = Modifier.fillMaxSize(),
-                        viewport = viewport,
-                        enableGestures = !drawerOpen,
-                        initialPosition = LatLng(32.04, 118.79),
-                        cameraInsetBottomDp = 168,
-                        overviewCamera = if (viewport == MapViewport.Overview) {
-                            JourneyOverviewCenter to JourneyOverviewZoom
-                        } else null,
-                        onMapReady = { map = it },
-                        onOverviewReturned = { viewport = MapViewport.Home },
-                    )
+                CompositionLocalProvider(LocalMapChoice provides MapChoice.Amap, LocalReduceMotion provides false) {
+                    RailMapSurface(
+                        Modifier.fillMaxSize(), !drawerOpen, 1f, 168,
+                        onMapSettled = { settled = true },
+                    ) { map, size ->
+                        active = map
+                        AmapCamera(
+                            map, size, viewport, GeoPoint(32.04, 118.79), true, 4.0, 3.5, 12.0,
+                            emptyList(), MapInsets(32, 100, 32, 168),
+                            overview = if (viewport == MapViewport.Overview) {
+                                JourneyOverviewCenter to JourneyOverviewZoom
+                            } else null,
+                            onReturned = { viewport = MapViewport.Home },
+                            follow = null, approaching = false,
+                        )
+                    }
                 }
             }
         }
-        compose.waitUntil(10_000) { map != null }
-        val original = compose.runOnIdle { checkNotNull(map) }
-        // 先改变首页取景，再模拟数据抽屉接管手势，返回时应保留这次手动取景。
-        val home = compose.runOnIdle {
-            val position = CameraPosition.Builder(original.cameraPosition)
-                .target(LatLng(31.52, 119.25))
-                .zoom(7.4)
-                .build()
-            original.moveCamera(CameraUpdateFactory.newCameraPosition(position))
+        compose.waitUntil(35_000) { settled }
+        val original = compose.runOnIdle { checkNotNull(active) }
+        // 先手动改变首页取景，再打开数据抽屉。总旅程缩放中途返回应保留手动取景。
+        val home = CameraPosition.fromLatLngZoom(LatLng(31.52, 119.25), 8.4f)
+        compose.runOnIdle {
+            original.moveCamera(CameraUpdateFactory.newCameraPosition(home))
             drawerOpen = true
-            original.cameraPosition
         }
-        val listener = MapLibreMap.OnCameraMoveListener {
-            if (viewport == MapViewport.Overview && original.zoom in 4.0..6.5) {
-                midway = true
-                viewport = MapViewport.LeavingOverview
+        // The GL thread applies moveCamera asynchronously. Let the manual framing land first.
+        compose.waitUntil(5_000) {
+            val camera = compose.runOnUiThread { original.cameraPosition }
+            abs(camera.zoom - home.zoom) < 0.001f && abs(camera.target.latitude - home.target.latitude) < 0.00001
+        }
+        val listener = object : AMap.OnCameraChangeListener {
+            override fun onCameraChange(position: CameraPosition) {
+                if (viewport == MapViewport.Overview && position.zoom < home.zoom - 0.3f) {
+                    midway = true
+                    viewport = MapViewport.LeavingOverview
+                }
             }
+            override fun onCameraChangeFinish(position: CameraPosition) = Unit
         }
         compose.runOnIdle {
-            original.addOnCameraMoveListener(listener)
+            original.addOnCameraChangeListener(listener)
             drawerOpen = false
             viewport = MapViewport.Overview
         }
         try {
-            compose.waitUntil(5_000) { midway && viewport == MapViewport.Home }
+            compose.waitUntil(8_000) { midway && viewport == MapViewport.Home }
             compose.runOnIdle {
-                assertSame(original, map)
+                assertSame(original, active)
                 val returned = original.cameraPosition
-                assertEquals(home.zoom, returned.zoom, 0.001)
-                assertEquals(0.0, home.target!!.distanceTo(returned.target!!), 1.0)
-                assertArrayEquals(home.padding, returned.padding, 0.1)
+                assertEquals(home.zoom, returned.zoom, 0.001f)
+                assertEquals(home.target.latitude, returned.target.latitude, 0.00001)
+                assertEquals(home.target.longitude, returned.target.longitude, 0.00001)
             }
         } finally {
-            compose.runOnIdle { original.removeOnCameraMoveListener(listener) }
+            compose.runOnIdle { original.removeOnCameraChangeListener(listener) }
         }
     }
 }

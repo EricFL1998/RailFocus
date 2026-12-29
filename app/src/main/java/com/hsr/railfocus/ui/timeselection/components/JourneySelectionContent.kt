@@ -3,16 +3,16 @@ package com.hsr.railfocus.ui.timeselection.components
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -26,22 +26,21 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.stringResource
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.RailIconButton
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
-import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.ui.timeselection.TimeSelectionUiState
-import org.maplibre.android.geometry.LatLng
+import com.hsr.railfocus.util.GeoPoint
 
 /**
  * 旅程选择内容
@@ -85,12 +84,12 @@ fun JourneySelectionContent(
     Box(modifier = modifier.fillMaxSize()) {
         // 1. 地图背景
         if (showMap) {
-            val startLatLng = LatLng(uiState.startStation.lat, uiState.startStation.lng)
+            val startLatLng = GeoPoint(uiState.startStation.lat, uiState.startStation.lng)
             val routeStations = uiState.selectedDestination?.pathStations ?: emptyList()
-            val cameraTargetBounds = routeStations.map { LatLng(it.lat, it.lng) }
+            val cameraTargetBounds = routeStations.map { GeoPoint(it.lat, it.lng) }
             val sideInsetDp = 24
 
-            com.hsr.railfocus.ui.components.MapLibreView(
+            com.hsr.railfocus.ui.components.RailMap(
                 modifier = Modifier.fillMaxSize(),
                 initialPosition = startLatLng,
                 initialZoom = 7.0,
@@ -308,26 +307,25 @@ fun JourneySelectionContent(
             ) {
                 // 时间尺与目的地直接叠在地图上，短屏只滚动选择区，保留下方出发按钮。
                 Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
-                    WeatherPanel {
-                        Column(
-                            modifier = Modifier.verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            TimeDurationPicker(
-                                minDuration = uiState.minDuration,
-                                maxDuration = uiState.maxDuration,
-                                selectedDuration = uiState.selectedDuration,
-                                onDurationSelected = onDurationSelected,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            DestinationList(
-                                destinations = uiState.destinations,
-                                selectedIndex = uiState.selectedDestinationIndex,
-                                isLoading = uiState.isCalculating,
-                                onDestinationSelected = onDestinationSelected,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
+                    // 透明选时区沿用背后的整屏天气，避免从时间尺上沿再叠一层雾或雨。
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        TimeDurationPicker(
+                            minDuration = uiState.minDuration,
+                            maxDuration = uiState.maxDuration,
+                            selectedDuration = uiState.selectedDuration,
+                            onDurationSelected = onDurationSelected,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        DestinationList(
+                            destinations = uiState.destinations,
+                            selectedIndex = uiState.selectedDestinationIndex,
+                            isLoading = uiState.isCalculating,
+                            onDestinationSelected = onDestinationSelected,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
 

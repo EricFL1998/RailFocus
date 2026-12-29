@@ -21,11 +21,15 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hsr.railfocus.domain.model.WeatherCondition
 import com.hsr.railfocus.ui.components.CompletionOverlay
+import com.hsr.railfocus.ui.components.weather.LocalWeatherPaused
 import com.hsr.railfocus.ui.components.weather.WeatherAnimationOverlay
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
+import com.hsr.railfocus.ui.timeselection.TimeSelectionUiState
+import com.hsr.railfocus.ui.timeselection.components.JourneySelectionContent
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +39,48 @@ import org.junit.runner.RunWith
 class WeatherAnimationOverlayTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun fogIsContinuousAcrossTransparentDurationPickerEdge() {
+        val showPicker = mutableStateOf(false)
+        var panelHeightDp = 0
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            RailFocusTheme(darkTheme = true) {
+                CompositionLocalProvider(LocalReduceMotion provides false, LocalWeatherPaused provides true) {
+                    Box(Modifier.size(320.dp, 640.dp).background(Color(0xFF0A3655)).testTag("selection")) {
+                        WeatherAnimationOverlay(WeatherCondition.HEAVY_FOG, isNight = true)
+                        if (showPicker.value) JourneySelectionContent(
+                            uiState = TimeSelectionUiState(selectedDuration = 15),
+                            searchQuery = "", searchResults = emptyList(),
+                            onBack = {}, onStartFocus = {}, onShowStationSearch = {},
+                            onSearchQueryChanged = {}, onStationSelected = {},
+                            onDurationSelected = {}, onDestinationSelected = {},
+                            showMap = false,
+                            onBottomPanelHeightChanged = { panelHeightDp = it - 8 },
+                        )
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        val selection = compose.onNodeWithTag("selection")
+        val fog = selection.captureToImage().toPixelMap()
+        compose.runOnUiThread { showPicker.value = true }
+        compose.mainClock.advanceTimeBy(1000)
+        val pixels = selection.captureToImage().toPixelMap()
+        assertTrue(panelHeightDp > 0)
+        val density = compose.density.density
+        val edge = pixels.height - (panelHeightDp * density).roundToInt()
+        // Compare the same frozen fog pixels, including the transparent padding above the label.
+        val offset = (3 * density).roundToInt()
+        for (y in edge - offset..edge + offset) {
+            val delta = (0 until pixels.width step 4).map { x ->
+                abs(pixels[x, y].red - fog[x, y].red)
+            }.average()
+            assertTrue("Picker changed the fog at y=$y by $delta", delta < 1.0 / 255)
+        }
+    }
 
     @Test
     fun completionRemovesWeatherOnFirstFrameEvenDuringCrossfade() {

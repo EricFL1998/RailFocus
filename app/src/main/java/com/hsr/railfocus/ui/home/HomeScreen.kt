@@ -5,11 +5,10 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -18,6 +17,8 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -34,11 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.Spring
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
@@ -56,17 +56,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import com.hsr.railfocus.R
+import com.hsr.railfocus.data.preferences.MapChoice
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.service.FocusTimerService
 import com.hsr.railfocus.ui.annual.AnnualSummaryEntry
 import com.hsr.railfocus.ui.components.BulletTrainIcon
-import com.hsr.railfocus.ui.components.MapLibreView
 import com.hsr.railfocus.ui.components.MapViewport
+import com.hsr.railfocus.ui.components.RailMap
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
+import com.hsr.railfocus.ui.components.map.LocalMapChoice
+import com.hsr.railfocus.ui.components.map.MapConsentDialog
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.focus.CarriageMode
 import com.hsr.railfocus.ui.focus.FocusMapInsets
@@ -75,10 +76,6 @@ import com.hsr.railfocus.ui.focus.FocusSessionViewModel
 import com.hsr.railfocus.ui.focus.FocusTypeSelectionPopup
 import com.hsr.railfocus.ui.focus.TicketCheckInScreen
 import com.hsr.railfocus.ui.focus.rememberCarriageMode
-import com.hsr.railfocus.ui.theme.Motion
-import com.hsr.railfocus.ui.theme.RailSmoothShape
-import com.hsr.railfocus.ui.theme.railPress
-import com.hsr.railfocus.util.TicketFeedbackHelper
 import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.home.components.DataBottomSheet
 import com.hsr.railfocus.ui.home.components.HomePanel
@@ -91,10 +88,16 @@ import com.hsr.railfocus.ui.journeys.AllJourneysViewModel
 import com.hsr.railfocus.ui.journeys.JourneyOverviewCenter
 import com.hsr.railfocus.ui.journeys.JourneyOverviewZoom
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailColors
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.ui.timeselection.TimeSelectionViewModel
 import com.hsr.railfocus.ui.timeselection.components.JourneySelectionContent
-import org.maplibre.android.geometry.LatLng
+import com.hsr.railfocus.util.GeoPoint
+import com.hsr.railfocus.util.TicketFeedbackHelper
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 
 /**
  * 首页
@@ -136,6 +139,10 @@ fun HomeScreen(
     LaunchedEffect(openWelcome) {
         if (openWelcome) onShowWelcome()
     }
+    val askForMap = !offerWelcome && startedIdle && homeResumed && isSplashReady &&
+        phase == HomePhase.None && !focusUiState.isRestored && !focusUiState.isCompleted &&
+        LocalMapChoice.current == MapChoice.Ask
+    if (askForMap) MapConsentDialog()
     // 抽屉收起时地图已在运动，等抽屉自身的退场结束再移除它。
     var closingData by remember { mutableStateOf(false) }
     var myOrigin by remember { mutableStateOf(Rect.Zero) }
@@ -186,7 +193,7 @@ fun HomeScreen(
     val homeTarget = if (!uiState.isLoading) {
         uiState.currentLocation
     } else {
-        initialSavedLocation?.let { LatLng(it.latitude, it.longitude) } ?: uiState.currentLocation
+        initialSavedLocation?.let { GeoPoint(it.latitude, it.longitude) } ?: uiState.currentLocation
     }
     val isLocationKnown = !uiState.isLoading || initialSavedLocation != null
     val effectiveUiState = if (!uiState.isLoading || initialSavedLocation == null) {
@@ -225,7 +232,7 @@ fun HomeScreen(
     }
 
     var lastFocusPath by remember { mutableStateOf<List<Station>?>(null) }
-    var lastFocusSegments by remember { mutableStateOf<List<List<com.hsr.railfocus.util.GeoPoint>>>(emptyList()) }
+    var lastFocusSegments by remember { mutableStateOf<List<List<GeoPoint>>>(emptyList()) }
     LaunchedEffect(phase, focusUiState.path, focusUiState.routeSegments) {
         if (phase == HomePhase.FocusSession) {
             focusUiState.path?.path?.let { lastFocusPath = it }
@@ -236,7 +243,7 @@ fun HomeScreen(
     }
 
     var lastRouteStations by remember { mutableStateOf<List<Station>?>(null) }
-    var lastRouteSegments by remember { mutableStateOf<List<List<com.hsr.railfocus.util.GeoPoint>>>(emptyList()) }
+    var lastRouteSegments by remember { mutableStateOf<List<List<GeoPoint>>>(emptyList()) }
     LaunchedEffect(phase, timeSelectionUiState.selectedDestination, timeSelectionUiState.selectedRouteSegments) {
         if (phase == HomePhase.JourneySelection) {
             val dest = timeSelectionUiState.selectedDestination
@@ -311,7 +318,7 @@ fun HomeScreen(
                 exitRouteSegments = lastRouteSegments,
             )
 
-            MapLibreView(
+            RailMap(
                 // 只观察触点，拖动、缩放仍完全由地图处理。手指离开后再安排面板的预排版。
                 modifier = homeLayer.pointerInput(Unit) {
                     awaitEachGesture {
@@ -330,7 +337,7 @@ fun HomeScreen(
                 // 路线选择中手动搜索换了起点时，“我的位置”标记临时放到起点站；
                 // 返回后传回 null，标记恢复到家基地（首次为真实定位，之后为最近到达的站点）。
                 locationMarkerPosition = if (phase == HomePhase.JourneySelection) {
-                    timeSelectionUiState.startStation.let { LatLng(it.lat, it.lng) }
+                    timeSelectionUiState.startStation.let { GeoPoint(it.lat, it.lng) }
                 } else null,
                 initialZoom = 4.0,
                 viewport = viewport,
@@ -364,15 +371,15 @@ fun HomeScreen(
                 showLocationMarker = !overviewActive && phase != HomePhase.FocusSession && isLocationKnown,
                 basemapLabelOpacity = if (phase == HomePhase.FocusSession) 0.45f else 1.0f,
                 isInitialPositionReady = isLocationKnown,
-                onMapFullyRendered = onMapRendered,
+                onMapSettled = onMapRendered,
             )
 
             // 活地图效果层：基于当地真实日出日落的昼夜色温 + 当前站呼吸环
             if (phase == HomePhase.None) {
                 com.hsr.railfocus.ui.components.map.LivingMapEffects(
-                    currentStationScreenPos = null, // TODO: 从 MapLibre 投影当前站屏幕坐标
-                    lat = homeTarget.latitude,
-                    lng = homeTarget.longitude,
+                    currentStationScreenPos = null, // TODO: 从高德地图投影当前站屏幕坐标
+                    lat = homeTarget.lat,
+                    lng = homeTarget.lng,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -539,7 +546,7 @@ fun HomeScreen(
             }
 
             // 等开屏淡出后再在后台预计算当前车站默认时长的目的地，避免冷启动阶段
-            // RailGraph 全量路网加载与 Dijkstra 抢占 MapLibre 首帧瓦片解码和动画帧预算。
+            // RailGraph 全量路网加载与 Dijkstra 抢占 地图首帧渲染和动画帧预算。
             LaunchedEffect(uiState.currentStation, uiState.isLoading, isSplashReady) {
                 if (phase == HomePhase.None && !uiState.isLoading && isSplashReady) {
                     kotlinx.coroutines.delay(350)
@@ -646,7 +653,7 @@ fun HomeScreen(
             val pendingUpdate by viewModel.pendingUpdate.collectAsStateWithLifecycle()
             var dismissedUpdateVersion by remember { mutableStateOf<String?>(null) }
             pendingUpdate?.let { updateInfo ->
-                if (homeResumed && !offerWelcome && dismissedUpdateVersion != updateInfo.version) {
+                if (homeResumed && !offerWelcome && !askForMap && dismissedUpdateVersion != updateInfo.version) {
                     UpdateAvailableDialog(
                         info = updateInfo,
                         onDismissed = {
@@ -668,30 +675,30 @@ private enum class HomePhase {
 }
 
 private data class CameraState(
-    val position: LatLng,
+    val position: GeoPoint,
     val zoom: Double,
-    val targetBounds: List<LatLng> = emptyList(),
+    val targetBounds: List<GeoPoint> = emptyList(),
     val routeStations: List<Station> = emptyList(),
-    val routeSegments: List<List<com.hsr.railfocus.util.GeoPoint>> = emptyList(),
+    val routeSegments: List<List<GeoPoint>> = emptyList(),
 )
 
 @Composable
 private fun computeCameraState(
     isExiting: Boolean,
-    homeTarget: LatLng,
+    homeTarget: GeoPoint,
     selectedDestination: DestinationOption?,
-    selectedRouteSegments: List<List<com.hsr.railfocus.util.GeoPoint>>,
+    selectedRouteSegments: List<List<GeoPoint>>,
     phase: HomePhase,
     justGoStartStation: Station? = null,
     focusPath: List<Station>?,
-    focusSegments: List<List<com.hsr.railfocus.util.GeoPoint>>,
+    focusSegments: List<List<GeoPoint>>,
     exitRouteStations: List<Station>?,
-    exitRouteSegments: List<List<com.hsr.railfocus.util.GeoPoint>>,
+    exitRouteSegments: List<List<GeoPoint>>,
 ): CameraState {
     // Just Go 检票阶段只保留出发站，清除选线页留下的旧线路避免剧透
     if (phase == HomePhase.CheckIn && justGoStartStation != null) {
         val origin = listOf(justGoStartStation)
-        val bounds = remember(justGoStartStation) { listOf(LatLng(justGoStartStation.lat, justGoStartStation.lng)) }
+        val bounds = remember(justGoStartStation) { listOf(GeoPoint(justGoStartStation.lat, justGoStartStation.lng)) }
         return CameraState(homeTarget, 4.0, bounds, origin, emptyList())
     }
 
@@ -718,7 +725,7 @@ private fun computeCameraState(
         return CameraState(homeTarget, 4.0)
     }
 
-    val bounds = remember(currentRoute) { currentRoute.map { LatLng(it.lat, it.lng) } }
+    val bounds = remember(currentRoute) { currentRoute.map { GeoPoint(it.lat, it.lng) } }
 
     // 注意：始终以 homeTarget 为基准位置，地图组件内部会根据 bounds 自动切换视角
     return CameraState(homeTarget, 4.0, bounds, currentRoute, currentSegments)
@@ -739,8 +746,8 @@ private fun HomeState(
 ) {
     // 按当前所在站点经纬度每分钟实时刷新当地天文日出日落，保证跨日落瞬间“下午好+太阳”同步变为“晚上好+月亮”
     val headerLifecycleOwner = LocalLifecycleOwner.current
-    val locLat = uiState.currentLocation.latitude
-    val locLng = uiState.currentLocation.longitude
+    val locLat = uiState.currentLocation.lat
+    val locLng = uiState.currentLocation.lng
     val solarHeaderState by produceState(
         initialValue = com.hsr.railfocus.util.SolarTimeCalculator.greetingKey(locLat, locLng) to
             com.hsr.railfocus.util.SolarTimeCalculator.isNight(locLat, locLng),

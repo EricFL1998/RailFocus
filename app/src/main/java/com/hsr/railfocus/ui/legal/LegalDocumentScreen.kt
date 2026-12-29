@@ -43,6 +43,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +55,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import com.hsr.railfocus.ui.components.RailIconButton
 import com.hsr.railfocus.ui.components.RailTextButton
+import com.hsr.railfocus.ui.components.map.AMAP_PRIVACY_URL
 import com.hsr.railfocus.ui.theme.pressScale
 
 @Keep
@@ -194,6 +199,17 @@ private fun LegalParagraph(heading: String, body: String) {
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
         )
-        Text(body, style = MaterialTheme.typography.bodyLarge, lineHeight = 26.sp)
+        val text = buildAnnotatedString {
+            append(body)
+            val index = body.indexOf(AMAP_PRIVACY_URL)
+            if (index >= 0) {
+                val link = LinkAnnotation.Url(
+                    AMAP_PRIVACY_URL,
+                    TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary)),
+                )
+                addLink(link, index, index + AMAP_PRIVACY_URL.length)
+            }
+        }
+        Text(text, style = MaterialTheme.typography.bodyLarge, lineHeight = 26.sp)
     }
 }

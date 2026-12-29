@@ -71,6 +71,6 @@ object RailMaterial {
     /** 纸感噪点：只画一次，用于地图背景 */
     @Composable
     fun PaperNoise(modifier: Modifier = Modifier) {
-        // 由 MapLibre 背景层承担，这里仅提供语义入口
+        // 由 地图背景层承担，这里仅提供语义入口
     }
 }

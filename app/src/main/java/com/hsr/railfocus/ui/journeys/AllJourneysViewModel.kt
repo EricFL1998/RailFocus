@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
-import org.maplibre.android.geometry.LatLng
 import javax.inject.Inject
 
 @HiltViewModel
@@ -85,7 +84,10 @@ private suspend fun buildOverview(records: List<JourneyRecord>, railGraph: RailG
     for ((path, count) in paths) {
         context.ensureActive()
         for ((key, points) in railGraph.resolveRouteEdgesWithGeometry(path)) {
-            val edge = edges.getOrPut(key) { EdgeTotal(points.map(bounds::include)) }
+            val edge = edges.getOrPut(key) {
+                points.forEach(bounds::include)
+                EdgeTotal(points)
+            }
             edge.passes += count
         }
     }
@@ -108,22 +110,21 @@ private suspend fun buildOverview(records: List<JourneyRecord>, railGraph: RailG
     )
 }
 
-private class EdgeTotal(val points: List<LatLng>, var passes: Int = 0)
+private class EdgeTotal(val points: List<GeoPoint>, var passes: Int = 0)
 
-/** 首次转换各区间的坐标时同步更新包围盒，不另建全图点集。 */
+/** 首次收录各区间时同步更新包围盒，不另建全图点集。 */
 private class RouteBounds {
     private var south = Double.POSITIVE_INFINITY
     private var north = Double.NEGATIVE_INFINITY
     private var west = Double.POSITIVE_INFINITY
     private var east = Double.NEGATIVE_INFINITY
 
-    fun include(point: GeoPoint): LatLng {
+    fun include(point: GeoPoint) {
         south = minOf(south, point.lat)
         north = maxOf(north, point.lat)
         west = minOf(west, point.lng)
         east = maxOf(east, point.lng)
-        return LatLng(point.lat, point.lng)
     }
 
-    fun center(): LatLng? = if (south > north) null else LatLng((south + north) / 2, (west + east) / 2)
+    fun center(): GeoPoint? = if (south > north) null else GeoPoint((south + north) / 2, (west + east) / 2)
 }

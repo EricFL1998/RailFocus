@@ -3,7 +3,6 @@ package com.hsr.railfocus.ui.focus
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,11 +12,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,7 +28,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -40,28 +35,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hsr.railfocus.R
-import com.hsr.railfocus.ui.components.addRoutePolyline
-import com.hsr.railfocus.ui.components.createMinimalOSMStyle
-import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.components.MapViewport
+import com.hsr.railfocus.ui.components.map.AmapCamera
+import com.hsr.railfocus.ui.components.map.AmapRoute
+import com.hsr.railfocus.ui.components.map.MapInsets
+import com.hsr.railfocus.ui.components.map.RailMapSurface
 import com.hsr.railfocus.ui.theme.RailColors
 import com.hsr.railfocus.util.GeoPoint
 import com.hsr.railfocus.util.TrackPolyline
-import org.maplibre.android.MapLibre
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapLibreMapOptions
-import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.Style
 import kotlin.math.log2
 
-/** 复用随包矢量底图与当前区间的真实铁路折线，位置插值不随窗景的微缩比例改变。 */
+/** 沿当前区间的真实铁路折线移动镜头，位置插值不随窗景的微缩比例改变。 */
 @Composable
 internal fun CabinRouteMap(state: FocusSessionUiState, inTunnel: Boolean) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -83,75 +68,6 @@ internal fun CabinRouteMap(state: FocusSessionUiState, inTunnel: Boolean) {
     val (location, bearing) = track.positionAndBearingAtFraction(state.windowFraction().toDouble())
     val density = LocalDensity.current
     var zoom by remember { mutableDoubleStateOf(8.78) }
-    val camera = remember(location, zoom) {
-        CameraPosition.Builder().target(LatLng(location.lat, location.lng)).zoom(zoom).build()
-    }
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val reduceMotion = LocalReduceMotion.current
-    val view = remember(context, lifecycle) {
-        MapLibre.getInstance(context.applicationContext)
-        MapView(
-            context, MapLibreMapOptions.createFromAttributes(context).textureMode(true)
-                .localIdeographFontFamilyEnabled(false).camera(camera),
-        ).also {
-            it.onCreate(null)
-        }
-    }
-    var ready by remember(view) { mutableStateOf<MapLibreMap?>(null) }
-    DisposableEffect(view) {
-        var disposed = false
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> view.onStart()
-                Lifecycle.Event.ON_RESUME -> view.onResume()
-                Lifecycle.Event.ON_PAUSE -> view.onPause()
-                Lifecycle.Event.ON_STOP -> view.onStop()
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer)
-        view.getMapAsync { map ->
-            if (!disposed) {
-                map.uiSettings.apply {
-                    setAllGesturesEnabled(false)
-                    isLogoEnabled = false
-                    isCompassEnabled = false
-                    isAttributionEnabled = false
-                }
-                ready = map
-            }
-        }
-        onDispose {
-            disposed = true
-            lifecycle.removeObserver(observer)
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) view.onPause()
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) view.onStop()
-            view.onDestroy()
-        }
-    }
-    // 日夜切换只换底图样式，保留同一个 MapView 和相机。
-    var currentStyle by remember(ready, dark) { mutableStateOf<Style?>(null) }
-    DisposableEffect(ready, dark) {
-        var disposed = false
-        view.setBackgroundColor(paper.toArgb())
-        ready?.setStyle(Style.Builder().fromJson(createMinimalOSMStyle(dark, 0.53f))) { style ->
-            if (!disposed) {
-                style.removeLayer("place-town")
-                currentStyle = style
-            }
-        }
-        onDispose { disposed = true }
-    }
-    LaunchedEffect(currentStyle, points) {
-        val style = currentStyle ?: return@LaunchedEffect
-        addRoutePolyline(style, stations, listOf(points), railInk.toArgb(), casing.toArgb())
-    }
-    LaunchedEffect(ready, camera, reduceMotion) {
-        val map = ready ?: return@LaunchedEffect
-        val update = CameraUpdateFactory.newCameraPosition(camera)
-        if (reduceMotion) map.moveCamera(update) else map.easeCamera(update, 640, true)
-    }
     val description = stringResource(R.string.cabin_route) + " " + from.displayName + " — " + to.displayName
     BoxWithConstraints(
         Modifier.fillMaxSize().background(paper).onSizeChanged { size ->
@@ -160,17 +76,31 @@ internal fun CabinRouteMap(state: FocusSessionUiState, inTunnel: Boolean) {
         }.semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
-        Canvas(Modifier.size(28.dp).shadow(3.dp, CircleShape).background(casing)) {
-            drawCircle(railInk, style = Stroke(3.6.dp.toPx()))
-            rotate(bearing) {
-                drawPath(Path().apply {
-                    moveTo(center.x, size.height * 0.17f)
-                    lineTo(size.width * .75f, size.height * .78f)
-                    lineTo(center.x, size.height * .66f)
-                    lineTo(size.width * .25f, size.height * .78f)
-                    close()
-                }, railInk)
+        RailMapSurface(
+            modifier = Modifier.fillMaxSize(),
+            enableGestures = false,
+            labelOpacity = 0.53f,
+            logoInsetDp = 0,
+        ) { map, size ->
+            AmapCamera(
+                map, size, MapViewport.Route, location, true, zoom, 3.5, 12.0,
+                emptyList(), MapInsets(), null, {}, follow = null, approaching = false, cabin = true,
+            )
+            AmapRoute(
+                map, stations, listOf(points), emptyList(), null, null, null, emptyList(),
+                showStationMarkers = false, maxLabels = 0, cabinInk = railInk.toArgb() to casing.toArgb(),
+            )
+            Canvas(Modifier.size(28.dp).shadow(3.dp, CircleShape).background(casing)) {
+                drawCircle(railInk, style = Stroke(3.6.dp.toPx()))
+                rotate(bearing) {
+                    drawPath(Path().apply {
+                        moveTo(center.x, size.height * 0.17f)
+                        lineTo(size.width * .75f, size.height * .78f)
+                        lineTo(center.x, size.height * .66f)
+                        lineTo(size.width * .25f, size.height * .78f)
+                        close()
+                    }, railInk)
+                }
             }
         }
         if (inTunnel) {

@@ -61,7 +61,7 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.PassengerSyncState
 import com.hsr.railfocus.service.FocusTimerService
 import com.hsr.railfocus.ui.components.CompletionOverlay
-import com.hsr.railfocus.ui.components.MapLibreView
+import com.hsr.railfocus.ui.components.RailMap
 import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.components.RouteProgressionStrip
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
@@ -69,11 +69,11 @@ import com.hsr.railfocus.ui.components.weather.MapWeatherViewModel
 import com.hsr.railfocus.ui.components.weather.rememberNightAt
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.util.GeoPoint
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import org.maplibre.android.geometry.LatLng
-import kotlin.math.roundToInt
 
 // 首帧按标准面板预留空间，排版后采用包含系统栏的实测值。
 data class FocusMapInsets(val topDp: Int = 112, val bottomDp: Int = 200)
@@ -84,7 +84,7 @@ data class FocusMapInsets(val topDp: Int = 112, val bottomDp: Int = 200)
  * - 地图与动态列车占据屏幕上半区，保持视觉静谧与空间推进感；
  * - 顶部状态胶囊可展开车厢或站序，末端的调节按钮收纳白噪音与纯净模式；
  * - 底部旅程卡片容纳计时器、进度和旅程主控；
- * - 托管于 HomeScreen 时通过 [showMap] = false 复用外层单一 MapLibreView，消除双 GL 上下文开销。
+ * - 托管于 HomeScreen 时通过 [showMap] = false 复用外层单一 RailMap，消除双 GL 上下文开销。
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -268,19 +268,19 @@ internal fun FocusSessionScreen(
             return@Box
         }
 
-        // 1. 独立路由模式才挂载地图；HomeScreen 托管时直接复用外层单一 MapLibreView
+        // 1. 独立路由模式才挂载地图；HomeScreen 托管时直接复用外层单一 RailMap
         if (showMap) {
             val startLatLng = remember(uiState.startStation.id) {
-                LatLng(uiState.startStation.lat, uiState.startStation.lng)
+                GeoPoint(uiState.startStation.lat, uiState.startStation.lng)
             }
             val cameraTargetBounds = remember(startLatLng, routeStations) {
                 buildList(routeStations.size + 1) {
                     add(startLatLng)
-                    routeStations.forEach { add(LatLng(it.lat, it.lng)) }
+                    routeStations.forEach { add(GeoPoint(it.lat, it.lng)) }
                 }
             }
 
-            MapLibreView(
+            RailMap(
                 modifier = Modifier.fillMaxSize(),
                 initialPosition = startLatLng,
                 initialZoom = 4.0,

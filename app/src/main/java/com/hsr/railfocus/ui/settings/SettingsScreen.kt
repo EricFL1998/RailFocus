@@ -41,6 +41,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.BuildConfig
 import com.hsr.railfocus.R
+import com.hsr.railfocus.data.preferences.MapChoice
 import com.hsr.railfocus.data.repository.FactsSyncStatus
 import com.hsr.railfocus.data.repository.UpdateCheckResult
 import com.hsr.railfocus.domain.model.AuthState
@@ -52,6 +53,9 @@ import com.hsr.railfocus.ui.components.RailExpand
 import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.components.RailTransitionContent
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
+import com.hsr.railfocus.ui.components.map.LocalMapChoice
+import com.hsr.railfocus.ui.components.map.LocalSelectMap
+import com.hsr.railfocus.ui.components.map.MapConsentDialog
 import com.hsr.railfocus.ui.components.rememberOpeningItems
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
@@ -285,6 +289,19 @@ fun SettingsScreen(
                 val keepScreenOnEnabled by viewModel.keepScreenOnEnabled.collectAsStateWithLifecycle()
                 val passengerSyncEnabled by viewModel.passengerSyncEnabled.collectAsStateWithLifecycle()
                 SettingsSection(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    val mapChoice = LocalMapChoice.current
+                    if (mapChoice != MapChoice.Unavailable && mapChoice != MapChoice.Loading) {
+                        var prompt by rememberSaveable { mutableStateOf(false) }
+                        val selectMap = LocalSelectMap.current
+                        if (prompt) MapConsentDialog { prompt = false }
+                        SettingsToggleRow(
+                            icon = Icons.Default.Map,
+                            title = stringResource(R.string.amap_setting),
+                            summary = stringResource(R.string.amap_setting_summary),
+                            checked = mapChoice == MapChoice.Amap,
+                            onToggle = { if (it) prompt = true else selectMap(false) },
+                        )
+                    }
                     SettingsToggleRow(
                         icon = Icons.AutoMirrored.Filled.VolumeUp,
                         title = stringResource(R.string.settings_ambient_sound),
