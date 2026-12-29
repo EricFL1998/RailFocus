@@ -3,7 +3,22 @@ package com.hsr.railfocus.data.local.entity
 import com.hsr.railfocus.domain.model.JourneyRecord
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
+import com.hsr.railfocus.domain.model.WeatherInfo
 import com.hsr.railfocus.util.ProvinceFormatter
+import com.hsr.railfocus.util.appJson
+
+fun WeatherCacheEntity.toDomain(expired: Boolean): WeatherInfo = WeatherInfo(
+    locationKey = locationKey,
+    areaName = areaName,
+    cityName = cityName,
+    weatherCode = weatherCode,
+    temperatureC = temperatureC,
+    fetchedAt = weatherFetchedAt,
+    observedAt = observedAt,
+    stale = stale || expired,
+    source = source,
+    attributions = appJson.decodeFromString<List<String>>(attributionsJson),
+)
 
 fun StationEntity.toDomain(): Station {
     return Station(

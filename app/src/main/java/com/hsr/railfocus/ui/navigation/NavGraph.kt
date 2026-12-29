@@ -51,6 +51,7 @@ import com.hsr.railfocus.ui.focus.FocusSessionScreen
 import com.hsr.railfocus.ui.home.HomeScreen
 import com.hsr.railfocus.ui.home.components.HomePanelSlot
 import com.hsr.railfocus.ui.home.components.LocalPanelPreparation
+import com.hsr.railfocus.ui.components.weather.MapWeatherViewModel
 import com.hsr.railfocus.ui.legal.LegalDocument
 import com.hsr.railfocus.ui.legal.LegalDocumentScreen
 import com.hsr.railfocus.ui.onboarding.OnboardingScreen
@@ -348,8 +349,13 @@ private fun NavGraphBuilder.authAndLegalPages(
         enterTransition = { pagePushEnter() },
         popExitTransition = { pagePopExit() },
     ) { entry ->
+        val document = entry.toRoute<Screen.Legal>().document
+        val weather = if (document == LegalDocument.PRIVACY) {
+            hiltViewModel<MapWeatherViewModel>().activeWeather.collectAsStateWithLifecycle().value
+        } else null
         LegalDocumentScreen(
-            document = entry.toRoute<Screen.Legal>().document,
+            document = document,
+            weatherAttributions = weather?.attributions.orEmpty(),
             onBack = back,
         )
     }

@@ -13,6 +13,12 @@
     <string name="home_location_placeholder">南京南站</string>
     <string name="home_city_placeholder">南京</string>
 
+    <string name="weather_details">查看天气和数据来源</string>
+    <string name="weather_station_title">%1$s · 天气</string>
+    <string name="weather_observed_at">%1$s 观测</string>
+    <string name="weather_cached">缓存</string>
+    <string name="weather_source">数据来源</string>
+
     <!-- Journey Selection -->
     <string name="selection_search_placeholder">输入车站名或城市名</string>
     <string name="selection_cancel_search">取消搜索</string>

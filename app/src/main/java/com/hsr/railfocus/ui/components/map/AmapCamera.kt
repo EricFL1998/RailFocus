@@ -3,6 +3,7 @@ package com.hsr.railfocus.ui.components.map
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -15,6 +16,7 @@ import com.amap.api.maps.CoordinateConverter
 import com.amap.api.maps.model.CameraPosition
 import com.amap.api.maps.model.LatLng
 import com.hsr.railfocus.ui.components.MapViewport
+import com.hsr.railfocus.ui.components.ROUTE_TRANSITION_MS
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.util.GeoPoint
 import kotlin.math.log2
@@ -94,8 +96,21 @@ internal fun AmapCamera(
             }
         }
     }
-    LaunchedEffect(map, frame, viewport, delta) {
-        if (viewport == MapViewport.LeavingOverview) {
+    // Preserve the home and follow scales. Only a full route must fill the measured viewport.
+    val fit = route?.takeIf { it == frame && converted.size >= 2 && !following }
+    val fittedZoom = remember(map, fit, width, delta, minZoom, maxZoom) {
+        fit?.let {
+            val target = LatLng(it.center.lat, it.center.lng)
+            val projection = map.projection
+            it.fittedAmapZoom(width, delta, minZoom, maxZoom) { level ->
+                projection.getMapBounds(target, level.toFloat())?.let { area ->
+                    area.northeast.longitude - area.southwest.longitude
+                }
+            }
+        }
+    }
+    if (viewport == MapViewport.LeavingOverview) {
+        LaunchedEffect(map) {
             val origin = state.overviewOrigin
             state.overviewOrigin = null
             if (origin == null || reduceMotion) {
@@ -111,16 +126,23 @@ internal fun AmapCamera(
                     },
                 )
             }
-            return@LaunchedEffect
         }
-        if (frame == null) return@LaunchedEffect
+        return
+    }
+    if (frame == null) return
+    val camera = remember(frame, delta, fittedZoom) {
         val point = frame.center
-        val camera = CameraPosition.fromLatLngZoom(LatLng(point.lat, point.lng), (frame.zoom + delta).toFloat())
+        val zoom = fittedZoom ?: (frame.zoom + delta)
+        CameraPosition.fromLatLngZoom(LatLng(point.lat, point.lng), zoom.toFloat())
+    }
+    // Submit the target on commit, before the picker pagers are measured. Only a
+    // changed target starts a move, including when EnteringRoute settles into Route.
+    SideEffect {
         val overviewActive = viewport == MapViewport.Overview
         if (overviewActive) {
-            if (state.overviewOrigin != null) return@LaunchedEffect
+            if (state.overviewOrigin != null) return@SideEffect
             state.overviewOrigin = map.cameraPosition
-        } else if (camera == state.previous) return@LaunchedEffect
+        } else if (camera == state.previous) return@SideEffect
         val update = CameraUpdateFactory.newCameraPosition(camera)
         if (state.previous == null || reduceMotion) {
             map.moveCamera(update)
@@ -129,7 +151,8 @@ internal fun AmapCamera(
                 overviewActive -> 850L
                 cabin -> 640L
                 following -> 750L
-                viewport == MapViewport.LeavingRoute -> 520L
+                viewport == MapViewport.LeavingRoute || viewport == MapViewport.EnteringRoute ||
+                    (viewport == MapViewport.Route && follow == null) -> ROUTE_TRANSITION_MS.toLong()
                 else -> 460L
             }
             map.animateCamera(update, duration, null)

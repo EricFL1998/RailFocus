@@ -37,6 +37,7 @@ import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.RailIconButton
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.ui.timeselection.TimeSelectionUiState
@@ -356,7 +357,8 @@ fun JourneySelectionContent(
                                     Modifier.sharedBounds(
                                         rememberSharedContentState(key = "start-journey-button"),
                                         animatedVisibilityScope = animatedVisibilityScope,
-                                        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds()
+                                        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+                                        boundsTransform = { _, _ -> Motion.enter() },
                                     )
                                 }
                             } else {

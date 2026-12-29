@@ -260,8 +260,7 @@ class HomeViewModel @Inject constructor(
             val cached = runCatching {
                 weatherRepository.getCachedWeather(station.lat, station.lng)
             }.getOrNull()
-            val now = System.currentTimeMillis()
-            if (cached != null && now - cached.fetchedAt < WeatherRepository.WEATHER_TTL_MS) {
+            if (cached != null && !cached.stale) {
                 ensureActive()
                 weatherManager.setHomeWeather(cached)
                 _uiState.update { it.copy(weatherInfo = cached, isWeatherSettled = true) }

@@ -29,6 +29,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 internal class MapWeatherViewModel @Inject constructor(manager: WeatherManager) : ViewModel() {
+    val activeWeather = manager.activeWeather
     val condition = manager.activeCondition
     val coordinates = manager.activeCoordinates
 }

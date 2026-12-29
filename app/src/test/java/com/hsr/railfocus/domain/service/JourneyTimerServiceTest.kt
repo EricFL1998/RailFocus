@@ -131,6 +131,29 @@ class JourneyTimerServiceTest {
         }
     }
     @Test
+    fun journeyUsesNewObservationEvenWithoutCityMetadata() = runTest {
+        val source = mockk<WeatherRepository>()
+        val rain = WeatherInfo("", "", "", 7, 12.0, 1000L, source = "和风天气")
+        coEvery { source.getWeather(any(), any()) } returns rain
+        val manager = WeatherManager()
+        manager.setHomeWeather(rain.copy(weatherCode = 0))
+        val service = JourneyTimerService(
+            progressTracker = JourneyProgressTracker(),
+            arrivalDetector = StationArrivalDetector(),
+            cityTransitionTracker = CityTransitionTracker(source),
+            weatherManager = manager,
+        ).apply { timeProvider = { currentTime } }
+        try {
+            service.startWithProgress(createDummyPath(), durationSeconds = 600, scope = backgroundScope)
+            currentTime += 1000L
+            advanceTimeBy(1001)
+            assertEquals(rain, manager.activeWeather.value)
+        } finally {
+            service.stop()
+        }
+    }
+
+    @Test
     fun testCityTransition_emittedDuringJourneyProgress() = runTest {
         val tracker = mockk<CityTransitionTracker>(relaxed = true)
         val s1 = Station(id = "1", name = "郑州东", province = "河南", city = "郑州", lat = 34.75, lng = 113.77)

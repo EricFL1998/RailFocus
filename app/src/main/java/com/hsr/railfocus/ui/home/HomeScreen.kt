@@ -64,6 +64,7 @@ import com.hsr.railfocus.service.FocusTimerService
 import com.hsr.railfocus.ui.annual.AnnualSummaryEntry
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.MapViewport
+import com.hsr.railfocus.ui.components.ROUTE_TRANSITION_MS
 import com.hsr.railfocus.ui.components.RailMap
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
 import com.hsr.railfocus.ui.components.map.LocalMapChoice
@@ -210,12 +211,8 @@ fun HomeScreen(
         // 只有路线相关阶段才驱动转场进度；打开"我的/数据"面板时进度保持 0，
         // 避免相机把上次遗留的路线数据当作"进入路线"来框选。
         targetValue = if (isRoutePerspective) 1f else 0f,
-        // 进入路线选择时稍微加快（400ms），退出时保持原有的舒适节奏（600ms）
-        animationSpec = if (isRoutePerspective) {
-            tween(400, easing = FastOutSlowInEasing)
-        } else {
-            tween(600, easing = FastOutSlowInEasing)
-        },
+        // 进出选站时，路线和面板同步收尾，避免回到首页后线路还在淡出。
+        animationSpec = if (reduceMotion) snap() else tween(ROUTE_TRANSITION_MS, easing = FastOutSlowInEasing),
         label = "phase_transition"
     )
     // 首页和相机只关心转场方向及端点，逐帧的透明度由地图图层单独消费。
@@ -406,8 +403,9 @@ fun HomeScreen(
                     fadeIn(tween(300, delayMillis = 320))
                 } else EnterTransition.None,
                 exit = when {
-                    !overviewActive -> fadeOut(tween(HOME_LAYER_FADE_MS))
                     reduceMotion -> ExitTransition.None
+                    phase == HomePhase.JourneySelection -> fadeOut(tween(ROUTE_TRANSITION_MS))
+                    !overviewActive -> fadeOut(tween(HOME_LAYER_FADE_MS))
                     else -> fadeOut(tween(160))
                 },
                 modifier = homeLayer,
@@ -435,9 +433,37 @@ fun HomeScreen(
                 )
             }
 
+            // 空闲时量好时间尺和目的地列表，进入时把同一份内容移入转场，避免重新创建两个 Pager。
+            val selectionContent = remember(sharedTransitionScope, timeSelectionViewModel) {
+                movableContentOf { scope: AnimatedVisibilityScope? ->
+                    RouteSelectionState(
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = scope,
+                        timeSelectionViewModel = timeSelectionViewModel,
+                        timeSelectionUiState = timeSelectionUiState,
+                        searchQuery = searchQuery,
+                        searchResults = searchResults,
+                        onDismiss = { phase = HomePhase.None },
+                        onStartJourney = { destination: DestinationOption ->
+                            // 退出时共享按钮仍在淡出，不能从首页误开选座。
+                            if (phase == HomePhase.JourneySelection) {
+                                pendingDestination = destination
+                                showFocusTypePopup = true
+                            }
+                        },
+                        onBottomPanelHeightChanged = { height: Int ->
+                            bottomPanelHeightWithMargin = height
+                        },
+                    )
+                }
+            }
             phaseTransition.AnimatedContent(
                 transitionSpec = {
                     when {
+                        (initialState == HomePhase.None && targetState == HomePhase.JourneySelection) ||
+                            (initialState == HomePhase.JourneySelection && targetState == HomePhase.None) ->
+                            if (reduceMotion) EnterTransition.None togetherWith ExitTransition.None
+                            else fadeIn(tween(ROUTE_TRANSITION_MS)) togetherWith fadeOut(tween(ROUTE_TRANSITION_MS))
                         initialState == HomePhase.JourneySelection && targetState == HomePhase.CheckIn ->
                             fadeIn(tween(180)) togetherWith fadeOut(tween(190))
                         initialState == HomePhase.CheckIn && targetState == HomePhase.FocusSession ->
@@ -450,28 +476,8 @@ fun HomeScreen(
                 },
             ) { targetPhase ->
                 when (targetPhase) {
-                    HomePhase.JourneySelection -> {
-                        RouteSelectionState(
-                            sharedTransitionScope = sharedTransitionScope,
-                            animatedVisibilityScope = this@AnimatedContent,
-                            timeSelectionViewModel = timeSelectionViewModel,
-                            timeSelectionUiState = timeSelectionUiState,
-                            searchQuery = searchQuery,
-                            searchResults = searchResults,
-                            onDismiss = { phase = HomePhase.None },
-                            onStartJourney = { destination: DestinationOption ->
-                                // 退出时共享按钮仍在淡出，不能从首页误开选座。
-                                if (phase == HomePhase.JourneySelection) {
-                                    pendingDestination = destination
-                                    showFocusTypePopup = true
-                                }
-                            },
-                            onBottomPanelHeightChanged = { height: Int ->
-                                bottomPanelHeightWithMargin = height
-                            },
-                        )
-                    }
-                                        HomePhase.CheckIn -> {
+                    HomePhase.JourneySelection -> selectionContent(this@AnimatedContent)
+                    HomePhase.CheckIn -> {
                         pendingDestination?.let { destination ->
                             TicketCheckInScreen(
                                 destination = destination,
@@ -566,6 +572,17 @@ fun HomeScreen(
             // 首页就绪即在后台制票，点击「我的」时直接读取同一份历史，首页无需订阅整张列表。
             val preparePanels = {
                 isSplashReady && homeResumed && phase == HomePhase.None && !uiState.isLoading && !touchingMap.value
+            }
+            // 退出仍由 AnimatedContent 持有页面。完全回到首页且默认路线就绪后才准备下一次。
+            if (phase == HomePhase.None && phaseTransition.currentState == HomePhase.None &&
+                !phaseTransition.isRunning && timeSelectionUiState.selectedDestination != null
+            ) {
+                HomePanelSlot(
+                    open = false,
+                    prepareWhen = preparePanels,
+                    delayMillis = 1_500,
+                    trigger = panelActions.startJourney,
+                ) { selectionContent(null) }
             }
             if (isSplashReady || isPanelActive) {
                 val history = hiltViewModel<HistoryViewModel>()
@@ -813,6 +830,7 @@ private fun HomeState(
 }
 
 internal class HomePanelActions {
+    val startJourney = MutableInteractionSource()
     val myJourneys = MutableInteractionSource()
     val data = MutableInteractionSource()
 }
@@ -827,7 +845,7 @@ internal fun HomeMenuContent(
     panelActions: HomePanelActions = remember { HomePanelActions() },
 ) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val startInteractionSource = remember { MutableInteractionSource() }
+    val startInteractionSource = panelActions.startJourney
 
     val startPressed by startInteractionSource.collectIsPressedAsState()
     val myPressed by panelActions.myJourneys.collectIsPressedAsState()
@@ -879,7 +897,7 @@ internal fun HomeMenuContent(
                                     rememberSharedContentState(key = "start-journey-button"),
                                     animatedVisibilityScope = animatedVisibilityScope,
                                     resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-                                    boundsTransform = { _, _ -> spring(stiffness = 300f, dampingRatio = 0.8f) },
+                                    boundsTransform = { _, _ -> Motion.enter() },
                                 )
                             } else Modifier
                         )
@@ -969,7 +987,7 @@ private fun HomeSecondaryAction(
 @Composable
 private fun RouteSelectionState(
     sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
     timeSelectionViewModel: TimeSelectionViewModel,
     timeSelectionUiState: com.hsr.railfocus.ui.timeselection.TimeSelectionUiState,
     searchQuery: String,

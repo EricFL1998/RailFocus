@@ -34,6 +34,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.abs
 
 /** Opt-in only. Uses public station coordinates and never persists a user's SDK choice. */
 @RunWith(AndroidJUnit4::class)
@@ -58,6 +59,7 @@ class AmapRenderTest {
             destinations = listOf(destination), selectedDestination = destination,
         )
         var selecting by mutableStateOf(false)
+        var returning by mutableStateOf(false)
         var bottom by mutableIntStateOf(168)
         var dark by mutableStateOf(false)
         var focus by mutableStateOf(false)
@@ -66,16 +68,22 @@ class AmapRenderTest {
         var active: AMap? = null
         compose.setContent {
             RailFocusTheme(darkTheme = dark) {
-                CompositionLocalProvider(LocalMapChoice provides MapChoice.Amap, LocalReduceMotion provides true) {
+                CompositionLocalProvider(LocalMapChoice provides MapChoice.Amap, LocalReduceMotion provides (!selecting && !returning)) {
                     Box(Modifier.fillMaxSize()) {
                         RailMapSurface(
                             Modifier.fillMaxSize(), false, if (focus) .45f else 1f, bottom,
                             onMapSettled = { loaded = true }, onUnavailable = { unavailable = true },
                         ) { map, size ->
                             active = map
+                            val viewport = when {
+                                selecting -> MapViewport.EnteringRoute
+                                returning -> MapViewport.LeavingRoute
+                                focus -> MapViewport.Route
+                                else -> MapViewport.Home
+                            }
                             AmapCamera(
-                                map, size, if (focus || selecting) MapViewport.Route else MapViewport.Home,
-                                start, true, 4.0, 3.5, 12.0, if (focus || selecting) bounds else emptyList(),
+                                map, size, viewport, start, true, 4.0, 3.5, 12.0,
+                                if (focus || (selecting && bottom != 168)) bounds else emptyList(),
                                 MapInsets(32, 100, 32, bottom), null, {}, null, false,
                             )
                             AmapRoute(
@@ -130,6 +138,7 @@ class AmapRenderTest {
             throw AssertionError("No detailed $name basemap rendered")
         }
         capture("day")
+        val homeZoom = compose.runOnIdle { checkNotNull(active).cameraPosition.zoom }
         compose.runOnIdle {
             val map = checkNotNull(active)
             val converter = AmapCoordinates(context)
@@ -144,25 +153,61 @@ class AmapRenderTest {
         capture("night")
         compose.runOnIdle {
             assertEquals(AMap.MAP_TYPE_NIGHT, checkNotNull(active).mapType)
+            selecting = true
+        }
+        compose.waitUntil(5_000) { bottom != 168 }
+        // Wait for the native camera, which can finish after the Compose panel is laid out.
+        val metrics = context.resources.displayMetrics
+        val converter = AmapCoordinates(context)
+        val stations = bounds.map { converter.point(it) }
+        val centerY = (metrics.heightPixels + (100 - bottom) * metrics.density) / 2
+        compose.waitUntil(10_000) {
+            compose.runOnUiThread {
+                val projection = checkNotNull(active).projection
+                val top = projection.toScreenLocation(stations.first()).y
+                val base = projection.toScreenLocation(stations.last()).y
+                abs((top + base) / 2f - centerY) < 4 * metrics.density
+            }
+        }
+        capture("selection")
+        compose.runOnIdle {
+            assertTrue(loaded && !unavailable)
+            val projection = checkNotNull(active).projection
+            val points = stations.map { projection.toScreenLocation(it) }
+            // The route should fill one axis, including the extra 24 dp clearance on each side.
+            val availableWidth = metrics.widthPixels - (32 + 32 + 48) * metrics.density
+            val availableHeight = metrics.heightPixels - (100 + bottom + 48) * metrics.density
+            val filledWidth = (points.maxOf { it.x } - points.minOf { it.x }) / availableWidth
+            val filledHeight = (points.maxOf { it.y } - points.minOf { it.y }) / availableHeight
+            assertEquals(1f, maxOf(filledWidth, filledHeight), 0.03f)
+        }
+        // Exercise the animated way back as well, with the original home insets and zoom.
+        compose.runOnIdle {
+            returning = true
+            selecting = false
+            bottom = 168
+        }
+        compose.waitUntil(5_000) {
+            compose.runOnUiThread {
+                val map = checkNotNull(active)
+                val home = map.projection.toScreenLocation(stations.first())
+                abs(home.x - metrics.widthPixels / 2f) < 4 * metrics.density &&
+                    abs(home.y - (metrics.heightPixels / 2f - 34 * metrics.density)) < 4 * metrics.density &&
+                    abs(map.cameraPosition.zoom - homeZoom) < 0.03f
+            }
+        }
+        compose.runOnIdle {
+            returning = false
             focus = true
         }
         capture("route")
         compose.runOnIdle {
             val map = checkNotNull(active)
-            val converter = AmapCoordinates(context)
-            val metrics = context.resources.displayMetrics
-            bounds.forEach {
-                val point = map.projection.toScreenLocation(converter.point(it))
+            stations.forEach {
+                val point = map.projection.toScreenLocation(it)
                 assertTrue(point.x in 0..metrics.widthPixels)
                 assertTrue(point.y.toFloat() in 100 * metrics.density..metrics.heightPixels - 168 * metrics.density)
             }
         }
-        compose.runOnIdle {
-            focus = false
-            selecting = true
-        }
-        compose.waitUntil(5_000) { bottom != 168 }
-        capture("selection")
-        compose.runOnIdle { assertTrue(loaded && !unavailable) }
     }
 }

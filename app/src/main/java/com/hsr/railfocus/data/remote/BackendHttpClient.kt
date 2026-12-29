@@ -12,7 +12,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Rail Focus 自有云端服务（账号 / 趣味知识增量 / 同车同步）统一 HTTP 客户端。
+ * Rail Focus 自有云端服务（账号、天气、趣味知识增量、同车同步）统一 HTTP 客户端。
  * 复用原生 HttpURLConnection + kotlinx.serialization，零额外重型网络库体积开销。
  */
 @Singleton
@@ -25,6 +25,7 @@ class BackendHttpClient @Inject constructor() {
         val statusCode: Int,
         val body: String,
         val etag: String? = null,
+        val retryAfterSeconds: Long? = null,
     )
 
     @Serializable
@@ -70,13 +71,14 @@ class BackendHttpClient @Inject constructor() {
             }
             val status = conn.responseCode
             val etag = conn.getHeaderField("ETag")
+            val retryAfter = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
             val stream = if (status in 200..299) conn.inputStream else conn.errorStream
             val body = if (status == HttpURLConnection.HTTP_NOT_MODIFIED || stream == null) {
                 ""
             } else {
                 stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             }
-            HttpResponse(statusCode = status, body = body, etag = etag)
+            HttpResponse(statusCode = status, body = body, etag = etag, retryAfterSeconds = retryAfter)
         } finally {
             conn.disconnect()
         }

@@ -7,16 +7,14 @@ import androidx.room.PrimaryKey
 /**
  * 天气与归属地缓存（按地理网格存储）。
  *
- * 主键为 [GeoGrid] 网格键（0.1° ≈ 11km），同一网格内的多个车站共享一份数据：
- * - 归属地（locationKey/区县/市）：行政区划极少变化，缓存 7 天；
- * - 天气（weatherCode/温度）：缓存 30 分钟。
+ * 同一网格共用实况及来源。服务端回退的过期数据不参与 30 分钟新鲜缓存。
  */
 @Entity(tableName = "weather_cache")
 data class WeatherCacheEntity(
     /** 网格键，格式 "34.7,113.6" */
     @PrimaryKey
     val gridKey: String,
-    /** 区县级气象站代码，如 weathercn:101180109；geo 未成功时为空串 */
+    /** 服务端归属地 ID，查询失败时为空串 */
     val locationKey: String,
     /** 区/县名，如“中原” */
     val areaName: String,
@@ -33,4 +31,12 @@ data class WeatherCacheEntity(
     val geoFetchedAt: Long,
     /** 天气获取成功时间（毫秒） */
     val weatherFetchedAt: Long,
+    @ColumnInfo(defaultValue = "0")
+    val observedAt: Long,
+    @ColumnInfo(defaultValue = "1")
+    val stale: Boolean,
+    @ColumnInfo(defaultValue = "''")
+    val source: String,
+    @ColumnInfo(defaultValue = "'[]'")
+    val attributionsJson: String,
 )

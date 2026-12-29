@@ -152,21 +152,33 @@ internal fun AmapRoute(
             }
         }
     }
+    // 轨迹异步转换完成时只补画线路，不重新绘制站名、车站和终点图标。
+    val lines = remember(map, density) { RouteLayers(map, density) }
+    DisposableEffect(lines, tracks, colors, cabinInk) {
+        tracks.forEach { (points, tier) ->
+            if (tier == null) {
+                lines.stroke(points, primary, 12f, MapLayer.RouteGlow, 0.12f)
+                lines.stroke(points, paper, 7.2f, MapLayer.RouteCasing, 0.92f)
+                lines.stroke(points, primary, 4.2f, MapLayer.RouteLine)
+            } else {
+                lines.stroke(points, tier.glowHex(dark).toColorInt(), tier.glowWidth, MapLayer.OverlayGlow, 0.18f)
+                lines.stroke(points, tier.lineHex(dark).toColorInt(), tier.lineWidth, MapLayer.OverlayLine)
+                lines.stroke(points, tier.coreHex.toColorInt(), tier.coreWidth, MapLayer.OverlayCore, tier.coreOpacity)
+            }
+        }
+        opacity?.let { lines.opacity(it.value) }
+        onDispose { lines.clear() }
+    }
     val hasTrain = train != null
     val layers = remember(map, colors, density) { RouteLayers(map, density) }
-    key(layers, tracks, route, stations, hasTrain, maxLabels, showStationMarkers, cabinInk) {
+    LaunchedEffect(lines, layers, opacity) {
+        if (opacity != null) snapshotFlow { opacity.value }.collect {
+            lines.opacity(it)
+            layers.opacity(it)
+        }
+    }
+    key(layers, route, stations, hasTrain, maxLabels, showStationMarkers, cabinInk) {
         DisposableEffect(Unit) {
-            tracks.forEach { (points, tier) ->
-                if (tier == null) {
-                    layers.stroke(points, primary, 12f, MapLayer.RouteGlow, 0.12f)
-                    layers.stroke(points, paper, 7.2f, MapLayer.RouteCasing, 0.92f)
-                    layers.stroke(points, primary, 4.2f, MapLayer.RouteLine)
-                } else {
-                    layers.stroke(points, tier.glowHex(dark).toColorInt(), tier.glowWidth, MapLayer.OverlayGlow, 0.18f)
-                    layers.stroke(points, tier.lineHex(dark).toColorInt(), tier.lineWidth, MapLayer.OverlayLine)
-                    layers.stroke(points, tier.coreHex.toColorInt(), tier.coreWidth, MapLayer.OverlayCore, tier.coreOpacity)
-                }
-            }
             fun Station.coordinate() = converter.point(lat, lng)
             if (showStationMarkers && (stations.isNotEmpty() || route.size > 2)) {
                 val dot = stationDot(density, primary, paper, false)
@@ -207,9 +219,6 @@ internal fun AmapRoute(
             }
             opacity?.let { layers.opacity(it.value) }
             onDispose { layers.clear() }
-        }
-        LaunchedEffect(opacity) {
-            if (opacity != null) snapshotFlow { opacity.value }.collect(layers::opacity)
         }
         LaunchedEffect(train) {
             if (train != null) layers.train?.apply {

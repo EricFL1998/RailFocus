@@ -799,6 +799,7 @@ class JourneyTimerService @Inject constructor(
 
                 weatherManager?.updateCoordinates(curLat, curLng)
                 weatherCheckJob = scope.launch {
+                    val previousWeather = cityTransitionTracker.currentWeather
                     val aheadWeather = cityTransitionTracker.checkApproachingBoundary(
                         currentLat = curLat,
                         currentLon = curLng,
@@ -813,6 +814,10 @@ class JourneyTimerService @Inject constructor(
                     if (transition != null) {
                         _cityTransition.emit(transition)
                         weatherManager?.setJourneyWeather(transition.weather)
+                    } else if (aheadWeather == null) {
+                        // 实况和归属地独立可用。同城或缺少地名时也要更新天气，不产生跨城提醒。
+                        val current = cityTransitionTracker.currentWeather
+                        if (current != null && current != previousWeather) weatherManager?.setJourneyWeather(current)
                     }
                 }
             }

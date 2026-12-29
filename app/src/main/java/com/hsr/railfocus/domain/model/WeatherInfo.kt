@@ -10,8 +10,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 /**
  * 天气现象（当前实况）。
  *
- * 枚举值按中国气象局天气现象代码（0~58）归组，
- * 分组方式与小米天气客户端（MIUI / HyperOS 系统天气）一致。
+ * 服务端将和风天气实况转换为本应用的中国气象局天气现象代码，沿用既有动效分组。
  * 展示时一般使用 [label]；判断是否下雨/下雪等降水场景用 [isPrecipitation]。
  */
 enum class WeatherCondition(val label: String, val isPrecipitation: Boolean) {
@@ -41,7 +40,7 @@ enum class WeatherCondition(val label: String, val isPrecipitation: Boolean) {
     companion object {
         /**
          * 由中国气象局天气现象代码映射为天气现象。
-         * 代码分组参考小米天气：0 晴、1 多云、2 阴、3~12 雨、13~17 雪、18 雾、20/30/31 沙尘、53~58 霾等。
+         * 代码分组：0 晴、1 多云、2 阴、3~12 雨、13~17 雪、18 雾、20/30/31 沙尘、53~58 霾等。
          */
         fun fromCnCode(code: Int): WeatherCondition = when (code) {
             0 -> CLEAR
@@ -122,9 +121,9 @@ enum class WeatherCondition(val label: String, val isPrecipitation: Boolean) {
 /**
  * 某个地点（行政区/网格）的当前天气。
  *
- * @param locationKey 小米天气站点代码，如 weathercn:101180109（区县级气象站）
+ * @param locationKey 服务端返回的归属地 ID
  * @param areaName 区县级名称，如“荥阳”
- * @param cityName 所属地级市名称，如“郑州”（由 geo 接口 affiliation 第一段解析）
+ * @param cityName 所属地级市名称，如“郑州”
  * @param weatherCode 中国气象局天气现象原始代码（0~58）
  * @param temperatureC 当前气温（摄氏度）
  * @param fetchedAt 天气数据获取时间戳（毫秒）
@@ -136,6 +135,10 @@ data class WeatherInfo(
     val weatherCode: Int,
     val temperatureC: Double,
     val fetchedAt: Long,
+    val observedAt: Long = fetchedAt,
+    val stale: Boolean = false,
+    val source: String = "",
+    val attributions: List<String> = emptyList(),
 ) {
     val condition: WeatherCondition
         get() = WeatherCondition.fromCnCode(weatherCode)

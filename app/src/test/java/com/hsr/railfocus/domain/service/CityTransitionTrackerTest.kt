@@ -14,7 +14,7 @@ import org.junit.Test
 /**
  * "列车开到哪里算进入另一个城市"的判定测试：
  * 跨越 0.1° 地理网格后第一次成功解析归属地时判定，
- * 以地级市名（geo affiliation 第一段）变化为准。
+ * 以实况返回的地级市名变化为准。
  */
 class CityTransitionTrackerTest {
 

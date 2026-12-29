@@ -16,7 +16,7 @@ class WeatherConditionTest {
 
     @Test
     fun rainCodes_mapping() {
-        // 参考小米天气分组：3/7/19/21 小雨，8/22 中雨，9/23 大雨，10~12/24/25 暴雨
+        // 现有动效分组：3/7/19/21 小雨，8/22 中雨，9/23 大雨，10~12/24/25 暴雨
         assertEquals(WeatherCondition.LIGHT_RAIN, WeatherCondition.fromCnCode(3))
         assertEquals(WeatherCondition.LIGHT_RAIN, WeatherCondition.fromCnCode(7))
         assertEquals(WeatherCondition.LIGHT_RAIN, WeatherCondition.fromCnCode(21))

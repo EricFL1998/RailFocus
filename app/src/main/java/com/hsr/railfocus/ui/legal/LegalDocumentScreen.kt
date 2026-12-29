@@ -56,6 +56,8 @@ import kotlinx.serialization.Serializable
 import com.hsr.railfocus.ui.components.RailIconButton
 import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.components.map.AMAP_PRIVACY_URL
+import com.hsr.railfocus.ui.components.weather.QWEATHER_SOURCE_URL
+import com.hsr.railfocus.ui.components.weather.WeatherAttribution
 import com.hsr.railfocus.ui.theme.pressScale
 
 @Keep
@@ -63,6 +65,8 @@ import com.hsr.railfocus.ui.theme.pressScale
 enum class LegalDocument { TERMS, PRIVACY }
 
 private data class Section(@param:StringRes val heading: Int, @param:StringRes val body: Int)
+
+private data class Paragraph(val heading: String, val body: String, val sources: List<String> = emptyList())
 
 private val terms = listOf(
     Section(R.string.terms_service_title, R.string.terms_service),
@@ -99,18 +103,25 @@ internal fun LegalLinks(
     }
 }
 
-/** 正文随包提供。只有用户主动打开联系入口时才交给外部应用。 */
+/** 正文随包提供。隐私页也可在尚未获取天气时查看默认来源。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LegalDocumentScreen(document: LegalDocument, onBack: () -> Unit) {
+fun LegalDocumentScreen(
+    document: LegalDocument,
+    weatherAttributions: List<String> = emptyList(),
+    onBack: () -> Unit,
+) {
     val isPrivacy = document == LegalDocument.PRIVACY
     val title = stringResource(if (isPrivacy) R.string.settings_privacy else R.string.legal_terms)
     val intro = stringResource(if (isPrivacy) R.string.privacy_intro else R.string.terms_intro)
     val date = stringResource(R.string.legal_date)
     val email = stringResource(R.string.legal_contact_email)
     val sections = (if (isPrivacy) privacy else terms).map { section ->
-        stringResource(section.heading) to stringResource(section.body)
-    } + (stringResource(R.string.legal_contact_title) to stringResource(R.string.legal_contact, email))
+        val sources = if (section.body == R.string.privacy_location) {
+            (listOf(QWEATHER_SOURCE_URL) + weatherAttributions.filter { it.isNotBlank() }).distinct()
+        } else emptyList()
+        Paragraph(stringResource(section.heading), stringResource(section.body), sources)
+    } + Paragraph(stringResource(R.string.legal_contact_title), stringResource(R.string.legal_contact, email))
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -135,10 +146,11 @@ fun LegalDocumentScreen(document: LegalDocument, onBack: () -> Unit) {
                             appendLine("Rail Focus $title")
                             appendLine(date)
                             appendLine(intro)
-                            for ((heading, body) in sections) {
+                            for ((heading, body, sources) in sections) {
                                 appendLine()
                                 appendLine(heading)
                                 appendLine(body)
+                                for (source in sources) appendLine(source)
                             }
                         }
                         scope.launch {
@@ -172,7 +184,7 @@ fun LegalDocumentScreen(document: LegalDocument, onBack: () -> Unit) {
                                 Text(intro, style = MaterialTheme.typography.bodyLarge, lineHeight = 26.sp)
                             }
                         }
-                        for ((heading, body) in sections) LegalParagraph(heading, body)
+                        for (section in sections) LegalParagraph(section)
                     }
                 }
                 RailTextButton(onClick = {
@@ -190,7 +202,8 @@ fun LegalDocumentScreen(document: LegalDocument, onBack: () -> Unit) {
 }
 
 @Composable
-private fun LegalParagraph(heading: String, body: String) {
+private fun LegalParagraph(section: Paragraph) {
+    val (heading, body, sources) = section
     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = heading,
@@ -211,5 +224,8 @@ private fun LegalParagraph(heading: String, body: String) {
             }
         }
         Text(text, style = MaterialTheme.typography.bodyLarge, lineHeight = 26.sp)
+        for (source in sources) {
+            WeatherAttribution(source, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp))
+        }
     }
 }

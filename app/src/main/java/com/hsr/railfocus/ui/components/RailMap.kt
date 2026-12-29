@@ -10,9 +10,12 @@ import com.hsr.railfocus.ui.components.map.AmapCamera
 import com.hsr.railfocus.ui.components.map.AmapRoute
 import com.hsr.railfocus.ui.components.map.MapInsets
 import com.hsr.railfocus.ui.components.map.RailMapSurface
+import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.util.GeoPoint
 import com.hsr.railfocus.util.PolylineCodec
 import com.hsr.railfocus.util.TrackPolyline
+
+internal const val ROUTE_TRANSITION_MS = Motion.Base
 
 internal enum class MapViewport { Home, Overview, LeavingOverview, EnteringRoute, Route, LeavingRoute }
 
