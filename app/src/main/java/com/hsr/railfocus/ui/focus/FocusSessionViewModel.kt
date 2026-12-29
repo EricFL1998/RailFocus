@@ -28,6 +28,7 @@ import com.hsr.railfocus.domain.model.PassengerSyncState
 import com.hsr.railfocus.util.JournalImageManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -212,6 +213,7 @@ class FocusSessionViewModel @Inject constructor(
         }
         observeTimer()
         observeStationFacts()
+        observeStationMemories()
     }
 
     /**
@@ -268,7 +270,7 @@ class FocusSessionViewModel @Inject constructor(
                 isCompleted = false,
                 companions = null,
                 stationFact = null,
-                memoryRecall = null,
+                stationMemories = null,
                 journal = null,
                 isStopped = false,
                 focusType = focusType,
@@ -366,7 +368,7 @@ class FocusSessionViewModel @Inject constructor(
                 isCompleted = false,
                 companions = null,
                 stationFact = null,
-                memoryRecall = null,
+                stationMemories = null,
                 journal = null,
                 isStopped = false,
                 isPaused = false,
@@ -585,7 +587,6 @@ class FocusSessionViewModel @Inject constructor(
                 journal = existingJournal,
             )
         }
-        checkMemoryRecall(endStation.id, latest?.id)
     }
 
     private suspend fun resolveFocusTypeByName(displayName: String?): FocusType? {
@@ -596,12 +597,27 @@ class FocusSessionViewModel @Inject constructor(
             ?: FocusType.DEFAULT_LIST.find { it.displayName == displayName }
     }
 
-    private fun checkMemoryRecall(stationId: String, currentJourneyId: String?) {
+    /** 常规到站、漫游下车和恢复完成页都等旅程 ID 确定后再读取本站手账。 */
+    private fun observeStationMemories() {
         viewModelScope.launch {
-            try {
-                val recall = getMemoryRecallUseCase(stationId, currentJourneyId)
-                _uiState.update { it.copy(memoryRecall = recall) }
-            } catch (_: Exception) {}
+            uiState.map { state ->
+                if (state.isCompleted && state.journeyId != null) state.journeyId to state.endStation.id else null
+            }.distinctUntilChanged().collectLatest { arrival ->
+                val (journeyId, stationId) = arrival ?: return@collectLatest
+                val memories = try {
+                    withContext(Dispatchers.Default) { getMemoryRecallUseCase(stationId, journeyId) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // 读取旧页失败不影响本趟书写。
+                    return@collectLatest
+                }
+                _uiState.update {
+                    if (it.isCompleted && it.journeyId == journeyId && it.endStation.id == stationId) {
+                        it.copy(stationMemories = memories)
+                    } else it
+                }
+            }
         }
     }
 
@@ -654,7 +670,6 @@ class FocusSessionViewModel @Inject constructor(
                                 } else it
                             }
                         }
-                        checkMemoryRecall(_uiState.value.endStation.id, _uiState.value.journeyId)
                         finishJourney(com.hsr.railfocus.domain.model.JourneyStatus.COMPLETED)
                         saveLastLocation()
                         if (FocusTimerService.isUserViewingApp(context)) {
@@ -875,7 +890,6 @@ class FocusSessionViewModel @Inject constructor(
             }
         }
 
-        checkMemoryRecall(result.endStation.id, _uiState.value.journeyId)
         dismissCompletionNotification()
     }
 

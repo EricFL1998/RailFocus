@@ -3,6 +3,7 @@ package com.hsr.railfocus.ui.focus
 import com.hsr.railfocus.domain.model.JourneyCompanions
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
+import com.hsr.railfocus.domain.model.StationMemories
 import com.hsr.railfocus.util.GeoPoint
 
 /**
@@ -60,8 +61,7 @@ data class FocusSessionUiState(
     /** 当前旅程关联的手账（若已写手账） */
     val journal: com.hsr.railfocus.domain.model.JourneyJournal? = null,
     val isSavingJournal: Boolean = false,
-    /** 【那年今日 · 车站旧忆】时光唤醒 */
-    val memoryRecall: com.hsr.railfocus.domain.model.MemoryRecall? = null,
+    val stationMemories: StationMemories? = null,
 ) {
     internal val coach: HsrCoachClass
         get() = HsrCoachClass.entries.firstOrNull { carriageNumber?.toIntOrNull() in it.carriagePool }

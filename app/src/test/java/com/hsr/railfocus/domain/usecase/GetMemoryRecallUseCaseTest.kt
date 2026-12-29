@@ -6,6 +6,7 @@ import com.hsr.railfocus.data.repository.JournalRepository
 import com.hsr.railfocus.domain.model.JourneyJournal
 import com.hsr.railfocus.domain.model.RecallType
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -57,7 +58,7 @@ class GetMemoryRecallUseCaseTest {
 
         coEvery { journalRepository.getByStationId("南京南") } returns listOf(pastJournal)
 
-        val result = useCase(stationId = "南京南", currentJourneyId = "current_journey", nowMillis = nowMillis)
+        val result = useCase(stationId = "南京南", currentJourneyId = "current_journey", nowMillis = nowMillis).recall
 
         assertNotNull(result)
         assertEquals(RecallType.SAME_DAY_YEARS_AGO, result?.type)
@@ -87,7 +88,7 @@ class GetMemoryRecallUseCaseTest {
 
         coEvery { journalRepository.getByStationId("北京南") } returns listOf(pastJournal)
 
-        val result = useCase(stationId = "北京南", currentJourneyId = "current_journey", nowMillis = nowMillis)
+        val result = useCase(stationId = "北京南", currentJourneyId = "current_journey", nowMillis = nowMillis).recall
 
         assertNotNull(result)
         assertEquals(RecallType.UPCOMING_DAYS, result?.type)
@@ -119,7 +120,7 @@ class GetMemoryRecallUseCaseTest {
 
         coEvery { journalRepository.getByStationId("上海虹桥") } returns listOf(pastJournal)
 
-        val result = useCase(stationId = "上海虹桥", currentJourneyId = "current_journey", nowMillis = nowMillis)
+        val result = useCase(stationId = "上海虹桥", currentJourneyId = "current_journey", nowMillis = nowMillis).recall
 
         assertNotNull(result)
         assertEquals(RecallType.REVISIT, result?.type)
@@ -145,7 +146,38 @@ class GetMemoryRecallUseCaseTest {
 
         val result = useCase(stationId = "杭州东", currentJourneyId = "current_journey", nowMillis = nowMillis)
 
-        assertNull(result)
+        assertNull(result.recall)
+        assertTrue(result.previousJournals.isEmpty())
+    }
+
+    @Test
+    fun earlierVisitsTodayAreReadableEvenWithoutARecallCard() = runTest {
+        val now = System.currentTimeMillis()
+        val current = JourneyJournal("now", "trip", "杭州东", "杭州东", "本趟", createdAt = now, updatedAt = now)
+        val recent = current.copy(id = "recent", journeyId = "am", content = "等车", createdAt = now - 60_000)
+        val first = current.copy(id = "first", journeyId = "early", content = "日出", createdAt = now - 3_600_000)
+        coEvery { journalRepository.getByStationId("杭州东") } returns listOf(current, recent, first)
+
+        val result = useCase("杭州东", "trip", now)
+        assertNull(result.recall)
+        assertEquals(listOf(recent, first), result.previousJournals)
+        coVerify(exactly = 1) { journalRepository.getByStationId("杭州东") }
+    }
+
+    @Test
+    fun anniversaryCardDoesNotMoveAnOlderPageAheadOfTheLastVisit() = runTest {
+        val calendar = Calendar.getInstance().apply { set(2026, Calendar.JUNE, 2, 9, 0) }
+        val now = calendar.timeInMillis
+        calendar.add(Calendar.YEAR, -1)
+        val first = JourneyJournal(
+            "first", "last_year", "杭州东", "杭州东", "去年的今天",
+            createdAt = calendar.timeInMillis, updatedAt = calendar.timeInMillis,
+        )
+        val recent = first.copy(id = "recent", journeyId = "morning", createdAt = now - 60_000)
+        coEvery { journalRepository.getByStationId("杭州东") } returns listOf(recent, first)
+        val result = useCase("杭州东", "trip", now)
+        assertEquals(first, result.recall?.journal)
+        assertEquals(listOf(recent, first), result.previousJournals)
     }
 }
 

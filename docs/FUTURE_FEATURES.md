@@ -1,6 +1,6 @@
 # Rail Focus 未来功能规划
 
-**所有项目均为未来规划，暂不指定版本、上线时间或开发顺序。** 目前共有 18 项功能方向和 4 项体验调整与修复。其余想法与明确不做的方案单独列出。
+**所有项目均为未来规划，暂不指定版本、上线时间或开发顺序。** 目前共有 17 项功能方向和 4 项体验调整与修复。其余想法与明确不做的方案单独列出。
 
 用户决定什么时候出发、愿意专注多久。Rail Focus 根据这段时间推荐旅程，替用户留下车票，把是否写手账的选择留给本人。设计新功能时，优先减少发车前的操作和途中看手机的次数，避免用打卡、任务或收集进度催促用户回来。
 
@@ -9,7 +9,7 @@
 | [出发与到站](#出发与到站) | 快捷发车小组件、预约下车、盲盒旅行、邀请专注 |
 | [时间与足迹](#时间与足迹) | 旅程回放、专注时间轴、按专注场景查看铁路地图 |
 | [离线地图](#离线地图) | 海外地图轻量化与按需下载 |
-| [车票与回忆](#车票与回忆) | 车票和手账记录天气、同站手账翻页、封存手账、车站的时间记忆、车票自然老化 |
+| [车票与回忆](#车票与回忆) | 车票和手账记录天气、封存手账、车站的时间记忆、车票自然老化 |
 | [车厢与声音](#车厢与声音) | 无屏专注、分场景声音设置、铁路环境音、铁路沿途动态风景、旅程中的特殊时刻 |
 
 每项「验证」都是供后续开发使用的验收示例。另见[体验调整与修复](#体验调整与修复)、[其他讨论过的方向](#其他讨论过的方向)和[已有取舍](#已有取舍)。
@@ -109,16 +109,6 @@
 > 小雨 · 7°C
 
 **验证**　雨夜抵达，晴天重看，旧票上仍然是那一晚的小雨。离线或没有可靠天气记录时留空，不用今天的天气补写旧票。备份恢复后保留原始记录。
-
-### 同站手账翻页
-
-再次抵达同一车站后，打开手账本，**默认停在本趟的新一页**。想回忆时再向前翻，先看到上一次来这里时写的内容，继续翻可以读到更早的记录。
-
-- 以车站 ID 区分地点。同城不同站的手账各自保留，往前翻只看本站旧页。
-- 旧页支持阅读文字、查看照片和播放语音。翻回本趟页面时保留正在写的内容，已保存的本趟手账不重复建页。
-- 回顾入口留在到站后的手账本里。历史票夹、车票背面和全局搜索均不提供绕过到站条件的入口。
-
-**验证**　以前在杭州东写过两次，在杭州站写过一次。再次抵达杭州东时打开新页，往前翻只出现杭州东的两篇，最近的一篇在前。
 
 ### 封存手账 · 写给下次到站的自己
 
@@ -229,7 +219,7 @@
 - [桌面快捷发车](../app/src/main/java/com/hsr/railfocus/ui/widget/QuickDepartWidget.kt) · [目的地推荐](../app/src/main/java/com/hsr/railfocus/domain/service/DestinationCalculator.kt) · [铁路路网](../app/src/main/java/com/hsr/railfocus/data/graph/RailGraph.kt)
 - [旅程计时与停站](../app/src/main/java/com/hsr/railfocus/domain/service/JourneyTimerService.kt) · [Wear OS 联动](WEAR_OS.md)
 - [总旅程地图与统计](../app/src/main/java/com/hsr/railfocus/ui/journeys/AllJourneysViewModel.kt) · [月度热力图](../app/src/main/java/com/hsr/railfocus/ui/home/components/MonthlyHeatmapData.kt) · [旅程记录](../app/src/main/java/com/hsr/railfocus/domain/model/JourneyRecord.kt)
-- [同站手账查询](../app/src/main/java/com/hsr/railfocus/data/local/dataaccess/JournalDataAccess.kt) · [旧地重游](../app/src/main/java/com/hsr/railfocus/domain/usecase/GetMemoryRecallUseCase.kt)
+- [同站手账查询](../app/src/main/java/com/hsr/railfocus/data/local/dataaccess/JournalDataAccess.kt) · [旧地重游](../app/src/main/java/com/hsr/railfocus/domain/usecase/GetMemoryRecallUseCase.kt) · [到站后左滑翻阅本站手账](../app/src/main/java/com/hsr/railfocus/ui/journal/JournalPages.kt)
 - [天气信息](../app/src/main/java/com/hsr/railfocus/domain/model/WeatherInfo.kt) · [车票展示](../app/src/main/java/com/hsr/railfocus/ui/history/components/TrainTicketCard.kt) · [环境音与播报](../app/src/main/java/com/hsr/railfocus/service/FocusTimerService.kt)
 - [当前同车机制](ASYNC_PASSENGER_SYNC_DESIGN.md#当前车厢实现) · [车厢窗景](../app/src/main/java/com/hsr/railfocus/ui/focus/CarriageWindows.kt)
 - [生成铁路数据库](../scripts/rebuild_db.py) · [区间检查](../scripts/check_edges.py) · [专注场景设置](../app/src/main/java/com/hsr/railfocus/ui/settings/FocusTypeSettingsScreen.kt) · [隐私政策入口](../app/src/main/java/com/hsr/railfocus/ui/settings/SettingsScreen.kt)

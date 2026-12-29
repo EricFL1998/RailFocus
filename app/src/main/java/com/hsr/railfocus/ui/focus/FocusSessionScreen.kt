@@ -484,7 +484,7 @@ internal fun FocusSessionScreen(
                 delayMinutes = uiState.delayMinutes,
                 journal = uiState.journal,
                 hasJournalEntries = hasJournalEntries,
-                memoryRecall = uiState.memoryRecall,
+                stationMemories = uiState.stationMemories,
                 seatNumber = uiState.seatNumber,
                 carriageNumber = uiState.carriageNumber,
                 isSavingJournal = uiState.isSavingJournal,

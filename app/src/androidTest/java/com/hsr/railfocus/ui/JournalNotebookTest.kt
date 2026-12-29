@@ -1,6 +1,7 @@
 package com.hsr.railfocus.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,8 +13,12 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
+import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.JourneyJournal
 import com.hsr.railfocus.domain.model.StationFact
+import com.hsr.railfocus.domain.model.StationMemories
 import com.hsr.railfocus.ui.components.CompletionOverlay
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
@@ -37,6 +42,7 @@ class JournalNotebookTest {
         reduceMotion: Boolean = false,
         failFirstSave: Boolean = false,
         hasJournalEntries: Boolean = false,
+        previous: State<List<JourneyJournal>> = mutableStateOf(emptyList()),
     ) {
         compose.setContent {
             RailFocusTheme(darkTheme = true) {
@@ -53,6 +59,7 @@ class JournalNotebookTest {
                         completed = completed,
                         journal = journal,
                         hasJournalEntries = hasJournalEntries,
+                        stationMemories = StationMemories(previous.value, recall = null),
                         seatNumber = "13A",
                         carriageNumber = "11",
                         onSaveJournal = { text, images, audio, duration ->
@@ -84,6 +91,84 @@ class JournalNotebookTest {
         }
     }
 
+    private fun oldPage(id: String, text: String, writtenAt: Long) = JourneyJournal(
+        id, "trip-$id", "station", "乐清东", text, createdAt = writtenAt, updatedAt = writtenAt,
+    )
+
+    @Test
+    fun swipeThroughPreviousVisitsAndReturnToTheUnsavedDraft() {
+        val entries = listOf(
+            oldPage("b", "海边的晚霞", 1797955200000L),
+            oldPage("a", "第一次来", 1797019200000L),
+        )
+        show(previous = mutableStateOf(entries))
+        compose.onNodeWithContentDescription("记录旅行手账").performClick()
+        compose.onNodeWithText("左滑看旧页").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextInput("今天看到了海")
+        val book = compose.onNodeWithTag("journal-pages")
+        book.performTouchInput { swipeLeft() }
+        compose.onNodeWithText("海边的晚霞").assertIsDisplayed()
+        compose.onNodeWithText("旧页 1 / 2").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText("录音").assertDoesNotExist()
+        book.performTouchInput { swipeLeft() }
+        compose.onNodeWithText("第一次来").assertIsDisplayed()
+        compose.onNodeWithContentDescription("更早一页").assertIsNotEnabled()
+        book.performTouchInput { swipeRight() }
+        compose.onNodeWithText("海边的晚霞").assertIsDisplayed()
+        book.performTouchInput { swipeRight() }
+        compose.onNode(hasSetTextAction()).assertTextContains("今天看到了海")
+        assertNull(written)
+        tapOutside()
+        compose.onNodeWithContentDescription("已封存旅行手账").performClick()
+        compose.onNode(hasSetTextAction()).assertTextContains("今天看到了海")
+        compose.onNodeWithText("左滑看旧页").performClick()
+        compose.onNodeWithText("旧页 1 / 2").assertIsDisplayed()
+        compose.onNodeWithContentDescription("更早一页").performClick()
+        compose.onNodeWithText("第一次来").assertIsDisplayed()
+        compose.onNodeWithText("回到本趟").performClick()
+        compose.onNode(hasSetTextAction()).assertTextContains("今天看到了海")
+        assertEquals("今天看到了海", written?.content)
+    }
+
+    @Test
+    fun oldAttachmentsCanBeViewedButNeverReplaceTheCurrentOnes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val old = oldPage("old", "海风", 1797955200000L).copy(
+            imagePaths = listOf("android.resource://${context.packageName}/${R.drawable.journal_paper}"),
+            audioPath = "android.resource://${context.packageName}/${R.raw.hsr_whitenoise}", audioDurationSec = 12,
+        )
+        val current = oldPage("now", "夕阳", 20).copy(
+            imagePaths = listOf("/today.jpg"), audioPath = "/today.m4a", audioDurationSec = 7,
+        )
+        show(initial = current, reduceMotion = true, previous = mutableStateOf(listOf(old)))
+        compose.onNodeWithContentDescription("已封存旅行手账").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("夕阳西下")
+        compose.onNodeWithText("左滑看旧页").performClick()
+        compose.onNodeWithContentDescription("移除第 1 张照片").assertDoesNotExist()
+        compose.onNodeWithContentDescription("移除录音").assertDoesNotExist()
+        compose.onNodeWithContentDescription("播放").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("00:12").assertIsDisplayed()
+        compose.onNodeWithContentDescription("手账相片").performScrollTo().performClick()
+        compose.onNode(isDialog()).assertIsDisplayed()
+        compose.onNodeWithContentDescription("关闭").performClick()
+        compose.onNodeWithText("海风").assertIsDisplayed()
+        compose.onNodeWithContentDescription("播放").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithContentDescription("暂停").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("回到本趟").performClick()
+        compose.onNode(hasSetTextAction()).assertTextContains("夕阳西下")
+        compose.onNodeWithText("左滑看旧页").performClick()
+        compose.onNodeWithContentDescription("播放").assertIsDisplayed()
+        tapOutside()
+        compose.onNodeWithTag("journal-pages").assertDoesNotExist()
+        assertEquals("夕阳西下", written?.content)
+        assertEquals(current.imagePaths, written?.imagePaths)
+        assertEquals(current.audioPath, written?.audioPath)
+        assertEquals(current.audioDurationSec, written?.audioDurationSec)
+    }
+
     private fun assertLeftPageIsPaper() {
         val editor = compose.onNode(hasSetTextAction()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val pixels = compose.onRoot().captureToImage().toPixelMap()
@@ -92,9 +177,32 @@ class JournalNotebookTest {
     }
 
     @Test
+    fun openingBeforeHistoryLoadsAndPressingBackOnAnOldPageKeepsTheDraft() {
+        val previous = mutableStateOf(emptyList<JourneyJournal>())
+        show(previous = previous)
+        compose.onNodeWithContentDescription("记录旅行手账").performClick()
+        compose.onNodeWithText("左滑看旧页").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextInput("沿途有海")
+        compose.runOnIdle {
+            previous.value = listOf(
+                oldPage("yesterday", "黄昏时分，列车穿过雁荡山。出隧道的一刻，海面刚好亮了起来。", 1797955200000L),
+            )
+        }
+        compose.onNodeWithText("左滑看旧页").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTouchInput { swipeLeft() }
+        compose.onNodeWithText("旧页 1 / 1").assertIsDisplayed()
+        Espresso.pressBack()
+        compose.onNode(hasSetTextAction()).assertTextContains("沿途有海")
+        assertNull(written)
+    }
+
+    @Test
     fun nextJourneyShowsPaperOnTheLeftWithoutMarkingItSaved() {
         show(hasJournalEntries = true)
         compose.onNodeWithContentDescription("记录旅行手账").performClick()
+        compose.onNodeWithText("左滑看旧页").assertDoesNotExist()
+        compose.onNodeWithTag("journal-pages").performTouchInput { swipeLeft() }
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
         assertLeftPageIsPaper()
         tapOutside()
         compose.onNodeWithContentDescription("记录旅行手账").assertIsDisplayed()
@@ -226,7 +334,7 @@ class JournalNotebookTest {
         )
         show(initial = original, reduceMotion = true)
         compose.onNodeWithContentDescription("已封存旅行手账").performClick()
-        val line = with(compose.density) { 31.sp.toPx() }
+        val line = with(compose.density) { 16.sp.toPx() * (31f / 16f) }
         for (count in 3 downTo 0) {
             val play = compose.onNodeWithContentDescription("播放").performScrollTo()
             val center = play.fetchSemanticsNode().boundsInRoot.center.y

@@ -37,12 +37,14 @@ fun VoicePlayPill(
     modifier: Modifier = Modifier,
     labelPrefix: String? = null,
     compact: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val context = LocalContext.current
     var isPlaying by remember { mutableStateOf(false) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
 
-    DisposableEffect(audioPath) {
+    // Pager 可能保留相邻页，翻离语音所在页时也要结束播放。
+    DisposableEffect(audioPath, enabled) {
         onDispose {
             try {
                 player?.stop()
@@ -117,7 +119,7 @@ fun VoicePlayPill(
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         // 手账里的触控区域占整行，胶囊本身与上下横线留出相同间距。
-        modifier = modifier.clickable { togglePlay() }
+        modifier = modifier.clickable(enabled = enabled) { togglePlay() }
             .then(if (compact) Modifier.fillMaxHeight().wrapContentHeight() else Modifier),
     ) {
         Row(

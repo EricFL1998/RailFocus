@@ -371,6 +371,12 @@
     <string name="search_expand_cd">展开搜索</string>
     <string name="search_no_result">未找到相关车站</string>
     <string name="journal_card_label">旅行手账</string>
+    <string name="journal_view_older">左滑看旧页</string>
+    <string name="journal_return_current">回到本趟</string>
+    <string name="journal_history_position">旧页 %1$d / %2$d</string>
+    <string name="journal_newer_page">较新一页</string>
+    <string name="journal_older_page">更早一页</string>
+    <string name="journal_photo_missing">找不到这张相片</string>
     <string name="action_edit">修改</string>
     <string name="journal_photo_cd">手账相片</string>
     <string name="journal_written_at">写于 %1$s · %2$s站</string>

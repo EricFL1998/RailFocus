@@ -4,6 +4,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** 抵达本站时的旧页，按写下的时间倒序排列。到站卡只选取其中一篇作为回忆。 */
+data class StationMemories(
+    val previousJournals: List<JourneyJournal>,
+    val recall: MemoryRecall?,
+)
+
 enum class RecallType {
     SAME_DAY_YEARS_AGO, // 刚好当天（严格同月同日，整年）：展示手账图文
     UPCOMING_DAYS,      // 未来 1~3 天内即将到期：表达对未来的期待与提前抵达的重逢

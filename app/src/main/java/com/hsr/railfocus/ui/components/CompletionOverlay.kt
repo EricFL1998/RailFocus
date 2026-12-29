@@ -52,9 +52,9 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.FocusType
 import com.hsr.railfocus.domain.model.JourneyCompanions
 import com.hsr.railfocus.domain.model.JourneyJournal
-import com.hsr.railfocus.domain.model.MemoryRecall
 import com.hsr.railfocus.domain.model.RecallType
 import com.hsr.railfocus.domain.model.StationFact
+import com.hsr.railfocus.domain.model.StationMemories
 import com.hsr.railfocus.ui.focus.icon
 import com.hsr.railfocus.ui.journal.JournalEditDialog
 import com.hsr.railfocus.ui.journal.JournalTab
@@ -83,7 +83,7 @@ fun CompletionOverlay(
     delayMinutes: Int = 0,
     journal: JourneyJournal? = null,
     hasJournalEntries: Boolean = false,
-    memoryRecall: MemoryRecall? = null,
+    stationMemories: StationMemories? = null,
     seatNumber: String? = null,
     carriageNumber: String? = null,
     isSavingJournal: Boolean = false,
@@ -92,6 +92,7 @@ fun CompletionOverlay(
     journeyStartMs: Long = 0L,
     onBackHome: () -> Unit,
 ) {
+    val memoryRecall = stationMemories?.recall
     val reduceMotion = LocalReduceMotion.current
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -240,6 +241,7 @@ fun CompletionOverlay(
                 seatNumber = seatNumber,
                 carriageNumber = carriageNumber,
                 journal = journal,
+                previousJournals = stationMemories?.previousJournals.orEmpty(),
                 hasJournalEntries = hasJournalEntries,
                 isSaving = isSavingJournal,
                 tabBounds = tabBounds,

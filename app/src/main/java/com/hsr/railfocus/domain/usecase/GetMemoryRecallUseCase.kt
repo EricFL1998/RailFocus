@@ -3,8 +3,10 @@ package com.hsr.railfocus.domain.usecase
 import android.content.Context
 import com.hsr.railfocus.R
 import com.hsr.railfocus.data.repository.JournalRepository
+import com.hsr.railfocus.domain.model.JourneyJournal
 import com.hsr.railfocus.domain.model.MemoryRecall
 import com.hsr.railfocus.domain.model.RecallType
+import com.hsr.railfocus.domain.model.StationMemories
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Calendar
 import javax.inject.Inject
@@ -24,9 +26,14 @@ class GetMemoryRecallUseCase @Inject constructor(
         stationId: String,
         currentJourneyId: String? = null,
         nowMillis: Long = System.currentTimeMillis()
-    ): MemoryRecall? {
-        val allJournals = journalRepository.getByStationId(stationId)
-        val candidates = allJournals.filter { it.journeyId != currentJourneyId }
+    ): StationMemories {
+        // 与到站卡共用一次按车站 ID 的查询。当天早些时候的手账也能翻阅。
+        val previous = journalRepository.getByStationId(stationId)
+            .filterNot { it.journeyId == currentJourneyId }
+        return StationMemories(previous, selectRecall(previous, nowMillis))
+    }
+
+    private fun selectRecall(candidates: List<JourneyJournal>, nowMillis: Long): MemoryRecall? {
         if (candidates.isEmpty()) return null
 
         val nowCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
