@@ -9,16 +9,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
@@ -51,6 +56,7 @@ import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.TrainSeries
 import com.hsr.railfocus.ui.history.TrainTicketModel
+import com.hsr.railfocus.ui.home.components.HomePanelSheet
 import com.hsr.railfocus.ui.home.components.MyJourneysContent
 import com.hsr.railfocus.ui.passport.PassportPageTurn
 import com.hsr.railfocus.ui.passport.passportSheet
@@ -125,20 +131,12 @@ class JourneyPocketTest {
 
     private lateinit var backDispatcher: OnBackPressedDispatcher
 
-    private fun showJourneys(
-        count: Int,
-        dark: Boolean,
-        reduceMotion: Boolean = false,
-        filteredOut: Int = 0,
-        destinations: List<Station> = emptyList(),
-        isSheetOpening: () -> Boolean = { false },
-        collectionSize: () -> Int = { count },
-    ) {
+    private fun sampleTickets(count: Int, destinations: List<Station> = emptyList()): List<TrainTicketModel> {
         val start = Station(id = "台州西", name = "台州西", province = "浙江省", city = "台州")
         val end = Station(id = "乐清东", name = "乐清东", province = "浙江省", city = "温州")
         val date = LocalDate.of(2026, 12, 22)
         val dateFormat = DateTimeFormatter.ofPattern("yyyy年MM月dd日")
-        val tickets = List(count) { index ->
+        return List(count) { index ->
             val from = if (index == 1) end else start
             val to = destinations.getOrNull(index) ?: if (index == 1) start else end
             val completed = destinations.isNotEmpty() || index != 2
@@ -167,6 +165,53 @@ class JourneyPocketTest {
                 focusState = "专注达成",
             )
         }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun firstDrawerFrameIncludesTheLatestTicket() {
+        val tickets = sampleTickets(12)
+        val history = HistoryUiState(isLoading = false, tickets = tickets, filteredTickets = tickets)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            RailFocusTheme {
+                CompositionLocalProvider(LocalReduceMotion provides false) {
+                    val sheet = rememberModalBottomSheetState()
+                    HomePanelSheet(sheet, onDismiss = {}, origin = Rect(20f, 120f, 180f, 240f), inPlace = true) {
+                        MyJourneysContent(
+                            uiState = history,
+                            onSettingsClick = {},
+                            onFocusTypeSettingsClick = {},
+                            onStatusFilter = {},
+                            onFocusTypeFilter = {},
+                            onSortOrder = {},
+                            isSheetOpening = sheet.currentValue == SheetValue.Hidden,
+                        )
+                    }
+                }
+            }
+        }
+        val settings = compose.onNodeWithContentDescription("设置")
+        for (frame in 1..30) {
+            compose.mainClock.advanceTimeByFrame()
+            if (settings.isDisplayed()) break
+        }
+        settings.assertIsDisplayed()
+        // 半屏时袋口可能在屏幕下方，但车票和入口必须已与顶栏一起排好。
+        compose.onNodeWithText("车票夹").assertHasClickAction()
+        compose.onNodeWithText("D266").assertExists()
+    }
+
+    private fun showJourneys(
+        count: Int,
+        dark: Boolean,
+        reduceMotion: Boolean = false,
+        filteredOut: Int = 0,
+        destinations: List<Station> = emptyList(),
+        isSheetOpening: () -> Boolean = { false },
+        collectionSize: () -> Int = { count },
+    ) {
+        val tickets = sampleTickets(count, destinations)
         compose.setContent {
             RailFocusTheme(darkTheme = dark) {
                 CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {

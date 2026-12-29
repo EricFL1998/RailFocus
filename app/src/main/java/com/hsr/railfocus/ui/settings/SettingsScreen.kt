@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -48,6 +50,7 @@ import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.ui.account.UserAvatar
 import com.hsr.railfocus.ui.components.RailExpand
 import com.hsr.railfocus.ui.components.RailTextButton
+import com.hsr.railfocus.ui.components.RailTransitionContent
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
 import com.hsr.railfocus.ui.components.rememberOpeningItems
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
@@ -236,77 +239,44 @@ fun SettingsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
-        // 先建立顶栏，首批条目就绪后再创建列表。返回时直接恢复之前的滚动位置。
-        val reduced = LocalReduceMotion.current
-        var openingStage by rememberSaveable { mutableIntStateOf(if (reduced) 3 else 0) }
-        LaunchedEffect(Unit) {
-            while (openingStage < 3) withFrameNanos { openingStage++ }
-        }
-        if (openingStage == 0) return@Scaffold
-        val missingPermissions = remember(permissionStates) {
-            permissionStates.filter { it.status != PermissionStatus.GRANTED }
-        }
-        val visiblePermissions = if (openingStage >= 2 && missingPermissions.isNotEmpty()) {
-            rememberPermissionRows(missingPermissions)
-        } else emptyList()
-        LazyColumn(
+        SettingsList(
+            authState = authState,
+            onAccountClick = {
+                if (authState is AuthState.LoggedIn) {
+                    onNavigateToAccountSettings?.invoke()
+                } else {
+                    onNavigateToAuth?.invoke()
+                }
+            },
+            permissionStates = permissionStates,
+            onRequestPermission = onRequestPermission,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 38.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item("account") {
-                // 顶部独立账户信息块（已登录：头像 + 昵称，点击进入账户设置；未登录：显示未登录，点击去登录）
-                SettingsAccountCard(
-                    authState = authState,
-                    onClick = {
-                        if (authState is AuthState.LoggedIn) {
-                            onNavigateToAccountSettings?.invoke()
-                        } else {
-                            onNavigateToAuth?.invoke()
-                        }
-                    },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-
-            if (openingStage < 2) return@LazyColumn
-            // 未授予的权限（含可选权限）逐项提醒
-            if (visiblePermissions.isNotEmpty()) {
-                item("permissions") {
-                    PermissionsReminderSection(
-                        missingPermissions = visiblePermissions,
-                        onRequestPermission = onRequestPermission,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+            firstOptions = {
+                item("appearance") {
+                    SettingsChoiceSection(
+                        title = stringResource(R.string.settings_section_appearance),
+                        icon = Icons.Default.Brush,
+                        options = themeChoices,
+                        selectedKey = uiState.themeMode,
+                        onSelect = viewModel::setThemeMode,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
-            }
 
-            // 以实际排好的行数为准，权限检查异步返回时不用猜测还需几帧。
-            if (openingStage < 3 || visiblePermissions.size < missingPermissions.size) return@LazyColumn
-            item("appearance") {
-                SettingsChoiceSection(
-                    title = stringResource(R.string.settings_section_appearance),
-                    icon = Icons.Default.Brush,
-                    options = themeChoices,
-                    selectedKey = uiState.themeMode,
-                    onSelect = viewModel::setThemeMode,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-
-            onNavigateToFocusTypeSettings?.let { openScenes ->
-                item("scenes") {
-                    SettingsSection(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        SettingsClickableItem(
-                            icon = Icons.Default.Tune,
-                            title = stringResource(R.string.settings_focus_management),
-                            summary = stringResource(R.string.settings_scene_preferences),
-                            onClick = openScenes,
-                        )
+                onNavigateToFocusTypeSettings?.let { openScenes ->
+                    item("scenes") {
+                        SettingsSection(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            SettingsClickableItem(
+                                icon = Icons.Default.Tune,
+                                title = stringResource(R.string.settings_focus_management),
+                                summary = stringResource(R.string.settings_scene_preferences),
+                                onClick = openScenes,
+                            )
+                        }
                     }
                 }
-            }
-
+            },
+        ) {
             item("preferences") {
                 val ambientEnabled by viewModel.ambientSoundEnabled.collectAsStateWithLifecycle()
                 val ambientVolume by viewModel.ambientSoundVolume.collectAsStateWithLifecycle()
@@ -513,6 +483,62 @@ fun SettingsScreen(
                 },
             )
         }
+    }
+}
+
+@Composable
+internal fun SettingsList(
+    authState: AuthState,
+    onAccountClick: () -> Unit,
+    permissionStates: List<PermissionState>,
+    onRequestPermission: (PermissionType) -> Unit,
+    modifier: Modifier = Modifier,
+    firstOptions: LazyListScope.() -> Unit,
+    content: LazyListScope.() -> Unit,
+) {
+    // 列表和顶栏一起建立，账户卡分帧组合。首次排版后才开始添加权限行，返回时保留滚动位置。
+    val reduced = LocalReduceMotion.current
+    var accountReady by rememberSaveable { mutableStateOf(reduced) }
+    var showPreferences by rememberSaveable { mutableStateOf(reduced) }
+    val missingPermissions = remember(permissionStates) {
+        permissionStates.filter { it.status != PermissionStatus.GRANTED }
+    }
+    val visiblePermissions = when {
+        !accountReady -> emptyList()
+        showPreferences || missingPermissions.isEmpty() -> missingPermissions
+        else -> rememberPermissionRows(missingPermissions)
+    }
+    val optionsReady = accountReady && visiblePermissions.size == missingPermissions.size
+    // 权限全部开启时首屏还会容纳多组开关，避免和外观、场景选项在同一帧测量。
+    if (optionsReady && !showPreferences) {
+        LaunchedEffect(Unit) { withFrameNanos { showPreferences = true } }
+    }
+
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(top = 8.dp, bottom = 38.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item("account") {
+            RailTransitionContent(enabled = !accountReady) {
+                SettingsAccountCard(
+                    authState = authState,
+                    onClick = onAccountClick,
+                    modifier = Modifier.padding(horizontal = 16.dp).onPlaced { accountReady = true },
+                )
+            }
+        }
+        if (visiblePermissions.isNotEmpty()) {
+            item("permissions") {
+                PermissionsReminderSection(
+                    missingPermissions = visiblePermissions,
+                    onRequestPermission = onRequestPermission,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+        }
+        if (optionsReady) firstOptions()
+        if (showPreferences) content()
     }
 }
 

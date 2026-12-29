@@ -189,7 +189,12 @@ internal fun Modifier.railContainerTransform(
         }
     }
 }.graphicsLayer {
-    // 抽屉在半透明阶段整体合成，避免缩放时为材质、投影、票面逐项处理透明度。
-    compositingStrategy = if (sheetSize != null) CompositingStrategy.Auto else CompositingStrategy.ModulateAlpha
-    alpha = if (origin.isEmpty) 1f else ((progress() - 0.18f) / 0.56f).coerceIn(0f, 1f)
+    val p = progress()
+    // 缩放和裁剪结束前保留抽屉图层，避免淡入结束时切换票面和头像的渲染路径。
+    compositingStrategy = if (sheetSize != null && !origin.isEmpty && p > 0f && p < 1f) {
+        CompositingStrategy.Offscreen
+    } else {
+        CompositingStrategy.ModulateAlpha
+    }
+    alpha = if (origin.isEmpty) 1f else ((p - 0.18f) / 0.56f).coerceIn(0f, 1f)
 }

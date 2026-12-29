@@ -287,12 +287,12 @@ private fun TrainTicketFace(
             border = cardBorder,
             elevation = CardDefaults.cardElevation(defaultElevation = cardElevation),
         ) {
-            // 将票面内部（纸纹/星空/渐变/虚线/印章/文字）缓存为独立 GPU 纹理；
-            // Card 投影与边框留在外层避免裁切，展开后滑动仅做纹理平移。
+            // 票夹只露出票面上沿，直接绘制可跳过被裁掉的部分。展开后为滑动中的完整车票缓存纹理。
+            val paper = Modifier.fillMaxWidth()
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+                modifier = if (routeOnly) paper else paper.graphicsLayer {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                },
             ) {
                 Spacer(
                     modifier = Modifier
