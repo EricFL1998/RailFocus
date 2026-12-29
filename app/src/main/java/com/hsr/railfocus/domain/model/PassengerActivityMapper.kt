@@ -3,7 +3,7 @@ package com.hsr.railfocus.domain.model
 import java.text.Normalizer
 import kotlin.math.abs
 
-/** 只推断同车小人的动作，保留用户原有的场景名、图标和气泡。 */
+/** 本机根据完整场景名匹配同车类别。图标和预设 ID 可能来自旧场景，不参与匹配。 */
 object PassengerActivityMapper {
     private val names = buildMap {
         fun aliases(action: PassengerActivity, vararg groups: String) {
@@ -85,41 +85,17 @@ object PassengerActivityMapper {
     private val byLength = names.entries.filter { it.key.first().isLetterOrDigit() }.sortedByDescending { it.key.length }
     private val emoji = names.filterKeys { !it.first().isLetterOrDigit() }
     private val latinWord = Regex("[a-z0-9+]+")
-    private val icons = buildMap {
-        fun icons(action: PassengerActivity, keys: String) {
-            keys.split(' ').forEach { put(it, action) }
-        }
-        icons(PassengerActivity.CODE, "code terminal laptop computer")
-        icons(PassengerActivity.VIDEO, "movie camera photography")
-        icons(PassengerActivity.GAME, "game")
-        icons(PassengerActivity.LEARN, "learn math")
-        icons(PassengerActivity.WORK, "work")
-        icons(PassengerActivity.READ, "read")
-        icons(PassengerActivity.RESEARCH, "research mind")
-        icons(PassengerActivity.WRITE, "pen")
-        icons(PassengerActivity.MUSIC, "music")
-        icons(PassengerActivity.DRAW, "art palette")
-        icons(PassengerActivity.DRINK, "coffee")
-        icons(PassengerActivity.EAT, "food fastfood pizza")
-        icons(PassengerActivity.PHONE, "phone smartphone chat shop web")
-        icons(PassengerActivity.NAP, "yoga")
-    }
 
-    fun fromFocusType(focusType: FocusType?): PassengerActivity {
-        if (focusType == null) return PassengerActivity.OTHER
-        return match(focusType.displayName, focusType.iconName, focusType.id)
-    }
+    fun fromFocusType(focusType: FocusType?): PassengerActivity = fromName(focusType?.displayName.orEmpty())
 
-    // 预设也允许改名。只有名称没有给出明确动作时，才沿用图标和原预设。
-    fun match(name: String, iconName: String, id: String = ""): PassengerActivity =
-        fromName(name) ?: icons[iconName.trim().lowercase()] ?: PassengerActivity.fromCode(id)
-
-    internal fun fromName(raw: String): PassengerActivity? {
-        if (raw.isBlank()) return null
+    fun fromName(raw: String): PassengerActivity {
+        if (raw.isBlank()) return PassengerActivity.OTHER
         val name = Normalizer.normalize(FocusName.clean(raw), Normalizer.Form.NFKC)
             .lowercase().replace("\uFE0F", "")
         val compact = name.filter { it.isLetterOrDigit() || it == '+' }
         names[compact]?.let { return it }
+        // “英语阅读”“午休看书”等明确的阅读行为优先于科目和时间。
+        if ("阅读" in compact || "看书" in compact) return PassengerActivity.READ
         val words = latinWord.findAll(name).map { it.value }.toList()
         // 优先完整短语（如“游戏开发”“视频会议”），英文只认完整单词，避免把 workout 判成工作。
         for ((key, action) in byLength) {
@@ -132,7 +108,7 @@ object PassengerActivityMapper {
         if (compact.startsWith("读") && compact.length > 1) return PassengerActivity.READ
         emoji.entries.firstOrNull { it.key in name }?.let { return it.value }
         // 新场景最多四字。四字英文只容忍相邻字母颠倒，避免把 core 等短词误判成 code。
-        if (compact.length < 4 || compact.length > 16) return null
+        if (compact.length !in 4..16) return PassengerActivity.OTHER
         val latin = compact.all { it in 'a'..'z' }
         return byLength.asSequence()
             .filter { (key) ->
@@ -140,7 +116,7 @@ object PassengerActivityMapper {
                 else key.length >= 4 && key.length == compact.length
             }
             .filter { (key) -> oneEditApart(key, compact, swapOnly = latin && key.length == 4) }
-            .map { it.value }.distinct().singleOrNull()
+            .map { it.value }.distinct().singleOrNull() ?: PassengerActivity.OTHER
     }
 
     private fun oneEditApart(a: String, b: String, swapOnly: Boolean): Boolean {

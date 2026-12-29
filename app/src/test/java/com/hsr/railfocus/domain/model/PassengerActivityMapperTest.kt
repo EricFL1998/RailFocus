@@ -22,10 +22,14 @@ class PassengerActivityMapperTest {
     }
 
     @Test
-    fun `custom focus types map safely by icon or keywords without leaking raw text`() {
-        val videoByIcon = FocusType("custom_1", "我的自定义名字", "Movie", 0, 0)
-        assertEquals(PassengerActivity.VIDEO, PassengerActivityMapper.fromFocusType(videoByIcon))
+    fun readingMatchesAcrossTheWholeNameRegardlessOfIconOrPreset() {
+        for (name in listOf("阅读", "看书", "英语阅读", "午休看书", "每天睡前都要看书", "深度阅 读")) {
+            assertEquals(name, PassengerActivity.READ, match(name, icon = "Movie", id = "work"))
+        }
+    }
 
+    @Test
+    fun customScenesUseTheNameOnly() {
         val gameByName = FocusType("custom_2", "放松打游戏", "Star", 0, 0)
         assertEquals(PassengerActivity.GAME, PassengerActivityMapper.fromFocusType(gameByName))
 
@@ -81,18 +85,16 @@ class PassengerActivityMapperTest {
         listOf("device", "workout", "thread", "notebook", "warm", "core", "涂", "空白", "🚄").forEach {
             assertEquals(it, PassengerActivity.OTHER, match(it))
         }
-        assertEquals(PassengerActivity.EAT, match("专属", "Pizza"))
-        assertEquals(PassengerActivity.DRAW, match("专属", "Palette"))
-        assertEquals(PassengerActivity.DRINK, match("专属", "Coffee"))
-        assertEquals(PassengerActivity.PHONE, match("专属", "Chat"))
-        assertEquals(PassengerActivity.NAP, match("专属", "Yoga"))
-        assertEquals(PassengerActivity.READ, match("专属", id = "read"))
+        assertEquals(PassengerActivity.OTHER, match("专属", "Pizza", "read"))
+        assertEquals(PassengerActivity.OTHER, match("  ", "Code", "code"))
+        assertEquals("其他", match("专属", "Read", "read").label)
     }
 
     @Test
     fun allMotionCodesRoundTripAndStayOnTheWhitelist() {
         for (activity in PassengerActivity.entries) {
             assertEquals(activity, PassengerActivity.fromCode(activity.code.uppercase()))
+            assertEquals(activity, PassengerActivityMapper.fromName(activity.label))
         }
         assertEquals(PassengerActivity.OTHER, PassengerActivity.fromCode("吃便当"))
     }

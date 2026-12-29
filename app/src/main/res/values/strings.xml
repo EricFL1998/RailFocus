@@ -342,7 +342,7 @@
     <string name="onboarding_feature_recall_desc">每年的同一天再次经过，当年的手账会静静唤醒。未来三天内是重逢的期许，错过的日子里也有熟悉的问候。</string>
     <string name="onboarding_companions_tag">账号 · 同车同步</string>
     <string name="onboarding_companions_title">这一程，有人同行</string>
-    <string name="onboarding_companions_desc">同车同步默认开启，登录后可查看全车人数。同区间、同席别的旅客能看到彼此的形象和专注名称。</string>
+    <string name="onboarding_companions_desc">同车同步默认开启，登录后可查看全车人数。同区间、同席别的旅客能看到彼此的形象和专注类别。</string>
     <string name="onboarding_companions_hint">可在设置中关闭同步。跳过登录也能独自专注。</string>
     <string name="onboarding_skip">跳过</string>
     <string name="onboarding_restore_title">恢复核心权限</string>
@@ -655,12 +655,12 @@
 
     <!-- 同车乘客同步与车厢泡泡 -->
     <string name="settings_passenger_sync_title">同车同步</string>
-    <string name="settings_passenger_sync_summary">开启后，匹配的旅客可见模拟起终站、席别、形象和专注类别。同区间、同席别的旅客还可见专注名称。本机记住此选择</string>
-    <string name="focus_name_visibility">开启同车同步后，同席别旅客可见名称</string>
-    <string name="focus_name_legacy_hint">同车气泡只显示前 %1$d 个字</string>
+    <string name="settings_passenger_sync_summary">开启后，匹配的旅客可见模拟起终站、席别、形象和专注类别。类别在本机匹配，场景原名仅自己可见。本机记住此选择</string>
+    <string name="focus_name_visibility">同车旅客只看到专注类别，原名仅自己可见</string>
+    <string name="focus_name_legacy_hint">可保留原名，改名时最多 %1$d 个字</string>
     <string name="focus_name_too_long">名称最多 %1$d 个字，请缩短后保存</string>
     <string name="focus_name_length">%1$d/%2$d</string>
-    <string name="focus_scene_activity">同车动作 · %1$s</string>
+    <string name="focus_scene_activity">同车显示 · %1$s</string>
     <string name="settings_passenger_sync_need_login">登录后可使用同车同步</string>
     <string name="companion_login_prompt">登录后查看同车旅客</string>
     <string name="companion_syncing">正在连接同车车厢…</string>

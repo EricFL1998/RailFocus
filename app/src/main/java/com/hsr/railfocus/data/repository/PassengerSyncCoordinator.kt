@@ -6,9 +6,9 @@ import com.hsr.railfocus.data.remote.presence.PassengerSyncGateway
 import com.hsr.railfocus.data.remote.presence.PresenceApiResult
 import com.hsr.railfocus.data.remote.presence.PresenceSyncRequest
 import com.hsr.railfocus.domain.model.AuthState
-import com.hsr.railfocus.domain.model.FocusName
 import com.hsr.railfocus.domain.model.FocusType
 import com.hsr.railfocus.domain.model.JourneyCompanions
+import com.hsr.railfocus.domain.model.PassengerActivity
 import com.hsr.railfocus.domain.model.PassengerActivityMapper
 import com.hsr.railfocus.domain.model.PassengerDeltaEvent
 import com.hsr.railfocus.domain.model.PassengerPeer
@@ -77,9 +77,8 @@ class PassengerSyncCoordinator internal constructor(
         val currentStationName: String,
         val nextStationName: String,
         val lineKey: String,
-        val activityCode: String,
+        val activity: PassengerActivity,
         val seatClass: PassengerSeatClass,
-        val focusName: String,
         val isPaused: Boolean = false,
     ) {
         val segmentKey: String
@@ -134,9 +133,8 @@ class PassengerSyncCoordinator internal constructor(
             currentStationName = currentStationName?.trim().orEmpty(),
             nextStationName = nextStationName?.trim().orEmpty(),
             lineKey = lineKey?.trim().orEmpty(),
-            activityCode = PassengerActivityMapper.fromFocusType(focusType).code,
+            activity = PassengerActivityMapper.fromFocusType(focusType),
             seatClass = seatClass,
-            focusName = FocusName.forBubble(focusType?.displayName),
             isPaused = false,
         )
         lastSnapshot = null
@@ -345,10 +343,9 @@ class PassengerSyncCoordinator internal constructor(
             lineKey = ctx.lineKey,
             startStationId = ctx.startStationName,
             endStationId = ctx.endStationName,
-            activityCode = ctx.activityCode,
+            activityCode = ctx.activity.code,
             avatarSeed = loggedIn.user.avatarSeed,
             seatClass = ctx.seatClass.code,
-            focusName = ctx.focusName,
             waitRevision = revision,
             includePeers = true,
         )

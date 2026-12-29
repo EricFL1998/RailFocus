@@ -230,6 +230,7 @@ internal fun FocusSessionScreen(
         val zodiac = rememberSpringFestival()
         FocusCarriageDiorama(
             syncState = passengerSyncState,
+            ownFocusName = uiState.focusType?.displayName,
             coach = uiState.coach,
             seating = seating,
             seatNumber = uiState.seatNumber,

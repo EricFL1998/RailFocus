@@ -678,7 +678,7 @@ internal fun EditFocusTypeSheet(
                         }
                     }
 
-                    FocusNameHint(displayName, selectedIconName, initial.id, unchanged)
+                    FocusNameHint(displayName, unchanged)
                     RailExpand(visible = showColors) {
                         Column {
                             Spacer(Modifier.height(8.dp))
@@ -1523,7 +1523,7 @@ private fun FullColorPickerDialog(
 
 // 保留输入法的拼音组合串，超限时即时提示并禁用保存。
 @Composable
-private fun FocusNameHint(name: String, iconName: String, id: String = "", unchanged: Boolean = false) {
+private fun FocusNameHint(name: String, unchanged: Boolean) {
     val count = FocusName.length(name)
     val max = FocusName.MAX_LENGTH
     val overLimit = count > max
@@ -1544,7 +1544,7 @@ private fun FocusNameHint(name: String, iconName: String, id: String = "", uncha
                 )
             }
             if (count > 0 && (!overLimit || unchanged)) {
-                val activity = remember(name, iconName, id) { PassengerActivityMapper.match(name, iconName, id) }
+                val activity = remember(name) { PassengerActivityMapper.fromName(name) }
                 Text(
                     text = stringResource(R.string.focus_scene_activity, activity.label),
                     color = MaterialTheme.colorScheme.primary,

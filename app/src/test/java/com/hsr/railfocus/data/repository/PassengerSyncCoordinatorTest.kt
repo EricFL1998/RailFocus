@@ -16,6 +16,7 @@ import com.hsr.railfocus.domain.model.TrainRoomSnapshot
 import com.hsr.railfocus.ui.components.SpiritAppearance
 import com.hsr.railfocus.ui.components.SpiritBody
 import com.hsr.railfocus.ui.components.SpiritHeadwear
+import com.hsr.railfocus.util.appJson
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -24,7 +25,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -158,6 +163,33 @@ class PassengerSyncCoordinatorTest {
     }
 
     @Test
+    fun boardAndHeartbeatSendOnlyTheLocallyMatchedCategory() = runTest {
+        val gateway = FakeGateway()
+        val coord = PassengerSyncCoordinator(
+            gateway, MutableStateFlow(AuthState.LoggedIn(AccountUser(id = "u1", avatarSeed = 1))),
+            { "jwt" }, MutableStateFlow(true), { testScheduler.currentTime }, backgroundScope,
+        )
+        for ((name, activity) in listOf("睡前看书" to PassengerActivity.READ, "个人计划" to PassengerActivity.OTHER)) {
+            val type = FocusType.DEFAULT_LIST.first().copy(displayName = name)
+            coord.startSession("南京南", "上海虹桥", "南京南", "镇江南", "京沪高铁", type)
+            runCurrent()
+            coord.performSyncOnce("heartbeat")
+            assertEquals(listOf("board", "heartbeat"), gateway.syncRequests.map { it.second.action })
+            for ((_, request) in gateway.syncRequests) {
+                val json = appJson.encodeToString(request)
+                assertFalse(json.contains(name))
+                val fields = appJson.parseToJsonElement(json).jsonObject
+                assertEquals(activity.code, fields.getValue("activityCode").jsonPrimitive.content)
+                assertFalse("focusName" in fields)
+                assertFalse("bubble" in fields)
+            }
+            coord.stopSession()
+            runCurrent()
+            gateway.syncRequests.clear()
+        }
+    }
+
+    @Test
     fun `logged in user boards with packed modular avatarSeed and alights cleanly`() = runTest {
         val customSeed = SpiritAppearance(SpiritBody.AMBER, SpiritHeadwear.CROWN).encodeSeed()
         val gateway = FakeGateway()
@@ -184,7 +216,6 @@ class PassengerSyncCoordinatorTest {
         assertEquals("南京南->镇江南", req.segmentKey)
         assertEquals(customSeed, req.avatarSeed)
         assertEquals("code", req.activityCode)
-        assertEquals("编程", req.focusName)
 
         val state = coord.syncState.value
         assertTrue(state is PassengerSyncState.Active)

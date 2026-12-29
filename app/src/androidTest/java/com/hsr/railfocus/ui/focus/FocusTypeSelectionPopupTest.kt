@@ -70,7 +70,7 @@ class FocusTypeSelectionPopupTest {
         assertEquals(leftBounds.center.y, rightBounds.center.y, 1f)
 
         window.performClick().assertIsSelected()
-        compose.onNodeWithText("开启同车同步后，同席别旅客可见名称").assertIsDisplayed()
+        compose.onNodeWithText("同车旅客只看到专注类别，原名仅自己可见").assertIsDisplayed()
         compose.onNodeWithText("二等座").assertIsDisplayed()
         compose.onNodeWithText("阅读").performClick()
         compose.waitForIdle()

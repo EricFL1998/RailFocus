@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -54,9 +55,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -202,6 +203,7 @@ internal fun FocusCarriageDiorama(
     leftward: Boolean = false,
     coach: HsrCoachClass = HsrCoachClass.SECOND,
     seatNumber: String? = null,
+    ownFocusName: String? = null,
     seating: CarriageSeating = remember(coach, seatNumber) { CarriageSeating(coach, seatNumber) },
     landscape: Boolean = false,
     onRotate: () -> Unit = {},
@@ -719,6 +721,7 @@ internal fun FocusCarriageDiorama(
                     val insideBank = slot.row != cabin.lanes.first { it.rear == slot.row.rear }
                     PassengerLabel(
                         peer = peer,
+                        ownFocusName = ownFocusName,
                         palette = palette,
                         tailDirection = {
                             if (!insideBank) 0f else if (leftward) camera.reveal else -camera.reveal
@@ -887,11 +890,15 @@ private fun TrainCounter(total: Int, palette: CarriagePalette) {
 @Composable
 private fun PassengerLabel(
     peer: PassengerPeer,
+    ownFocusName: String?,
     palette: CarriagePalette,
     modifier: Modifier,
     tailDirection: () -> Float,
 ) {
     val color = if (peer.isSelf) palette.selfBubble else palette.bubble
+    // 仅本人的气泡使用本机旅程中的原名，其余乘客始终显示固定类别。
+    val label = if (peer.isSelf && !ownFocusName.isNullOrBlank()) ownFocusName else peer.activity.label
+    val longName = peer.isSelf && label.length > 6
     BoxWithConstraints(modifier, contentAlignment = Alignment.BottomCenter) {
         val unit = maxWidth / 60f
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -901,17 +908,17 @@ private fun PassengerLabel(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = peer.focusName.ifBlank {
-                            peer.bubble?.payload?.takeIf { it.isNotBlank() } ?: peer.activity.bubblePhrase
-                        },
+                        text = label,
+                        modifier = Modifier.testTag("passenger-label-${peer.sessionId}").then(
+                            if (longName && !LocalReduceMotion.current) Modifier.basicMarquee() else Modifier,
+                        ),
                         color = if (peer.isSelf) palette.selfText else palette.bubbleText,
                         style = MaterialTheme.typography.labelSmall.copy(
                             lineHeight = TextUnit.Unspecified,
                             letterSpacing = 0.sp,
                         ),
                         autoSize = TextAutoSize.StepBased(4.sp, 10.5.sp, 0.5.sp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = if (longName && LocalReduceMotion.current) 2 else 1,
                     )
                 }
             }

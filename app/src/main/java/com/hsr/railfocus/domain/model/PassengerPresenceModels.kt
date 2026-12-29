@@ -1,28 +1,25 @@
 package com.hsr.railfocus.domain.model
 
-/**
- * 同车动画使用白名单活动码，气泡文字独立取自限长的专注名称。
- */
+/** 同车动画和公开气泡共用一个固定类别。 */
 enum class PassengerActivity(
     val code: String,
     val label: String,
-    val bubblePhrase: String,
 ) {
-    CODE("code", "编程", "写代码中"),
-    VIDEO("video", "看视频", "看视频中"),
-    GAME("game", "玩游戏", "休闲一局"),
-    LEARN("learn", "学习", "认真学习"),
-    WORK("work", "工作", "专注工作"),
-    READ("read", "阅读", "沉浸阅读"),
-    RESEARCH("research", "研究", "钻研思考"),
-    WRITE("write", "写作", "码字记录"),
-    MUSIC("music", "听音乐", "听歌放松"),
-    DRAW("draw", "画画", "随手画画"),
-    DRINK("drink", "喝饮料", "喝口热饮"),
-    EAT("eat", "用餐", "享用便当"),
-    PHONE("phone", "刷手机", "看看手机"),
-    NAP("nap", "小睡", "闭目小憩"),
-    OTHER("other", "专注", "安静专注"),
+    CODE("code", "编程"),
+    VIDEO("video", "看视频"),
+    GAME("game", "玩游戏"),
+    LEARN("learn", "学习"),
+    WORK("work", "工作"),
+    READ("read", "阅读"),
+    RESEARCH("research", "研究"),
+    WRITE("write", "写作"),
+    MUSIC("music", "听音乐"),
+    DRAW("draw", "画画"),
+    DRINK("drink", "喝饮料"),
+    EAT("eat", "用餐"),
+    PHONE("phone", "刷手机"),
+    NAP("nap", "小睡"),
+    OTHER("other", "其他"),
     ;
 
     companion object {
@@ -53,15 +50,6 @@ enum class MatchScope(val wire: String) {
     }
 }
 
-/**
- * 头顶短时状态泡泡（为 V2 预设表情包/短语预留）。
- */
-data class PassengerBubble(
-    val kind: String,
-    val payload: String,
-    val expiresAtMs: Long,
-)
-
 enum class PassengerSeatClass(val code: String) {
     SECOND("second"),
     FIRST("first"),
@@ -78,9 +66,7 @@ data class PassengerPeer(
     val startStationId: String,
     val endStationId: String,
     val isSelf: Boolean,
-    val bubble: PassengerBubble? = null,
     val seatClass: PassengerSeatClass = PassengerSeatClass.SECOND,
-    val focusName: String = "",
 )
 
 /** 上车到下车期间全车去重同行人数，不含本人。头像仅取自同席别旅客。 */

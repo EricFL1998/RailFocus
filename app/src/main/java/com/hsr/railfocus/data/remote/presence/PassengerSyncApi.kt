@@ -1,28 +1,18 @@
 package com.hsr.railfocus.data.remote.presence
 
 import com.hsr.railfocus.data.remote.BackendHttpClient
-import com.hsr.railfocus.domain.model.FocusName
 import com.hsr.railfocus.domain.model.MatchScope
 import com.hsr.railfocus.domain.model.PassengerActivity
-import com.hsr.railfocus.domain.model.PassengerActivityMapper
-import com.hsr.railfocus.domain.model.PassengerBubble
 import com.hsr.railfocus.domain.model.PassengerPeer
+import com.hsr.railfocus.domain.model.PassengerSeatClass
 import com.hsr.railfocus.domain.model.TrainRoomSnapshot
 import com.hsr.railfocus.util.appJson
-import com.hsr.railfocus.domain.model.PassengerSeatClass
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import javax.inject.Inject
 import javax.inject.Singleton
-
-@Serializable
-data class PresenceBubbleWire(
-    val kind: String = "",
-    val payload: String = "",
-    val expiresAtMs: Long = 0L,
-)
 
 @Serializable
 data class PresenceSyncRequest(
@@ -36,11 +26,9 @@ data class PresenceSyncRequest(
     val activityCode: String,
     val avatarSeed: Int,
     val seatClass: String = PassengerSeatClass.SECOND.code,
-    val focusName: String = "",
     val peerCursor: String = "",
     val waitRevision: Long = 0,
     val includePeers: Boolean = true,
-    val bubble: PresenceBubbleWire? = null,
 )
 
 @Serializable
@@ -51,9 +39,7 @@ private data class PresencePeerWire(
     val startStationId: String = "",
     val endStationId: String = "",
     val isSelf: Boolean = false,
-    val focusName: String = "",
     val seatClass: String = "",
-    val bubble: PresenceBubbleWire? = null,
 )
 
 @Serializable
@@ -152,7 +138,7 @@ class PassengerSyncApi @Inject constructor(
             val visible = members.values.filter {
                 it.seatClass == coach.code || (it.seatClass.isEmpty() && (it.isSelf || coach == PassengerSeatClass.SECOND))
             }
-            PresenceApiResult.Success(snapshot.copy(peers = visible).toDomain(coach, request.activityCode))
+            PresenceApiResult.Success(snapshot.copy(peers = visible).toDomain(coach))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -179,7 +165,7 @@ class PassengerSyncApi @Inject constructor(
         }
     }
 
-    private fun PresenceSyncResponseWire.toDomain(coach: PassengerSeatClass, ownCode: String): TrainRoomSnapshot {
+    private fun PresenceSyncResponseWire.toDomain(coach: PassengerSeatClass): TrainRoomSnapshot {
         val mappedCounts = linkedMapOf<PassengerActivity, Int>()
         for ((k, v) in activityCounts) {
             if (v > 0) {
@@ -200,30 +186,14 @@ class PassengerSyncApi @Inject constructor(
             nationwideCount = nationwideCount.coerceAtLeast(0),
             activityCounts = mappedCounts,
             peers = peers.map { p ->
-                val name = FocusName.forBubble(p.focusName)
-                // 旧服务会把新动作回写成 other。本人的图标匹配结果保留，同行者只用已有短名补全。
-                val reported = PassengerActivity.fromCode(p.activityCode)
-                val activity = when {
-                    reported != PassengerActivity.OTHER -> reported
-                    p.isSelf -> PassengerActivity.fromCode(ownCode)
-                    else -> PassengerActivityMapper.fromName(name) ?: PassengerActivity.OTHER
-                }
                 PassengerPeer(
                     sessionId = p.sessionId,
-                    activity = activity,
+                    activity = PassengerActivity.fromCode(p.activityCode),
                     avatarSeed = p.avatarSeed,
                     startStationId = p.startStationId,
                     endStationId = p.endStationId,
                     isSelf = p.isSelf,
                     seatClass = coach,
-                    focusName = name,
-                    bubble = p.bubble?.takeIf { it.payload.isNotBlank() }?.let { b ->
-                        PassengerBubble(
-                            kind = b.kind,
-                            payload = b.payload,
-                            expiresAtMs = b.expiresAtMs,
-                        )
-                    },
                 )
             },
         )

@@ -25,11 +25,15 @@ class FocusNameInputTest {
         }
         val field = compose.onNode(hasSetTextAction())
         field.performTextReplacement("画漫画")
-        compose.onNodeWithText("同车动作 · 画画").assertIsDisplayed()
+        compose.onNodeWithText("同车显示 · 画画").assertIsDisplayed()
         field.performTextReplacement("写作业")
-        compose.onNodeWithText("同车动作 · 学习").assertIsDisplayed()
+        compose.onNodeWithText("同车显示 · 学习").assertIsDisplayed()
         field.performTextReplacement("午间小憩")
-        compose.onNodeWithText("同车动作 · 小睡").assertIsDisplayed()
+        compose.onNodeWithText("同车显示 · 小睡").assertIsDisplayed()
+        field.performTextReplacement("睡前看书")
+        compose.onNodeWithText("同车显示 · 阅读").assertIsDisplayed()
+        field.performTextReplacement("个人计划")
+        compose.onNodeWithText("同车显示 · 其他").assertIsDisplayed()
     }
 
     @Test

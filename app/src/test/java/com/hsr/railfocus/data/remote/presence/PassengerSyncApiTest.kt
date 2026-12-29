@@ -28,7 +28,7 @@ class PassengerSyncApiTest {
             val first = req.peerCursor.isEmpty()
             val peers = (if (first) 0..23 else 24..40).joinToString(",") {
                 val id = if (it == 0) "self" else "peer-$it"
-                """{"sessionId":"$id","seatClass":"first","focusName":"读三体","isSelf":${it == 0}}"""
+                """{"sessionId":"$id","seatClass":"first","activityCode":"read","isSelf":${it == 0}}"""
             }
             BackendHttpClient.HttpResponse(
                 200,
@@ -47,7 +47,7 @@ class PassengerSyncApiTest {
         assertEquals(59, result.data.journeyPeerCount)
         assertEquals(41, result.data.peers.size)
         assertTrue(result.data.peers.first().isSelf)
-        assertEquals("读三体", result.data.peers.last().focusName)
+        assertEquals(PassengerActivity.READ, result.data.peers.last().activity)
         assertTrue(result.data.peers.all { it.seatClass == PassengerSeatClass.FIRST })
         assertEquals(listOf("", "peer-23"), calls.map { it.peerCursor })
         assertEquals(listOf(8L, 0L), calls.map { it.waitRevision })
@@ -66,22 +66,22 @@ class PassengerSyncApiTest {
     }
 
     @Test
-    fun olderServersKeepTheLocalActionAndCanUsePeersShortNames() = runTest {
+    fun peerLabelsUseOnlyKnownActivityCodesAndIgnoreFreeText() = runTest {
         coEvery { http.request(any(), any(), any(), any(), any(), any()) } returns BackendHttpClient.HttpResponse(
             200,
-            """{"seatClass":"first","coachCount":4,"peers":[
-                {"sessionId":"self","isSelf":true,"activityCode":"other","focusName":"午间"},
-                {"sessionId":"a","seatClass":"first","activityCode":"other","focusName":"喝咖啡"},
+            """{"seatClass":"first","coachCount":5,"peers":[
+                {"sessionId":"self","seatClass":"first","isSelf":true,"activityCode":"code"},
+                {"sessionId":"a","seatClass":"first","activityCode":"read","focusName":"睡前看书"},
                 {"sessionId":"b","seatClass":"first","activityCode":"draw","focusName":"学习"},
-                {"sessionId":"c","seatClass":"first","activityCode":"other","focusName":"未知场景刷题"}
+                {"sessionId":"c","seatClass":"first","activityCode":"unknown","bubble":{"payload":"自定义文字"}},
+                {"sessionId":"d","seatClass":"first","focusName":"阅读"}
             ]}""",
         )
-        val result = api.sync("token", request.copy(activityCode = "nap")) as PresenceApiResult.Success
+        val result = api.sync("token", request) as PresenceApiResult.Success
         assertEquals(
-            listOf(PassengerActivity.NAP, PassengerActivity.DRINK, PassengerActivity.DRAW, PassengerActivity.OTHER),
-            result.data.peers.map { it.activity },
+            listOf("编程", "阅读", "画画", "其他", "其他"),
+            result.data.peers.map { it.activity.label },
         )
-        assertEquals("未知场景", result.data.peers.last().focusName)
     }
 
     @Test

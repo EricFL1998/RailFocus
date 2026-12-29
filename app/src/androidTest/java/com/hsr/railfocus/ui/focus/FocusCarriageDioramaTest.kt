@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -44,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hsr.railfocus.domain.model.MatchScope
 import com.hsr.railfocus.domain.model.PassengerActivity
-import com.hsr.railfocus.domain.model.PassengerBubble
 import com.hsr.railfocus.domain.model.PassengerDeltaEvent
 import com.hsr.railfocus.domain.model.PassengerPeer
 import com.hsr.railfocus.domain.model.PassengerSyncState
@@ -92,9 +92,10 @@ class FocusCarriageDioramaTest {
     private fun fullCoach() = List(30) { i ->
         peers[i % peers.size].copy(
             sessionId = i.toString(), isSelf = i == 0,
-            bubble = PassengerBubble("text", "同行${i + 1}", Long.MAX_VALUE),
         )
     }
+
+    private fun passengerLabel(peer: PassengerPeer) = compose.onNodeWithTag("passenger-label-${peer.sessionId}")
 
     private fun snapshot(passengers: List<PassengerPeer>) = TrainRoomSnapshot(
         serverTimeMs = 1L, nextPollSec = 30, scope = MatchScope.SEGMENT, scopeLabel = "",
@@ -116,6 +117,7 @@ class FocusCarriageDioramaTest {
         isNight: () -> Boolean = { dark },
         landscape: () -> Boolean = { false },
         onRotate: () -> Unit = {},
+        ownFocusName: String? = null,
     ) {
         val snapshot = snapshot(passengers)
         compose.setContent {
@@ -123,6 +125,7 @@ class FocusCarriageDioramaTest {
                 CompositionLocalProvider(LocalReduceMotion provides reduced) {
                     FocusCarriageDiorama(
                         syncState = PassengerSyncState.Active(snapshot, latestDelta = delta),
+                        ownFocusName = ownFocusName,
                         isDwelling = walker() != null,
                         isRunning = true,
                         leftward = leftward,
@@ -345,7 +348,7 @@ class FocusCarriageDioramaTest {
         }
         val header = compose.onNodeWithTag("header")
         val before = header.fetchSemanticsNode().boundsInRoot
-        val middle = compose.onNodeWithText(ordered(peers)[4].activity.bubblePhrase)
+        val middle = compose.onNodeWithText(ordered(peers)[4].activity.label)
         fun passengerY() = middle.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
         // 窗口未旋转、内容顺时针旋转 90° 时，屏幕的 y 轴就是车厢的 x 轴。
         fun pan(fraction: Float) = compose.onRoot().performTouchInput {
@@ -429,7 +432,7 @@ class FocusCarriageDioramaTest {
         val unit = cabin.height / CABIN_HEIGHT
         val topInset = carriageTopInset(with(compose.density) { unit.toDp() }) * unit
         val labels = ordered(peers).map {
-            compose.onNodeWithText(it.activity.bubblePhrase).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            compose.onNodeWithText(it.activity.label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         }
         labels.forEachIndexed { i, label ->
             assertTrue(cabin.contains(label.center))
@@ -467,7 +470,7 @@ class FocusCarriageDioramaTest {
         compose.mainClock.advanceTimeBy(100)
         val bank = ordered(passengers).drop(5).take(5)
         fun bubbles() = bank.map {
-            compose.onNodeWithText(it.bubble!!.payload).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            passengerLabel(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         }
         val rest = bubbles()
         assertTrue(rest[1].overlaps(rest[2]))
@@ -491,12 +494,12 @@ class FocusCarriageDioramaTest {
     @Test
     fun fullSnapshotCanScrollBeyondFirstEightSeats() {
         val passengers = fullCoach()
-        val last = ordered(passengers).last().bubble!!.payload
+        val last = passengerLabel(ordered(passengers).last())
         showCarriage(passengers)
-        compose.onNodeWithText("同行1").assertIsDisplayed()
+        passengerLabel(passengers.first()).assertIsDisplayed()
         compose.onNodeWithText("全车 30 人").assertIsDisplayed()
-        compose.onNodeWithText(last).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("同行1").performScrollTo().assertIsDisplayed()
+        last.performScrollTo().assertIsDisplayed()
+        passengerLabel(passengers.first()).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -528,7 +531,7 @@ class FocusCarriageDioramaTest {
         assertTrue(dark.third.red > dark.third.blue + 0.1f)
         compose.runOnIdle { night.value = false }
         assertEquals(clear.third, sample().third)
-        compose.onNodeWithText(peers.first().activity.bubblePhrase).assertIsDisplayed()
+        compose.onNodeWithText(peers.first().activity.label).assertIsDisplayed()
     }
 
     @Test
@@ -609,10 +612,10 @@ class FocusCarriageDioramaTest {
         compose.mainClock.autoAdvance = false
         showCarriage(peers, reduced = false, delta = PassengerDeltaEvent.Boarded(peers, 1L))
         compose.mainClock.advanceTimeBy(100)
-        compose.onNodeWithText(peers.first().activity.bubblePhrase).assertDoesNotExist()
+        compose.onNodeWithText(peers.first().activity.label).assertDoesNotExist()
         compose.mainClock.advanceTimeBy(4500)
-        compose.onNodeWithText(peers.first().activity.bubblePhrase).assertIsDisplayed()
-        compose.onNodeWithText(peers.last().activity.bubblePhrase).assertExists()
+        compose.onNodeWithText(peers.first().activity.label).assertIsDisplayed()
+        compose.onNodeWithText(peers.last().activity.label).assertExists()
     }
 
     @Test
@@ -637,25 +640,36 @@ class FocusCarriageDioramaTest {
             }
         }
         compose.onNodeWithText("全车 3 人").assertIsDisplayed()
-        compose.onNodeWithText(first.activity.bubblePhrase).assertIsDisplayed()
-        compose.onNodeWithText(other.activity.bubblePhrase).assertDoesNotExist()
+        compose.onNodeWithText(first.activity.label).assertIsDisplayed()
+        compose.onNodeWithText(other.activity.label).assertDoesNotExist()
         compose.runOnIdle { current.value = listOf(first, same) }
         compose.onNodeWithText("全车 2 人").assertIsDisplayed()
-        compose.onNodeWithText(same.activity.bubblePhrase).assertExists()
+        compose.onNodeWithText(same.activity.label).assertExists()
         compose.runOnIdle { current.value = listOf(first) }
         compose.onNodeWithText("全车 1 人").assertIsDisplayed()
-        compose.onNodeWithText(same.activity.bubblePhrase).assertDoesNotExist()
+        compose.onNodeWithText(same.activity.label).assertDoesNotExist()
         compose.runOnIdle { current.value = listOf(first, same, other) }
         compose.onNodeWithText("全车 3 人").assertIsDisplayed()
-        compose.onNodeWithText(same.activity.bubblePhrase).assertExists()
-        compose.onNodeWithText(other.activity.bubblePhrase).assertDoesNotExist()
+        compose.onNodeWithText(same.activity.label).assertExists()
+        compose.onNodeWithText(other.activity.label).assertDoesNotExist()
     }
 
     @Test
-    fun bubbleShowsTheEnteredNameInsteadOfTheAnimationCaption() {
-        showCarriage(listOf(peers.first().copy(focusName = "刷题复习")))
-        compose.onNodeWithText("刷题复习").assertIsDisplayed()
-        compose.onNodeWithText(peers.first().activity.bubblePhrase).assertDoesNotExist()
+    fun onlyTheLocalPassengerSeesTheirFullSceneName() {
+        val self = peers.first().copy(activity = PassengerActivity.READ)
+        val reader = peers[1].copy(activity = PassengerActivity.READ)
+        val other = peers[2].copy(activity = PassengerActivity.OTHER)
+        showCarriage(listOf(self, reader, other), ownFocusName = "每天睡前都要看书")
+        passengerLabel(self).assertIsDisplayed().assertTextEquals("每天睡前都要看书")
+        passengerLabel(reader).assertIsDisplayed().assertTextEquals("阅读")
+        passengerLabel(other).assertIsDisplayed().assertTextEquals("其他")
+    }
+
+    @Test
+    fun unmatchedLocalSceneStillShowsItsOriginalName() {
+        val self = peers.first().copy(activity = PassengerActivity.OTHER)
+        showCarriage(listOf(self), ownFocusName = "个人计划")
+        passengerLabel(self).assertIsDisplayed().assertTextEquals("个人计划")
     }
 
     @Test
@@ -684,8 +698,8 @@ class FocusCarriageDioramaTest {
             }
         }
         compose.mainClock.advanceTimeBy(120)
-        val oldLabel = compose.onNodeWithText(leaving.bubble!!.payload)
-        val newLabel = compose.onNodeWithText(replacement.bubble!!.payload)
+        val oldLabel = passengerLabel(leaving)
+        val newLabel = passengerLabel(replacement)
         val initial = oldLabel.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center
         compose.runOnIdle { departed.value = true }
         compose.mainClock.advanceTimeBy(850)
@@ -696,14 +710,14 @@ class FocusCarriageDioramaTest {
         val final = newLabel.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center
         assertEquals(initial.x, final.x, 2f)
         assertEquals(initial.y, final.y, 2f)
-        compose.onNodeWithText("同行1").assertIsDisplayed()
+        passengerLabel(passengers.first()).assertIsDisplayed()
     }
 
     @Test
     fun walkingPassengerLeavesSeatAndOthersStayVisible() {
         showCarriage(peers, walker = { "3" })
-        compose.onNodeWithText("码字记录").assertDoesNotExist()
-        compose.onNodeWithText("听歌放松").assertIsDisplayed()
+        compose.onNodeWithText(PassengerActivity.WRITE.label).assertDoesNotExist()
+        compose.onNodeWithText(PassengerActivity.MUSIC.label).assertIsDisplayed()
     }
 
     @Test
@@ -714,7 +728,7 @@ class FocusCarriageDioramaTest {
         val cabin = compose.onNodeWithTag("carriage")
         val before = cabin.captureToImage().toPixelMap()
         compose.runOnIdle { walking.value = null }
-        compose.onNodeWithText(self.activity.bubblePhrase).assertIsDisplayed()
+        compose.onNodeWithText(self.activity.label).assertIsDisplayed()
         val seated = cabin.captureToImage().toPixelMap()
         val scale = seated.height / CABIN_HEIGHT
         val view = CarriageCamera(0f, Offset.Zero, topInset = carriageTopInset(with(compose.density) { scale.toDp() }))
@@ -838,7 +852,7 @@ class FocusCarriageDioramaTest {
         }
         val empty = edgeAfter(100L)
         val justSeated = edgeAfter(2_120L)
-        compose.onNodeWithText(peer.activity.bubblePhrase).assertIsDisplayed()
+        compose.onNodeWithText(peer.activity.label).assertIsDisplayed()
         assertEquals(empty, justSeated)
         assertNotEquals(empty, edgeAfter(2_300L))
         compose.runOnIdle { walker.value = peer.sessionId }
@@ -864,8 +878,8 @@ class FocusCarriageDioramaTest {
                 }
             }
         }
-        val working = compose.onNodeWithText(worker.activity.bubblePhrase)
-        val reading = compose.onNodeWithText(reader.activity.bubblePhrase)
+        val working = compose.onNodeWithText(worker.activity.label)
+        val reading = compose.onNodeWithText(reader.activity.label)
         compose.mainClock.advanceTimeBy(2_500L)
         val flat = trayEdge(coach)
         compose.runOnIdle {
@@ -993,7 +1007,7 @@ class FocusCarriageDioramaTest {
                 }
             }
         }
-        val label = compose.onNodeWithText(peer.activity.bubblePhrase)
+        val label = compose.onNodeWithText(peer.activity.label)
         fun headX() = label.fetchSemanticsNode().boundsInRoot.center.x
         compose.mainClock.advanceTimeBy(46_000L)
         assertTrue(peer.sessionId in motion.reclining)
@@ -1016,7 +1030,7 @@ class FocusCarriageDioramaTest {
         val coder = peer.copy(activity = PassengerActivity.CODE)
         compose.runOnIdle { room.value = PassengerSyncState.Active(snapshot(listOf(coder))) }
         compose.mainClock.advanceTimeBy(64L)
-        val laptop = compose.onNodeWithText(coder.activity.bubblePhrase)
+        val laptop = compose.onNodeWithText(coder.activity.label)
         // 先合上手里的书，再坐直，最后展开电脑桌。
         assertEquals(reclined, laptop.fetchSemanticsNode().boundsInRoot.center.x, 1f)
         compose.mainClock.advanceTimeBy(1_600L)
@@ -1060,8 +1074,8 @@ class FocusCarriageDioramaTest {
         compose.mainClock.autoAdvance = false
         showCarriage(peers, reduced = false)
         val cabin = compose.onNodeWithTag("carriage")
-        val rear = compose.onNodeWithText(ordered(peers)[3].activity.bubblePhrase)
-        val front = compose.onNodeWithText(ordered(peers)[2].activity.bubblePhrase)
+        val rear = compose.onNodeWithText(ordered(peers)[3].activity.label)
+        val front = compose.onNodeWithText(ordered(peers)[2].activity.label)
         fun rearCenter() = rear.fetchSemanticsNode().boundsInRoot.center
         fun separation() = front.fetchSemanticsNode().boundsInRoot.center - rearCenter()
         compose.mainClock.advanceTimeBy(150)
@@ -1184,8 +1198,8 @@ class FocusCarriageDioramaTest {
         compose.mainClock.autoAdvance = false
         showCarriage(peers, reduced = false)
         val cabin = compose.onNodeWithTag("carriage")
-        val front = compose.onNodeWithText(ordered(peers)[2].activity.bubblePhrase)
-        val back = compose.onNodeWithText(ordered(peers)[3].activity.bubblePhrase)
+        val front = compose.onNodeWithText(ordered(peers)[2].activity.label)
+        val back = compose.onNodeWithText(ordered(peers)[3].activity.label)
         fun gap() = front.fetchSemanticsNode().boundsInRoot.center - back.fetchSemanticsNode().boundsInRoot.center
         fun move(x: Float, y: Float): Offset {
             cabin.performTouchInput { moveTo(center + Offset(x * width, y * height), delayMillis = 80) }
@@ -1227,8 +1241,8 @@ class FocusCarriageDioramaTest {
     fun reducedMotionHoldsTheAngleAndSnapsWithoutAnimationOnReturnTrain() {
         showCarriage(peers, reduced = true, leftward = true)
         val cabin = compose.onNodeWithTag("carriage")
-        val front = compose.onNodeWithText(ordered(peers)[3].activity.bubblePhrase)
-        val back = compose.onNodeWithText(ordered(peers)[2].activity.bubblePhrase)
+        val front = compose.onNodeWithText(ordered(peers)[3].activity.label)
+        val back = compose.onNodeWithText(ordered(peers)[2].activity.label)
         fun gap() = front.fetchSemanticsNode().boundsInRoot.center - back.fetchSemanticsNode().boundsInRoot.center
         val side = gap()
         cabin.performTouchInput {
@@ -1272,7 +1286,7 @@ class FocusCarriageDioramaTest {
         fun position(ticket: String): Float {
             compose.runOnIdle { seat.value = ticket }
             val frame = compose.onNodeWithTag("cabin").fetchSemanticsNode().boundsInRoot
-            val label = compose.onNodeWithText(passenger.activity.bubblePhrase)
+            val label = compose.onNodeWithText(passenger.activity.label)
                 .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             assertTrue(frame.contains(label.center))
             return (label.center.x - frame.left) / frame.width
@@ -1301,11 +1315,11 @@ class FocusCarriageDioramaTest {
         val seats = ordered(passengers)
         showCarriage(passengers, leftward = inbound.isCarriageLeftward)
         val cabin = compose.onNodeWithTag("carriage")
-        val self = compose.onNodeWithText("同行1")
-        val next = compose.onNodeWithText(seats[5].bubble!!.payload)
+        val self = passengerLabel(passengers.first())
+        val next = passengerLabel(seats[5])
         assertTrue(self.fetchSemanticsNode().boundsInRoot.center.x < next.fetchSemanticsNode().boundsInRoot.center.x)
         cabin.performTouchInput { swipeLeft() }
-        compose.onNodeWithText(seats.last().bubble!!.payload).assertIsDisplayed()
+        passengerLabel(seats.last()).assertIsDisplayed()
         cabin.performTouchInput { swipeRight() }
         self.assertIsDisplayed()
     }
@@ -1440,16 +1454,16 @@ class FocusCarriageDioramaTest {
     @Test
     fun reducedMotionStillAllowsScrollingToLastSeatAndBack() {
         val passengers = fullCoach()
-        val last = ordered(passengers).last().bubble!!.payload
+        val last = passengerLabel(ordered(passengers).last())
         showCarriage(passengers, dark = false)
         val cabin = compose.onNodeWithTag("carriage")
         val still = cabin.captureToImage().asAndroidBitmap()
         compose.mainClock.advanceTimeBy(550)
         assertTrue(still.sameAs(cabin.captureToImage().asAndroidBitmap()))
         cabin.performTouchInput { swipeRight() }
-        compose.onNodeWithText(last).assertIsDisplayed()
+        last.assertIsDisplayed()
 
         cabin.performTouchInput { swipeLeft() }
-        compose.onNodeWithText("同行1").assertIsDisplayed()
+        passengerLabel(passengers.first()).assertIsDisplayed()
     }
 }
