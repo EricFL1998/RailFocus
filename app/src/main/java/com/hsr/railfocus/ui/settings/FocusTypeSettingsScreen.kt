@@ -1534,30 +1534,29 @@ private fun FocusNameHint(name: String, iconName: String, id: String = "", uncha
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = when {
-                overLimit && unchanged -> stringResource(R.string.focus_name_legacy_hint, max)
-                overLimit -> stringResource(R.string.focus_name_too_long, max)
-                else -> stringResource(R.string.scene_name_visibility)
-            },
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodySmall,
-            color = color,
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (overLimit) {
+                val hint = if (unchanged) R.string.focus_name_legacy_hint else R.string.focus_name_too_long
+                Text(
+                    text = stringResource(hint, max),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = color,
+                )
+            }
+            if (count > 0 && (!overLimit || unchanged)) {
+                val activity = remember(name, iconName, id) { PassengerActivityMapper.match(name, iconName, id) }
+                Text(
+                    text = stringResource(R.string.focus_scene_activity, activity.label),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
         Text(
             text = stringResource(R.string.focus_name_length, count, max),
             modifier = Modifier.railNumberMotion(count),
             style = MaterialTheme.typography.labelMedium,
             color = color,
-        )
-    }
-    if (count in 1..max || unchanged && overLimit) {
-        val activity = remember(name, iconName, id) { PassengerActivityMapper.match(name, iconName, id) }
-        Text(
-            text = stringResource(R.string.focus_scene_activity, activity.label),
-            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp),
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelMedium,
         )
     }
 }

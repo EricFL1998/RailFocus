@@ -498,7 +498,6 @@
     <string name="scene_screen_auto">按系统设置息屏</string>
     <string name="scene_no_apps_paused">未暂停应用</string>
     <string name="scene_all_notifications">允许全部应用提醒</string>
-    <string name="scene_name_visibility">同车同步后，同席别可见名称</string>
     <string name="scene_summary_screen">屏幕常亮</string>
     <string name="settings_notif_cat_im">即时通讯与社媒</string>
     <string name="settings_notif_cat_im_desc">微信、QQ、短信等重要社交消息</string>
