@@ -55,7 +55,7 @@ internal fun SceneEditorSheet(
         ),
         closing = closing,
     ) {
-        RailTransitionContent(Modifier.fillMaxHeight(0.88f), enabled = !origin.isEmpty) {
+        RailTransitionContent(Modifier.fillMaxHeight(0.91f), enabled = !origin.isEmpty) {
             content(cancel) { draft ->
                 if (!closing) {
                     closing = true

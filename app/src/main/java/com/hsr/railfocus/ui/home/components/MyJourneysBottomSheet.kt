@@ -1214,7 +1214,7 @@ fun MyJourneysBottomSheet(
             onDismiss = onDismiss,
             origin = origin,
         ) {
-            WeatherPanel {
+            WeatherPanel(fillSheet = true) {
                 MyJourneysContent(
                     uiState = uiState,
                     authState = authState,

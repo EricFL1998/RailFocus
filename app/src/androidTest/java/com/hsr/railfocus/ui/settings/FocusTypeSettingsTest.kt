@@ -1,5 +1,8 @@
 package com.hsr.railfocus.ui.settings
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.FocusType
@@ -52,6 +56,79 @@ class FocusTypeSettingsTest {
     }
 
     private fun text(id: Int) = compose.onNodeWithText(context.getString(id))
+    private fun icon(id: Int) = compose.onNodeWithContentDescription(context.getString(id))
+
+    @Test
+    fun narrowSceneCardShowsTheSameRulesAsTheEditorOnlyWhenApplicable() {
+        val current = mutableStateOf(
+            scene.copy(
+                pausedAppPackages = setOf("app.video"),
+                allowedAppPackages = "mail, mail, calendar, ",
+                callFilter = "CONTACTS",
+            ),
+        )
+        compose.setContent {
+            RailFocusTheme {
+                FocusTypeItem(current.value, Modifier.width(280.dp), onEdit = {}, onDelete = {})
+            }
+        }
+        fun status(id: Int, vararg args: Any) =
+            compose.onNodeWithText(context.getString(id, *args), useUnmergedTree = true)
+        status(R.string.scene_short_pause, 1).assertIsDisplayed()
+        status(R.string.scene_short_screen).assertIsDisplayed()
+        status(R.string.scene_summary_apps, 2).assertIsDisplayed()
+        status(R.string.settings_call_contacts).assertIsDisplayed()
+        compose.runOnIdle { current.value = current.value.copy(dndMode = DND_ALARMS) }
+        status(R.string.settings_dnd_alarms).assertIsDisplayed()
+        status(R.string.scene_summary_apps, 2).assertDoesNotExist()
+        status(R.string.settings_call_contacts).assertDoesNotExist()
+    }
+
+    @Test
+    fun colorSelectionCanBeCollapsedWithoutLosingTheDraft() {
+        val saved = showEditor(scene)
+        val palette = icon(R.string.scene_choose_color)
+        val blue = icon(R.string.fts_color_blue)
+        blue.assertDoesNotExist()
+        palette.performClick()
+        blue.performClick()
+        palette.performClick()
+        blue.assertDoesNotExist()
+        text(R.string.settings_save_settings).performClick()
+        compose.runOnIdle { assertEquals(0xFF1565C0.toInt(), saved.single().colorHex) }
+    }
+
+    @Test
+    fun collapsedRulesShowTheCurrentDraftAndOmitInactiveOptions() {
+        val original = scene.copy(
+            allowedAppPackages = "app.mail, app.mail, app.reader, ",
+            muteNotificationPreview = true,
+            callFilter = "CONTACTS",
+            allowRepeatedCalls = false,
+            autoReplySms = true,
+        )
+        val saved = showEditor(original)
+        val notifications = text(R.string.scene_notifications)
+        val calls = text(R.string.scene_calls)
+        calls.performScrollTo()
+        compose.onNodeWithText(context.getString(R.string.scene_summary_apps, 2)).assertIsDisplayed()
+        icon(R.string.settings_mute_preview).assertIsDisplayed()
+        text(R.string.settings_call_contacts).assertIsDisplayed()
+        icon(R.string.settings_call_repeat).assertDoesNotExist()
+        icon(R.string.settings_auto_reply_sms).assertIsDisplayed()
+
+        notifications.performClick()
+        icon(R.string.settings_allow_notif).performScrollTo().performClick()
+        calls.performScrollTo().performClick()
+        icon(R.string.settings_allow_notif).assertDoesNotExist()
+        text(R.string.settings_call_everyone).performScrollTo().performClick()
+        calls.performScrollTo().performClick()
+        text(R.string.scene_short_muted).assertIsDisplayed()
+        text(R.string.settings_call_everyone).assertIsDisplayed()
+        icon(R.string.settings_mute_preview).assertDoesNotExist()
+        icon(R.string.settings_auto_reply_sms).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, saved.size) }
+    }
 
     @Test
     fun newSceneHasAnIndependentDndSwitchAndRemembersTheLastLevelWhileEditing() {
@@ -64,9 +141,9 @@ class FocusTypeSettingsTest {
         text(R.string.settings_dnd_off).assertDoesNotExist()
         dnd.performScrollTo().performClick()
         text(R.string.settings_dnd_priority).assertIsSelected()
-        text(R.string.scene_priority_rules).assertIsDisplayed()
+        text(R.string.scene_notifications).assertIsDisplayed()
         alarms.performScrollTo().performTouchInput { click() }
-        text(R.string.scene_priority_rules).assertDoesNotExist()
+        text(R.string.scene_notifications).assertDoesNotExist()
         dnd.performScrollTo().performClick()
         alarms.assertDoesNotExist()
         dnd.performClick()
@@ -94,7 +171,7 @@ class FocusTypeSettingsTest {
         }
         compose.mainClock.advanceTimeBy(600)
         text(R.string.settings_dnd_total_silence).assertIsSelected()
-        text(R.string.scene_priority_rules).assertDoesNotExist()
+        text(R.string.scene_notifications).assertDoesNotExist()
         compose.runOnIdle { assertEquals(0, saved.size) }
         text(R.string.settings_save_settings).performClick()
         compose.runOnIdle { assertEquals(scene.copy(dndMode = "TOTAL_SILENCE"), saved.single()) }
@@ -120,9 +197,10 @@ class FocusTypeSettingsTest {
         save.assertIsNotEnabled()
         text(R.string.settings_dnd_total_silence).assertIsSelected()
         text(R.string.settings_dnd_priority).performScrollTo().performClick()
-        text(R.string.scene_priority_rules).performScrollTo().performClick()
-        text(R.string.settings_call_contacts).assertIsSelected()
+        text(R.string.scene_notifications).performScrollTo().performClick()
         text(R.string.settings_mute_preview).assertIsOn()
+        text(R.string.scene_calls).performScrollTo().performClick()
+        text(R.string.settings_call_contacts).assertIsSelected()
         text(R.string.settings_call_everyone).performScrollTo().performClick()
         text(R.string.settings_call_repeat).assertDoesNotExist()
         text(R.string.settings_auto_reply_sms).assertDoesNotExist()
@@ -130,8 +208,8 @@ class FocusTypeSettingsTest {
         text(R.string.settings_call_repeat).assertIsOff()
         text(R.string.settings_auto_reply_sms).assertIsOn()
         text(R.string.settings_dnd_section).performScrollTo().performClick()
-        text(R.string.scene_priority_rules).assertDoesNotExist()
-        text(R.string.settings_allow_notif).assertDoesNotExist()
+        text(R.string.scene_notifications).assertDoesNotExist()
+        icon(R.string.settings_allow_notif).assertDoesNotExist()
         text(R.string.settings_keep_screen_on_label).performScrollTo().performClick()
         save.performClick()
         compose.runOnIdle {
@@ -180,8 +258,8 @@ class FocusTypeSettingsTest {
     @Test
     fun notificationOptionsFollowTheRowAndSaveOnlyOnce() {
         val saved = showEditor(scene)
-        text(R.string.scene_priority_rules).performScrollTo().performTouchInput { click() }
-        val toggle = text(R.string.settings_allow_notif)
+        text(R.string.scene_notifications).performScrollTo().performTouchInput { click() }
+        val toggle = icon(R.string.settings_allow_notif)
         val preview = text(R.string.settings_mute_preview)
         toggle.performScrollTo().assertIsOn().performTouchInput { click() }
         toggle.assertIsOff()

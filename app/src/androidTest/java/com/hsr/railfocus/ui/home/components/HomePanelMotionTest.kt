@@ -1,18 +1,25 @@
 package com.hsr.railfocus.ui.home.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -21,6 +28,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hsr.railfocus.R
+import com.hsr.railfocus.domain.model.WeatherCondition
+import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
@@ -35,6 +44,43 @@ import java.time.YearMonth
 class HomePanelMotionTest {
     @get:Rule val compose = createComposeRule()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun darkMySheetWeatherReachesTheHandle() = checkSheetWeather(inPlace = true)
+
+    @Test
+    fun darkDataSheetWeatherReachesTheHandle() = checkSheetWeather(inPlace = false)
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    private fun checkSheetWeather(inPlace: Boolean) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            RailFocusTheme(darkTheme = true) {
+                CompositionLocalProvider(LocalReduceMotion provides false) {
+                    HomePanelSheet(rememberModalBottomSheetState(), onDismiss = {}, inPlace = inPlace) {
+                        WeatherPanel(WeatherCondition.HEAVY_FOG, fillSheet = true) {
+                            Box(Modifier.fillMaxSize().testTag("body"))
+                        }
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_600)
+        fun checkHandle(action: SemanticsMatcher) {
+            val handle = compose.onNode(action).captureToImage().toPixelMap()
+            val body = compose.onNodeWithTag("body").captureToImage().toPixelMap()
+            // 避开把手本身，比较把手下方留白和正文开头两侧的雾色。
+            val top = handle[handle.width / 2, handle.height * 7 / 8].red
+            val bottom = body[body.width / 2, 2].red
+            assertTrue("天气没有覆盖到抽屉顶部 $top / $bottom", top > 0.08f)
+            assertEquals(bottom, top, 0.025f)
+        }
+        val expand = SemanticsMatcher.keyIsDefined(SemanticsActions.Expand)
+        checkHandle(expand)
+        compose.onNode(expand).performSemanticsAction(SemanticsActions.Expand)
+        compose.mainClock.advanceTimeBy(1_200)
+        checkHandle(SemanticsMatcher.keyIsDefined(SemanticsActions.Collapse))
+    }
 
     @Test
     fun sceneButtonReboundsOnCancelAndStaysStillWithReducedMotion() {

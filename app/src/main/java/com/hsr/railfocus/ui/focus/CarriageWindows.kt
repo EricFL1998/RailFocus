@@ -5,12 +5,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -23,7 +21,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -199,7 +196,7 @@ internal fun CarriageWindows(
                 if (sky.rain > 0 || sky.snow > 0) Precipitation(sky, cabin, clock)
                 // 洞壁从前方遮挡室外雨雪，进出隧道时能同时看到露天和洞内。
                 if (track != null && track.passages.isNotEmpty()) {
-                    Box(Modifier.fillMaxSize().outsideStation(phase)) {
+                    Box(Modifier.fillMaxSize().outsideStation(phase, cabin, sky)) {
                         WindowStrip(track.passages, sky, cabin, anchor, tilt, travel, scroll)
                     }
                 }
@@ -209,19 +206,6 @@ internal fun CarriageWindows(
             } else {
                 precipitation()
             }
-        }
-    }
-}
-
-// 隧道口可能紧邻车站。洞壁与站厅共用同一条边界，避免洞内灯带盖住候车厅。
-private fun Modifier.outsideStation(phase: State<Float>?): Modifier {
-    if (phase == null) return this
-    return drawWithContent {
-        val offset = platformOffset(phase.value)
-        when {
-            offset <= -1f || offset >= 1f -> drawContent()
-            offset > 0f -> clipRect(right = size.width * offset) { this@drawWithContent.drawContent() }
-            offset < 0f -> clipRect(left = size.width * (1f + offset)) { this@drawWithContent.drawContent() }
         }
     }
 }

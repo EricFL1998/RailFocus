@@ -53,22 +53,10 @@ internal fun DrawScope.tunnel(sky: WindowScenery) {
             panel(Color(0xFFFFE49C), -15.4f, -1.6f, 30.8f, 3.2f, 1.6f)
         }
     }
-}
-
-/** 两道线槽跨过整片洞壁。检修箱更靠近列车，在相邻图块中沿用同一相位。 */
-internal fun DrawScope.drawTunnelServices(cabin: CarriageLayout, left: Float) {
-    val rail = Color(0xFF0C192A)
-    panel(rail, 0f, 102f, cabin.width, 4.2f)
-    panel(rail, 0f, 110f, cabin.width, 4.2f)
-    val interval = SCENERY_WIDTH * 2f
-    var x = -(left * 1.5f - 380f).mod(interval)
-    while (x < cabin.width) {
-        val casing = Color(0xFF354F6D)
-        panel(casing, x, 88f, 31f, 28f, 6f)
-        panel(casing, x, 104f, 31f, CURB - 104f)
-        panel(Color(0xFF88E4C4), x + 10.5f, 94f, 10f, 2.8f, 1.4f)
-        x += interval
-    }
+    // 线槽嵌在墙脚，和衬砌同速移动，洞口处自然收在拱脚后面。
+    panel(base, -1f, 111f, SCENERY_WIDTH + 2f, 2.2f)
+    panel(base, -1f, 116f, SCENERY_WIDTH + 2f, 1.6f)
+    panel(wall, -1f, CURB, SCENERY_WIDTH + 2f, 1.2f)
 }
 
 /** 灯影固定在玻璃上，由洞壁范围裁掉露天部分。 */

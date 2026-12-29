@@ -375,66 +375,71 @@ internal fun FocusTypeItem(
         shape = cardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Surface(
-                modifier = Modifier.size(48.dp),
-                shape = RailSmoothShape(16.dp),
-                color = type.color.copy(alpha = 1f),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = type.icon,
-                        contentDescription = null,
-                        tint = type.color.sceneForeground(),
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = type.displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                ScenePreferenceSummary(type)
-            }
-
-            if (type.isRemovable) {
-                FilledTonalIconButton(
-                    onClick = onDelete,
-                    interactionSource = deleteSource,
-                    modifier = Modifier.railPress(deleteSource, CircleShape, pressedScale = 0.965f),
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
+                Surface(
+                    modifier = Modifier.size(48.dp),
+                    shape = RailSmoothShape(16.dp),
+                    color = type.color.copy(alpha = 1f),
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = stringResource(R.string.settings_delete),
-                        modifier = Modifier.size(20.dp),
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = type.icon,
+                            contentDescription = null,
+                            tint = type.color.sceneForeground(),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = type.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    val mode = dndChoices.firstOrNull { it.key == type.dndMode }
+                    Text(
+                        stringResource(mode?.label ?: R.string.settings_dnd_off),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
 
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = stringResource(R.string.settings_edit_scene),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
+                if (type.isRemovable) {
+                    FilledTonalIconButton(
+                        onClick = onDelete,
+                        interactionSource = deleteSource,
+                        modifier = Modifier.railPress(deleteSource, CircleShape, pressedScale = 0.965f),
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = stringResource(R.string.settings_delete),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.settings_edit_scene),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            ScenePreferenceSummary(type)
         }
     }
 }
@@ -488,12 +493,13 @@ internal fun EditFocusTypeSheet(
         var autoReplySms by rememberSaveable(initial.id) { mutableStateOf(initial.autoReplySms) }
         var allowedAppPackages by rememberSaveable(initial.id) { mutableStateOf(initial.allowedAppPackages) }
         val selectedAppPackages = remember(allowedAppPackages) {
-            allowedAppPackages.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            allowedAppPackages.notificationPackages()
         }
 
         var showAppPicker by rememberSaveable { mutableStateOf(false) }
         var showPausePicker by rememberSaveable { mutableStateOf(false) }
         var showIconPicker by rememberSaveable { mutableStateOf(false) }
+        var showColors by rememberSaveable(initial.id) { mutableStateOf(creating) }
         var showFullColorPicker by rememberSaveable { mutableStateOf(false) }
         var showTemplateDialog by rememberSaveable { mutableStateOf(false) }
         val unchanged = !creating && displayName == initial.displayName
@@ -517,16 +523,19 @@ internal fun EditFocusTypeSheet(
             pausedAppPackages = pausedApps,
         )
         val canSave = draft != initial && (FocusName.isValid(displayName) || (unchanged && displayName.isNotBlank()))
-        var rulesExpanded by rememberSaveable(initial.id) { mutableStateOf(false) }
-        val reveal = remember { BringIntoViewRequester() }
+        var openRule by rememberSaveable(initial.id) { mutableStateOf<PriorityRule?>(null) }
         val reduced = LocalReduceMotion.current
         val levelRequester = remember { BringIntoViewRequester() }
         var revealLevel by remember { mutableStateOf(false) }
 
+        fun toggleRule(rule: PriorityRule) {
+            openRule = if (openRule == rule) null else rule
+        }
+
         fun changeDndMode(mode: String) {
             if (mode == DND_OFF) lastLevel = dndMode
             dndMode = mode
-            rulesExpanded = false
+            openRule = null
             revealLevel = mode != DND_OFF && !reduced
         }
 
@@ -661,20 +670,28 @@ internal fun EditFocusTypeSheet(
                                 )
                             }
                         }
+                        FilledTonalIconToggleButton(
+                            checked = showColors,
+                            onCheckedChange = { showColors = it },
+                        ) {
+                            Icon(Icons.Default.Palette, contentDescription = stringResource(R.string.scene_choose_color))
+                        }
                     }
 
                     FocusNameHint(displayName, selectedIconName, initial.id, unchanged)
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // 紧凑一行主题色圆点 + 完整调色盘入口
-                    ColorSwatchRow(
-                        selectedColor = selectedColor,
-                        onColorSelected = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            colorHex = it.toArgb()
-                        },
-                        onOpenFullPicker = { showFullColorPicker = true },
-                    )
+                    RailExpand(visible = showColors) {
+                        Column {
+                            Spacer(Modifier.height(8.dp))
+                            ColorSwatchRow(
+                                selectedColor = selectedColor,
+                                onColorSelected = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    colorHex = it.toArgb()
+                                },
+                                onOpenFullPicker = { showFullColorPicker = true },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -709,7 +726,6 @@ internal fun EditFocusTypeSheet(
                     EditorSwitchRow(
                         icon = Icons.Default.BrightnessHigh,
                         title = stringResource(R.string.settings_keep_screen_on_label),
-                        subtitle = stringResource(R.string.settings_keep_screen_on_desc),
                         checked = keepScreenOn,
                         onCheckedChange = { keepScreenOn = it },
                     )
@@ -743,13 +759,76 @@ internal fun EditFocusTypeSheet(
                             Spacer(Modifier.height(10.dp))
                             DndLevelSelector(level = level, onSelect = ::changeDndMode)
                             if (level == DND_PRIORITY) {
+                                Spacer(Modifier.height(4.dp))
+                                PriorityRuleRow(
+                                    status = draft.notificationStatus(selectedAppPackages.size),
+                                    expanded = openRule == PriorityRule.NOTIFICATIONS,
+                                    onClick = { toggleRule(PriorityRule.NOTIFICATIONS) },
+                                    expandedAction = {
+                                        val label = stringResource(R.string.settings_allow_notif)
+                                        Switch(
+                                            modifier = Modifier.semantics { contentDescription = label },
+                                            checked = allowNotifications,
+                                            onCheckedChange = { allowNotifications = it },
+                                        )
+                                    },
+                                ) {
+                                    RailExpand(visible = allowNotifications) {
+                                        Column {
+                                            SceneAppsEditor(
+                                                title = stringResource(R.string.settings_app_whitelist_card_title),
+                                                summary = if (selectedAppPackages.isEmpty()) {
+                                                    stringResource(R.string.settings_app_whitelist_all_apps)
+                                                } else {
+                                                    stringResource(R.string.settings_app_whitelist_selected_count, selectedAppPackages.size)
+                                                },
+                                                icon = Icons.Default.Apps,
+                                                packages = selectedAppPackages,
+                                                onClick = { showAppPicker = true },
+                                            )
+                                            EditorInsetDivider()
+                                            EditorSwitchRow(
+                                                icon = Icons.Default.VisibilityOff,
+                                                title = stringResource(R.string.settings_mute_preview),
+                                                checked = muteNotificationPreview,
+                                                onCheckedChange = { muteNotificationPreview = it },
+                                            )
+                                        }
+                                    }
+                                }
                                 EditorInsetDivider()
-                                PriorityRulesHeader(
-                                    draft = draft,
-                                    appCount = selectedAppPackages.size,
-                                    expanded = rulesExpanded,
-                                    onClick = { rulesExpanded = !rulesExpanded },
-                                )
+                                PriorityRuleRow(
+                                    status = draft.callStatus(),
+                                    expanded = openRule == PriorityRule.CALLS,
+                                    onClick = { toggleRule(PriorityRule.CALLS) },
+                                ) {
+                                    Spacer(Modifier.height(4.dp))
+                                    CallFilterGrid(selectedKey = callFilter, onSelect = { callFilter = it })
+                                    RailExpand(visible = allowsRepeatOverride(callFilter)) {
+                                        Column {
+                                            EditorInsetDivider()
+                                            EditorSwitchRow(
+                                                icon = Icons.AutoMirrored.Filled.PhoneCallback,
+                                                title = stringResource(R.string.settings_call_repeat),
+                                                subtitle = stringResource(R.string.settings_call_repeat_desc),
+                                                checked = allowRepeatedCalls,
+                                                onCheckedChange = { allowRepeatedCalls = it },
+                                            )
+                                        }
+                                    }
+                                    RailExpand(visible = callFilter != "EVERYONE") {
+                                        Column {
+                                            EditorInsetDivider()
+                                            EditorSwitchRow(
+                                                icon = Icons.Default.Sms,
+                                                title = stringResource(R.string.settings_auto_reply_sms),
+                                                subtitle = stringResource(R.string.settings_auto_reply_sms_desc),
+                                                checked = autoReplySms,
+                                                onCheckedChange = { autoReplySms = it },
+                                            )
+                                        }
+                                    }
+                                }
                             } else {
                                 Text(
                                     text = stringResource(
@@ -760,84 +839,6 @@ internal fun EditFocusTypeSheet(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                            }
-                        }
-                    }
-                }
-
-                RailExpand(visible = dndMode == DND_PRIORITY && rulesExpanded) {
-                    LaunchedEffect(transition.currentState) {
-                        if (!reduced && transition.currentState == EnterExitState.Visible && rulesExpanded) {
-                            withFrameNanos { }
-                            reveal.bringIntoView()
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ExpressiveGroupCard(modifier = Modifier.bringIntoViewRequester(reveal)) {
-                            EditorSwitchRow(
-                                icon = notificationIcon(allowNotifications, selectedAppPackages.isNotEmpty()),
-                                title = stringResource(R.string.settings_allow_notif),
-                                subtitle = stringResource(R.string.settings_allow_notif_desc),
-                                checked = allowNotifications,
-                                onCheckedChange = { allowNotifications = it },
-                            )
-                            RailExpand(visible = allowNotifications) {
-                                Column {
-                                    EditorInsetDivider()
-                                    SceneAppsEditor(
-                                        title = stringResource(R.string.settings_app_whitelist_card_title),
-                                        summary = if (selectedAppPackages.isEmpty()) {
-                                            stringResource(R.string.settings_app_whitelist_all_apps)
-                                        } else {
-                                            stringResource(R.string.settings_app_whitelist_selected_count, selectedAppPackages.size)
-                                        },
-                                        icon = Icons.Default.Apps,
-                                        packages = selectedAppPackages,
-                                        onClick = { showAppPicker = true },
-                                    )
-                                    EditorInsetDivider()
-                                    EditorSwitchRow(
-                                        icon = Icons.Default.VisibilityOff,
-                                        title = stringResource(R.string.settings_mute_preview),
-                                        subtitle = stringResource(R.string.settings_mute_preview_desc),
-                                        checked = muteNotificationPreview,
-                                        onCheckedChange = { muteNotificationPreview = it },
-                                    )
-                                }
-                            }
-                        }
-                        ExpressiveGroupCard {
-                            Text(
-                                text = stringResource(R.string.settings_call_filter_label),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            CallFilterGrid(selectedKey = callFilter, onSelect = { callFilter = it })
-                            RailExpand(visible = allowsRepeatOverride(callFilter)) {
-                                Column {
-                                    EditorInsetDivider()
-                                    EditorSwitchRow(
-                                        icon = Icons.AutoMirrored.Filled.PhoneCallback,
-                                        title = stringResource(R.string.settings_call_repeat),
-                                        subtitle = stringResource(R.string.settings_call_repeat_desc),
-                                        checked = allowRepeatedCalls,
-                                        onCheckedChange = { allowRepeatedCalls = it },
-                                    )
-                                }
-                            }
-                            RailExpand(visible = callFilter != "EVERYONE") {
-                                Column {
-                                    EditorInsetDivider()
-                                    EditorSwitchRow(
-                                        icon = Icons.Default.Sms,
-                                        title = stringResource(R.string.settings_auto_reply_sms),
-                                        subtitle = stringResource(R.string.settings_auto_reply_sms_desc),
-                                        checked = autoReplySms,
-                                        onCheckedChange = { autoReplySms = it },
-                                    )
-                                }
                             }
                         }
                     }
@@ -947,7 +948,7 @@ private fun EditorInsetDivider() {
     HorizontalDivider(
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
         thickness = 0.75.dp,
-        modifier = Modifier.padding(vertical = 8.dp),
+        modifier = Modifier.padding(vertical = 3.dp),
     )
 }
 
@@ -955,7 +956,7 @@ private fun EditorInsetDivider() {
 private fun EditorSwitchRow(
     icon: ImageVector,
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -984,11 +985,13 @@ private fun EditorSwitchRow(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Switch(
             checked = checked,

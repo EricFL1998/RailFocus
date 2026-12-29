@@ -73,7 +73,6 @@ internal fun WindowStrip(
                 val x2 = start + piece.width - if (piece.to == TUNNEL) 0f else PORTAL_FOOT
                 if (x2 > 0f && x1 < cabin.width) {
                     clipRect(x1, WINDOW_TOP, x2, WINDOW_BOTTOM) {
-                        drawTunnelServices(cabin, left)
                         drawTunnelReflection(cabin)
                     }
                 }

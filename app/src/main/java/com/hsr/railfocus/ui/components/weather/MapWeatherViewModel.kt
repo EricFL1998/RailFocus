@@ -1,12 +1,17 @@
 package com.hsr.railfocus.ui.components.weather
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -55,10 +60,18 @@ internal fun MapWeatherLayer(
 @Composable
 internal fun WeatherPanel(
     condition: WeatherCondition? = hiltViewModel<MapWeatherViewModel>().condition.collectAsStateWithLifecycle().value,
+    fillSheet: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Box {
         content()
+        // 首页抽屉按整窗高度布局，正文上方还有把手和动态状态栏留白。
+        // 天气与正文底部对齐，向上延伸到抽屉圆角内，不改变正文的测量或手势区。
+        val coverage = if (fillSheet) {
+            val height = LocalWindowInfo.current.containerSize.height
+            Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true)
+                .height(with(LocalDensity.current) { height.toDp() })
+        } else Modifier
         WeatherAnimationOverlay(
             // 光晕和星空只属于地图上方，避免在面板里再出现一次天空。
             condition = when (condition) {
@@ -66,7 +79,7 @@ internal fun WeatherPanel(
                 else -> condition
             },
             isNight = false,
-            modifier = Modifier.matchParentSize().graphicsLayer {
+            modifier = Modifier.matchParentSize().then(coverage).graphicsLayer {
                 alpha = 0.42f
                 clip = true
             },

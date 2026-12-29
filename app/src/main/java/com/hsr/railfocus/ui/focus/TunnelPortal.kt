@@ -1,16 +1,96 @@
 package com.hsr.railfocus.ui.focus
 
+import androidx.compose.runtime.State
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.withSaveLayer
 import com.hsr.railfocus.domain.model.WindowLandscape
+import kotlin.math.abs
 
 private const val PORTAL_BASE = WINDOW_BOTTOM + 8f
 private const val PORTAL_TOP = WINDOW_TOP - 8f
+private const val APPROACH_WIDTH = 220f
+
+/** 站台可能从一段连续隧道中间进窗。让洞顶先退开，挡墙沿斜坡降至地面，再露出站厅。 */
+internal fun Modifier.outsideStation(
+    phase: State<Float>?,
+    cabin: CarriageLayout,
+    sky: WindowScenery,
+): Modifier {
+    if (phase == null) return this
+    return drawWithCache {
+        val sx = size.width / cabin.width
+        val sy = size.height / CABIN_HEIGHT
+        val paint = Paint()
+        val opening = Path().apply {
+            moveTo(44f, PORTAL_TOP - 8f)
+            cubicTo(72f, 41f, 82f, 60f, 82f, 86f)
+            quadraticTo(82f, 91f, 87f, 94f)
+            lineTo(184f, PORTAL_BASE + 8f)
+            lineTo(APPROACH_WIDTH + 1f, PORTAL_BASE + 8f)
+            lineTo(APPROACH_WIDTH + 1f, PORTAL_TOP - 8f)
+            close()
+        }
+        val shadow = sky.tone(Color(0xFF17263D), Color(0xFF101B30))
+        val shade = sky.ink(0xFF758B91, 0xFF2F4155)
+        val concrete = sky.ink(0xFFB4C3C1, 0xFF46596B)
+        val falloff = Brush.horizontalGradient(listOf(shadow.copy(alpha = 0f), shadow), 0f, 56f)
+        val inner = Stroke(42f)
+        val outer = Stroke(26f)
+        val rim = Stroke(5f)
+        onDrawWithContent {
+            val offset = platformOffset(phase.value)
+            val exposed = size.width * abs(offset)
+            if (exposed >= size.width) return@onDrawWithContent drawContent()
+            if (exposed <= 0f) return@onDrawWithContent
+
+            // 站台刚触窗时从零展开，进出站镜像同一幅拱脚。站牌、站厅和洞口共用停车相位。
+            val span = minOf(APPROACH_WIDTH * sx, (size.width - exposed) * 1.5f)
+            val arriving = offset > 0f
+            val edge = if (arriving) exposed else size.width - exposed
+            val start = if (arriving) edge - span else edge + span
+            if (exposed > span) {
+                clipRect(left = if (arriving) 0f else start, right = if (arriving) start else size.width) {
+                    this@onDrawWithContent.drawContent()
+                }
+            }
+            // 只给洞口这段玻璃分配离屏层。轮廓着色只落在已有洞壁上，露天进站不凭空出现拱门。
+            val band = Rect(
+                left = maxOf(0f, minOf(start, edge)),
+                top = PORTAL_TOP * sy,
+                right = minOf(size.width, maxOf(start, edge)),
+                bottom = PORTAL_BASE * sy,
+            )
+            clipRect(band.left, band.top, band.right, band.bottom) {
+                drawContext.canvas.withSaveLayer(band, paint) {
+                    this@onDrawWithContent.drawContent()
+                    translate(left = start) {
+                        scale((edge - start) / APPROACH_WIDTH, sy, Offset.Zero) {
+                            drawRect(falloff, blendMode = BlendMode.SrcAtop)
+                            drawPath(opening, shade, style = inner, blendMode = BlendMode.SrcAtop)
+                            drawPath(opening, concrete, style = outer, blendMode = BlendMode.SrcAtop)
+                            drawPath(opening, sky.light, style = rim, alpha = 0.6f, blendMode = BlendMode.SrcAtop)
+                            drawPath(opening, Color.Black, blendMode = BlendMode.DstOut)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** 从侧窗只看到路堑和一侧拱脚。出洞时由卷轴左右翻转，里程始终对齐拱脚内缘。 */
 internal fun DrawScope.drawTunnelPortal(outside: WindowLandscape, sky: WindowScenery) {

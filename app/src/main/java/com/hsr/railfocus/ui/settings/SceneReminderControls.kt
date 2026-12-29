@@ -1,5 +1,6 @@
 package com.hsr.railfocus.ui.settings
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -8,12 +9,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,7 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.R
-import com.hsr.railfocus.domain.model.FocusType
+import com.hsr.railfocus.ui.components.RailExpand
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
@@ -138,54 +140,73 @@ internal fun DndLevelSelector(level: String, onSelect: (String) -> Unit) {
     }
 }
 
+internal enum class PriorityRule { NOTIFICATIONS, CALLS }
+
+/** 摘要就是展开入口。展开后由下面的控件显示当前值，避免同时出现两份选项。 */
 @Composable
-internal fun PriorityRulesHeader(
-    draft: FocusType,
-    appCount: Int,
+internal fun PriorityRuleRow(
+    status: RuleStatus,
     expanded: Boolean,
     onClick: () -> Unit,
+    expandedAction: @Composable (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
+    val reduced = LocalReduceMotion.current
+    val reveal = remember { BringIntoViewRequester() }
     val rotation = animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = if (LocalReduceMotion.current) snap() else Motion.expressiveSpatial,
+        animationSpec = if (reduced) snap() else Motion.expressiveSpatial,
         label = "priority_rules_arrow",
     )
-    val notifications = when {
-        !draft.allowNotifications -> stringResource(R.string.settings_notifications_muted)
-        appCount > 0 -> stringResource(R.string.scene_summary_apps, appCount)
-        else -> stringResource(R.string.settings_app_whitelist_all_apps)
-    }
-    val calls = callChoices.firstOrNull { it.key == draft.callFilter } ?: callChoices.first()
     val state = stringResource(if (expanded) R.string.scene_rules_expanded else R.string.scene_rules_collapsed)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .semantics { stateDescription = state }
-            .railAction(onClick, radius = 14.dp)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(Icons.Default.Tune, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.bringIntoViewRequester(reveal)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .semantics { stateDescription = state }
+                .railAction(onClick, radius = 14.dp)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(status.icon, null, Modifier.size(21.dp), tint = colors.primary)
             Text(
-                stringResource(R.string.scene_priority_rules),
+                stringResource(status.title),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text(
-                listOf(notifications, stringResource(R.string.settings_call_summary, stringResource(calls.label)))
-                    .joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (expanded) {
+                Spacer(Modifier.weight(1f))
+                expandedAction?.invoke()
+            } else {
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(status.value, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                    for ((icon, label) in status.extras) {
+                        Icon(icon, label, Modifier.size(18.dp), tint = colors.primary)
+                    }
+                }
+            }
+            Icon(
+                Icons.Default.ExpandMore,
+                contentDescription = null,
+                modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
             )
         }
-        Icon(
-            Icons.Default.ExpandMore,
-            contentDescription = null,
-            modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
-        )
+        RailExpand(visible = expanded) {
+            LaunchedEffect(transition.currentState) {
+                if (!reduced && expanded && transition.currentState == EnterExitState.Visible) {
+                    withFrameNanos { }
+                    reveal.bringIntoView()
+                }
+            }
+            Column(content = content)
+        }
     }
 }
 

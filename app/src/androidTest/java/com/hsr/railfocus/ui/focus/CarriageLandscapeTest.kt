@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.domain.model.WeatherCondition
 import com.hsr.railfocus.domain.model.WindowLandscape
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import kotlin.math.abs
+import kotlin.math.sqrt
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -154,12 +156,52 @@ class CarriageLandscapeTest {
         assertTrue("未绘制过渡地形", junction != at(10f).view(0) && junction != at(33f).view(0))
         assertTrue("同一位置的地形不一致", at(24f).view(0) == junction)
         fun PixelMap.dark(x: Int) = sample(0, x..x + 28 step 3, 43..54 step 2).count { it.red < 0.38f } > 45
+        // 取前窗中央的 28 个单位，窄排距下也不采到窗框外的测试底色。
+        val front = cabin.windowStarts.last().let { (it + (cabin.windowWidth(it) - 28f) / 2f).toInt() }
         val entering = at(44f)
-        assertTrue("入口未从前窗掠过", !entering.dark(114) && entering.dark(370))
+        assertTrue("入口未从前窗掠过", !entering.dark(114) && entering.dark(front))
         val inside = at(48f)
-        assertTrue("隧道内透出外景", inside.dark(114) && inside.dark(370))
+        assertTrue("隧道内透出外景", inside.dark(114) && inside.dark(front))
         val leaving = at(52f)
-        assertTrue("出口未从前窗掠过", leaving.dark(114) && !leaving.dark(370))
+        assertTrue("出口未从前窗掠过", leaving.dark(114) && !leaving.dark(front))
+    }
+
+    @Test
+    fun stationApproachesExposeTheSkyAboveTheRetainingWallInBothDirections() {
+        compose.mainClock.autoAdvance = false
+        val arriving = CarriagePlatform("甲站", sqrt(300f / cabin.width))
+        val leaving = CarriagePlatform("乙站", -sqrt(1f - 158f / cabin.width))
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f), LocalReduceMotion provides false) {
+                Column(Modifier.testTag("windows")) {
+                    for (station in listOf(arriving, leaving)) {
+                        Row {
+                            // 全隧道路段下面仍有山景。对照无隧道的同一站台，检查洞口和露天段。
+                            Windows(WindowLandscape.TUNNEL, night = true, platform = station)
+                            Windows(WindowLandscape.MOUNTAINS, night = true, platform = station)
+                        }
+                    }
+                }
+            }
+        }
+        val image = frame()
+        fun matches(row: Int, x: IntRange, y: IntRange): Boolean {
+            val withTunnel = image.sample(row * 2, x, y)
+            val open = image.sample(row * 2 + 1, x, y)
+            // 并排绘制的渐变有极小的抖色差异，按区域比较，避免用单个像素判断挡墙。
+            return withTunnel.indices.count { i ->
+                val a = withTunnel[i]
+                val b = open[i]
+                abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue) < 0.02f
+            } > open.size * 0.9f
+        }
+
+        assertTrue("到站前缺少露天段", matches(0, 182..193, 52..74))
+        assertTrue("到站挡墙没有沿斜坡收拢", !matches(0, 182..193, 116..123))
+        assertTrue("离站后缺少露天段", matches(1, 265..276, 52..74))
+        assertTrue("离站挡墙没有沿斜坡收拢", !matches(1, 265..276, 116..123))
+        assertTrue("到站时洞壁遮住站台", matches(0, 308..316, 49..118))
+        assertTrue("离站时洞壁遮住站台", matches(1, 116..133, 49..118))
     }
 
     @Test

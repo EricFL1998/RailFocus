@@ -162,7 +162,7 @@ fun DataBottomSheet(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     DataPanelSheet(origin, closing, onDismiss) { mapButton, expand ->
-        WeatherPanel {
+        WeatherPanel(fillSheet = true) {
             DataContent(
                 uiState = uiState,
                 onAllJourneysClick = onAllJourneysClick,

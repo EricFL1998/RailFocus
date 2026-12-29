@@ -489,6 +489,15 @@
     <string name="settings_notifications_muted">应用通知静音</string>
     <string name="scene_summary_pause">暂停 %1$d 款应用</string>
     <string name="scene_summary_apps">%1$d 款应用</string>
+    <string name="scene_short_pause">暂停 %1$d 款</string>
+    <string name="scene_choose_color">场景配色</string>
+    <string name="scene_short_no_pause">未暂停</string>
+    <string name="scene_short_screen">常亮</string>
+    <string name="scene_short_auto">随系统</string>
+    <string name="scene_short_muted">静音</string>
+    <string name="scene_screen_auto">按系统设置息屏</string>
+    <string name="scene_no_apps_paused">未暂停应用</string>
+    <string name="scene_all_notifications">允许全部应用提醒</string>
     <string name="scene_name_visibility">同车同步后，同席别可见名称</string>
     <string name="scene_summary_screen">屏幕常亮</string>
     <string name="settings_notif_cat_im">即时通讯与社媒</string>
@@ -503,7 +512,8 @@
     <string name="settings_mute_preview_desc">只提示有新消息，隐藏正文</string>
     <string name="settings_dnd_section">勿扰模式</string>
     <string name="settings_dnd_hint">仅保存偏好，不改系统勿扰</string>
-    <string name="scene_priority_rules">通知与来电</string>
+    <string name="scene_notifications">应用通知</string>
+    <string name="scene_calls">来电</string>
     <string name="scene_rules_collapsed">已收起</string>
     <string name="scene_rules_expanded">已展开</string>
     <string name="settings_dnd_off">勿扰已关</string>
@@ -548,7 +558,7 @@
     <string name="scene_pause_apps">暂停应用</string>
     <string name="scene_pause_picker">选择暂停的应用</string>
     <string name="scene_pause_picker_hint">专注时拦截打开，暂停计时或结束旅程后放行</string>
-    <string name="scene_pause_empty">选择专注时暂时不使用的应用</string>
+    <string name="scene_pause_empty">未选择</string>
     <string name="scene_pause_count">已选 %1$d 款应用</string>
     <string name="scene_pause_permission_hint">授权后，仅在专注时识别前台应用并显示暂停提醒。</string>
     <string name="scene_pause_permission_error">请在系统设置中为「铁道专注」开启对应权限</string>
