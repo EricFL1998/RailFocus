@@ -2,6 +2,7 @@ package com.hsr.railfocus.ui.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
@@ -23,36 +24,68 @@ data class RailSmoothShape(val radius: Dp, val topOnly: Boolean = false) : Shape
             return Outline.Rounded(RoundRect(size.toRect(), CornerRadius(r)))
         }
 
-        // Split each quarter at 45°. As space permits, move both controls onto the
-        // straight edge so the curve joins it with zero curvature, without changing r.
-        val extra = minOf(limit - r, r * 0.4f)
-        val reach = r + extra
-        val diagonal = r * 0.29289322f // 1 - cos(45°)
-        val tangent = r * 0.7347835f + extra * 0.54f
-        val inset = (r - extra / 0.4f).coerceAtLeast(0f) * 0.10535684f
-        val handle = 2 * diagonal - inset
-        val w = size.width
-        val h = size.height
+        val bottom = if (topOnly) 0f else r
         return Outline.Generic(Path().apply {
-            moveTo(reach, 0f)
-            lineTo(w - reach, 0f)
-            cubicTo(w - tangent, 0f, w - handle, inset, w - diagonal, diagonal)
-            cubicTo(w - inset, handle, w, tangent, w, reach)
-            if (topOnly) {
-                lineTo(w, h)
-                lineTo(0f, h)
-            } else {
-                lineTo(w, h - reach)
-                cubicTo(w, h - tangent, w - inset, h - handle, w - diagonal, h - diagonal)
-                cubicTo(w - handle, h - inset, w - tangent, h, w - reach, h)
-                lineTo(reach, h)
-                cubicTo(tangent, h, handle, h - inset, diagonal, h - diagonal)
-                cubicTo(inset, h - handle, 0f, h - tangent, 0f, h - reach)
-            }
-            lineTo(0f, reach)
-            cubicTo(0f, tangent, inset, handle, diagonal, diagonal)
-            cubicTo(handle, inset, tangent, 0f, reach, 0f)
-            close()
+            addRailOutline(size.toRect(), r, r, bottom, bottom)
         })
     }
+}
+
+/**
+ * The moving outline and resting surface use the same two cubics per corner.
+ * Zero smoothing gives a circular corner like the one on a Material button.
+ */
+internal fun Path.addRailOutline(
+    bounds: Rect,
+    topLeft: Float,
+    topRight: Float,
+    bottomRight: Float,
+    bottomLeft: Float,
+    smoothing: Float = 1f,
+) {
+    val (left, top, right, bottom) = bounds
+    val radius = maxOf(maxOf(topLeft, topRight), maxOf(bottomRight, bottomLeft))
+    val topOnly = bottomLeft == 0f && bottomRight == 0f
+    val limit = minOf(bounds.width / 2, if (topOnly) bounds.height else bounds.height / 2)
+    // Normalise the curve once, then scale it to each radius. Keep the shoulders
+    // inside the available space while the container is still button-height.
+    val extra = if (radius > 0f) minOf((limit - radius) / radius, 0.4f * smoothing).coerceAtLeast(0f) else 0f
+    moveTo(left + topLeft * (1f + extra), top)
+    railCorner(topRight, extra) { reach, tangent, handle, inset, diagonal ->
+        lineTo(right - reach, top)
+        cubicTo(right - tangent, top, right - handle, top + inset, right - diagonal, top + diagonal)
+        cubicTo(right - inset, top + handle, right, top + tangent, right, top + reach)
+    }
+    if (topOnly) {
+        lineTo(right, bottom)
+        lineTo(left, bottom)
+    } else {
+        railCorner(bottomRight, extra) { reach, tangent, handle, inset, diagonal ->
+            lineTo(right, bottom - reach)
+            cubicTo(right, bottom - tangent, right - inset, bottom - handle, right - diagonal, bottom - diagonal)
+            cubicTo(right - handle, bottom - inset, right - tangent, bottom, right - reach, bottom)
+        }
+        railCorner(bottomLeft, extra) { reach, tangent, handle, inset, diagonal ->
+            lineTo(left + reach, bottom)
+            cubicTo(left + tangent, bottom, left + handle, bottom - inset, left + diagonal, bottom - diagonal)
+            cubicTo(left + inset, bottom - handle, left, bottom - tangent, left, bottom - reach)
+        }
+    }
+    railCorner(topLeft, extra) { reach, tangent, handle, inset, diagonal ->
+        lineTo(left, top + reach)
+        cubicTo(left, top + tangent, left + inset, top + handle, left + diagonal, top + diagonal)
+        cubicTo(left + handle, top + inset, left + tangent, top, left + reach, top)
+    }
+    close()
+}
+
+private inline fun railCorner(
+    radius: Float,
+    extra: Float,
+    draw: (Float, Float, Float, Float, Float) -> Unit,
+) {
+    val diagonal = radius * 0.29289322f // 1 - cos(45°)
+    val tangent = radius * (0.7347835f + extra * 0.54f)
+    val inset = radius * (1f - extra / 0.4f) * 0.10535684f
+    draw(radius * (1f + extra), tangent, 2 * diagonal - inset, inset, diagonal)
 }

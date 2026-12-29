@@ -9,6 +9,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -61,10 +62,18 @@ internal fun MapWeatherLayer(
 internal fun WeatherPanel(
     condition: WeatherCondition? = hiltViewModel<MapWeatherViewModel>().condition.collectAsStateWithLifecycle().value,
     fillSheet: Boolean = false,
+    visible: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     Box {
         content()
+        if (!visible) return@Box
+        // 地图上的日光、星空不重复绘制。没有面板天气时也不创建空的全屏透明层。
+        when (condition) {
+            null, WeatherCondition.UNKNOWN, WeatherCondition.CLEAR,
+            WeatherCondition.CLOUDY, WeatherCondition.OVERCAST -> return@Box
+            else -> Unit
+        }
         // 首页抽屉按整窗高度布局，正文上方还有把手和动态状态栏留白。
         // 天气与正文底部对齐，向上延伸到抽屉圆角内，不改变正文的测量或手势区。
         val coverage = if (fillSheet) {
@@ -73,13 +82,11 @@ internal fun WeatherPanel(
                 .height(with(LocalDensity.current) { height.toDp() })
         } else Modifier
         WeatherAnimationOverlay(
-            // 光晕和星空只属于地图上方，避免在面板里再出现一次天空。
-            condition = when (condition) {
-                WeatherCondition.CLEAR, WeatherCondition.CLOUDY, WeatherCondition.OVERCAST -> null
-                else -> condition
-            },
+            condition = condition,
             isNight = false,
             modifier = Modifier.matchParentSize().then(coverage).graphicsLayer {
+                // 抽屉变形已有合成层，天气按绘制指令衰减即可，避免再申请整窗离屏缓冲。
+                compositingStrategy = CompositingStrategy.ModulateAlpha
                 alpha = 0.42f
                 clip = true
             },

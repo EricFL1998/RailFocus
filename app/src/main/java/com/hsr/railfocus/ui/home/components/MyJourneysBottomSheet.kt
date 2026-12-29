@@ -393,7 +393,7 @@ fun MyJourneysContent(
                             .height(140.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator()
+                        if (LocalPanelPreparation.current == null) CircularProgressIndicator()
                     }
                 } else if (uiState.isEmpty) {
                     Card(
@@ -1204,17 +1204,16 @@ fun MyJourneysBottomSheet(
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val authState by viewModel.authState.collectAsStateWithLifecycle()
-    val unlockedFacts by viewModel.unlockedCityFacts.collectAsStateWithLifecycle()
     val opening by remember(sheetState) { derivedStateOf { sheetState.currentValue == SheetValue.Hidden } }
+    val unlockedFacts = if (opening) emptySet() else viewModel.unlockedCityFacts.collectAsStateWithLifecycle().value
 
     MyPanelPages { covered, open ->
         HomePanelSheet(
             sheetState = sheetState,
-            inPlace = true,
             onDismiss = onDismiss,
             origin = origin,
         ) {
-            WeatherPanel(fillSheet = true) {
+            WeatherPanel(fillSheet = true, visible = LocalPanelPreparation.current == null && !covered) {
                 MyJourneysContent(
                     uiState = uiState,
                     authState = authState,

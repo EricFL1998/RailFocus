@@ -177,7 +177,7 @@ class JourneyPocketTest {
             RailFocusTheme {
                 CompositionLocalProvider(LocalReduceMotion provides false) {
                     val sheet = rememberModalBottomSheetState()
-                    HomePanelSheet(sheet, onDismiss = {}, origin = Rect(20f, 120f, 180f, 240f), inPlace = true) {
+                    HomePanelSheet(sheet, onDismiss = {}, origin = Rect(20f, 120f, 180f, 240f)) {
                         MyJourneysContent(
                             uiState = history,
                             onSettingsClick = {},

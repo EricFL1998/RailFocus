@@ -1,11 +1,11 @@
 package com.hsr.railfocus.ui.home.components
 
+import android.content.res.Resources
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.animation.expandVertically
@@ -21,7 +21,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +71,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -159,10 +159,11 @@ fun DataBottomSheet(
     closing: Boolean = false,
     origin: Rect = Rect.Zero,
     viewModel: HistoryViewModel = hiltViewModel(),
+    onOpened: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    DataPanelSheet(origin, closing, onDismiss) { mapButton, expand ->
-        WeatherPanel(fillSheet = true) {
+    DataPanelSheet(origin, closing, onDismiss, onOpened) { mapButton, expand ->
+        WeatherPanel(fillSheet = true, visible = LocalPanelPreparation.current == null) {
             DataContent(
                 uiState = uiState,
                 onAllJourneysClick = onAllJourneysClick,
@@ -194,9 +195,10 @@ private fun MonthlyJourneyHeatmapCard(
 ) {
     val haptic = LocalHapticFeedback.current
     val reduceMotion = LocalReduceMotion.current
-    val today = remember { LocalDate.now() }
+    val preparing = LocalPanelPreparation.current != null
+    val today = remember(preparing) { LocalDate.now() }
     val currentMonth = remember(today) { YearMonth.from(today) }
-    var selectedMonth by remember { mutableStateOf(currentMonth) }
+    var selectedMonth by remember(currentMonth) { mutableStateOf(currentMonth) }
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
 
     val canGoNext = selectedMonth < currentMonth
@@ -371,7 +373,7 @@ private fun MonthlyJourneyHeatmapCard(
                     val revealProgress = remember(displayMonth, reduceMotion) {
                         Animatable(if (reduceMotion) 1f else 0f)
                     }
-                    LaunchedEffect(revealProgress) {
+                    if (!preparing) LaunchedEffect(revealProgress) {
                         if (!reduceMotion) revealProgress.animateTo(1f, tween(560, easing = LinearEasing))
                     }
 
@@ -469,7 +471,7 @@ private fun MonthlyJourneyHeatmapCard(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = heatmapDaySummary(date, dayInfo),
+                                    text = LocalResources.current.heatmapDaySummary(date, dayInfo),
                                     modifier = Modifier.railNumberMotion(date),
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.SemiBold,
@@ -510,12 +512,11 @@ private fun MonthlyJourneyHeatmapCard(
     }
 }
 
-@Composable
-private fun heatmapDaySummary(date: LocalDate, dayInfo: HeatmapDayData?): String =
+private fun Resources.heatmapDaySummary(date: LocalDate, dayInfo: HeatmapDayData?): String =
     if (dayInfo == null || dayInfo.journeyCount == 0) {
-        stringResource(R.string.data_heatmap_day_empty, date.monthValue, date.dayOfMonth)
+        getString(R.string.data_heatmap_day_empty, date.monthValue, date.dayOfMonth)
     } else {
-        stringResource(
+        getString(
             R.string.data_heatmap_day_summary,
             date.monthValue,
             date.dayOfMonth,
@@ -536,28 +537,10 @@ private fun HeatmapDay(
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val reduced = LocalReduceMotion.current
-    // 按下、选中和滑动取消共用一条弹簧动画，不改变网格的占位。
-    val emphasis by animateFloatAsState(
-        targetValue = when {
-            reduced -> 0f
-            pressed -> -1f
-            isSelected -> 0.6f
-            else -> 0f
-        },
-        animationSpec = if (reduced) snap() else Motion.press,
-        label = "heatmap_day_emphasis",
-    )
-    val shape = RailSmoothShape(10.dp + 4.dp * emphasis)
-    val fill by animateColorAsState(
-        targetValue = tileColor,
-        animationSpec = if (reduced) snap() else tween(Motion.Base),
-        label = "heatmap_intensity",
-    )
+    // 整月共用入场时间线。按下时由 Material 按需创建水波纹，避免首帧为每一天订阅交互和启动动画。
+    val tileShape = RailSmoothShape(if (isSelected) 12.dp else 10.dp)
     val colors = MaterialTheme.colorScheme
-    val summary = heatmapDaySummary(date, dayInfo)
+    val resources = LocalResources.current
     val start = (date.dayOfMonth - 1).toFloat() / (date.lengthOfMonth() - 1) * 0.4f
     Box(
         modifier = modifier
@@ -565,25 +548,26 @@ private fun HeatmapDay(
                 val t = ((reveal.value - start) / 0.6f).coerceIn(0f, 1f)
                 val u = t - 1f
                 val pop = u * u * (2.6f * u + 1.6f) + 1f
-                scaleX = (0.76f + 0.24f * pop) * (1f + 0.075f * emphasis)
+                scaleX = 0.76f + 0.24f * pop
                 scaleY = scaleX
                 translationY = (1f - pop) * -6.dp.toPx()
                 alpha = (t * 1.6f).coerceIn(0f, 1f)
+                shape = tileShape
+                clip = true
             }
-            .clip(shape)
-            .background(fill)
+            .background(tileColor)
             .then(
                 when {
-                    isSelected -> Modifier.border(2.dp, colors.onSurface.copy(alpha = 0.78f), shape)
-                    isToday -> Modifier.border(1.5.dp, colors.primary.copy(alpha = 0.65f), shape)
+                    isSelected -> Modifier.border(2.dp, colors.onSurface.copy(alpha = 0.78f), tileShape)
+                    isToday -> Modifier.border(1.5.dp, colors.primary.copy(alpha = 0.65f), tileShape)
                     else -> Modifier
                 },
             )
             .semantics {
-                contentDescription = summary
+                contentDescription = resources.heatmapDaySummary(date, dayInfo)
                 selected = isSelected
             }
-            .clickable(interactionSource = source, role = Role.Button, onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         val provinces = dayInfo?.newlyArrivedProvinces.orEmpty()

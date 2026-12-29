@@ -11,14 +11,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.SubcomposeLayoutState
 import androidx.compose.ui.unit.Constraints
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import kotlinx.coroutines.flow.first
 
 private const val CompositionBudgetNanos = 5_000_000L
+private const val PreparationBudgetNanos = 2_500_000L
 
 /**
  * 展开时先确定容器的最终尺寸，再利用轮廓尚未展开的几帧分批组合正文。
@@ -28,12 +31,14 @@ private const val CompositionBudgetNanos = 5_000_000L
 internal fun RailTransitionContent(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    prepareWhen: (() -> Boolean)? = null,
     content: @Composable () -> Unit,
 ) {
     val reduced = LocalReduceMotion.current
     val state = remember { SubcomposeLayoutState() }
-    var ready by remember { mutableStateOf(reduced || !enabled) }
+    var ready by remember { mutableStateOf(!enabled || (reduced && prepareWhen == null)) }
     val latest by rememberUpdatedState(content)
+    val canPrepare by rememberUpdatedState(prepareWhen)
     val viewport = remember { OpeningViewport() }
     // 准备和测量使用同一个内容实例；准备期间收到的新数据也交给这棵子树。
     val body: @Composable () -> Unit = remember {
@@ -48,22 +53,31 @@ internal fun RailTransitionContent(
 
     LaunchedEffect(state) {
         if (ready) return@LaunchedEffect
+        // 仅在隐藏排版期间让出手势和其它转场。面板一旦打开，直接接着已有进度工作。
+        suspend fun awaitFrame() {
+            withFrameNanos { }
+            if (canPrepare?.invoke() == false) {
+                snapshotFlow { canPrepare?.invoke() != false }.first { it }
+            }
+        }
         val pending = state.createPausedPrecomposition(Unit, body)
         var applied: SubcomposeLayoutState.PrecomposedSlotHandle? = null
         try {
             var frames = 0
             while (!pending.isComplete) {
-                withFrameNanos { }
-                frames++
-                // 每帧预留绘制时间，最多让出四帧，避免正文在轮廓展开后仍长时间空白。
-                val deadline = System.nanoTime() + CompositionBudgetNanos
+                awaitFrame()
+                // 未展示的抽屉没有赶工期限。点击后接着上次进度组合，最多再让出四帧。
+                if (canPrepare == null) frames++
+                val budget = if (canPrepare != null) PreparationBudgetNanos else CompositionBudgetNanos
+                val deadline = System.nanoTime() + budget
                 if (pending.resume { frames < 5 && System.nanoTime() >= deadline }) break
             }
+            // 完成后立即应用。跨帧时状态可能变化，让刚完成的预组合重新失效。
             val beforeApply = System.nanoTime()
             applied = pending.apply()
             // 仅提前测量尺寸确定的面板。若首次挂载输入框等控件较慢，就把测量留到下一帧。
             if (viewport.isFixed && applied.placeablesCount == 1) {
-                if (System.nanoTime() - beforeApply >= CompositionBudgetNanos) withFrameNanos { }
+                if (canPrepare != null || System.nanoTime() - beforeApply >= CompositionBudgetNanos) awaitFrame()
                 if (viewport.isFixed) applied.premeasure(0, viewport.constraints)
             }
             ready = true

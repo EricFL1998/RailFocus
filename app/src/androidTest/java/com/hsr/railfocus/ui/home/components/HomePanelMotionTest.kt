@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -46,21 +48,26 @@ class HomePanelMotionTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
-    fun darkMySheetWeatherReachesTheHandle() = checkSheetWeather(inPlace = true)
+    fun darkMySheetWeatherReachesTheHandle() = checkSheetWeather(data = false)
 
     @Test
-    fun darkDataSheetWeatherReachesTheHandle() = checkSheetWeather(inPlace = false)
+    fun darkDataSheetWeatherReachesTheHandle() = checkSheetWeather(data = true)
 
     @OptIn(ExperimentalMaterial3Api::class)
-    private fun checkSheetWeather(inPlace: Boolean) {
+    private fun checkSheetWeather(data: Boolean) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             RailFocusTheme(darkTheme = true) {
                 CompositionLocalProvider(LocalReduceMotion provides false) {
-                    HomePanelSheet(rememberModalBottomSheetState(), onDismiss = {}, inPlace = inPlace) {
+                    val body: @Composable () -> Unit = {
                         WeatherPanel(WeatherCondition.HEAVY_FOG, fillSheet = true) {
                             Box(Modifier.fillMaxSize().testTag("body"))
                         }
+                    }
+                    if (data) {
+                        DataPanelSheet(Rect.Zero, openingMap = false, onDismiss = {}) { _, _ -> body() }
+                    } else {
+                        HomePanelSheet(rememberModalBottomSheetState(), onDismiss = {}, content = body)
                     }
                 }
             }
@@ -120,8 +127,8 @@ class HomePanelMotionTest {
         var dismissed = false
         compose.setContent {
             RailFocusTheme {
-                HomePanelSheet(rememberModalBottomSheetState(), onDismiss = { dismissed = true }) {
-                    DataContent(HistoryUiState(isLoading = false))
+                DataPanelSheet(Rect.Zero, openingMap = false, onDismiss = { dismissed = true }) { button, expand ->
+                    DataContent(HistoryUiState(isLoading = false), mapButtonModifier = button, onShowDay = expand)
                 }
             }
         }

@@ -19,10 +19,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -38,6 +39,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Spring
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +81,8 @@ import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.util.TicketFeedbackHelper
 import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.home.components.DataBottomSheet
+import com.hsr.railfocus.ui.home.components.HomePanel
+import com.hsr.railfocus.ui.home.components.HomePanelSlot
 import com.hsr.railfocus.ui.home.components.LocationHeader
 import com.hsr.railfocus.ui.home.components.MyJourneysBottomSheet
 import com.hsr.railfocus.ui.home.components.WithShelfSurfaces
@@ -137,8 +142,9 @@ fun HomeScreen(
     var dataOrigin by remember { mutableStateOf(Rect.Zero) }
     val overviewVisible = phase == HomePhase.Overview
     val overviewActive = overviewVisible || phase == HomePhase.ReturningFromOverview
-    // 在数据抽屉打开时预取线路，进入、返回全程保持同一个订阅。
-    val overviewState = if (phase == HomePhase.Data || overviewActive) {
+    // 让出数据面板的入场帧，停稳后再预取全量线路。直接点总旅程仍会立即订阅。
+    var dataSettled by remember(phase) { mutableStateOf(false) }
+    val overviewState = if (overviewActive || (phase == HomePhase.Data && dataSettled)) {
         hiltViewModel<AllJourneysViewModel>().uiState.collectAsStateWithLifecycle().value
     } else null
     val reduceMotion = LocalReduceMotion.current
@@ -272,6 +278,8 @@ fun HomeScreen(
     // 首次进入用实测高度一次框选，后续进入复用上次的测量值。
     var bottomPanelHeightWithMargin by remember { mutableIntStateOf(0) }
     var focusMapInsets by remember { mutableStateOf(FocusMapInsets()) }
+    val touchingMap = remember { mutableStateOf(false) }
+    val panelActions = remember { HomePanelActions() }
 
     Box(
         modifier = Modifier
@@ -280,11 +288,12 @@ fun HomeScreen(
     ) {
         val inFocus = phase == HomePhase.FocusSession
         val isPanelActive = phase == HomePhase.MyJourneys || phase == HomePhase.Data
-        val homeLayer = if (phase == HomePhase.MyJourneys) {
+        val homeLayer = if (isPanelActive || closingData) {
             Modifier.fillMaxSize().clearAndSetSemantics {}
         } else Modifier.fillMaxSize()
         val carriageMode = if (inFocus) rememberCarriageMode(focusUiState) else CarriageMode()
-        val phaseTransition = updateTransition(phase, label = "home_phase_content")
+        // 两个抽屉在首页窗口内自行展开，下面的空白占位无需再交叉淡入淡出。
+        val phaseTransition = updateTransition(if (isPanelActive) HomePhase.None else phase, label = "home_phase_content")
         // 全屏车厢用自己的窗景，跳过背后的地图取景和天气动画。
         if (!carriageMode.landscape) {
             val cameraState = computeCameraState(
@@ -303,7 +312,20 @@ fun HomeScreen(
             )
 
             MapLibreView(
-                modifier = homeLayer,
+                // 只观察触点，拖动、缩放仍完全由地图处理。手指离开后再安排面板的预排版。
+                modifier = homeLayer.pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        touchingMap.value = true
+                        try {
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            touchingMap.value = false
+                        }
+                    }
+                },
                 initialPosition = homeTarget,
                 // 路线选择中手动搜索换了起点时，“我的位置”标记临时放到起点站；
                 // 返回后传回 null，标记恢复到家基地（首次为真实定位，之后为最近到达的站点）。
@@ -392,6 +414,7 @@ fun HomeScreen(
                     uiState = effectiveUiState,
                     showAnnualBanner = phase == HomePhase.None,
                     showMenu = !overviewVisible,
+                    panelActions = panelActions,
                     onAnnualSummaryClick = onAnnualSummaryClick,
                     onStartJourney = { phase = HomePhase.JourneySelection },
                     onMyJourneysClick = { bounds ->
@@ -534,10 +557,18 @@ fun HomeScreen(
             // 抽屉和选座复用同一次订阅，避免刚打开时先显示一帧默认会员卡。
             val frequentFlyer by viewModel.frequentFlyerState.collectAsStateWithLifecycle()
             // 首页就绪即在后台制票，点击「我的」时直接读取同一份历史，首页无需订阅整张列表。
-            if (isSplashReady || phase == HomePhase.MyJourneys) {
+            val preparePanels = {
+                isSplashReady && homeResumed && phase == HomePhase.None && !uiState.isLoading && !touchingMap.value
+            }
+            if (isSplashReady || isPanelActive) {
                 val history = hiltViewModel<HistoryViewModel>()
                 WithShelfSurfaces(frequentFlyer.tier) {
-                    if (phase == HomePhase.MyJourneys) {
+                    if (!phase.showsRoute && !overviewActive) HomePanelSlot(
+                        open = phase == HomePhase.MyJourneys,
+                        prepareWhen = preparePanels,
+                        delayMillis = 500,
+                        trigger = panelActions.myJourneys,
+                    ) {
                         MyJourneysBottomSheet(
                             viewModel = history,
                             frequentFlyer = frequentFlyer,
@@ -547,7 +578,7 @@ fun HomeScreen(
                     }
                 }
             }
-            if (overviewState != null) {
+            if (overviewActive && overviewState != null) {
                 AllJourneysOverlay(
                     uiState = overviewState,
                     visible = overviewVisible,
@@ -556,9 +587,15 @@ fun HomeScreen(
                     },
                 )
             }
-            if (phase == HomePhase.Data || closingData) {
+            if (!phase.showsRoute && (!overviewActive || closingData)) HomePanelSlot(
+                open = phase == HomePhase.Data || closingData,
+                prepareWhen = preparePanels,
+                delayMillis = 1_000,
+                trigger = panelActions.data,
+            ) {
                 DataBottomSheet(
                     origin = dataOrigin,
+                    onOpened = { dataSettled = true },
                     onDismiss = {
                         closingData = false
                         if (phase == HomePhase.Data) phase = HomePhase.None
@@ -694,6 +731,7 @@ private fun HomeState(
     uiState: HomeUiState,
     showAnnualBanner: Boolean,
     showMenu: Boolean,
+    panelActions: HomePanelActions,
     onAnnualSummaryClick: () -> Unit,
     onStartJourney: () -> Unit,
     onMyJourneysClick: (Rect) -> Unit,
@@ -756,6 +794,7 @@ private fun HomeState(
         // 抽屉后面的菜单原本就不可见，收起时直接移除，避免它在淡出途中露出一帧。
         if (showMenu) {
             HomeMenuContent(
+                panelActions = panelActions,
                 onStartJourney = onStartJourney,
                 onMyJourneysClick = onMyJourneysClick,
                 onDataClick = onDataClick,
@@ -766,6 +805,11 @@ private fun HomeState(
     }
 }
 
+internal class HomePanelActions {
+    val myJourneys = MutableInteractionSource()
+    val data = MutableInteractionSource()
+}
+
 @Composable
 internal fun HomeMenuContent(
     onStartJourney: () -> Unit,
@@ -773,15 +817,14 @@ internal fun HomeMenuContent(
     onDataClick: (Rect) -> Unit,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope?,
+    panelActions: HomePanelActions = remember { HomePanelActions() },
 ) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val startInteractionSource = remember { MutableInteractionSource() }
-    val myJourneysInteractionSource = remember { MutableInteractionSource() }
-    val dataInteractionSource = remember { MutableInteractionSource() }
 
     val startPressed by startInteractionSource.collectIsPressedAsState()
-    val myPressed by myJourneysInteractionSource.collectIsPressedAsState()
-    val dataPressed by dataInteractionSource.collectIsPressedAsState()
+    val myPressed by panelActions.myJourneys.collectIsPressedAsState()
+    val dataPressed by panelActions.data.collectIsPressedAsState()
 
     val reduceMotion = LocalReduceMotion.current
     val startRadius by androidx.compose.animation.core.animateDpAsState(
@@ -869,16 +912,16 @@ internal fun HomeMenuContent(
                 HomeSecondaryAction(
                     label = stringResource(R.string.home_my_journeys),
                     icon = Icons.Default.ConfirmationNumber,
-                    source = myJourneysInteractionSource,
-                    shape = RoundedCornerShape(28.dp, 10.dp, 10.dp, 28.dp),
+                    source = panelActions.myJourneys,
+                    shape = HomePanel.MyJourneys.buttonShape,
                     modifier = Modifier.weight(1f + balance),
                     onClick = onMyJourneysClick,
                 )
                 HomeSecondaryAction(
                     label = stringResource(R.string.home_data),
                     icon = Icons.Default.QueryStats,
-                    source = dataInteractionSource,
-                    shape = RoundedCornerShape(10.dp, 28.dp, 28.dp, 10.dp),
+                    source = panelActions.data,
+                    shape = HomePanel.Data.buttonShape,
                     modifier = Modifier.weight(1f - balance),
                     onClick = onDataClick,
                 )

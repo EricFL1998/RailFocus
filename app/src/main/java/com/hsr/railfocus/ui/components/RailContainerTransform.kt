@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -42,11 +43,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.addRailOutline
 import kotlin.math.roundToInt
 
 /** 遮罩随容器展开，避免系统再叠加一层暗色或窗口动画。 */
@@ -67,7 +70,7 @@ internal fun RailMotionWindow() {
 }
 
 /** 入口坐标和颜色只在当前窗口内有效。 */
-internal data class RailSheetAnchor(val bounds: Rect, val radius: Dp, val color: Color)
+internal data class RailSheetAnchor(val bounds: Rect, val radius: Dp, val color: Color, val endRadius: Dp = radius)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,6 +82,7 @@ internal fun Modifier.railSheetTransform(
     surface: Color,
     radius: Dp,
     inlineSize: IntSize? = null,
+    opening: () -> Boolean = { false },
 ): Modifier {
     var viewportHeight by remember { mutableIntStateOf(0) }
     var panel by remember { mutableStateOf(IntSize.Zero) }
@@ -90,7 +94,10 @@ internal fun Modifier.railSheetTransform(
     val progress by remember(sheet, height) {
         derivedStateOf {
             if (height > 0 && sheet.hasExpandedState) {
-                minOf(expansion.value, (viewportHeight - sheet.requireOffset()) / height).coerceIn(0f, 1f)
+                val fraction = minOf(expansion.value, (viewportHeight - sheet.requireOffset()) / height)
+                    .coerceIn(0f, 1f)
+                // 原生面板按整数像素放置。吸附末端的亚像素波动不能重新启用已经撤下的外层裁剪。
+                if ((fraction * height).roundToInt() == height) 1f else fraction
             } else 0f
         }
     }
@@ -112,9 +119,11 @@ internal fun Modifier.railSheetTransform(
         .railContainerTransform(
             origin = if (reduced) Rect.Zero else anchor.bounds,
             radius = anchor.radius,
+            endRadius = anchor.endRadius,
             from = anchor.color,
             to = surface,
             progress = { progress },
+            opening = opening,
             sheetSize = IntSize(bounds.width, height),
             sheetRadius = radius,
             sheetOffset = { sheet.requireOffset() },
@@ -132,6 +141,8 @@ internal fun Modifier.railContainerTransform(
     from: Color,
     to: Color,
     progress: () -> Float,
+    endRadius: Dp = radius,
+    opening: () -> Boolean = { false },
     sheetSize: IntSize? = null,
     sheetRadius: Dp = 0.dp,
     sheetOffset: () -> Float = { 0f },
@@ -142,28 +153,49 @@ internal fun Modifier.railContainerTransform(
         Rect(inset, size.height - sheetSize.height, size.width - inset, size.height)
     }
     val path = Path()
+    val split = radius != endRadius
+    val initialRadius = radius.toPx()
+    val limit = origin.minDimension / 2f
+    val left = minOf(limit, if (layoutDirection == LayoutDirection.Ltr) initialRadius else endRadius.toPx())
+    val right = minOf(limit, if (layoutDirection == LayoutDirection.Ltr) endRadius.toPx() else initialRadius)
     val source = Path().apply {
         if (!origin.isEmpty) {
-            val inner = origin.deflate(1.dp.toPx())
-            addOutline(RailSmoothShape(radius).createOutline(inner.size, layoutDirection, this@drawWithCache))
-            translate(inner.topLeft)
+            val inset = 1.dp.toPx()
+            val inner = origin.deflate(inset)
+            if (split) {
+                val l = (left - inset).coerceAtLeast(0f)
+                val r = (right - inset).coerceAtLeast(0f)
+                addRailOutline(inner, l, r, r, l, smoothing = 0f)
+            } else {
+                addOutline(RailSmoothShape(radius).createOutline(inner.size, layoutDirection, this@drawWithCache))
+                translate(inner.topLeft)
+            }
         }
     }
-    val initialRadius = radius.toPx()
     val finalRadius = sheetRadius.toPx()
     onDrawWithContent {
         val p = progress().coerceIn(0f, 1f)
         if (p == 0f) return@onDrawWithContent
-        if (p >= 1f || origin.isEmpty) {
+        if (origin.isEmpty || p >= 1f) {
             if (sheetSize != null) drawRect(scrim)
-            drawContent()
+            // 轮廓到位后只画原生圆角。半屏吸附仍可能越过目标，等 show() 结束再撤掉偏移补偿。
+            if (!origin.isEmpty && opening()) {
+                translate(top = end.top - sheetOffset().roundToInt()) { this@onDrawWithContent.drawContent() }
+            } else drawContent()
             return@onDrawWithContent
         }
         val frame = lerp(origin, end, p)
-        val bottom = CornerRadius(initialRadius * (1f - p))
-        val top = CornerRadius(bottom.x + finalRadius * p)
         path.reset()
-        path.addRoundRect(RoundRect(frame, top, top, bottom, bottom))
+        if (split) {
+            // 两侧分别从按钮半径出发，最后一帧与抽屉自身的平滑曲线一致。
+            val l = left * (1f - p)
+            val r = right * (1f - p)
+            path.addRailOutline(frame, l + finalRadius * p, r + finalRadius * p, r, l, smoothing = p)
+        } else {
+            val bottom = CornerRadius(initialRadius * (1f - p))
+            val top = CornerRadius(bottom.x + finalRadius * p)
+            path.addRoundRect(RoundRect(frame, top, top, bottom, bottom))
+        }
         if (sheetSize != null) {
             clipPath(path, ClipOp.Difference) { drawRect(scrim, alpha = p) }
         }

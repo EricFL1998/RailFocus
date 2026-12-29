@@ -22,8 +22,9 @@ import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import kotlinx.coroutines.launch
@@ -34,12 +35,20 @@ internal fun DataPanelSheet(
     origin: Rect,
     openingMap: Boolean,
     onDismiss: () -> Unit,
+    onOpened: () -> Unit = {},
     content: @Composable (mapButton: Modifier, expand: () -> Unit) -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState()
+    if (LocalPanelPreparation.current == null && !openingMap && sheet.currentValue != SheetValue.Hidden) {
+        LaunchedEffect(sheet) { onOpened() }
+    }
     val scope = rememberCoroutineScope()
     val reduced = LocalReduceMotion.current
-    var button by remember { mutableStateOf(Rect.Zero) }
+    var anchor by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // 拖动时不逐帧回写全局坐标，只有进入总旅程地图才需要按钮的最终位置。
+    val button = remember(openingMap) {
+        if (openingMap) anchor?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero else Rect.Zero
+    }
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(openingMap, reduced) {
         if (openingMap) {
@@ -63,8 +72,9 @@ internal fun DataPanelSheet(
         onDismiss = onDismiss,
         modifier = aperture,
         origin = origin,
+        panel = HomePanel.Data,
     ) {
-        content(Modifier.onGloballyPositioned { button = it.boundsInWindow() }) {
+        content(Modifier.onPlaced { anchor = it }) {
             if (sheet.targetValue == SheetValue.PartiallyExpanded) scope.launch { sheet.expand() }
         }
     }

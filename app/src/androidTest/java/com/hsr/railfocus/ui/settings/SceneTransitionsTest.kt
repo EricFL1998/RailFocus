@@ -43,7 +43,9 @@ import com.hsr.railfocus.ui.account.AccountSettingsContent
 import com.hsr.railfocus.ui.account.AccountSettingsUiState
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.home.HomeMenuContent
+import com.hsr.railfocus.ui.home.HomePanelActions
 import com.hsr.railfocus.ui.home.components.HomePanelSheet
+import com.hsr.railfocus.ui.home.components.HomePanelSlot
 import com.hsr.railfocus.ui.home.components.MyJourneysContent
 import com.hsr.railfocus.ui.navigation.MyPanelPages
 import com.hsr.railfocus.ui.navigation.MyPageEntry
@@ -116,6 +118,7 @@ class SceneTransitionsTest {
         reduced: Boolean = false,
         expanded: Boolean = false,
         authState: AuthState = AuthState.LoggedOut,
+        prepare: Boolean = false,
     ) {
         compose.setContent {
             RailFocusTheme {
@@ -124,8 +127,10 @@ class SceneTransitionsTest {
                     NavHost(nav, startDestination = Screen.Home) {
                         composable<Screen.Home> {
                             val myOrigin = remember { mutableStateOf<Rect?>(null) }
+                            val actions = remember { HomePanelActions() }
                             SharedTransitionLayout {
                                 HomeMenuContent(
+                                    panelActions = actions,
                                     onStartJourney = {},
                                     onMyJourneysClick = { myOrigin.value = it },
                                     onDataClick = {},
@@ -133,7 +138,13 @@ class SceneTransitionsTest {
                                     animatedVisibilityScope = null,
                                 )
                             }
-                            myOrigin.value?.let { button ->
+                            HomePanelSlot(
+                                open = myOrigin.value != null,
+                                prepareWhen = { prepare && myOrigin.value == null },
+                                delayMillis = 0,
+                                trigger = actions.myJourneys,
+                            ) {
+                                val button = myOrigin.value ?: Rect.Zero
                                 val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = expanded)
                                 MyPanelPages(page = { route, back ->
                                     if (route == MyPageEntry.SCENES) {
@@ -155,7 +166,7 @@ class SceneTransitionsTest {
                                         )
                                     }
                                 }) { covered, open ->
-                                    HomePanelSheet(sheet, onDismiss = { myOrigin.value = null }, origin = button, inPlace = true) {
+                                    HomePanelSheet(sheet, onDismiss = { myOrigin.value = null }, origin = button) {
                                         MyJourneysContent(
                                             uiState = HistoryUiState(isLoading = false),
                                             authState = authState,
@@ -184,7 +195,7 @@ class SceneTransitionsTest {
 
     @Test
     fun closingThePanelReturnsToTheHomeButtonAndAllowsReopening() {
-        showMyPanel()
+        showMyPanel(prepare = true)
         entry.assertIsDisplayed()
         Espresso.pressBack()
         entry.assertDoesNotExist()

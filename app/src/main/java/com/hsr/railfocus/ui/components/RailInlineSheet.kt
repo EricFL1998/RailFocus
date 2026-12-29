@@ -17,6 +17,7 @@ import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,13 +59,24 @@ internal fun RailInlineSheet(
     modifier: Modifier = Modifier,
     sheet: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     halfHeight: Boolean = false,
+    dismissOnExpandedTap: Boolean = false,
+    active: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val heightPx = LocalWindowInfo.current.containerSize.height
     val density = LocalDensity.current
     val statusBars = WindowInsets.statusBars
+    // 只有把手真正进入状态栏区域才改变正文高度。半屏开合过程中不随每帧偏移重新测量整张抽屉。
+    val handleInset by remember(sheet, halfHeight, statusBars, density) {
+        derivedStateOf {
+            if (halfHeight && sheet.hasExpandedState) {
+                (statusBars.getTop(density) - sheet.requireOffset().toInt().coerceAtLeast(0)).coerceAtLeast(0)
+            } else 0
+        }
+    }
     val scaffold = rememberBottomSheetScaffoldState(sheet)
+    var opening by remember(sheet) { mutableStateOf(halfHeight && !sheet.isVisible) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val finish by rememberUpdatedState(onDismiss)
     val isClosing by rememberUpdatedState(closing)
@@ -77,25 +89,33 @@ internal fun RailInlineSheet(
             else -> onClose()
         }
     }
-    BackHandler {
+    BackHandler(enabled = active) {
         if (expanded && partial) scope.launch { sheet.partialExpand() } else onClose()
     }
-    LaunchedEffect(sheet) {
+    if (active) LaunchedEffect(sheet) {
         snapshotFlow { sheet.hasExpandedState }.first { it }
-        if (!sheet.isVisible) sheet.show()
+        try {
+            if (!sheet.isVisible) sheet.show()
+        } finally {
+            // 吸附完成或被手势打断后，立即交还给可拖动的原生面板。
+            opening = false
+        }
     }
-    LaunchedEffect(sheet) {
+    if (active) LaunchedEffect(sheet) {
         snapshotFlow { sheet.targetValue }.first { it != SheetValue.Hidden }
         snapshotFlow { sheet.currentValue == SheetValue.Hidden && sheet.targetValue == SheetValue.Hidden }
             .first { it }
         if (!isClosing) finish()
     }
+    val transform = if (active) {
+        Modifier.railSheetTransform(anchor, sheet, closing, onDismiss, containerColor, expandedRadius, size) { opening }
+    } else Modifier
     BottomSheetScaffold(
         scaffoldState = scaffold,
         modifier = modifier
             .fillMaxSize()
             .imePadding()
-            .railSheetTransform(anchor, sheet, closing, onDismiss, containerColor, expandedRadius, size),
+            .then(transform),
         containerColor = Color.Transparent,
         sheetContainerColor = containerColor,
         sheetShape = RailSmoothShape(expandedRadius, topOnly = true),
@@ -107,12 +127,14 @@ internal fun RailInlineSheet(
                     Modifier.fillMaxWidth()
                         .layout { measurable, constraints ->
                             val handle = measurable.measure(constraints)
-                            val top = if (halfHeight && sheet.hasExpandedState) {
-                                (statusBars.getTop(this) - sheet.requireOffset().toInt().coerceAtLeast(0)).coerceAtLeast(0)
-                            } else 0
+                            val top = handleInset
                             layout(handle.width, handle.height + top) { handle.place(0, top) }
                         }
-                        .clickable(interactionSource = null, indication = null, onClick = toggle)
+                        .clickable(
+                            interactionSource = null,
+                            indication = null,
+                            onClick = if (expanded && dismissOnExpandedTap) onClose else toggle,
+                        )
                         .semantics {
                             dismiss {
                                 onClose()
