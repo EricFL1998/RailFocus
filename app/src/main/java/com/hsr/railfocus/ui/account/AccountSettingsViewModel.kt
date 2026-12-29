@@ -31,7 +31,12 @@ class AccountSettingsViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(AccountSettingsUiState())
     val uiState: StateFlow<AccountSettingsUiState> = _uiState.asStateFlow()
 
-    init {
+    private var profileRequested = false
+
+    /** 首次打开账户页时刷新，预排版和从协议页返回时沿用现有资料。 */
+    fun onPageOpened() {
+        if (profileRequested) return
+        profileRequested = true
         // 资料变化时会读写 Android Keystore，避开账号页入场的主线程。
         viewModelScope.launch(Dispatchers.IO) {
             authRepository.ensureLoaded()

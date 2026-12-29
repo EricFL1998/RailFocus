@@ -25,15 +25,16 @@ import kotlinx.coroutines.awaitCancellation
 internal fun RailPageFromSheet(
     anchor: RailSheetAnchor,
     onDismiss: () -> Unit,
+    active: Boolean = true,
     content: @Composable (back: () -> Unit) -> Unit,
 ) {
     var position by remember { mutableStateOf(Offset.Zero) }
     var closing by remember { mutableStateOf(false) }
     val reduced = LocalReduceMotion.current || anchor.bounds.isEmpty
-    val expansion = remember { Animatable(if (reduced) 1f else 0f) }
+    val expansion = remember { Animatable(if (active && reduced) 1f else 0f) }
     val back = { closing = true }
-    BackHandler(onBack = back)
-    LaunchedEffect(closing, reduced) {
+    BackHandler(enabled = active, onBack = back)
+    if (active) LaunchedEffect(closing, reduced) {
         val target = if (closing) 0f else 1f
         if (reduced) expansion.snapTo(target) else expansion.animateTo(
             target,
@@ -41,9 +42,8 @@ internal fun RailPageFromSheet(
         )
         if (closing) onDismiss()
     }
-    Box(
+    val transform = if (active) {
         Modifier
-            .fillMaxSize()
             .pointerInput(Unit) { awaitCancellation() }
             .onGloballyPositioned { position = it.positionOnScreen() }
             .railContainerTransform(
@@ -52,8 +52,9 @@ internal fun RailPageFromSheet(
                 from = anchor.color,
                 to = MaterialTheme.colorScheme.background,
                 progress = { expansion.value },
-            ),
-    ) {
+            )
+    } else Modifier
+    Box(Modifier.fillMaxSize().then(transform)) {
         content(back)
     }
 }

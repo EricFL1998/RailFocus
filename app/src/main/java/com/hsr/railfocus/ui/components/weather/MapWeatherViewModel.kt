@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -63,6 +64,7 @@ internal fun WeatherPanel(
     condition: WeatherCondition? = hiltViewModel<MapWeatherViewModel>().condition.collectAsStateWithLifecycle().value,
     fillSheet: Boolean = false,
     visible: Boolean = true,
+    paused: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Box {
@@ -81,16 +83,18 @@ internal fun WeatherPanel(
             Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true)
                 .height(with(LocalDensity.current) { height.toDp() })
         } else Modifier
-        WeatherAnimationOverlay(
-            condition = condition,
-            isNight = false,
-            modifier = Modifier.matchParentSize().then(coverage).graphicsLayer {
-                // 抽屉变形已有合成层，天气按绘制指令衰减即可，避免再申请整窗离屏缓冲。
-                compositingStrategy = CompositingStrategy.ModulateAlpha
-                alpha = 0.42f
-                clip = true
-            },
-        )
+        CompositionLocalProvider(LocalWeatherPaused provides paused) {
+            WeatherAnimationOverlay(
+                condition = condition,
+                isNight = false,
+                modifier = Modifier.matchParentSize().then(coverage).graphicsLayer {
+                    // 抽屉变形已有合成层，天气按绘制指令衰减即可，避免再申请整窗离屏缓冲。
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                    alpha = 0.42f
+                    clip = true
+                },
+            )
+        }
     }
 }
 

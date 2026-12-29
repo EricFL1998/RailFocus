@@ -13,16 +13,19 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -46,6 +49,8 @@ import com.hsr.railfocus.ui.components.RailSheetAnchor
 import com.hsr.railfocus.ui.components.RailTransitionContent
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
 import com.hsr.railfocus.ui.home.HomeScreen
+import com.hsr.railfocus.ui.home.components.HomePanelSlot
+import com.hsr.railfocus.ui.home.components.LocalPanelPreparation
 import com.hsr.railfocus.ui.legal.LegalDocument
 import com.hsr.railfocus.ui.legal.LegalDocumentScreen
 import com.hsr.railfocus.ui.onboarding.OnboardingScreen
@@ -179,14 +184,25 @@ fun RailFocusNavGraph(
     }
 }
 
+internal class MyPageActions {
+    val settings = MutableInteractionSource()
+    val avatar = MutableInteractionSource()
+    var busy by mutableStateOf(false)
+}
+
+internal val LocalMyPageActions = staticCompositionLocalOf<MyPageActions?> { null }
+
 /** 保留抽屉高度和滚动位置。重建时恢复页面，点击坐标只对当前窗口有效。 */
 @Composable
 internal fun MyPanelPages(
+    prepareAccount: MyPageEntry? = null,
     page: @Composable (MyPageEntry, () -> Unit) -> Unit = { entry, back -> MyPageHost(entry, back) },
     panel: @Composable (covered: Boolean, open: (MyPageEntry, Rect) -> Unit) -> Unit,
 ) {
     var destination by rememberSaveable { mutableStateOf<MyPageEntry?>(null) }
     var anchor by remember { mutableStateOf(Rect.Zero) }
+    val actions = remember { MyPageActions() }
+    val homeIdle = LocalPanelPreparation.current
     val open: (MyPageEntry, Rect) -> Unit = { entry, bounds ->
         if (destination == null) {
             anchor = bounds
@@ -197,16 +213,32 @@ internal fun MyPanelPages(
     Box(Modifier.fillMaxSize()) {
         val covered = destination != null
         Box(if (covered) Modifier.clearAndSetSemantics {} else Modifier) {
-            panel(covered, open)
+            CompositionLocalProvider(LocalMyPageActions provides actions) { panel(covered, open) }
         }
-        destination?.let { entry ->
-            // 子页面和嵌套导航栈随页面关闭释放，避免把订阅和草稿留在首页的 ViewModelStore 中。
-            CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) {
-                if (entry == MyPageEntry.SCENES) {
-                    FocusScenesFromMy(anchor, onDismiss = close) { back -> page(entry, back) }
-                } else {
-                    MyButtonPage(anchor, onDismiss = close) { back -> page(entry, back) }
+        // 首页空闲时排在两个抽屉之后。打开「我的」后优先准备入口，只保留当前登录状态对应的页面。
+        val waitForPanels = if (homeIdle == null) 0L else 1_200L
+        for (entry in MyPageEntry.entries) {
+            if (entry == MyPageEntry.SCENES) continue
+            val active = destination == entry
+            val settings = entry == MyPageEntry.SETTINGS
+            val prepare = prepareAccount != null && (settings || entry == prepareAccount)
+            if (!active && !prepare) continue
+            key(entry) {
+                HomePanelSlot(
+                    open = active,
+                    prepareWhen = { destination == null && !actions.busy && homeIdle?.invoke() != false },
+                    delayMillis = waitForPanels + if (settings) 300L else 800L,
+                    trigger = if (settings) actions.settings else actions.avatar,
+                ) {
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) {
+                        MyButtonPage(anchor, onDismiss = close) { back -> page(entry, back) }
+                    }
                 }
+            }
+        }
+        if (destination == MyPageEntry.SCENES) {
+            CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) {
+                FocusScenesFromMy(anchor, onDismiss = close) { back -> page(MyPageEntry.SCENES, back) }
             }
         }
     }
@@ -218,11 +250,15 @@ internal fun MyButtonPage(
     onDismiss: () -> Unit,
     content: @Composable (back: () -> Unit) -> Unit,
 ) {
+    val preparation = LocalPanelPreparation.current
     RailPageFromSheet(
         anchor = RailSheetAnchor(origin, 22.dp, MaterialTheme.colorScheme.surfaceContainerHigh),
         onDismiss = onDismiss,
+        active = preparation == null,
     ) { back ->
-        RailTransitionContent(enabled = !origin.isEmpty) { content(back) }
+        RailTransitionContent(enabled = preparation != null || !origin.isEmpty, prepareWhen = preparation) {
+            content(back)
+        }
     }
 }
 
@@ -255,6 +291,7 @@ internal fun MyPageHost(entry: MyPageEntry, onClose: () -> Unit) {
         // 设置页
         composable<Screen.Settings> {
             com.hsr.railfocus.ui.settings.SettingsScreen(
+                active = LocalPanelPreparation.current == null,
                 onBack = back,
                 onOpenTerms = openTerms,
                 onOpenPrivacy = openPrivacy,
@@ -275,6 +312,7 @@ internal fun MyPageHost(entry: MyPageEntry, onClose: () -> Unit) {
         // 账户设置页
         composable<Screen.AccountSettings> {
             com.hsr.railfocus.ui.account.AccountSettingsScreen(
+                active = LocalPanelPreparation.current == null,
                 onBack = back,
                 onSignedOut = back,
                 onOpenTerms = openTerms,
@@ -298,6 +336,7 @@ private fun NavGraphBuilder.authAndLegalPages(
         popExitTransition = { pagePopExit() },
     ) {
         com.hsr.railfocus.ui.account.AuthScreen(
+            active = LocalPanelPreparation.current == null,
             onBack = back,
             onAuthSuccess = back,
             onOpenTerms = openTerms,

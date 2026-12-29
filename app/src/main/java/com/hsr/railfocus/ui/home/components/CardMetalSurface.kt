@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -137,12 +138,14 @@ private fun Density.prepareMetal(size: Size, style: MetalCardStyle): DrawScope.(
         0f to glint.copy(0.10f), 0.25f to light.copy(0.37f),
         0.50f to Color.White, 0.72f to light.copy(0.18f), 1f to glint.copy(0.55f),
     )
+    // 正面的金属边保持连续，深色切面只画在倾斜后露出的侧边。
+    val edge = lerp(style.edgeCore, glint, if (style.darkInk) 0.62f else 0.06f)
     val rim = ReflectionBand(
-        0f to glint, 0.14f to style.edgeCore, 0.30f to shade,
-        0.45f to glint, 0.50f to Color.White, 0.60f to style.edgeCore,
-        0.74f to shade, 0.88f to glint, 1f to style.edgeCore,
+        0f to glint, 0.24f to edge, 0.44f to glint, 0.50f to Color.White,
+        0.66f to edge, 0.88f to glint, 1f to edge,
     )
-    val rimStroke = Stroke(width = 0.9.dp.toPx())
+    // 描边内外缘都落在像素边界上，转角以外的四条边等宽。
+    val rimStroke = Stroke(width = 0.9.dp.roundToPx().coerceAtLeast(1).toFloat())
     val inset = rimStroke.width / 2
     val rimRadius = CornerRadius(CardCornerRadius.toPx() - inset)
     val rimSize = Size(w - rimStroke.width, h - rimStroke.width)
@@ -176,7 +179,7 @@ private fun Density.prepareMetal(size: Size, style: MetalCardStyle): DrawScope.(
         drawRoundRect(
             brush = rim.project(source, r.slope, w * 0.78f),
             topLeft = Offset(inset, inset), size = rimSize, cornerRadius = rimRadius,
-            style = rimStroke, alpha = 0.92f,
+            style = rimStroke,
         )
     }
 }

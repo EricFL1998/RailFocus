@@ -94,10 +94,12 @@ fun AccountSettingsScreen(
     onSignedOut: () -> Unit,
     onOpenTerms: () -> Unit,
     onOpenPrivacy: () -> Unit,
+    active: Boolean = true,
     viewModel: AccountSettingsViewModel = hiltViewModel(),
 ) {
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    if (active) LaunchedEffect(viewModel) { viewModel.onPageOpened() }
 
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     LaunchedEffect(uiState.signedOut, lifecycleState) {

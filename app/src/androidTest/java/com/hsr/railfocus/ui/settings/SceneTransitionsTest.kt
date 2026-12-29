@@ -9,6 +9,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ import com.hsr.railfocus.ui.home.HomeMenuContent
 import com.hsr.railfocus.ui.home.HomePanelActions
 import com.hsr.railfocus.ui.home.components.HomePanelSheet
 import com.hsr.railfocus.ui.home.components.HomePanelSlot
+import com.hsr.railfocus.ui.home.components.LocalPanelPreparation
 import com.hsr.railfocus.ui.home.components.MyJourneysContent
 import com.hsr.railfocus.ui.navigation.MyPanelPages
 import com.hsr.railfocus.ui.navigation.MyPageEntry
@@ -89,6 +91,57 @@ class SceneTransitionsTest {
             compose.onNodeWithText("打开设置").assertIsDisplayed()
             compose.runOnIdle { assertEquals(index + 1, cleared) }
         }
+    }
+
+    @Test
+    fun preparedPagesStayHiddenAndReuseOnlyTheSelectedEntry() {
+        compose.mainClock.autoAdvance = false
+        val mounted = mutableListOf<MyPageEntry>()
+        var starts = 0
+        val idle = mutableStateOf(false)
+        val panelShown = mutableStateOf(false)
+        val account = mutableStateOf(MyPageEntry.AUTH)
+        compose.setContent {
+            RailFocusTheme {
+                val homeIdle = { idle.value }
+                CompositionLocalProvider(LocalPanelPreparation provides if (panelShown.value) null else homeIdle) {
+                    MyPanelPages(prepareAccount = account.value, page = { entry, back ->
+                        DisposableEffect(Unit) {
+                            starts++
+                            mounted.add(entry)
+                            onDispose { mounted.remove(entry) }
+                        }
+                        Button(onClick = back) { Text(entry.name) }
+                    }) { _, open ->
+                        Button(onClick = { open(account.value, Rect.Zero) }) { Text("打开账户") }
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_600)
+        compose.runOnIdle {
+            assertTrue(mounted.isEmpty())
+            idle.value = true
+        }
+        compose.mainClock.advanceTimeBy(2_600)
+        compose.runOnIdle {
+            assertEquals(listOf(MyPageEntry.SETTINGS, MyPageEntry.AUTH), mounted)
+            panelShown.value = true
+            account.value = MyPageEntry.ACCOUNT
+        }
+        compose.mainClock.advanceTimeBy(1_600)
+        compose.runOnIdle { assertEquals(listOf(MyPageEntry.SETTINGS, MyPageEntry.ACCOUNT), mounted) }
+        MyPageEntry.entries.forEach { compose.onNodeWithText(it.name).assertDoesNotExist() }
+        compose.onNodeWithText("打开账户").performClick()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText(MyPageEntry.SETTINGS.name).assertDoesNotExist()
+        compose.onNodeWithText(MyPageEntry.ACCOUNT.name).assertIsDisplayed().performClick()
+        compose.mainClock.advanceTimeBy(300)
+        compose.runOnIdle {
+            assertEquals(3, starts)
+            assertEquals(listOf(MyPageEntry.SETTINGS), mounted)
+        }
+        compose.onNodeWithText("打开账户").assertIsDisplayed()
     }
 
     @Test

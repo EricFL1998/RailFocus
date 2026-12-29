@@ -26,7 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -76,6 +76,7 @@ fun SettingsScreen(
     onNavigateToFocusTypeSettings: (() -> Unit)? = null,
     onNavigateToAuth: (() -> Unit)? = null,
     onNavigateToAccountSettings: (() -> Unit)? = null,
+    active: Boolean = true,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -122,7 +123,7 @@ fun SettingsScreen(
     }
 
     // 打开设置页时自动静默检查一次更新，并同步最新账号资料
-    LaunchedEffect(Unit) {
+    if (active) LaunchedEffect(Unit) {
         viewModel.checkForUpdate(appVersion, silent = true)
         viewModel.refreshAccountIfLoggedIn()
     }
@@ -145,9 +146,9 @@ fun SettingsScreen(
         }
     }
 
-    // 进入设置页时检查一次全部权限；可选权限未开启时逐项提醒
+    // 预排版时只读本机权限，提前确定首屏行数。真正进入时复查，以免沿用过期状态。
     val permissionStates by viewModel.permissionStates.collectAsState()
-    LaunchedEffect(Unit) {
+    LaunchedEffect(active) {
         viewModel.refreshPermissions()
     }
 
@@ -524,7 +525,7 @@ internal fun SettingsList(
                 SettingsAccountCard(
                     authState = authState,
                     onClick = onAccountClick,
-                    modifier = Modifier.padding(horizontal = 16.dp).onPlaced { accountReady = true },
+                    modifier = Modifier.padding(horizontal = 16.dp).onSizeChanged { accountReady = true },
                 )
             }
         }

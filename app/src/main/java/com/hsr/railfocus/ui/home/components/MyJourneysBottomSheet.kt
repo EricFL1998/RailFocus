@@ -63,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -130,6 +131,8 @@ import com.hsr.railfocus.ui.history.TrainTicketModel
 import com.hsr.railfocus.ui.history.components.TrainTicketCard
 import com.hsr.railfocus.ui.history.components.TrainTicketHeader
 import com.hsr.railfocus.ui.history.components.TrainTicketShape
+import com.hsr.railfocus.ui.navigation.LocalMyPageActions
+import com.hsr.railfocus.ui.navigation.MyPageActions
 import com.hsr.railfocus.ui.navigation.MyPageEntry
 import com.hsr.railfocus.ui.navigation.MyPanelPages
 import com.hsr.railfocus.ui.passport.PassportPocketAnchor
@@ -188,6 +191,11 @@ fun MyJourneysContent(
     val isDeckMounted = deckStage != DeckStage.Closed
     val deckExpandAnim = remember { Animatable(0f) }
     val shelfScrollState = rememberScrollState()
+    val pageActions = LocalMyPageActions.current ?: remember { MyPageActions() }
+    // 抽屉展开或用户操作卡片、护照、票夹时，暂停尚未完成的子页面排版。
+    val opening = isSheetOpening && LocalPanelPreparation.current == null
+    val busy = opening || isDeckMounted || showPassport || isClubCardInteracting || shelfScrollState.isScrollInProgress
+    SideEffect { pageActions.busy = busy }
 
     // 票夹展示全部收藏；列表未筛掉车票时，预览也跟随当前排序。
     val stack = rememberTicketStack(
@@ -293,7 +301,7 @@ fun MyJourneysContent(
                 onClick = { onFocusTypeSettingsClick(scene.buttonBounds()) },
                 modifier = Modifier.weight(1f).onPlaced { scene = it },
             )
-            val settingsSource = remember { MutableInteractionSource() }
+            val settingsSource = pageActions.settings
             var settings by remember { mutableStateOf<LayoutCoordinates?>(null) }
             var avatar by remember { mutableStateOf<LayoutCoordinates?>(null) }
             FilledTonalIconButton(
@@ -319,6 +327,7 @@ fun MyJourneysContent(
                 contentDescriptionText = stringResource(R.string.account_avatar_cd),
                 onClick = { onAccountClick(avatar.buttonBounds()) },
                 modifier = Modifier.onPlaced { avatar = it },
+                interactionSource = pageActions.avatar,
                 size = 44.dp,
             )
         }
@@ -1207,22 +1216,21 @@ fun MyJourneysBottomSheet(
     val opening by remember(sheetState) { derivedStateOf { sheetState.currentValue == SheetValue.Hidden } }
     val unlockedFacts = if (opening) emptySet() else viewModel.unlockedCityFacts.collectAsStateWithLifecycle().value
 
-    MyPanelPages { covered, open ->
+    val accountEntry = if (authState is AuthState.LoggedIn) MyPageEntry.ACCOUNT else MyPageEntry.AUTH
+    MyPanelPages(prepareAccount = accountEntry) { covered, open ->
         HomePanelSheet(
             sheetState = sheetState,
             onDismiss = onDismiss,
             origin = origin,
         ) {
-            WeatherPanel(fillSheet = true, visible = LocalPanelPreparation.current == null && !covered) {
+            WeatherPanel(fillSheet = true, visible = LocalPanelPreparation.current == null, paused = covered) {
                 MyJourneysContent(
                     uiState = uiState,
                     authState = authState,
                     frequentFlyer = frequentFlyer,
                     unlockedFacts = unlockedFacts,
                     onSettingsClick = { open(MyPageEntry.SETTINGS, it) },
-                    onAccountClick = { bounds ->
-                        open(if (authState is AuthState.LoggedIn) MyPageEntry.ACCOUNT else MyPageEntry.AUTH, bounds)
-                    },
+                    onAccountClick = { bounds -> open(accountEntry, bounds) },
                     onFocusTypeSettingsClick = { open(MyPageEntry.SCENES, it) },
                     covered = covered,
                     isFullyExpanded = { sheetState.currentValue == SheetValue.Expanded },

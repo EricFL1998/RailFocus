@@ -92,9 +92,11 @@ fun AuthScreen(
     onAuthSuccess: () -> Unit,
     onOpenTerms: () -> Unit,
     onOpenPrivacy: () -> Unit,
-    viewModel: AuthViewModel = hiltViewModel(),
+    active: Boolean = true,
+    // 创建登录模型会消费一次性提示。仅预排版时使用空表单，不读写登录状态。
+    viewModel: AuthViewModel? = if (active) hiltViewModel<AuthViewModel>() else null,
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState = viewModel?.uiState?.collectAsStateWithLifecycle()?.value ?: AuthUiState()
 
     // 请求期间可能打开了协议，等表单回到前台再退出，避免提前弹出阅读页。
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -107,17 +109,17 @@ fun AuthScreen(
     AuthScreenContent(
         uiState = uiState,
         onBack = onBack,
-        onModeChange = viewModel::setMode,
-        onEmailChange = viewModel::onEmailChanged,
-        onOtpCodeChange = viewModel::onOtpCodeChanged,
-        onPasswordChange = viewModel::onPasswordChanged,
-        onNicknameChange = viewModel::onNicknameChanged,
-        onConsentChange = viewModel::onConsentChanged,
+        onModeChange = { viewModel?.setMode(it) },
+        onEmailChange = { viewModel?.onEmailChanged(it) },
+        onOtpCodeChange = { viewModel?.onOtpCodeChanged(it) },
+        onPasswordChange = { viewModel?.onPasswordChanged(it) },
+        onNicknameChange = { viewModel?.onNicknameChanged(it) },
+        onConsentChange = { viewModel?.onConsentChanged(it) },
         onOpenTerms = onOpenTerms,
         onOpenPrivacy = onOpenPrivacy,
-        onSendOtp = viewModel::sendOtp,
-        onSubmit = viewModel::submit,
-        onDismissPricingNotice = viewModel::dismissPricingNotice,
+        onSendOtp = { viewModel?.sendOtp() },
+        onSubmit = { viewModel?.submit() },
+        onDismissPricingNotice = { viewModel?.dismissPricingNotice() },
     )
 }
 

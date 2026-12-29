@@ -87,9 +87,9 @@ fun UserAvatarButton(
     onClick: () -> Unit,
     size: Dp = 44.dp,
     modifier: Modifier = Modifier,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val user = (authState as? AuthState.LoggedIn)?.user
-    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .size(size)

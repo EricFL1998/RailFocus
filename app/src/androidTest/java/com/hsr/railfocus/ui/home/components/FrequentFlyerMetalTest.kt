@@ -33,6 +33,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.MembershipTier
+import com.hsr.railfocus.domain.model.WeatherCondition
+import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import org.junit.Assert.assertTrue
@@ -122,6 +124,58 @@ class FrequentFlyerMetalTest {
         assertTrue("返回我的时高光应从原位继续", difference(paused, switchSheen(true)) < 0.004)
         compose.mainClock.advanceTimeBy(4_000)
         assertTrue("返回后高光应继续移动", difference(paused, card.finishSamples()) > 0.005)
+    }
+
+    @Test
+    fun flatCardHasAnUnbrokenRimBetweenCorners() {
+        compose.setContent {
+            RailFocusTheme(darkTheme = true) {
+                FrequentFlyerCard(
+                    sample(MembershipTier.CLASSIC),
+                    Modifier.width(320.dp).testTag("club"),
+                    animateSheen = false,
+                )
+            }
+        }
+        val card = compose.onNodeWithTag("club").captureToImage().toPixelMap()
+        // 只取四条直边最外层的像素，避免误采到圆角和内侧卡面。
+        for (percent in 20..80) {
+            val x = card.width * percent / 100
+            val y = card.height * percent / 100
+            val rim = listOf(card[x, 0], card[x, card.height - 1], card[0, y], card[card.width - 1, y])
+            assertTrue("金属边不应在 $percent% 处断开", rim.all { it.green > 0.36f })
+        }
+    }
+
+    @Test
+    fun returningToTheCardResumesFogAndSheenFromTheCoveredFrame() {
+        compose.mainClock.autoAdvance = false
+        val covered = mutableStateOf(false)
+        compose.setContent {
+            RailFocusTheme(darkTheme = true) {
+                CompositionLocalProvider(LocalReduceMotion provides false) {
+                    WeatherPanel(condition = WeatherCondition.HEAVY_FOG, paused = covered.value) {
+                        FrequentFlyerCard(
+                            sample(MembershipTier.CLASSIC),
+                            Modifier.width(320.dp).testTag("club"),
+                            animateSheen = !covered.value,
+                        )
+                    }
+                }
+            }
+        }
+        val card = compose.onNodeWithTag("club")
+        compose.mainClock.advanceTimeBy(2_400)
+        val before = card.finishSamples()
+        compose.runOnIdle { covered.value = true }
+        compose.mainClock.advanceTimeBy(1_500)
+        val paused = card.finishSamples()
+        assertTrue("遮挡期间应保留天气和卡面光泽", difference(before, paused) < 0.004)
+        compose.runOnIdle { covered.value = false }
+        compose.mainClock.advanceTimeByFrame()
+        assertTrue("返回首帧的亮度应连续", difference(paused, card.finishSamples()) < 0.004)
+        compose.mainClock.advanceTimeBy(2_400)
+        assertTrue("返回后光影应继续移动", difference(paused, card.finishSamples()) > 0.004)
     }
 
     @Test
