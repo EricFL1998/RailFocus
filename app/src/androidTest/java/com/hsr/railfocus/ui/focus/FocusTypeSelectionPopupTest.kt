@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import android.graphics.Bitmap
@@ -184,7 +185,9 @@ class FocusTypeSelectionPopupTest {
         compose.onNodeWithTag("boarding-seat-badge").assertIsDisplayed()
         compose.onNodeWithContentDescription("座位 01A 靠窗").assertDoesNotExist()
         captureStage("scene")
-        compose.onNodeWithText("换座").performClick()
+        compose.onNodeWithText("换座").assertDoesNotExist()
+        Espresso.pressBack()
+        compose.waitForIdle()
         compose.onNodeWithContentDescription("座位 02F 靠窗").performScrollTo().performClick()
         compose.onNodeWithTag("boarding-seat-badge").assertIsDisplayed()
         compose.onNodeWithText("阅读").performClick()
@@ -245,9 +248,37 @@ class FocusTypeSelectionPopupTest {
         val lastRow = compose.onNodeWithContentDescription("座位 05F 靠窗")
         lastRow.performScrollTo().performClick()
         compose.onNodeWithTag("boarding-seat-badge").assertIsDisplayed()
-        compose.onNodeWithText("换座").performClick()
+        compose.onNodeWithText("换座").assertDoesNotExist()
+        Espresso.pressBack()
+        compose.waitForIdle()
         compose.onNodeWithContentDescription("座位 02F 靠窗").performScrollTo().performClick()
         compose.onNodeWithTag("boarding-seat-badge").assertIsDisplayed()
     }
 
+
+    @Test
+    fun scenePullReturnsToCabinAndSecondPullDismissesWithoutBoarding() {
+        var dismissals = 0
+        var selections = 0
+        showPicker(MembershipTier.CLASSIC, compact = true, onDismiss = { dismissals++ }) { _, _, _ ->
+            selections++
+        }
+        compose.onNodeWithContentDescription("座位 01A 靠窗").performClick()
+        compose.onNodeWithText("换座").assertDoesNotExist()
+        val route = compose.onNodeWithText("泉州南 → 厦门北")
+        val distance = with(compose.density) { 320.dp.toPx() }
+        route.performTouchInput { swipe(center, center.copy(y = center.y + distance), 350) }
+        compose.onNodeWithTag("boarding-cabin-grid").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(0, dismissals)
+            assertEquals(0, selections)
+        }
+        compose.onNodeWithText("泉州南 → 厦门北").performTouchInput {
+            swipe(center, center.copy(y = center.y + distance), 350)
+        }
+        compose.runOnIdle {
+            assertEquals(1, dismissals)
+            assertEquals(0, selections)
+        }
+    }
 }

@@ -46,7 +46,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -472,7 +471,6 @@ fun FocusTypeSelectionPopup(
                             selectedSeat?.let { seat ->
                                 SceneSelectionContent(
                                     coachClass, displayCarriage, seat, focusTypes,
-                                    onChangeSeat = changeSeat,
                                     heroScope = sharedTransitionScope, heroVisibility = animatedVisibilityScope,
                                     onTypeSelected = { chooseType(it, seat) },
                                 )
@@ -511,7 +509,6 @@ fun FocusTypeSelectionPopup(
                         } else {
                             SceneSelectionContent(
                                 coachClass, displayCarriage, seat, focusTypes,
-                                onChangeSeat = changeSeat,
                                 heroScope = sharedTransitionScope, heroVisibility = animatedVisibilityScope,
                                 seatScope = seatScope, seatVisibility = this@AnimatedContent,
                                 modifier = Modifier.padding(horizontal = 8.dp).padding(top = 16.dp, bottom = 20.dp),
@@ -916,7 +913,6 @@ private fun SceneSelectionContent(
     displayCarriage: String,
     seat: SelectedSeat,
     focusTypes: List<FocusType>,
-    onChangeSeat: () -> Unit,
     onTypeSelected: (FocusType) -> Unit,
     heroScope: SharedTransitionScope? = null,
     heroVisibility: AnimatedVisibilityScope? = null,
@@ -933,52 +929,27 @@ private fun SceneSelectionContent(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // The selected seat remains a readable anchor, even after the seat map is no longer shown.
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val stacked = maxWidth < 310.dp * density.fontScale
-            val badge: @Composable () -> Unit = {
-                Surface(
-                    shape = RailSmoothShape(20.dp),
-                    color = badgeBg,
-                    contentColor = badgeFg,
-                    modifier = Modifier.testTag("boarding-seat-badge")
-                        .journeyHeroBounds(seatScope, seatVisibility, "boarding-seat-${seat.code}")
-                        .journeyHeroBounds(heroScope, heroVisibility, "journey-hero-seat", 1f),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        BulletTrainIcon(size = 20.dp, tint = badgeFg)
-                        Column {
-                            Text(
-                                stringResource(R.string.ticket_seat_format, displayCarriage, seat.code),
-                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.Black,
-                            )
-                            Text(stringResource(coachClass.labelRes), style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-            }
-            val swapButton: @Composable () -> Unit = {
-                FilledTonalButton(onClick = onChangeSeat, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.boarding_change_seat))
-                }
-            }
-            if (stacked) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    badge()
-                    swapButton()
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    badge()
-                    swapButton()
+        Surface(
+            shape = RailSmoothShape(20.dp),
+            color = badgeBg,
+            contentColor = badgeFg,
+            modifier = Modifier.testTag("boarding-seat-badge")
+                .journeyHeroBounds(seatScope, seatVisibility, "boarding-seat-${seat.code}")
+                .journeyHeroBounds(heroScope, heroVisibility, "journey-hero-seat", 1f),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BulletTrainIcon(size = 20.dp, tint = badgeFg)
+                Column {
+                    Text(
+                        stringResource(R.string.ticket_seat_format, displayCarriage, seat.code),
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Black,
+                    )
+                    Text(stringResource(coachClass.labelRes), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
