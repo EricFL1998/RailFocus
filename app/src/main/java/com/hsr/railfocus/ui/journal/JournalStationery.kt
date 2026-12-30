@@ -55,11 +55,10 @@ internal fun JourneyLetterhead(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 internal fun JournalPerforation() {
     Spacer(Modifier.fillMaxWidth().height(2.dp).drawWithCache {
-        val perforation = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
         onDrawBehind {
             drawLine(
-                JournalInk.copy(alpha = 0.38f), Offset(0f, center.y), Offset(size.width, center.y),
-                strokeWidth = 0.8.dp.toPx(), cap = StrokeCap.Round, pathEffect = perforation,
+                JournalInk.copy(alpha = 0.16f), Offset(0f, center.y), Offset(size.width, center.y),
+                strokeWidth = 0.6.dp.toPx(), cap = StrokeCap.Round,
             )
         }
     })

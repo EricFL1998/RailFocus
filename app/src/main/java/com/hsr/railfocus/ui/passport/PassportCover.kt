@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -91,38 +92,8 @@ internal fun StampSlip(stamp: VisitedCityStamp, modifier: Modifier = Modifier) {
 /** Page edges and back board remain in place when the front cover swings open. */
 @Composable
 internal fun PassportPageBlock(width: Dp, modifier: Modifier = Modifier) {
-    // 页叠和投影按同一书宽缩放，停在袋中时与动画末帧对齐。
-    val shadow = DropShadow(
-        radius = width * 0.004f,
-        color = Color(0x13000000),
-        offset = DpOffset(width * 0.006f, width * 0.008f),
-    )
-    Box(
-        modifier
-            .dropShadow(BookShape, shadow)
-            .drawWithCache {
-                val step = Offset(size.width * 0.004f, size.width * 0.003f)
-                val corner = CornerRadius(size.width * 0.053f)
-                val leaves = listOf(
-                    0.85f to PassportPalette.PaperEdge, 0.42f to Color(0xFFE6EAE4),
-                    0.06f to PassportPalette.PaperBase,
-                ).map { (fraction, color) -> step * (3f * fraction) to color }
-                val bevel = Brush.verticalGradient(
-                    0f to Color(0x665F3015), 0.13f to Color.Transparent,
-                    0.56f to Color(0x5CFFF9CC), 0.93f to Color.Transparent, 1f to Color(0x40532F21),
-                )
-                val inset = size.width * 0.10f
-                onDrawBehind {
-                    // 封面和内页都遮住了中心，仅绘制书口和封底露出的部分。
-                    clipRect(inset, inset, size.width - inset, size.height - inset, ClipOp.Difference) {
-                        drawRoundRect(PassportPalette.CoverDarkEdge, step * 4f, size, corner)
-                        drawRoundRect(PassportPalette.CoverMid, step * 3f, size, corner)
-                        for ((offset, color) in leaves) drawRoundRect(color, offset, size, corner)
-
-                    }
-                }
-            },
-    )
+    val border = PassportPalette.PaperEdge
+    Box(modifier.clip(BookShape).background(border))
 }
 
 private fun Modifier.coverLeather(normal: ImageBitmap, press: State<Float>): Modifier = drawWithCache {
@@ -134,34 +105,41 @@ private fun Modifier.coverLeather(normal: ImageBitmap, press: State<Float>): Mod
 }
 
 @Composable
-internal fun RailfanPassportCover(press: State<Float>, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.clip(BookShape)
-        .background(PassportPalette.CoverDeep)
-        .drawWithCache {
-            onDrawBehind {
-                drawRect(PassportPalette.CoverMid, size = Size(size.width * 0.085f, size.height))
-            }
-        }) {
+internal fun RailfanPassportCover(press: State<Float>, modifier: Modifier = Modifier,
+    folderSummary: Triple<Int, Int, Int>? = null) {
+    val face = MaterialTheme.colorScheme.primaryContainer
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
+    BoxWithConstraints(modifier.clip(BookShape).background(face)) {
         val unit = minOf(maxWidth, maxHeight / 1.48f)
         val density = LocalDensity.current
         fun typeSize(fraction: Float) = with(density) { (unit * fraction).toSp() }
         Column(Modifier.fillMaxSize().padding(start = maxWidth * 0.14f, end = maxWidth * 0.08f,
             top = unit * 0.15f, bottom = unit * 0.13f),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
-            if (unit >= 100.dp) {
+            if (folderSummary != null) {
+                BulletTrainIcon(size = unit * 0.23f, tint = ink)
+                Text(stringResource(R.string.passport_cover_title),
+                    fontSize = typeSize(0.15f), color = ink, fontWeight = FontWeight.Bold)
+                Column {
+                    Text(stringResource(R.string.passport_pocket_provinces, folderSummary.first, folderSummary.second),
+                        fontSize = typeSize(0.09f), color = ink, maxLines = 2)
+                    Text(stringResource(R.string.passport_pocket_stamps, folderSummary.third),
+                        fontSize = typeSize(0.09f), color = ink, maxLines = 2)
+                }
+            } else if (unit >= 100.dp) {
                 Text(stringResource(R.string.app_name),
-                    fontSize = typeSize(0.057f), color = PassportPalette.GoldFoilSoft,
+                    fontSize = typeSize(0.057f), color = ink.copy(alpha = 0.82f),
                     fontWeight = FontWeight.Medium)
                 Text(stringResource(R.string.passport_cover_title),
-                    fontSize = typeSize(0.135f), color = PassportPalette.GoldFoilHighlight,
+                    fontSize = typeSize(0.135f), color = ink,
                     fontWeight = FontWeight.Bold)
-                BulletTrainIcon(size = unit * 0.20f, tint = PassportPalette.GoldFoilSoft)
+                BulletTrainIcon(size = unit * 0.20f, tint = ink.copy(alpha = 0.82f))
                 Text("RAILFOCUS", fontSize = typeSize(0.067f),
-                    letterSpacing = typeSize(0.008f), color = PassportPalette.GoldFoilSoft,
+                    letterSpacing = typeSize(0.008f), color = ink.copy(alpha = 0.82f),
                     fontWeight = FontWeight.Medium)
             } else {
                 Spacer(Modifier.weight(1f))
-                BulletTrainIcon(size = unit * 0.37f, tint = PassportPalette.GoldFoilHighlight)
+                BulletTrainIcon(size = unit * 0.37f, tint = ink)
                 Spacer(Modifier.weight(1f))
             }
         }

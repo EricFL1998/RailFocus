@@ -102,14 +102,6 @@ internal fun Modifier.journalLeaf(pager: PagerState, page: Int) = drawWithCache 
     val w = size.width
     val projection = PageProjection(size)
     val rtl = layoutDirection == LayoutDirection.Rtl
-    val rim = Brush.horizontalGradient(
-        0f to Color.Transparent, 0.62f to Color(0x16A67A44),
-        0.92f to Color(0xBFFFFDF4), 1f to Color(0x99634021),
-        startX = w - 16.dp.toPx(),
-    )
-    val light = Brush.horizontalGradient(
-        0f to Color(0x25A57C4F), 0.45f to Color(0x12FFEDBC), 0.88f to Color(0x49FFFEFA), 1f to Color.Transparent,
-    )
     onDrawWithContent {
         val dx = round(pager.getOffsetDistanceInPages(page) * w)
         if (dx == 0f || rtl) {
@@ -124,7 +116,7 @@ internal fun Modifier.journalLeaf(pager: PagerState, page: Int) = drawWithCache 
             clipRect(right = w - dx) {
                 translate(left = -dx) { this@onDrawWithContent.drawContent() }
                 val contact = (edge / 28.dp.toPx()).coerceAtMost(1f)
-                drawPageShadow(0f, w * (0.03f + 0.15f * lift), lift * contact)
+                drawPageShadow(0f, w * (0.015f + 0.05f * lift), lift * contact * 0.25f)
             }
         } else if (projection.update(edge, minOf(size.height * 0.025f, 8.dp.toPx()) * lift)) {
             val canvas = drawContext.canvas
@@ -134,16 +126,13 @@ internal fun Modifier.journalLeaf(pager: PagerState, page: Int) = drawWithCache 
             drawContent()
             // 接近侧视时让纸面高光盖住压缩的笔迹。
             if (width < 0.36f) drawRect(Paper, alpha = 1f - width / 0.36f)
-            drawRect(light, alpha = lift)
-            drawPaperSheen(width, lift)
-            drawRect(rim, alpha = lift)
             canvas.restore()
         }
     }
 }.graphicsLayer()
 
-internal fun Modifier.journalContent() = journalMargin()
-    .padding(start = 25.dp, end = 12.dp, top = 10.dp, bottom = 8.dp)
+internal fun Modifier.journalContent() = this
+    .padding(horizontal = 16.dp, vertical = 10.dp)
 
 @Composable
 internal fun ColumnScope.PreviousJournalPage(journal: JourneyJournal, active: Boolean) {

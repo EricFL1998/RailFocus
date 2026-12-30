@@ -195,6 +195,7 @@ fun FrequentFlyerCard(
     modifier: Modifier = Modifier,
     animateSheen: Boolean = true,
     onInteractionActiveChanged: (Boolean) -> Unit = {},
+    detailAlpha: () -> Float = { 1f },
 ) {
     val tier = flyerState.tier
     val style = remember(tier) { metalCardStyleFor(tier) }
@@ -430,7 +431,7 @@ fun FrequentFlyerCard(
                     clip = true
                 },
         ) {
-            MinimalMetalCardFace(flyerState, style, reflection)
+            MinimalMetalCardFace(flyerState, style, reflection, detailAlpha)
         }
     }
 }
@@ -462,6 +463,7 @@ private fun MinimalMetalCardFace(
     flyerState: FrequentFlyerState,
     style: MetalCardStyle,
     reflection: () -> CardReflection,
+    detailAlpha: () -> Float,
 ) {
     val tier = flyerState.tier
     val nextTier = tier.nextTier
@@ -545,7 +547,8 @@ private fun MinimalMetalCardFace(
             }
 
             // 底部：累计时长 + 升级进度条
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.graphicsLayer { alpha = detailAlpha().coerceIn(0f, 1f) },
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

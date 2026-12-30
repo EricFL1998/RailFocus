@@ -391,15 +391,7 @@ internal fun RuledNote(
     val style = MaterialTheme.typography.bodyLarge.copy(
         fontSize = NoteFontSize, lineHeight = LineHeightRatio.em, color = Color(0xFF353832),
     )
-    val rules = Modifier.fillMaxWidth().drawBehind {
-        val step = journalLineHeight.toPx()
-        var y = step
-        // 横线延伸至可滚动纸页的下沿，照片和录音自然叠在线上。
-        while (y <= size.height + viewportHeight) {
-            drawLine(Color(0x443C766E), Offset(0f, y), Offset(size.width, y), 0.65.dp.toPx())
-            y += step
-        }
-    }
+    val rules = Modifier.fillMaxWidth()
     if (onChange == null) {
         Text(text, modifier = rules, style = style, minLines = if (hasAttachments) 1 else 5)
         return

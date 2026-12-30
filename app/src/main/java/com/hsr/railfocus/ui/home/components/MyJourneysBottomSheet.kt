@@ -42,7 +42,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.rememberPagerState
@@ -89,6 +89,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
@@ -97,6 +99,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -125,6 +128,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hsr.railfocus.R
@@ -188,6 +193,8 @@ fun MyJourneysContent(
     onUnfoldWallet: () -> Unit = {},
     onFoldWallet: () -> Unit = {},
     onFoldedWalletHeight: (Dp) -> Unit = {},
+    onOpenWalletHeight: (Dp) -> Unit = {},
+    onTicketDeckMounted: (Boolean) -> Unit = {},
     isSheetOpening: Boolean = false,
     covered: Boolean = false,
     modifier: Modifier = Modifier,
@@ -200,6 +207,7 @@ fun MyJourneysContent(
 
     // 护照记录本抽出状态
     var showPassport by remember { mutableStateOf(false) }
+    var showMemberCard by remember { mutableStateOf(false) }
     var hideEmbeddedPassport by remember { mutableStateOf(false) }
     var passportAnchor by remember { mutableStateOf<PassportPocketAnchor?>(null) }
 
@@ -217,12 +225,13 @@ fun MyJourneysContent(
     // 车票夹一镜到底展开/回收状态
     var deckStage by remember { mutableStateOf(DeckStage.Closed) }
     val isDeckMounted = deckStage != DeckStage.Closed
+    SideEffect { onTicketDeckMounted(isDeckMounted) }
     val deckExpandAnim = remember { Animatable(0f) }
     val shelfScrollState = rememberScrollState()
     val pageActions = LocalMyPageActions.current ?: remember { MyPageActions() }
     // 抽屉展开或用户操作卡片、护照、票夹时，暂停尚未完成的子页面排版。
     val opening = isSheetOpening && LocalPanelPreparation.current == null
-    val busy = opening || isDeckMounted || showPassport || isClubCardInteracting ||
+    val busy = opening || isDeckMounted || showPassport || showMemberCard || isClubCardInteracting ||
         walletMotion.value in 0.001f..0.999f || shelfScrollState.isScrollInProgress
     SideEffect { pageActions.busy = busy }
 
@@ -238,6 +247,8 @@ fun MyJourneysContent(
     var holder by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var holderFront by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val anchorTopInViewportPx = remember { mutableFloatStateOf(0f) }
+    val anchorWidthPx = remember { mutableFloatStateOf(0f) }
+    val anchorCenterOffsetPx = remember { mutableFloatStateOf(0f) }
     val filterHeightPx = remember { mutableFloatStateOf(0f) }
 
     val density = LocalDensity.current
@@ -249,9 +260,22 @@ fun MyJourneysContent(
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         val parent = viewport?.takeIf { it.isAttached } ?: return
         val slot = holder?.takeIf { it.isAttached } ?: return
-        val frontTop = holderFront?.takeIf { it.isAttached }?.positionInRoot()?.y
+        val front = holderFront?.takeIf { it.isAttached }
+        val projected = front?.let { coords ->
+            val w = coords.size.width.toFloat()
+            val h = coords.size.height.toFloat()
+            listOf(Offset.Zero, Offset(w, 0f), Offset(0f, h), Offset(w, h))
+                .map { coords.localToRoot(it) }
+                .takeIf { points -> points.all { it.x.isFinite() && it.y.isFinite() } }
+        }
+        val frontTop = projected?.minOf { it.y } ?: front?.positionInRoot()?.y
             ?: (slot.positionInRoot().y + with(density) { stack.top(0).toPx() })
         anchorTopInViewportPx.floatValue = frontTop - parent.positionInRoot().y
+        val left = projected?.minOf { it.x } ?: slot.positionInRoot().x
+        val right = projected?.maxOf { it.x } ?: (left + slot.size.width)
+        anchorWidthPx.floatValue = (right - left) * PocketTicketScale
+        anchorCenterOffsetPx.floatValue = (left + right) * 0.5f -
+            (parent.positionInRoot().x + parent.size.width * 0.5f)
         deckReady = true
         deckStage = DeckStage.Opening
     }
@@ -278,7 +302,7 @@ fun MyJourneysContent(
         if (deckStage == start) deckStage = if (opening) DeckStage.Open else DeckStage.Closed
     }
 
-    BackHandler(enabled = walletExpanded && !isDeckMounted && !showPassport) {
+    BackHandler(enabled = walletExpanded && !isDeckMounted && !showPassport && !showMemberCard) {
         walletExpanded = false
         onFoldWallet()
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -377,8 +401,9 @@ fun MyJourneysContent(
                     .padding(start = PocketSideInset, end = PocketSideInset, top = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) shelf@{
-                // Same three physical objects are always composed. One material
-                // wallet unfolds by moving their actual measured surfaces apart.
+                // Same measured objects stay inside one open perspective wallet.
+                // The back, cavity, side and front lip are parts of the container,
+                // not three separate presentation cards.
                 val walletShape = RailSmoothShape(28.dp)
                 val openWallet = stringResource(R.string.wallet_open_action)
                 val closeWallet = stringResource(R.string.wallet_close_action)
@@ -389,6 +414,8 @@ fun MyJourneysContent(
                                 val h = with(density) { size.height.toDp() }
                                 foldedBackingHeight = h
                                 onFoldedWalletHeight(h)
+                            } else {
+                                onOpenWalletHeight(with(density) { size.height.toDp() })
                             }
                         }
                         .then(if (walletReady) Modifier.semantics {
@@ -407,15 +434,20 @@ fun MyJourneysContent(
                         }.background(MaterialTheme.colorScheme.surfaceContainerHighest, walletShape))
                     WalletObjectLayout(
                         progress = walletMotion,
-                        modifier = Modifier.fillMaxWidth().then(
+                        modifier = Modifier.fillMaxWidth().travelWalletInterior(walletMotion).then(
                             if (!walletReady) Modifier.clearAndSetSemantics {} else Modifier),
                     ) {
-                        Box(Modifier.fillMaxWidth().testTag("wallet-member-slot").padding(top = 8.dp)) {
+                        Box(Modifier.fillMaxWidth().testTag("wallet-member-slot").padding(top = 8.dp)
+                            .clickable(enabled = walletReady, interactionSource = remember { MutableInteractionSource() },
+                                indication = null, role = Role.Button, onClick = { showMemberCard = true })) {
                             FrequentFlyerCard(
                                 flyerState = frequentFlyer,
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                                 animateSheen = false,
                                 onInteractionActiveChanged = { isClubCardInteracting = it },
+                                // The real card is in the rear pocket; do not leave fragments
+                                // of progress text between the two foreground objects.
+                                detailAlpha = { (1f - walletMotion.value * 1.8f).coerceIn(0f, 1f) },
                             )
                         }
                         if (uiState.isLoading) {
@@ -458,6 +490,7 @@ fun MyJourneysContent(
                             modifier = Modifier.fillMaxWidth().testTag("wallet-record-slot"),
                             integrated = false,
                             showPocketTitle = false,
+                            folderPresentation = true,
                         )
                     }
                     if (!walletReady) {
@@ -529,6 +562,8 @@ fun MyJourneysContent(
                             stage = deckStage,
                             expandState = deckExpandAnim.asState(),
                             holderStartTopPx = ::holderStartTopPx,
+                            holderStartWidthPx = { anchorWidthPx.floatValue },
+                            holderStartCenterOffsetPx = { anchorCenterOffsetPx.floatValue },
                             onCollapse = { collapseHolderSmoothly() },
                         )
                     }
@@ -537,6 +572,17 @@ fun MyJourneysContent(
         }
     }
 
+    if (showMemberCard) {
+        // This is the existing membership card at normal reading scale, not a
+        // newly invented membership page. Its original drag interaction remains.
+        Dialog(onDismissRequest = { showMemberCard = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)
+                .testTag("wallet-membership-detail"), contentAlignment = Alignment.Center) {
+                FrequentFlyerCard(flyerState = frequentFlyer, animateSheen = false)
+            }
+        }
+    }
     if (showPassport) {
         RailfanPassportOverlay(
             litProvinces = litProvinces,
@@ -549,39 +595,119 @@ fun MyJourneysContent(
     }
 }
 
-/** Animate the measured objects themselves, without duplicate composables/crossfade. */
+/** Actual material faces of the open bag, drawn around the same real objects. */
+@Composable
+private fun Modifier.travelWalletInterior(progress: State<Float>): Modifier {
+    val colors = MaterialTheme.colorScheme
+    // Thin modern filing folder. Distinct tonal planes, not thick leather
+    // or a glossy plastic front; no transparency requirement for legibility.
+    val back = lerp(colors.surfaceContainerHigh, colors.primaryContainer, 0.18f)
+    val cavity = colors.surfaceContainerHighest
+    val face = lerp(colors.surfaceContainerHigh, colors.primaryContainer, 0.10f)
+    val side = lerp(face, colors.onSurfaceVariant, 0.13f)
+    val edge = colors.outlineVariant
+    return drawWithContent {
+        val p = progress.value.coerceIn(0f, 1f)
+        if (p <= 0.001f) {
+            drawContent()
+        } else {
+            // All surfaces describe the same open trapezoidal volume. The rear
+            // wall rises from the hinge and depth appears through the right side.
+            val w = size.width
+            val h = size.height
+            val x0 = w * 0.025f
+            val x1 = w * 0.875f
+            val x2 = w * 0.975f
+            val lip = 25.dp.toPx() * p
+            val top = lerpF(h * 0.52f, 4.dp.toPx(), p)
+            val mouth = h - lip - 8.dp.toPx()
+            val rearMouth = mouth - (h * 0.16f * p)
+            val r = 12.dp.toPx()
+            // Back plane, its lower edge is the hinge behind the interior.
+            drawPath(Path().apply {
+                moveTo(x0, rearMouth)
+                lineTo(w * 0.14f, top + r)
+                quadraticTo(w * 0.145f, top, w * 0.19f, top)
+                lineTo(x2 - r, top + 7.dp.toPx())
+                quadraticTo(x2, top + 7.dp.toPx(), x2, top + r)
+                lineTo(x1, rearMouth)
+                close()
+            }, back, alpha = p)
+            // Visible inner floor between rear wall and low front lip.
+            drawPath(Path().apply {
+                moveTo(x0, rearMouth); lineTo(x1, rearMouth)
+                lineTo(x2, mouth); lineTo(x0 + 4.dp.toPx(), mouth)
+                close()
+            }, cavity, alpha = p)
+            // Right side stays visible beside the projected paper silhouettes.
+            drawPath(Path().apply {
+                moveTo(x1, rearMouth); lineTo(x2, top + r)
+                lineTo(x2, h - lip / 2)
+                quadraticTo(x2, h - 6.dp.toPx(), x1 - r, h - 2.dp.toPx())
+                lineTo(x1, mouth); close()
+            }, side, alpha = p)
+            drawContent()
+            // A low rounded front lip, not a new control or an opaque wrapper.
+            drawPath(Path().apply {
+                moveTo(x0, mouth)
+                lineTo(x1 - r, mouth + 3.dp.toPx())
+                quadraticTo(x1, mouth + 3.dp.toPx(), x1, mouth + r)
+                lineTo(x1 - 3.dp.toPx(), h - r)
+                quadraticTo(x1 - 4.dp.toPx(), h, x1 - r, h)
+                lineTo(x0 + r, h - 4.dp.toPx())
+                quadraticTo(x0 + 7.dp.toPx(), h - 4.dp.toPx(), x0 + 5.dp.toPx(), h - r)
+                close()
+            }, face, alpha = p)
+            drawLine(edge, Offset(x0 + 9.dp.toPx(), mouth), Offset(x1 - 12.dp.toPx(), mouth + 3.dp.toPx()),
+                strokeWidth = 0.7.dp.toPx(), alpha = p * 0.7f)
+        }
+    }
+}
+
+/** The three actual objects share one cavity: back card, front ticket, upright book. */
 @Composable
 private fun WalletObjectLayout(progress: State<Float>, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Layout(content = content, modifier = modifier) { measurables, constraints ->
-        val children = measurables.map { it.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)) }
         val fraction = progress.value.coerceIn(0f, 1f)
         val width = constraints.maxWidth
         val camera = 28f * density
-        val expandedGap = 12.dp.roundToPx()
-        val foldedStep = 22.dp.roundToPx()
-        var expandedTop = 0
-        val placements = children.mapIndexed { i, child ->
-            // Show the genuine book first behind the ticket and membership card.
-            // All three exposed upper edges identify the folded wallet before tapping.
-            val foldedTop = 6.dp.roundToPx() + (children.lastIndex - i) * foldedStep
-            val y = lerpF(foldedTop.toFloat(), expandedTop.toFloat(), fraction).roundToInt()
-            expandedTop += child.height + expandedGap
-            y
+        // Two foreground objects use real measured widths so the actual ticket
+        // lettering can reflow, not simply become tiny from a scaled full card.
+        val widths = intArrayOf(width, lerpF(width * 0.92f, width * 0.59f, fraction).roundToInt(),
+            (width * 0.33f).roundToInt())
+        val children = measurables.mapIndexed { i, child ->
+            val w = widths[i].coerceAtLeast(1)
+            child.measure(constraints.copy(minWidth = w, maxWidth = w, minHeight = 0, maxHeight = Constraints.Infinity))
         }
-        val height = children.indices.maxOfOrNull { placements[it] + children[it].height } ?: 0
+        val foldedStep = 13.dp.roundToPx()
+        val memberH = children.firstOrNull()?.height ?: 0
+        val memberTop = 16.dp.roundToPx()
+        val openY = intArrayOf(memberTop, memberTop + (memberH * 0.57f).roundToInt(),
+            memberTop + (memberH * 0.40f).roundToInt())
+        val openX = intArrayOf((-width * 0.035f).roundToInt(), (width * 0.015f).roundToInt(),
+            (width * 0.65f).roundToInt())
+        val xy = children.mapIndexed { i, child ->
+            val foldedTop = 6.dp.roundToPx() + (children.lastIndex - i) * foldedStep
+            val closedX = if (i == 2) (width * 0.56f).roundToInt() else (width - child.width) / 2
+            Pair(lerpF(closedX.toFloat(), openX[i].toFloat(), fraction).roundToInt(),
+                lerpF(foldedTop.toFloat(), openY[i].toFloat(), fraction).roundToInt())
+        }
+        val visualHeight = children.indices.maxOfOrNull { xy[it].second + children[it].height } ?: 0
+        val height = visualHeight + (25.dp.roundToPx() * fraction).roundToInt()
         layout(width, height.coerceAtLeast(0)) {
             children.forEachIndexed { i, child ->
-                child.placeWithLayer(0, placements[i], zIndex = (children.size - i).toFloat()) {
+                val z = if (fraction >= 0.42f) i.toFloat() else (children.size - i).toFloat()
+                child.placeWithLayer(xy[i].first, xy[i].second, zIndex = z) {
                     val folded = 1f - fraction
                     val hinge = sin(PI.toFloat() * fraction)
-                    scaleX = (1f - (0.035f + i * 0.025f) * folded) * (1f - 0.055f * hinge)
+                    val openScale = when (i) { 2 -> 0.94f; 1 -> 0.98f; else -> 0.89f }
+                    val closedScale = 1f - (0.035f + i * 0.025f) * folded
+                    scaleX = lerpF(closedScale, openScale, fraction) * (1f - 0.025f * hinge)
                     scaleY = scaleX
-                    // The same three cards articulate in depth around alternating
-                    // hinge edges. Endpoint planes remain flat; the middle is a
-                    // genuine projected flip, not merely a translate or fade.
-                    rotationX = when (i) { 0 -> -61f * hinge; 1 -> 48f * hinge; else -> 36f * hinge }
-                    rotationY = when (i) { 0 -> -6f * hinge; 1 -> 7f * hinge; else -> -5f * hinge }
-                    rotationZ = when (i) { 1 -> -1.5f * folded; 2 -> 1.5f * folded; else -> 0f }
+                    rotationX = when (i) { 0 -> -54f * hinge - 10f * fraction; 1 -> 41f * hinge - 8f * fraction; else -> 30f * hinge - 12f * fraction }
+                    rotationY = -5f * fraction + when (i) { 0 -> -6f; 1 -> 7f; else -> -5f } * hinge
+                    rotationZ = (when (i) { 1 -> -1.5f * folded; 2 -> 1.5f * folded; else -> 0f }) +
+                        (when (i) { 0 -> -3f; 1 -> -4f; else -> 6f }) * fraction
                     cameraDistance = camera
                     transformOrigin = TransformOrigin(0.5f, if (i == 0) 1f else 0f)
                 }
@@ -785,11 +911,12 @@ private fun TicketHolderSlot(
     integrated: Boolean = false,
 ) {
     val latest = stack.visible.firstOrNull() ?: return
+    val holderLabel = stringResource(R.string.history_ticket_holder_title)
     val interaction = remember { MutableInteractionSource() }
     val press = rememberPocketPress(interaction)
     val stackTop = stack.top(0)
     Box(
-        modifier = modifier.onPlaced(onPositioned)
+        modifier = modifier.onPlaced(onPositioned).semantics { contentDescription = holderLabel }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -1019,7 +1146,7 @@ private fun lerpF(start: Float, end: Float, fraction: Float): Float =
     start + (end - start) * fraction
 
 /**
- * Real paper stack, one readable foreground ticket. A native horizontal pager
+ * Real paper stack, one readable foreground ticket. A native vertical pager
  * drives the active ticket; nearby distinct records contribute exposed paper
  * edges, while the existing sharing/lift action and filters stay on real data.
  */
@@ -1030,6 +1157,8 @@ private fun TicketHolderDeck(
     stage: DeckStage,
     expandState: State<Float>,
     holderStartTopPx: () -> Float,
+    holderStartWidthPx: () -> Float,
+    holderStartCenterOffsetPx: () -> Float,
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1041,13 +1170,14 @@ private fun TicketHolderDeck(
         // A complete quick drag is still exactly one physical ticket flip. Native
         // pager fling start may already have crossed the midpoint of the adjacent
         // ticket; bound the destination by the last actually settled page.
+        val gestureAnchor = remember { androidx.compose.runtime.mutableIntStateOf(0) }
         val oneTicket = remember(pager) {
             object : PagerSnapDistance {
                 override fun calculateTargetPage(startPage: Int, suggestedTargetPage: Int,
                     velocity: Float, pageSize: Int, pageSpacing: Int): Int =
                     suggestedTargetPage.coerceIn(
-                        (pager.settledPage - 1).coerceAtLeast(0),
-                        (pager.settledPage + 1).coerceAtMost(pager.pageCount - 1),
+                        (gestureAnchor.intValue - 1).coerceAtLeast(0),
+                        (gestureAnchor.intValue + 1).coerceAtMost(pager.pageCount - 1),
                     )
             }
         }
@@ -1067,16 +1197,26 @@ private fun TicketHolderDeck(
             modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            HorizontalPager(
+            VerticalPager(
                 state = pager,
                 flingBehavior = PagerDefaults.flingBehavior(pager, pagerSnapDistance = oneTicket),
                 key = { tickets[it].record.id },
                 // Full viewport is one gesture distance. Inset the paper within
-                // a page, not the page itself: a full-width swipe must not cross
-                // one page and start snapping toward a second.
+                // a page, not the page itself: a full-height swipe must not
+                // cross a second ticket. Parent sheet drag is suspended here.
                 pageSpacing = 0.dp,
                 userScrollEnabled = open && tickets.size > 1,
-                modifier = Modifier.fillMaxWidth().weight(1f).testTag("ticket-stack-pager"),
+                modifier = Modifier.fillMaxWidth().weight(1f).testTag("ticket-stack-pager")
+                    .pointerInput(pager) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            gestureAnchor.intValue = pager.settledPage
+                            // Observe, never consume. The native pager and actual
+                            // ticket tap remain responsible for their own gesture.
+                            do { val event = awaitPointerEvent(PointerEventPass.Initial) }
+                            while (event.changes.any { it.pressed })
+                        }
+                    },
             ) { index ->
                 val ticket = tickets[index]
                 val active = pager.currentPage == index
@@ -1095,7 +1235,7 @@ private fun TicketHolderDeck(
                 BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 12.dp)) {
                     val availableHeight = maxHeight
                     Layout(
-                        modifier = Modifier.fillMaxWidth().verticalScroll(scroll)
+                        modifier = Modifier.fillMaxWidth().verticalScroll(scroll, enabled = scroll.maxValue > 0)
                             .padding(horizontal = PocketSideInset),
                         content = {
                             Column(
@@ -1151,8 +1291,11 @@ private fun TicketHolderDeck(
                                                 val raised = lift.value
                                                 val rise = 14.dp.toPx()
                                                 val magnification = minOf(0.025f, rise / size.height.coerceAtLeast(1f))
-                                                scaleX = PocketTicketScale + magnification * raised * t
+                                                val startScale = (holderStartWidthPx() / size.width.coerceAtLeast(1f))
+                                                    .takeIf { it > 0f }?.coerceIn(0.35f, PocketTicketScale) ?: PocketTicketScale
+                                                scaleX = lerpF(startScale, PocketTicketScale + magnification * raised, t)
                                                 scaleY = scaleX
+                                                translationX = holderStartCenterOffsetPx() * (1f - t)
                                                 rotationZ = (if (index % 2 == 0) -0.6f else 0.6f) * (1f - raised)
                                                 translationY = -rise * raised * t
                                             }
@@ -1186,14 +1329,13 @@ private fun TicketHolderPouchVisual(
     modifier: Modifier = Modifier,
     detailed: Boolean = true,
 ) {
+    val holderLabel = stringResource(R.string.history_ticket_holder_title)
     Row(
-        modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, RailSmoothShape(20.dp))
+        modifier.fillMaxWidth().semantics { contentDescription = holderLabel }.background(MaterialTheme.colorScheme.surfaceContainerHigh, RailSmoothShape(20.dp))
             .padding(horizontal = 18.dp, vertical = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(R.string.history_ticket_holder_title), style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.history_ticket_holder_count, totalTicketCount),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -1221,11 +1363,16 @@ fun MyJourneysBottomSheet(
     val screenWidth = with(density) { window.width.toDp() }
     val screenHeight = with(density) { window.height.toDp() }
     var foldedHeight by remember { mutableStateOf<Dp?>(null) }
+    var ticketDeckMounted by remember { mutableStateOf(false) }
+    var walletOpen by remember { mutableStateOf(false) }
+    var openHeight by remember { mutableStateOf<Dp?>(null) }
+    var returnToPeek by remember { mutableStateOf(false) }
     val bottomInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
     // Only the measured folded card pack plus its actual native toolbar (64dp),
     // drag handle (48dp), small shelf margins and navigation safe area.
-    val peek = ((foldedHeight ?: (screenWidth * 0.63f)) + 126.dp + bottomInset)
-        .coerceIn(screenHeight * 0.37f, screenHeight * 0.72f)
+    val walletHeight = if (walletOpen) openHeight ?: foldedHeight else foldedHeight
+    val peek = ((walletHeight ?: (screenWidth * 0.63f)) + 126.dp + bottomInset)
+        .coerceIn(screenHeight * 0.37f, screenHeight * if (walletOpen) 0.90f else 0.72f)
     val opening by remember(sheetState) { derivedStateOf { sheetState.currentValue == SheetValue.Hidden } }
     val unlockedFacts = if (opening) emptySet() else viewModel.unlockedCityFacts.collectAsStateWithLifecycle().value
 
@@ -1236,6 +1383,7 @@ fun MyJourneysBottomSheet(
             onDismiss = onDismiss,
             origin = origin,
             preferredPeekHeight = peek,
+            swipeEnabled = !ticketDeckMounted,
         ) {
             WeatherPanel(fillSheet = true, visible = LocalPanelPreparation.current == null, paused = covered) {
                 MyJourneysContent(
@@ -1248,9 +1396,24 @@ fun MyJourneysBottomSheet(
                     onFocusTypeSettingsClick = { open(MyPageEntry.SCENES, it) },
                     covered = covered,
                     isFullyExpanded = { sheetState.currentValue == SheetValue.Expanded },
-                    onUnfoldWallet = { scope.launch { sheetState.expand() } },
-                    onFoldWallet = { if (sheetState.hasPartiallyExpandedState) scope.launch { sheetState.partialExpand() } },
+                    onUnfoldWallet = { walletOpen = true },
+                    onFoldWallet = {
+                        walletOpen = false
+                        if (sheetState.hasPartiallyExpandedState) scope.launch { sheetState.partialExpand() }
+                    },
                     onFoldedWalletHeight = { foldedHeight = it },
+                    onOpenWalletHeight = { openHeight = it },
+                    onTicketDeckMounted = { mounted ->
+                        if (mounted != ticketDeckMounted) {
+                            if (mounted) {
+                                returnToPeek = sheetState.currentValue == SheetValue.PartiallyExpanded
+                                scope.launch { sheetState.expand() }
+                            } else if (returnToPeek && sheetState.hasPartiallyExpandedState) {
+                                scope.launch { sheetState.partialExpand() }
+                            }
+                            ticketDeckMounted = mounted
+                        }
+                    },
                     isSheetOpening = opening,
                     onStatusFilter = viewModel::setStatusFilter,
                     onFocusTypeFilter = viewModel::setFocusTypeFilter,

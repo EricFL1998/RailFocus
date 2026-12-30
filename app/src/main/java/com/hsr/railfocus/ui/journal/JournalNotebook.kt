@@ -155,7 +155,7 @@ private fun JournalBinding(
         // 书芯固定在装订线右边，左侧随封面一起翻开。
         Box(
             Modifier.fillMaxSize()
-                .shadow(minOf(unit * 0.09f, 14.dp), board, clip = false)
+                .shadow(2.dp, board, clip = false)
                 .journalPageBlock(unit, board, leather, ribbonDrop, progress)
                 .padding(sheetInsets(unit))
                 .clip(shape)
@@ -169,7 +169,7 @@ private fun JournalBinding(
                     if (p.turn > 0f && p.turn < 0.7f) {
                         val edge = size.width * p.edge.coerceIn(0f, 1f)
                         val blur = size.width * (0.035f + p.lift * 0.27f)
-                        drawPageShadow(edge - blur * 0.12f, blur, (0.7f - p.turn) * 5f)
+                        drawPageShadow(edge - blur * 0.12f, blur, (0.7f - p.turn) * 1.2f)
                     }
                 })
             }
@@ -210,9 +210,9 @@ private fun Modifier.projectCover(
     val h = size.height
     val projection = PageProjection(size)
     val outline = shape.createOutline(size, layoutDirection, this)
-    val edgeColors = listOf(Color(0xFF20483E), Color(0xFF345E53), Color(0xFFB8D4C9), Color(0xFF214B43))
-    val depthLimit = minOf(6.dp.toPx(), w * 0.027f)
-    val edgeBrush = Brush.horizontalGradient(edgeColors, endX = depthLimit.coerceAtLeast(1f))
+    val edgeColors = listOf(Color(0xFFDCE6E0))
+    val depthLimit = 0.8.dp.toPx()
+    val edgeBrush = androidx.compose.ui.graphics.SolidColor(edgeColors.first())
     onDrawWithContent {
         val p = pose.value
         val freeEdge = p.edge * w
@@ -255,18 +255,15 @@ private fun JournalCover(
     modifier: Modifier,
     insideCover: @Composable BoxScope.() -> Unit,
 ) {
-    val gold = Color(0xFFE3EFE7)
+    val face = MaterialTheme.colorScheme.primaryContainer
+    val gold = MaterialTheme.colorScheme.onPrimaryContainer
     BoxWithConstraints(modifier.clearAndSetSemantics {}) {
         val unit = minOf(maxWidth, maxHeight * 0.76f)
         val hinge = if (!inside) unit * 0.035f else 0.dp
         val shape = RoundedCornerShape(hinge, unit * 0.085f, unit * 0.085f, hinge)
         Box(
             Modifier.fillMaxSize().projectCover(pose, shape, inset).clip(shape).drawWithCache {
-                val w = size.width
-                onDrawBehind {
-                    drawRect(Color(0xFF214B43))
-                    drawRect(Color(0xFF37695C), size = Size(w * 0.085f, size.height))
-                }
+                onDrawBehind { drawRect(if (inside) Paper else face) }
 
             },
             contentAlignment = Alignment.Center,
@@ -414,15 +411,12 @@ internal fun PinnedPhotos(images: List<Uri>, onRemove: ((Uri) -> Unit)? = null) 
                             .clickable(interactionSource = photoPress, indication = null, role = Role.Button) { preview = uri }
                             .graphicsLayer {
                                 val p = pressure.value.coerceIn(0f, 1f)
-                                rotationZ = tilt * (1f - p)
+                                rotationZ = 0f
                                 scaleX = 1f + 0.025f * p
                                 scaleY = scaleX
                                 translationY = -2.dp.toPx() * p
                             }
-                            .paperClip()
-                            .shadow(4.dp, RoundedCornerShape(2.dp))
-                            .background(Color(0xFFF8FAF7))
-                            .padding(4.dp).padding(bottom = 6.dp),
+                            .clip(RoundedCornerShape(8.dp)),
                     ) {
                         AsyncImage(
                             model = uri,

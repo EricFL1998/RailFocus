@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -27,10 +28,8 @@ internal fun sheetInsets(unit: Dp) = PaddingValues(
     start = unit * 0.012f, end = unit * 0.029f, bottom = unit * 0.032f,
 )
 
-private val leafTones = listOf(
-    1f to Color(0xFFCED9D1), 0.50f to Color(0xFFE3EAE4), 0.06f to Color(0xFFF8FAF7),
-)
-
+// The real page geometry stays in place; it is a digital sheet, not a
+// stack of leather, fabric, and physical paper edges.
 internal fun Modifier.journalPageBlock(
     unit: Dp,
     shape: Shape,
@@ -38,96 +37,6 @@ internal fun Modifier.journalPageBlock(
     ribbonDrop: Dp,
     progress: State<Float>?,
 ) = drawWithCache {
-    val board = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
-    val u = unit.toPx()
-    val insets = sheetInsets(unit)
-    val left = insets.calculateLeftPadding(layoutDirection).roundToPx().toFloat()
-    val right = size.width - insets.calculateRightPadding(layoutDirection).roundToPx()
-    val bottom = size.height - insets.calculateBottomPadding().roundToPx()
-    val radius = u * 0.067f
-    val hinge = u * 0.02f
-    val thickness = u * 0.010f
-    val leaves = leafTones.map { (fraction, tint) ->
-        val depth = thickness * fraction
-        val x = right + depth
-        val y = bottom + depth
-        val join = left + hinge + depth * 1.9f
-        val leaf = Path().apply {
-            moveTo(left, hinge)
-            quadraticTo(left, 0f, left + hinge, 0f)
-            lineTo(x - radius, 0f)
-            cubicTo(x - radius * 0.45f, 0f, x, radius * 0.45f, x, radius)
-            lineTo(x, y - radius)
-            cubicTo(x, y - radius * 0.45f, x - radius * 0.45f, y, x - radius, y)
-            // 纸张在装订处略微受压，靠近书脊的几厘米有些起伏。
-            val bend = depth * 0.075f
-            lineTo(join + u * 0.17f, y)
-            cubicTo(join + u * 0.09f, y, join + u * 0.05f, y - bend, join, y - bend)
-            cubicTo(left + hinge * 0.48f, y - bend, left, bottom - hinge * 0.45f, left, bottom - hinge)
-            close()
-        }
-        leaf to tint
-    }
-    val spine = Color(0xFF295348)
-    val welt = Color(0xFF294B42)
-    val bindingShade = Color(0x16305244)
-
-
-    // 织带穿在纸层中间，随书芯缩放。斜裁自由端略偏向左侧。
-    val width = minOf(u * 0.092f, 13.dp.toPx())
-    val length = size.height - bottom + minOf(width * 1.2f, ribbonDrop.toPx())
-    val origin = Offset(size.width - u * 0.21f - width / 2, bottom)
-    val ribbon = Path().apply {
-        moveTo(0f, 0f)
-        lineTo(width, 0f)
-        cubicTo(width * 1.05f, length * 0.32f, width * 0.97f, length * 0.62f, width * 0.77f, length)
-        lineTo(-width * 0.19f, length - width * 0.30f)
-        cubicTo(-width * 0.04f, length * 0.59f, width * 0.02f, length * 0.28f, 0f, 0f)
-        close()
-    }
-    val silk = Brush.linearGradient(
-        0f to Color(0xFF692127), 0.12f to Color(0xFFB94D42), 0.21f to Color(0xFF9B3031),
-        0.57f to Color(0xFFAD3835), 0.83f to Color(0xFF8F272D), 0.94f to Color(0xFFBD5346),
-        1f to Color(0xFF702022),
-        start = Offset(-width * 0.13f, 0f), end = Offset(width * 1.03f, width * 0.13f),
-    )
-    val fold = Brush.linearGradient(
-        0f to Color(0xEE240D08), 0.18f to Color(0x8F2D0908), 0.36f to Color(0x41FFCF93),
-        0.55f to Color(0x43290D0B), 0.8f to Color.Transparent, 1f to Color(0x320D0205),
-        end = Offset(-width * 0.16f, length),
-    )
-    val pitch = maxOf(1.8f, width / 15f)
-    val weave = Path().apply {
-        var y = -pitch
-        while (y < length + width * 0.5f) {
-            val center = width * (0.5f - 0.2f * y / length)
-            moveTo(center - width * 0.75f, y - width * 0.34f)
-            lineTo(center, y)
-            lineTo(center + width * 0.75f, y - width * 0.34f)
-            y += pitch
-        }
-    }
-    // 纸面会覆盖中间区域，避免整本书的每一层都重复绘制同一块区域。
-    onDrawBehind {
-        clipRect(left + hinge, radius, right - radius, bottom - hinge, ClipOp.Difference) {
-            clipPath(board) {
-                drawRect(welt)
-                drawRect(spine, size = Size(u * 0.035f, size.height))
-                drawPath(leaves.first().first, bindingShade)
-            }
-            // 根部夹在书页中。向左展开时丝带稍慢半拍，落定前轻轻摆回。
-            val t = progress?.value ?: 0f
-            val swing = 86f * t * (1f - t) * (t - 0.62f)
-            withTransform({
-                translate(origin.x, origin.y)
-                rotate(swing, Offset(width / 2f, 0f))
-            }) {
-                translate(width * 0.04f, width * 0.03f) { drawPath(ribbon, Color(0x220D0805)) }
-                drawPath(ribbon, Color(0xFF9C3839))
-
-            }
-            // 最上面几页压住织带的根部。
-            for ((leaf, tone) in leaves) drawPath(leaf, tone)
-        }
-    }
+    val outline = shape.createOutline(size, layoutDirection, this)
+    onDrawBehind { drawOutline(outline, Color(0xFFE6ECE8)) }
 }

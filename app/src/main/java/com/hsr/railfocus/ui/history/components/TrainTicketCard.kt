@@ -323,10 +323,35 @@ private fun TrainTicketFace(
             modifier = Modifier
                 .fillMaxWidth()
                 .wrapContentHeight()
-                .padding(horizontal = 24.dp, vertical = 20.dp)
+                .padding(horizontal = if (routeOnly) 14.dp else 24.dp, vertical = if (routeOnly) 14.dp else 20.dp)
                 .padding(bottom = pocketInset)
                 .graphicsLayer { alpha = heroContentAlpha },
         ) {
+            if (routeOnly && pocketCaption != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(ticket.ticketDate, style = MaterialTheme.typography.labelSmall, color = secondaryTextColor,
+                        modifier = Modifier.weight(1f))
+                    Text(pocketCaption, style = MaterialTheme.typography.labelSmall, color = secondaryTextColor)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(ticket.record.startStation.name, modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium, color = primaryTextColor,
+                        fontWeight = FontWeight.Bold, maxLines = 2)
+                    Text("→", color = secondaryTextColor, style = MaterialTheme.typography.titleMedium)
+                    Text(ticket.record.endStation.name, modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium, color = primaryTextColor,
+                        fontWeight = FontWeight.Bold, maxLines = 2)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(ticket.trainNumber, style = MaterialTheme.typography.labelMedium, color = primaryTextColor,
+                        fontWeight = FontWeight.SemiBold)
+                    Text(displayStatus, style = MaterialTheme.typography.labelMedium, color = statusColor)
+                }
+                return@Column
+            }
             TicketHeading(ticket.ticketDate, secondaryTextColor, displayStatus, statusColor)
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -438,13 +463,8 @@ private fun TrainTicketFace(
             if (routeOnly) {
                 if (pocketCaption != null) {
                     Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.history_ticket_holder_title),
-                            style = MaterialTheme.typography.labelLarge, color = primaryTextColor,
-                            fontWeight = FontWeight.SemiBold)
-                        Text(pocketCaption, style = MaterialTheme.typography.labelMedium, color = secondaryTextColor)
-                    }
+                    Text(pocketCaption, modifier = Modifier.align(Alignment.End),
+                        style = MaterialTheme.typography.labelMedium, color = secondaryTextColor)
                 } else Spacer(Modifier.height(56.dp))
                 return@Column
             }

@@ -62,6 +62,7 @@ internal fun RailInlineSheet(
     preferredPeekHeight: Dp? = null,
     dismissOnExpandedTap: Boolean = false,
     active: Boolean = true,
+    swipeEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -122,6 +123,7 @@ internal fun RailInlineSheet(
         sheetShape = RailSmoothShape(expandedRadius, topOnly = true),
         sheetPeekHeight = if (halfHeight) preferredPeekHeight ?: with(density) { (heightPx / 2).toDp() } else 0.dp,
         sheetDragHandle = null,
+        sheetSwipeEnabled = swipeEnabled,
         sheetContent = {
             Column(Modifier.fillMaxWidth().onSizeChanged { size = it }) {
                 Box(

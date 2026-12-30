@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -188,6 +189,7 @@ fun RailfanPassportPocketCard(
     latestStamp: VisitedCityStamp? = null,
     integrated: Boolean = false,
     showPocketTitle: Boolean = !integrated,
+    folderPresentation: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val press = rememberPocketPress(interaction)
@@ -201,14 +203,44 @@ fun RailfanPassportPocketCard(
         val cover = book?.takeIf { it.isAttached } ?: return null
         val position = slot.positionOnScreen()
         val top = cover.positionOnScreen()
+        val projected = if (folderPresentation) {
+            val w = cover.size.width.toFloat()
+            val h = cover.size.height.toFloat()
+            listOf(Offset.Zero, Offset(w, 0f), Offset(0f, h), Offset(w, h))
+                .map { cover.localToScreen(it) }
+                .takeIf { points -> points.all { it.x.isFinite() && it.y.isFinite() } }
+        } else null
+        val bookLeft = projected?.minOf { it.x } ?: top.x
+        val bookTop = projected?.minOf { it.y } ?: top.y
+        val bookWidth = projected?.let { it.maxOf { v -> v.x } - bookLeft } ?: cover.size.width.toFloat()
+        val bookHeight = projected?.let { it.maxOf { v -> v.y } - bookTop } ?: cover.size.height.toFloat()
         return PassportPocketAnchor(
-            bookLeftOnScreen = top.x, bookTopOnScreen = top.y,
-            bookWidthPx = cover.size.width.toFloat(), bookHeightPx = cover.size.height.toFloat(),
+            bookLeftOnScreen = bookLeft, bookTopOnScreen = bookTop,
+            bookWidthPx = bookWidth, bookHeightPx = bookHeight,
             pocketLeftOnScreen = position.x, pocketWidthPx = slot.size.width.toFloat(),
             pocketLipLeftYOnScreen = position.y + slot.size.height,
             pocketLipRightYOnScreen = position.y + slot.size.height,
             hasPocketLip = false,
         )
+    }
+
+    if (folderPresentation) {
+        // The record book is itself the third object in the open folder, not
+        // a card containing a miniature book. Its real cover supplies the
+        // existing pull-out anchor while its actual counts remain accessible.
+        BoxWithConstraints(modifier.fillMaxWidth().onPlaced { pocket = it }
+            .semantics { contentDescription = passportTitle }
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button,
+                onClick = { onClick(currentAnchor()) })) {
+            val bookWidth = maxWidth
+            Box(Modifier.fillMaxWidth().aspectRatio(1f / 1.48f).onPlaced { book = it }
+                .graphicsLayer { alpha = if (isPulledOut()) 0f else 1f }) {
+                PassportPageBlock(bookWidth, Modifier.matchParentSize())
+                RailfanPassportCover(press, Modifier.matchParentSize(),
+                    folderSummary = Triple(litProvinceCount, totalProvinceCount, cityStampCount))
+            }
+        }
+        return
     }
 
     // A modern digital record card, with the actual book cover as the object
@@ -690,7 +722,7 @@ fun RailfanPassportOverlay(
                             .graphicsLayer {
                                 shape = BookShape
                                 // 闭合状态由 PassportPageBlock 承担静态投影；仅翻开时启用内页投影，避免逐帧重建 3D 阴影网格
-                                shadowElevation = if (flip > 0f) (14f + 4f * zoom).dp.toPx() else 0f
+                                shadowElevation = if (flip > 0f) 2.dp.toPx() else 0f
                             }
                             .background(PassportPalette.PaperBase, BookShape)
                             .drawWithCache {
@@ -703,7 +735,7 @@ fun RailfanPassportOverlay(
                                         val edge = size.width * (1f - 2f * position).coerceAtLeast(0f)
                                         val blur = size.width * (0.055f + 0.32f * sin(turn * PI).toFloat())
                                         clipPath(paper) {
-                                            drawPageShadow(edge - blur * 0.16f, blur, (0.72f - turn) * 3.5f)
+                                            drawPageShadow(edge - blur * 0.16f, blur, (0.72f - turn) * 1.1f)
                                         }
                                     }
                                 }
@@ -892,7 +924,7 @@ private fun RailfanPassportInsideCover(
 ) {
     Box(modifier = modifier.clearAndSetSemantics {}
         .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp))
-        .background(PassportPalette.CoverMid),
+        .background(PassportPalette.PaperBase),
         contentAlignment = Alignment.Center) {
         if (!showSummary) return@Box
         Column(
@@ -900,17 +932,17 @@ private fun RailfanPassportInsideCover(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(24.dp),
         ) {
-            BulletTrainIcon(size = 32.dp, tint = PassportPalette.GoldFoil.copy(alpha = 0.65f))
+            BulletTrainIcon(size = 32.dp, tint = PassportPalette.InkSecondary)
             Text(
                 text = stringResource(R.string.passport_cover_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = PassportPalette.GoldFoil.copy(alpha = 0.85f),
+                color = PassportPalette.InkPrimary,
             )
             Text(
                 text = stringResource(R.string.passport_pocket_summary, litProvinceCount, 34, cityStampCount),
                 style = MaterialTheme.typography.labelSmall,
-                color = PassportPalette.GoldFoilSoft.copy(alpha = 0.72f),
+                color = PassportPalette.InkSecondary,
                 textAlign = TextAlign.Center,
             )
         }

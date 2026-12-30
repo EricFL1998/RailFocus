@@ -119,7 +119,7 @@ private fun Modifier.turningSheet(turn: State<Float>) = drawBehind {
     val angle = turn.value * PI
     val lift = sin(angle).toFloat()
     val edge = cos(angle).toFloat()
-    if (edge > 0f) drawPageShadow(size.width * edge, size.width * 0.16f, lift * (edge * 5f).coerceAtMost(1f))
+    if (edge > 0f) drawPageShadow(size.width * edge, size.width * 0.16f, lift * (edge * 5f).coerceAtMost(1f) * 0.25f)
 }.graphicsLayer {
     val t = turn.value
     transformOrigin = TransformOrigin(0f, 0.5f)
@@ -127,8 +127,4 @@ private fun Modifier.turningSheet(turn: State<Float>) = drawBehind {
     rotationY = -180f * t
     // 正面沿缝线起纸，背面贴回正中书脊；最后一张在落定的同一帧交给左页。
     translationX = -size.width * 0.0125f * t
-}.drawWithContent {
-    drawContent()
-    val angle = turn.value * PI
-    drawPaperSheen(abs(cos(angle)).toFloat(), sin(angle).toFloat())
 }

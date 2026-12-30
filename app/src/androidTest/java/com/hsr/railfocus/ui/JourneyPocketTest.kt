@@ -45,6 +45,7 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -54,6 +55,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -213,11 +216,11 @@ class JourneyPocketTest {
         settings.assertIsDisplayed()
         // The very first drawer frame has one actionable physical wallet.
         compose.onNodeWithContentDescription("展开旅行钱包").assertHasClickAction()
-        compose.onNodeWithText("车票夹").assertDoesNotExist()
+        compose.onNodeWithContentDescription("车票夹").assertDoesNotExist()
         compose.mainClock.advanceTimeBy(700)
         compose.onNodeWithContentDescription("展开旅行钱包").performClick()
         compose.mainClock.advanceTimeBy(900)
-        compose.onNodeWithText("车票夹").assertIsDisplayed()
+        compose.onNodeWithContentDescription("车票夹").assertIsDisplayed()
         compose.onNodeWithText("枚城市印章", substring = true).assertIsDisplayed()
     }
 
@@ -278,14 +281,14 @@ class JourneyPocketTest {
         assertTrue(scenes.right < settings.left)
         assertEquals(settings.center.y, scenes.center.y, 1f)
         compose.onNodeWithContentDescription("展开旅行钱包").assertIsDisplayed()
-        compose.onNodeWithText("车票夹").assertDoesNotExist()
+        compose.onNodeWithContentDescription("车票夹").assertDoesNotExist()
         compose.onNodeWithText("枚城市印章", substring = true).assertDoesNotExist()
         compose.runOnIdle { opening.value = false }
         compose.onNodeWithContentDescription("展开旅行钱包").performClick()
         compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
         compose.onNodeWithText("D266").assertIsDisplayed()
-        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeUp() }
         compose.onNodeWithText("D267").assertIsDisplayed()
     }
 
@@ -319,8 +322,8 @@ class JourneyPocketTest {
     @Test
     fun bothPocketsRemainUsableWithReducedMotion() {
         showJourneys(count = 2, dark = false, reduceMotion = true)
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
-        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeLeft() }
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
+        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeUp() }
         compose.onNodeWithText("D267").assertIsDisplayed()
         compose.onNodeWithText("收起").performClick()
         compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().performClick()
@@ -342,11 +345,9 @@ class JourneyPocketTest {
             val pixels = book.captureToImage().toPixelMap()
             val x = with(compose.density) { 2.dp.roundToPx() }
             val color = pixels[x, pixels.height / 2]
-            if (page == 1) {
-                assertTrue("cover=$color", color.green > color.red && color.green < 0.6f)
-            } else {
-                assertTrue("paper=$color", color.red > 0.75f && color.green > 0.7f && color.blue > 0.55f)
-            }
+            // Modern digital facing leaf remains neutral on every page, not
+            // the old dark leather endpaper or simulated warm stock.
+            assertTrue("digital leaf=$color", color.red > 0.75f && color.green > 0.75f && color.blue > 0.75f)
         }
         assertLeftPage(1)
         for (page in 2..3) {
@@ -398,7 +399,7 @@ class JourneyPocketTest {
     @Test
     fun cancellingPredictiveBackRestoresTheLiftedTicket() {
         showJourneys(count = 4, dark = false)
-        val pocket = compose.onNodeWithText("车票夹").performScrollTo()
+        val pocket = compose.onNodeWithContentDescription("车票夹").performScrollTo()
         val original = compose.onNodeWithTag("ticket-pocket-front", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         pocket.performClick()
         compose.onNodeWithText("D266").performClick()
@@ -426,7 +427,7 @@ class JourneyPocketTest {
     @Test
     fun ticketLiftIsTheExistingToggleAndExposesSelection() {
         showJourneys(count = 4, dark = false)
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
         val first = compose.onNodeWithText("D266")
         compose.onNodeWithTag("ticket-lift-ticket-0", useUnmergedTree = true).assertIsNotSelected()
         captureOutsideFocus("ticket_rest")
@@ -454,29 +455,29 @@ class JourneyPocketTest {
         showJourneys(count = 4, dark = true)
         val first = compose.onNodeWithText("D266").performScrollTo()
         val closedWidth = first.fetchSemanticsNode().boundsInRoot.width
-        fun checkWidth() {
-            // 旋转会略微改变轴对齐外框，但不应产生从九成宽放大至满宽的效果。
-            val width = first.fetchSemanticsNode().boundsInRoot.width
-            assertEquals(closedWidth, width, closedWidth * 0.04f)
-        }
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
-        compose.mainClock.advanceTimeBy(144)
-        checkWidth()
-        compose.mainClock.advanceTimeBy(224)
-        checkWidth()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
+        compose.mainClock.advanceTimeBy(96)
+        val duringWidth = first.fetchSemanticsNode().boundsInRoot.width
+        captureOutsideFocus("wallet_ticket_open_mid")
+        compose.mainClock.advanceTimeBy(272)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
+        val openWidth = first.fetchSemanticsNode().boundsInRoot.width
+        assertTrue("compact ticket must open to regular read size", openWidth > closedWidth * 1.2f)
+        assertTrue("real intermediate width $duringWidth / $closedWidth / $openWidth",
+            duringWidth > closedWidth * 0.9f && duringWidth < openWidth * 0.98f)
         captureOutsideFocus("wallet_rest")
         first.performClick()
-        checkWidth()
+        val liftedWidth = first.fetchSemanticsNode().boundsInRoot.width
+        assertEquals(openWidth, liftedWidth, openWidth * 0.04f)
         captureOutsideFocus("wallet_pulled_ticket")
     }
 
     @Test
     fun ticketStackUsesAvailableViewportWithCountNextToPaper() {
         showJourneys(count = 3, dark = false)
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
         val page = compose.onNodeWithTag("ticket-stack-pager").fetchSemanticsNode().boundsInRoot
         val card = compose.onNodeWithTag("ticket-lift-ticket-0").fetchSemanticsNode().boundsInRoot
         val count = compose.onNodeWithTag("ticket-stack-position").fetchSemanticsNode().boundsInRoot
@@ -484,7 +485,7 @@ class JourneyPocketTest {
         assertTrue("实际票面应在剩余画布的偏上视觉中心：$center", center in 0.40f..0.62f)
         assertTrue("票序计数应紧贴实际纸边，不再贴筛选栏", count.bottom < card.top && card.top - count.bottom < card.height * 0.32f)
         captureOutsideFocus("ticket_centered_light")
-        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeUp() }
         compose.onNodeWithTag("ticket-stack-position").assert(hasText("2 / 3"))
         compose.onNodeWithText("D267").assertIsDisplayed()
         captureOutsideFocus("ticket_centered_second_light")
@@ -494,12 +495,12 @@ class JourneyPocketTest {
     fun ticketStackCompactWindowKeepsCountAndFieldsReachable() {
         showJourneys(count = 2, dark = true, reduceMotion = true,
             frame = Modifier.size(320.dp, 420.dp), fontScale = 1.4f)
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
         compose.onNodeWithTag("ticket-stack-position").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("D266").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("12:30").performScrollTo().assertIsDisplayed()
         captureOutsideFocus("ticket_centered_compact_large_text")
-        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeUp() }
         compose.onNodeWithTag("ticket-stack-position").performScrollTo().assert(hasText("2 / 2"))
         compose.onNodeWithText("D267").performScrollTo().assertIsDisplayed()
     }
@@ -507,9 +508,9 @@ class JourneyPocketTest {
     @Test
     fun lastTicketRemainsTheActualForegroundAndNoSyntheticRearTicket() {
         showJourneys(count = 4, dark = false, reduceMotion = true)
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
         val pager = compose.onNodeWithTag("ticket-stack-pager")
-        repeat(3) { pager.performTouchInput { swipeLeft() } }
+        repeat(3) { pager.performTouchInput { swipeUp() } }
         compose.onNodeWithTag("ticket-stack-position").assert(hasText("4 / 4"))
         compose.onNodeWithText("D269").assertIsDisplayed().performClick()
         compose.onNodeWithTag("ticket-lift-ticket-3", useUnmergedTree = true).assertIsSelected()
@@ -518,30 +519,33 @@ class JourneyPocketTest {
     @Test
     fun ticketStackSwipesRealTicketsInOrderAndKeepsOneForeground() {
         showJourneys(count = 3, dark = true)
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
         val pager = compose.onNodeWithTag("ticket-stack-pager")
         compose.onNodeWithText("D266").assertIsDisplayed()
         compose.onNodeWithText("D267").assertDoesNotExist()
         captureOutsideFocus("ticket_stack_first_dark")
+        // User explicitly wants vertical flipping, not a horizontal rail.
         pager.performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("ticket-stack-position").assert(hasText("1 / 3"))
+        pager.performTouchInput { swipeUp() }
         compose.onNodeWithTag("ticket-stack-position").assert(hasText("2 / 3"))
         compose.onNodeWithText("D267").assertIsDisplayed()
         compose.onNodeWithText("D266").assertDoesNotExist()
         captureOutsideFocus("ticket_stack_second_dark")
-        pager.performTouchInput { swipeRight() }
+        pager.performTouchInput { swipeDown() }
         compose.onNodeWithText("D266").assertIsDisplayed()
     }
 
     @Test
     fun closingFromLaterTicketReturnsToSameWalletAndReopensFirstTicket() {
         showJourneys(count = 24, dark = true)
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
         val pager = compose.onNodeWithTag("ticket-stack-pager")
-        repeat(3) { pager.performTouchInput { swipeLeft() } }
+        repeat(3) { pager.performTouchInput { swipeUp() } }
         compose.onNodeWithText("D269").assertIsDisplayed()
         compose.onNodeWithText("收起").performClick()
         compose.onNodeWithText("收起").assertDoesNotExist()
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
         compose.onNodeWithText("D266").assertIsDisplayed()
         compose.onNodeWithTag("ticket-stack-position").assert(hasText("1 / 24"))
     }
@@ -549,7 +553,7 @@ class JourneyPocketTest {
     @Test
     fun blankMarginsCloseTheDeckButTicketsAndScrollingDoNot() {
         showJourneys(count = 12, dark = true)
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
         compose.onNodeWithText("D266").performTouchInput { click(center) }
         compose.onNodeWithText("收起").assertIsDisplayed()
         compose.onRoot().performTouchInput {
@@ -558,13 +562,13 @@ class JourneyPocketTest {
         compose.onNodeWithText("收起").assertIsDisplayed()
         compose.onRoot().performTouchInput { click(Offset(width * 0.01f, height * 0.60f)) }
         compose.onNodeWithText("收起").assertDoesNotExist()
-        compose.onNodeWithText("车票夹").assertIsDisplayed()
+        compose.onNodeWithContentDescription("车票夹").assertIsDisplayed()
     }
 
     @Test
     fun choosingAFilterKeepsTheDeckOpen() {
         showJourneys(count = 1, dark = false)
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
         compose.onNodeWithText("状态").performTouchInput { click(center) }
         compose.onNodeWithText("全部状态").performTouchInput { click(center) }
         compose.onNodeWithText("收起").assertIsDisplayed()
@@ -574,7 +578,7 @@ class JourneyPocketTest {
     @Test
     fun blankHeaderAndEmptyFilterResultsBothCloseTheDeck() {
         showJourneys(count = 3, dark = false, filteredOut = 3, reduceMotion = true)
-        val pocket = compose.onNodeWithText("车票夹")
+        val pocket = compose.onNodeWithContentDescription("车票夹")
         pocket.performClick()
         compose.onNodeWithText("未找到匹配旅程").assertIsDisplayed()
         compose.onRoot().performTouchInput { click(Offset(width * 0.5f, height * 0.77f)) }
@@ -589,7 +593,7 @@ class JourneyPocketTest {
     fun blankTapDuringOpeningReversesImmediately() {
         showJourneys(count = 3, dark = true)
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
         compose.mainClock.advanceTimeBy(128)
         compose.onNodeWithText("收起").assertExists()
         compose.onRoot().performTouchInput { click(Offset(width * 0.01f, height * 0.60f)) }
@@ -601,9 +605,9 @@ class JourneyPocketTest {
     @Test
     fun systemBackFoldsFilteredTicketsInPlace() {
         showJourneys(count = 30, dark = false, filteredOut = 3)
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
         val pager = compose.onNodeWithTag("ticket-stack-pager")
-        repeat(2) { pager.performTouchInput { swipeLeft() } }
+        repeat(2) { pager.performTouchInput { swipeUp() } }
         compose.onNodeWithText("D271").assertIsDisplayed()
         Espresso.pressBack()
         compose.onNodeWithText("收起").assertDoesNotExist()
@@ -870,7 +874,7 @@ class JourneyPocketTest {
     @Test
     fun opensAndReturnsToBothPockets() {
         showJourneys(count = 3, dark = true)
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performClick()
         compose.onNodeWithText("收起").assertIsDisplayed().performClick()
         compose.onNodeWithText("枚城市印章", substring = true).performClick()
         compose.onNodeWithText(appName).performClick()
@@ -879,7 +883,7 @@ class JourneyPocketTest {
         compose.onNode(isDialog()).performTouchInput { swipeLeft(startX = width * 0.7f, endX = width * 0.3f) }
         compose.onNodeWithText("城市纪念印章", substring = true).assertIsDisplayed()
         closeBookAndReturnToPocket()
-        compose.onNodeWithText("车票夹").assertIsDisplayed()
+        compose.onNodeWithContentDescription("车票夹").assertIsDisplayed()
     }
 
     @Test
@@ -897,7 +901,7 @@ class JourneyPocketTest {
     @Test
     fun journalIsAvailableBeforeFirstJourney() {
         showJourneys(count = 0, dark = true)
-        compose.onNodeWithText("车票夹").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("0张车票").assertIsDisplayed()
         compose.onNodeWithText("0 枚城市印章", substring = true).performScrollTo().performClick()
         compose.onNodeWithText(appName).assertIsDisplayed()
@@ -910,7 +914,7 @@ class JourneyPocketTest {
         var maximumHeight = Float.MAX_VALUE
         for (size in listOf(2, 3, 4, 5, 24)) {
             compose.runOnIdle { count.intValue = size }
-            compose.onNodeWithText("车票夹").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithContentDescription("车票夹").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("${size}张车票").assertIsDisplayed()
             val slot = compose.onNodeWithTag("wallet-ticket-slot", useUnmergedTree = true)
             val height = slot.fetchSemanticsNode().boundsInRoot.height
@@ -924,14 +928,14 @@ class JourneyPocketTest {
     @Test
     fun realRearTicketsAreOnlyPaperEdgesUntilActuallySelected() {
         showJourneys(count = 5, dark = true)
-        compose.onNodeWithText("车票夹").performScrollTo()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo()
         compose.onNodeWithText("D266").assertIsDisplayed()
         compose.onNodeWithText("D267").assertDoesNotExist()
         compose.onNodeWithText("D268").assertDoesNotExist()
-        compose.onNodeWithText("车票夹").performClick()
-        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeLeft() }
+        compose.onNodeWithContentDescription("车票夹").performClick()
+        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeUp() }
         compose.onNodeWithText("D267").assertIsDisplayed()
-        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeUp() }
         compose.onNodeWithText("D268").assertIsDisplayed()
         compose.onNodeWithText("已退票").assertIsDisplayed()
         compose.onNodeWithText("未达成").assertIsDisplayed()
@@ -956,10 +960,10 @@ class JourneyPocketTest {
         captureOutsideFocus("wallet_expanded_light")
         compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().assertIsDisplayed()
         captureOutsideFocus("wallet_lower_light")
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performTouchInput { click(center) }
         compose.onNodeWithText("D266").assertIsDisplayed()
         Espresso.pressBack()
-        compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().performTouchInput { click(center) }
         compose.onNodeWithText(appName).performClick()
         compose.onNodeWithText("中国铁路足迹").assertIsDisplayed()
         captureOutsideFocus("wallet_book_open_light", dialog = true)
@@ -985,18 +989,33 @@ class JourneyPocketTest {
         wallet.assertExists()
         compose.onNodeWithTag("wallet-member-slot", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         val member = compose.onNodeWithContentDescription("经典会员").assertIsDisplayed()
-        val memberTop = member.fetchSemanticsNode().boundsInRoot.top
+        val memberBounds = member.fetchSemanticsNode().boundsInRoot
         val ticket = compose.onNodeWithTag("wallet-ticket-slot", useUnmergedTree = true)
         val record = compose.onNodeWithTag("wallet-record-slot", useUnmergedTree = true)
-        assertTrue(ticket.fetchSemanticsNode().boundsInRoot.top > memberTop)
-        compose.onNodeWithText("车票夹").performScrollTo().assertHasClickAction()
+        val ticketBounds = ticket.fetchSemanticsNode().boundsInRoot
+        val recordBounds = record.fetchSemanticsNode().boundsInRoot
+        assertTrue(memberBounds.top < ticketBounds.top)
+        assertTrue(memberBounds.top < recordBounds.top)
+        // Both genuine foreground objects overlap the rear member card, with
+        // separate usable left/right hit regions, not three vertical panels.
+        assertTrue(memberBounds.bottom > ticketBounds.top)
+        assertTrue(memberBounds.bottom > recordBounds.top)
+        assertTrue(ticketBounds.left < recordBounds.left)
+        member.performTouchInput { click(Offset(width * 0.42f, height * 0.24f)) }
+        compose.onNodeWithTag("wallet-membership-detail").assertIsDisplayed()
+        captureOutsideFocus("wallet_member_normal", dialog = true)
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input keyevent 4").close()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("wallet-membership-detail").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("wallet-membership-detail").assertDoesNotExist()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().assertHasClickAction()
+        compose.onNodeWithText("车票夹").assertDoesNotExist() // no redundant visual explanatory title
         compose.onNodeWithText("3张车票").assertIsDisplayed()
         record.performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("枚城市印章", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().performTouchInput { click(center) }
         compose.onNodeWithText("D266").assertIsDisplayed()
         Espresso.pressBack()
-        compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().performTouchInput { click(center) }
         compose.onNodeWithText(appName).performClick()
         compose.onNodeWithText("中国铁路足迹").assertIsDisplayed()
         closeBookAndReturnToPocket()
@@ -1016,7 +1035,7 @@ class JourneyPocketTest {
         showJourneys(3, dark = false, reduceMotion = false, expanded = false)
         val folded = compose.onNodeWithContentDescription("展开旅行钱包")
         folded.assertHasClickAction().assertIsDisplayed()
-        compose.onNodeWithText("车票夹").assertDoesNotExist()
+        compose.onNodeWithContentDescription("车票夹").assertDoesNotExist()
         val height = folded.fetchSemanticsNode().boundsInRoot.height
         compose.mainClock.autoAdvance = false
         folded.performClick()
@@ -1028,11 +1047,11 @@ class JourneyPocketTest {
         captureOutsideFocus("wallet_hinge_mid_160ms")
         compose.mainClock.autoAdvance = true
         compose.onNodeWithTag("wallet-member-slot", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("车票夹").performScrollTo().assertHasClickAction()
+        compose.onNodeWithContentDescription("车票夹").performScrollTo().assertHasClickAction()
         compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().assertHasClickAction()
         Espresso.pressBack()
         folded.performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("车票夹").assertDoesNotExist()
+        compose.onNodeWithContentDescription("车票夹").assertDoesNotExist()
     }
 
 }

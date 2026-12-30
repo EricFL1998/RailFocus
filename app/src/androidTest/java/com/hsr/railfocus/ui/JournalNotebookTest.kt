@@ -428,7 +428,7 @@ class JournalNotebookTest {
         val pixels = compose.onRoot().captureToImage().toPixelMap()
         val y = editor.center.y.toInt()
         val left = pixels[1, y]
-        assertTrue("cover=$left", left.green > left.red + 0.045f && left.green > left.blue)
+        assertTrue("neutral digital facing leaf reaches screen edge=$left", left.red > 0.75f && left.green > 0.75f && left.blue > 0.75f)
         val paper = pixels[editor.left.toInt() - 2, y]
         assertTrue("paper=$paper", paper.red > 0.75f && paper.green > 0.7f && paper.blue > 0.6f)
         assertTrue(editor.left > 0f && editor.right < pixels.width)

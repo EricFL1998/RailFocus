@@ -63,14 +63,11 @@ internal fun Modifier.bookPaper(
     page: Int = 0,
     strength: Float = 0.20f,
 ) = drawWithCache {
-    // A clear, uniform paper plane. A narrow tonal crease still expresses the
-    // physical binding; no synthetic texture, paper sheen or yellowed edge.
-    val gutter = Brush.horizontalGradient(
-        0f to Color(0x224E351B), 1f to Color.Transparent,
-        endX = minOf(15.dp.toPx(), size.width * 0.10f),
-    )
+    // A neutral digital page; a hairline separates adjacent leaves without a
+    // simulated crease, paper grain, or warm paper stock.
     onDrawBehind {
         drawRect(base)
-        drawRect(gutter)
+        drawLine(Color(0x2270857A), Offset(0.5.dp.toPx(), 0f),
+            Offset(0.5.dp.toPx(), size.height), 0.6.dp.toPx())
     }
 }

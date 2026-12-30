@@ -110,6 +110,7 @@ internal fun HomePanelSheet(
     origin: Rect = Rect.Zero,
     panel: HomePanel = HomePanel.MyJourneys,
     preferredPeekHeight: Dp? = null,
+    swipeEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val anchor = RailSheetAnchor(origin, panel.startRadius, MaterialTheme.colorScheme.secondaryContainer, panel.endRadius)
@@ -121,6 +122,7 @@ internal fun HomePanelSheet(
         active = preparation == null,
         halfHeight = true,
         preferredPeekHeight = preferredPeekHeight,
+        swipeEnabled = swipeEnabled,
         dismissOnExpandedTap = panel == HomePanel.Data,
         anchor = anchor,
         closing = closing,
