@@ -385,6 +385,8 @@ fun FocusTypeSelectionPopup(
         } else 0.5f
         val panelTitle = stringResource(if (hasSeat && !wide) R.string.scene_pick_title else R.string.seat_pick_title)
 
+        val surfaceProgress = heroSurfaceProgress(animatedVisibilityScope)
+        val surfaceContentAlpha = heroContentOpacity(animatedVisibilityScope)
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -405,8 +407,12 @@ fun FocusTypeSelectionPopup(
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
                 .semantics { paneTitle = panelTitle }
                 .testTag("boarding-sheet"),
-            shape = RailSmoothShape(36.dp, topOnly = true),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = if (hero) HeroBoardingShape(surfaceProgress) else RailSmoothShape(36.dp, topOnly = true),
+            color = if (hero) lerp(
+                MaterialTheme.colorScheme.primary,
+                MaterialTheme.colorScheme.surfaceContainerLow,
+                surfaceProgress,
+            ) else MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 4.dp,
             shadowElevation = 6.dp,
         ) {
@@ -414,6 +420,7 @@ fun FocusTypeSelectionPopup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(contentScroll, overscrollEffect = null)
+                    .graphicsLayer { alpha = surfaceContentAlpha }
                     .padding(horizontal = 20.dp)
                     .navigationBarsPadding()
                     .padding(bottom = 20.dp),
@@ -440,7 +447,6 @@ fun FocusTypeSelectionPopup(
                     routeSummary = routeSummary,
                     displayCarriage = displayCarriage,
                     stackDetails = stackTrainDetails,
-                    title = panelTitle,
                     showTrainPill = !hasSeat || wide,
                 )
                 Spacer(Modifier.height(16.dp))
@@ -458,7 +464,7 @@ fun FocusTypeSelectionPopup(
                             selectedSeat?.let { seat ->
                                 SceneSelectionContent(
                                     coachClass, displayCarriage, seat, focusTypes,
-                                    showTitle = true, onChangeSeat = changeSeat,
+                                    onChangeSeat = changeSeat,
                                     heroScope = sharedTransitionScope, heroVisibility = animatedVisibilityScope,
                                     onTypeSelected = { chooseType(it, seat) },
                                 )
@@ -474,14 +480,15 @@ fun FocusTypeSelectionPopup(
                             if (reduceMotion) {
                                 (fadeIn(snap()) togetherWith fadeOut(snap())).using(null)
                             } else {
-                                // The selected tile supplies the pivot. Seat map and scene controls replace
-                                // one another in the same native sheet with a spring-settled size change.
+                                // Keep the one opaque sheet and the selected-seat shared element.
+                                // Finish fading the old grid before revealing scene controls to prevent
+                                // their labels from drawing on top of each other.
                                 val pivot = TransformOrigin(pivotFractionX, 1f)
-                                (fadeIn(tween(140)) + scaleIn(
+                                (fadeIn(tween(150, delayMillis = 110)) + scaleIn(
                                     initialScale = 0.96f,
-                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 500f),
+                                    animationSpec = tween(150, delayMillis = 110, easing = FastOutSlowInEasing),
                                     transformOrigin = pivot,
-                                ) togetherWith (fadeOut(tween(100)) + scaleOut(
+                                ) togetherWith (fadeOut(tween(90)) + scaleOut(
                                     targetScale = 0.985f, transformOrigin = pivot,
                                 ))).using(SizeTransform(clip = true) { _, _ -> SizeSettleSpec })
                             }
@@ -494,7 +501,7 @@ fun FocusTypeSelectionPopup(
                         } else {
                             SceneSelectionContent(
                                 coachClass, displayCarriage, seat, focusTypes,
-                                showTitle = false, onChangeSeat = changeSeat,
+                                onChangeSeat = changeSeat,
                                 heroScope = sharedTransitionScope, heroVisibility = animatedVisibilityScope,
                                 seatScope = seatScope, seatVisibility = this@AnimatedContent,
                                 onTypeSelected = { if (selectedSeat == seat) chooseType(it, seat) },
@@ -513,7 +520,6 @@ private fun BoardingHeader(
     routeSummary: Triple<String, String, Int>?,
     displayCarriage: String,
     stackDetails: Boolean,
-    title: String,
     showTrainPill: Boolean,
 ) {
     val carriage = stringResource(R.string.seat_cabin_number, displayCarriage)
@@ -525,16 +531,6 @@ private fun BoardingHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = (if (showTrainPill) MaterialTheme.typography.headlineMedium
-                    else MaterialTheme.typography.headlineSmall).copy(
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.8).sp,
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = routeSummary?.second ?: stringResource(R.string.seat_pick_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
@@ -891,7 +887,6 @@ private fun SceneSelectionContent(
     displayCarriage: String,
     seat: SelectedSeat,
     focusTypes: List<FocusType>,
-    showTitle: Boolean,
     onChangeSeat: () -> Unit,
     onTypeSelected: (FocusType) -> Unit,
     heroScope: SharedTransitionScope? = null,
@@ -907,13 +902,6 @@ private fun SceneSelectionContent(
         modifier = Modifier.fillMaxWidth().testTag("boarding-scene-content"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (showTitle) {
-            Text(
-                stringResource(R.string.scene_pick_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
-            )
-        }
         // The selected seat remains a readable anchor, even after the seat map is no longer shown.
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val stacked = maxWidth < 310.dp * density.fontScale

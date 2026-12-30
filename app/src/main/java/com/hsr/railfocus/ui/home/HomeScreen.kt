@@ -78,6 +78,8 @@ import com.hsr.railfocus.ui.focus.FocusSessionViewModel
 import com.hsr.railfocus.ui.focus.FocusTypeSelectionPopup
 import com.hsr.railfocus.ui.focus.TicketCheckInScreen
 import com.hsr.railfocus.ui.focus.rememberCarriageMode
+import com.hsr.railfocus.ui.focus.journeyHeroBounds
+import com.hsr.railfocus.ui.focus.heroContentOpacity
 import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.home.components.DataBottomSheet
 import com.hsr.railfocus.ui.home.components.HomePanel
@@ -443,6 +445,7 @@ fun HomeScreen(
                     RouteSelectionState(
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = scope,
+                        heroFromBoarding = phaseTransition.currentState == HomePhase.Boarding || phaseTransition.currentState == HomePhase.CheckIn,
                         timeSelectionViewModel = timeSelectionViewModel,
                         timeSelectionUiState = timeSelectionUiState,
                         searchQuery = searchQuery,
@@ -475,7 +478,7 @@ fun HomeScreen(
                             (initialState == HomePhase.Boarding && targetState == HomePhase.CheckIn) ||
                             (initialState == HomePhase.CheckIn && targetState == HomePhase.JourneySelection) ->
                             if (reduceMotion) EnterTransition.None togetherWith ExitTransition.None
-                            else fadeIn(tween(400)) togetherWith fadeOut(tween(400))
+                            else fadeIn(tween(110)) togetherWith fadeOut(tween(90))
                         initialState == HomePhase.CheckIn && targetState == HomePhase.FocusSession ->
                             EnterTransition.None togetherWith fadeOut(tween(220))
                         else ->
@@ -881,6 +884,7 @@ internal fun HomeMenuContent(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 核心主操作：“开始旅程”大胶囊（全宽、居中、视觉中心）
+            val heroContentOpacityHome = heroContentOpacity(animatedVisibilityScope)
             with(sharedTransitionScope) {
                 Button(
                     onClick = {
@@ -893,12 +897,7 @@ internal fun HomeMenuContent(
                         .heightIn(min = 64.dp)
                         .then(
                             if (animatedVisibilityScope != null && !reduceMotion) {
-                                Modifier.sharedBounds(
-                                    rememberSharedContentState(key = "start-journey-button"),
-                                    animatedVisibilityScope = animatedVisibilityScope,
-                                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-                                    boundsTransform = { _, _ -> Motion.enter() },
-                                )
+                                Modifier.journeyHeroBounds(sharedTransitionScope, animatedVisibilityScope, "start-journey-button")
                             } else Modifier
                         )
                         .railPress(startInteractionSource, startShape),
@@ -912,7 +911,7 @@ internal fun HomeMenuContent(
                     )
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = heroContentOpacityHome },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -994,6 +993,7 @@ private fun HomeSecondaryAction(
 private fun RouteSelectionState(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope?,
+    heroFromBoarding: Boolean,
     timeSelectionViewModel: TimeSelectionViewModel,
     timeSelectionUiState: com.hsr.railfocus.ui.timeselection.TimeSelectionUiState,
     searchQuery: String,
@@ -1017,6 +1017,7 @@ private fun RouteSelectionState(
         showBackArrow = false,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
+        heroFromBoarding = heroFromBoarding,
         onBottomPanelHeightChanged = onBottomPanelHeightChanged,
     )
 }

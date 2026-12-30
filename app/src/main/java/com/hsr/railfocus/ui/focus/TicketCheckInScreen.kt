@@ -202,7 +202,11 @@ fun TicketCheckInScreen(
 
     // Material 3 Expressive 物理动效编排：
     // 1. 背景柔和遮罩淡入/淡出
-    val scrimAlphaAnim = remember { Animatable(if (reduceMotion) 0.42f else 0f) }
+    val scrimAlphaAnim = remember {
+        // The actual map stays behind the same continuous dimming on boarding → check-in.
+        // Starting a fresh transparent scrim here exposed a bright map flash mid-morph.
+        Animatable(if (reduceMotion) 0.42f else if (hero) 0.38f else 0f)
+    }
     // 2. 车票弹性入场（带微仰角与过冲回弹）
     val ticketEnterAnim = remember { Animatable(if (reduceMotion || hero) 1f else 0f) }
     // 4. 车票发车离场（微蓄力下沉 -> 弹性上推滑出）
@@ -354,6 +358,8 @@ fun TicketCheckInScreen(
                 forceDarkTheme = false,
                 interactionSource = ticketInteractionSource,
                 onClick = handleTicketClick,
+                heroSurfaceProgress = heroSurfaceProgress(animatedVisibilityScope),
+                heroContentAlpha = heroContentOpacity(animatedVisibilityScope),
                 seatInfoModifier = Modifier.journeyHeroBounds(sharedTransitionScope, animatedVisibilityScope, "journey-hero-seat", 1f),
                 seatClassModifier = Modifier.journeyHeroBounds(sharedTransitionScope, animatedVisibilityScope, "journey-hero-mode-${focusType?.id}", 1f),
                 modifier = Modifier.fillMaxWidth(),

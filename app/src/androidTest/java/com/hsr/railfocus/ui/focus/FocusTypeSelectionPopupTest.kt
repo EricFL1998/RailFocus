@@ -71,6 +71,8 @@ class FocusTypeSelectionPopupTest {
             selection = Triple(type, seat, carriage)
         }
         compose.onNodeWithText("泉州南 → 厦门北").assertIsDisplayed()
+        compose.onNodeWithText("挑选座位").assertDoesNotExist()
+        compose.onNodeWithText("选择座位").assertDoesNotExist()
         val first = compose.onNodeWithContentDescription("座位 01A 靠窗").fetchSemanticsNode().boundsInRoot
         val second = compose.onNodeWithContentDescription("座位 02A 靠窗").fetchSemanticsNode().boundsInRoot
         assertTrue(first.center.y < second.center.y)
@@ -88,6 +90,8 @@ class FocusTypeSelectionPopupTest {
 
         window.performClick()
         compose.onNodeWithTag("boarding-seat-badge").assertIsDisplayed()
+        compose.onNodeWithText("选择专注场景").assertDoesNotExist()
+        compose.onNodeWithText("选择专注模式").assertDoesNotExist()
         compose.onNodeWithText("同车旅客只看到专注类别，原名仅自己可见").assertIsDisplayed()
         compose.onNodeWithText("二等座").assertIsDisplayed()
         compose.onNodeWithText("阅读").performClick()

@@ -21,6 +21,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
@@ -36,6 +38,9 @@ import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.RailIconButton
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
+import com.hsr.railfocus.ui.focus.journeyHeroBounds
+import com.hsr.railfocus.ui.focus.heroSurfaceProgress
+import com.hsr.railfocus.ui.focus.heroContentOpacity
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
@@ -63,6 +68,7 @@ fun JourneySelectionContent(
     showBackArrow: Boolean = true,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    heroFromBoarding: Boolean = false,
     onBottomPanelHeightChanged: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -339,6 +345,13 @@ fun JourneySelectionContent(
                 )
 
                 val startShape = RailSmoothShape(startBtnRadius)
+                val heroProgress = heroSurfaceProgress(animatedVisibilityScope)
+                val heroTextAlpha = heroContentOpacity(animatedVisibilityScope)
+                val startColor = if (heroFromBoarding) lerp(
+                    MaterialTheme.colorScheme.surfaceContainerLow,
+                    MaterialTheme.colorScheme.primary,
+                    heroProgress,
+                ) else MaterialTheme.colorScheme.primary
                 Button(
                     onClick = {
                         val selected = uiState.selectedDestination
@@ -351,42 +364,34 @@ fun JourneySelectionContent(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .heightIn(min = 60.dp)
-                        .then(
-                            if (!reduceMotion && sharedTransitionScope != null && animatedVisibilityScope != null) {
-                                with(sharedTransitionScope) {
-                                    Modifier.sharedBounds(
-                                        rememberSharedContentState(key = "start-journey-button"),
-                                        animatedVisibilityScope = animatedVisibilityScope,
-                                        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-                                        boundsTransform = { _, _ -> Motion.enter() },
-                                    )
-                                }
-                            } else {
-                                Modifier
-                            }
-                        )
+                        .journeyHeroBounds(sharedTransitionScope, animatedVisibilityScope, "start-journey-button")
                         .railPress(startBtnSource, startShape),
                     enabled = uiState.selectedDuration != null && uiState.selectedDestination != null,
                     shape = startShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
+                        containerColor = startColor
                     ),
                     elevation = ButtonDefaults.buttonElevation(
                         defaultElevation = 4.dp,
                         pressedElevation = 1.dp,
                     )
                 ) {
-                    BulletTrainIcon(
-                        contentDescription = null,
-                        size = 24.dp,
-                        tint = LocalContentColor.current,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.home_start_journey),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                    Row(
+                        modifier = Modifier.alpha(heroTextAlpha),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BulletTrainIcon(
+                            contentDescription = null,
+                            size = 24.dp,
+                            tint = LocalContentColor.current,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.home_start_journey),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
                 }
             }
         }

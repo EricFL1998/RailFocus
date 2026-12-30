@@ -79,6 +79,8 @@ fun TrainTicketCard(
     pocketPreview: Boolean = false,
     seatInfoModifier: Modifier = Modifier,
     seatClassModifier: Modifier = Modifier,
+    heroSurfaceProgress: Float = 1f,
+    heroContentAlpha: Float = 1f,
     onClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -128,6 +130,8 @@ fun TrainTicketCard(
         pocketInset = pocketInset,
         seatInfoModifier = seatInfoModifier,
         seatClassModifier = seatClassModifier,
+        heroSurfaceProgress = heroSurfaceProgress,
+        heroContentAlpha = heroContentAlpha,
     )
 }
 
@@ -172,6 +176,8 @@ private fun TrainTicketFace(
     routeOnly: Boolean = false,
     seatInfoModifier: Modifier = Modifier,
     seatClassModifier: Modifier = Modifier,
+    heroSurfaceProgress: Float = 1f,
+    heroContentAlpha: Float = 1f,
 ) {
 
     // 自动适配深色模式（根据主题背景明度），也可通过 forceDarkTheme 显式指定
@@ -252,8 +258,16 @@ private fun TrainTicketFace(
     }
 
     val cardElevation = if (isDark) 3.dp else 2.dp
-    val ticketShape = remember(isPunched, pocketInset) {
-        TrainTicketShape(isPunched = isPunched, pocketInset = pocketInset)
+    val morphProgress = heroSurfaceProgress.coerceIn(0f, 1f)
+    val movingPaperColor = if (morphProgress >= 1f) containerColor else lerp(
+        MaterialTheme.colorScheme.surfaceContainerLow, containerColor, morphProgress,
+    )
+    val ticketShape = remember(isPunched, pocketInset, morphProgress) {
+        TrainTicketShape(
+            cornerRadius = (36f - 12f * morphProgress).dp,
+            bottomCornerRadius = (24f * morphProgress).dp,
+            isPunched = isPunched, pocketInset = pocketInset,
+        )
     }
 
     val primaryTextColor = if (darkPaper) Color(0xFFF1F5F2) else Color.Black
@@ -289,7 +303,7 @@ private fun TrainTicketFace(
                 .wrapContentHeight()
                 .then(interactions),
             shape = ticketShape,
-            colors = CardDefaults.cardColors(containerColor = containerColor),
+            colors = CardDefaults.cardColors(containerColor = movingPaperColor),
             border = cardBorder,
             elevation = CardDefaults.cardElevation(defaultElevation = cardElevation),
         ) {
@@ -430,7 +444,8 @@ private fun TrainTicketFace(
                 .fillMaxWidth()
                 .wrapContentHeight()
                 .padding(horizontal = 24.dp, vertical = 20.dp)
-                .padding(bottom = pocketInset),
+                .padding(bottom = pocketInset)
+                .graphicsLayer { alpha = heroContentAlpha },
         ) {
             TicketHeading(ticket.ticketDate, secondaryTextColor, displayStatus, statusColor)
 
@@ -766,6 +781,7 @@ class TrainTicketShape(
     val cornerRadius: Dp = 24.dp,
     val isPunched: Boolean = true,
     val pocketInset: Dp = 0.dp,
+    val bottomCornerRadius: Dp = cornerRadius,
 ) : Shape {
     override fun createOutline(
         size: Size,
@@ -773,9 +789,10 @@ class TrainTicketShape(
         density: Density,
     ): Outline {
         val notchRadius = with(density) { notchSize.toPx() }
-        val corner = with(density) { cornerRadius.toPx() }
         val width = size.width
         val height = size.height
+        val corner = minOf(with(density) { cornerRadius.toPx() }, width / 2, height / 2)
+        val bottomCorner = minOf(with(density) { bottomCornerRadius.toPx() }, width / 2, height / 2)
         val notchY = height - with(density) { (50.dp + pocketInset).toPx() }
 
         val path = Path().apply {
@@ -796,10 +813,10 @@ class TrainTicketShape(
                     forceMoveTo = false,
                 )
             }
-            lineTo(width, height - corner)
-            quadraticTo(width, height, width - corner, height)
-            lineTo(corner, height)
-            quadraticTo(0f, height, 0f, height - corner)
+            lineTo(width, height - bottomCorner)
+            quadraticTo(width, height, width - bottomCorner, height)
+            lineTo(bottomCorner, height)
+            quadraticTo(0f, height, 0f, height - bottomCorner)
             if (isPunched) {
                 lineTo(0f, notchY + notchRadius)
                 arcTo(

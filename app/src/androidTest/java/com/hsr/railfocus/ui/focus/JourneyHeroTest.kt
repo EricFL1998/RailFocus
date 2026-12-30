@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,11 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -35,6 +39,7 @@ import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -159,4 +164,51 @@ class JourneyHeroTest {
         compose.runOnIdle { assertEquals(0, starts) }
         chooseTicket()
     }
+    @Test fun opaqueBackingMovesBeforeNewContentAppears() {
+        val opened = mutableStateOf(false)
+        var material = 0f
+        var content = 0f
+        compose.setContent {
+            RailFocusTheme(darkTheme = false) {
+                CompositionLocalProvider(LocalReduceMotion provides false) {
+                    SharedTransitionLayout(Modifier.fillMaxSize()) {
+                        val shared = this
+                        AnimatedContent(opened.value, modifier = Modifier.fillMaxSize(),
+                            transitionSpec = { fadeIn(tween(110)) togetherWith fadeOut(tween(90)) },
+                            label = "hero-stage-probe",
+                        ) { visible ->
+                            val progress = heroSurfaceProgress(this)
+                            val alpha = heroContentOpacity(this)
+                            if (visible) SideEffect { material = progress; content = alpha }
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                                Box(Modifier.fillMaxWidth().height(if (visible) 300.dp else 60.dp)
+                                    .journeyHeroBounds(shared, this@AnimatedContent, "probe-real-material")
+                                    .background(if (visible) Color.White else Color.Green))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { opened.value = true }
+            compose.mainClock.advanceTimeBy(160)
+            compose.runOnIdle {
+                assertTrue("material should already be moving", material > 0f && material < 1f)
+                assertEquals("new content must wait for backing", 0f, content, 0.001f)
+            }
+            compose.mainClock.advanceTimeBy(150)
+            compose.runOnIdle {
+                assertTrue("new content emerges late", content > 0f && content < 1f)
+            }
+        } finally { compose.mainClock.autoAdvance = true }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertEquals(1f, material, 0.001f)
+            assertEquals(1f, content, 0.001f)
+        }
+    }
+
 }
