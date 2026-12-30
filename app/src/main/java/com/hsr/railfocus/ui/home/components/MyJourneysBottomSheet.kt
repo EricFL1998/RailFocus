@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -794,6 +795,7 @@ private fun TicketHolderSlot(
                     clipRect(top = -stackTop.toPx(), bottom = cutoff) { this@drawWithContent.drawContent() }
                 }
                 .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                .testTag("ticket-pocket-front")
                 .pocketTicket {
                     rotationZ = stack.tilt(0) + press.value
                     translationY = -5.dp.toPx() * press.value
@@ -1054,15 +1056,6 @@ private fun TicketHolderDeck(
             modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // A meaningful count (not a decorative paging icon). The pager is
-            // horizontally scrollable for both touch and accessibility actions.
-            Text(
-                stringResource(R.string.ticket_stack_position, pager.currentPage + 1, tickets.size),
-                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
-                    .graphicsLayer { alpha = progress }.testTag("ticket-stack-position"),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             HorizontalPager(
                 state = pager,
                 flingBehavior = PagerDefaults.flingBehavior(pager, pagerSnapDistance = oneTicket),
@@ -1083,58 +1076,92 @@ private fun TicketHolderDeck(
                 val rear = ((index + 1 until tickets.size).take(2) +
                     (index - 1 downTo 0).take(2)).take(2)
                 val scroll = rememberScrollState()
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(scroll)
-                        .padding(start = PocketSideInset, end = PocketSideInset, bottom = 28.dp).navigationBarsPadding(),
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth()
-                            .then(if (!active) Modifier.clearAndSetSemantics {} else Modifier)
-                            .graphicsLayer {
-                                val t = deckProgress(expandState.value)
-                                translationY = (1f - t) * (holderStartTopPx() - 32.dp.toPx())
-                                alpha = (t * 4f).coerceIn(0f, 1f)
-                            },
-                    ) {
-                        // An actual neighboring ticket's paper head, clipped to
-                        // the narrow edge exposed behind the front card.
-                        rear.reversed().forEachIndexed { depth, neighbor ->
-                            val shift = (depth * 7 + 3).dp
-                            TrainTicketHeader(
-                                ticket = tickets[neighbor],
-                                modifier = Modifier.fillMaxWidth()
-                                    .padding(horizontal = (6 + depth * 4).dp)
-                                    .padding(top = shift).heightIn(max = 36.dp).clipToBounds()
-                                    .clearAndSetSemantics {}
+                val groupTopPx = remember { mutableFloatStateOf(0f) }
+                val countHeightPx = remember { mutableFloatStateOf(0f) }
+                // Use the remaining native viewport, not screen-specific fixed heights.
+                // On short screens or large text the measured group is taller and
+                // naturally scrolls; larger screens place it slightly above center.
+                BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 12.dp)) {
+                    val availableHeight = maxHeight
+                    Layout(
+                        modifier = Modifier.fillMaxWidth().verticalScroll(scroll)
+                            .padding(horizontal = PocketSideInset),
+                        content = {
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .then(if (!active) Modifier.clearAndSetSemantics {} else Modifier)
                                     .graphicsLayer {
-                                        rotationZ = if (depth % 2 == 0) -1.7f else 1.6f
+                                        val t = deckProgress(expandState.value)
+                                        // Subtract the measured placement when moving from the
+                                        // actual holder. Count stays attached to this group.
+                                        val exposedTop = if (rear.isEmpty()) 8.dp else 24.dp
+                                        translationY = (1f - t) * (holderStartTopPx() + stack.top(0).toPx() -
+                                            groupTopPx.floatValue - countHeightPx.floatValue - exposedTop.toPx() + scroll.value)
+                                        alpha = (t * 4f).coerceIn(0f, 1f)
                                     },
-                            )
-                        }
-                        TrainTicketCard(
-                            ticket = ticket,
-                            interactionSource = interaction,
-                            onClick = {
-                                if (open && active) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    liftedId = if (isLifted) null else ticket.record.id
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    stringResource(R.string.ticket_stack_position, index + 1, tickets.size),
+                                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+                                        .onSizeChanged { countHeightPx.floatValue = it.height.toFloat() }
+                                        .graphicsLayer { alpha = progress }.testTag("ticket-stack-position"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Box(Modifier.fillMaxWidth()) {
+                                    // An actual neighboring ticket's paper head, clipped to
+                                    // the narrow edge exposed behind the front card.
+                                    rear.reversed().forEachIndexed { depth, neighbor ->
+                                        val shift = (depth * 7 + 3).dp
+                                        TrainTicketHeader(
+                                            ticket = tickets[neighbor],
+                                            modifier = Modifier.fillMaxWidth()
+                                                .padding(horizontal = (6 + depth * 4).dp)
+                                                .padding(top = shift).heightIn(max = 36.dp).clipToBounds()
+                                                .clearAndSetSemantics {}
+                                                .graphicsLayer {
+                                                    rotationZ = if (depth % 2 == 0) -1.7f else 1.6f
+                                                },
+                                        )
+                                    }
+                                    TrainTicketCard(
+                                        ticket = ticket,
+                                        interactionSource = interaction,
+                                        onClick = {
+                                            if (open && active) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                liftedId = if (isLifted) null else ticket.record.id
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().padding(top = if (rear.isEmpty()) 8.dp else 24.dp)
+                                            .pocketTicket {
+                                                val t = deckProgress(expandState.value)
+                                                val raised = lift.value
+                                                val rise = 14.dp.toPx()
+                                                val magnification = minOf(0.025f, rise / size.height.coerceAtLeast(1f))
+                                                scaleX = PocketTicketScale + magnification * raised * t
+                                                scaleY = scaleX
+                                                rotationZ = (if (index % 2 == 0) -0.6f else 0.6f) * (1f - raised)
+                                                translationY = -rise * raised * t
+                                            }
+                                            .testTag("ticket-lift-${ticket.record.id}")
+                                            .semantics { selected = isLifted }
+                                            .railPress(interaction, TrainTicketShape(), pressedScale = 0.99f),
+                                    )
                                 }
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(top = if (rear.isEmpty()) 8.dp else 24.dp)
-                                .pocketTicket {
-                                    val t = deckProgress(expandState.value)
-                                    val raised = lift.value
-                                    val rise = 14.dp.toPx()
-                                    val magnification = minOf(0.025f, rise / size.height.coerceAtLeast(1f))
-                                    scaleX = PocketTicketScale + magnification * raised * t
-                                    scaleY = scaleX
-                                    rotationZ = (if (index % 2 == 0) -0.6f else 0.6f) * (1f - raised)
-                                    translationY = -rise * raised
-                                }
-                                .testTag("ticket-lift-${ticket.record.id}")
-                                .semantics { selected = isLifted }
-                                .railPress(interaction, TrainTicketShape(), pressedScale = 0.99f),
+                            }
+                        },
+                    ) { measurables, constraints ->
+                        val group = measurables.single().measure(
+                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
                         )
+                        val height = maxOf(group.height, availableHeight.roundToPx())
+                        val y = ((height - group.height) * 0.43f).roundToInt()
+                        groupTopPx.floatValue = y.toFloat()
+                        layout(constraints.maxWidth, height) {
+                            group.placeRelative(0, y)
+                        }
                     }
                 }
             }

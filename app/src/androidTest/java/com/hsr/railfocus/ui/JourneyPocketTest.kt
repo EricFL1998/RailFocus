@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -229,11 +231,15 @@ class JourneyPocketTest {
         collectionSize: () -> Int = { count },
         flyer: FrequentFlyerState = FrequentFlyerState(),
         expanded: Boolean = true,
+        frame: Modifier = Modifier,
+        fontScale: Float? = null,
     ) {
         val tickets = sampleTickets(count, destinations)
         compose.setContent {
             RailFocusTheme(darkTheme = dark) {
-                CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalReduceMotion provides reduceMotion,
+                    LocalDensity provides Density(density.density, fontScale ?: density.fontScale)) {
                     backDispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
                     val collection = tickets.take(collectionSize())
                     MyJourneysContent(
@@ -249,7 +255,7 @@ class JourneyPocketTest {
                         onFocusTypeFilter = {},
                         onSortOrder = {},
                         isSheetOpening = isSheetOpening(),
-                        modifier = Modifier
+                        modifier = frame
                             .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                             .systemBarsPadding(),
                     )
@@ -392,8 +398,11 @@ class JourneyPocketTest {
     @Test
     fun cancellingPredictiveBackRestoresTheLiftedTicket() {
         showJourneys(count = 4, dark = false)
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
-        val ticket = compose.onNodeWithText("D266").performClick()
+        val pocket = compose.onNodeWithText("车票夹").performScrollTo()
+        val original = compose.onNodeWithTag("ticket-pocket-front", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        pocket.performClick()
+        compose.onNodeWithText("D266").performClick()
+        val ticket = compose.onNodeWithTag("ticket-lift-ticket-0", useUnmergedTree = true)
         val lifted = ticket.fetchSemanticsNode().boundsInRoot
         fun event(progress: Float) = BackEventCompat(0f, 0f, progress, BackEventCompat.EDGE_LEFT)
         compose.runOnIdle {
@@ -401,7 +410,12 @@ class JourneyPocketTest {
             backDispatcher.dispatchOnBackProgressed(event(0.65f))
         }
         compose.waitForIdle()
-        assertTrue(ticket.fetchSemanticsNode().boundsInRoot.top > lifted.top)
+        val returning = ticket.fetchSemanticsNode().boundsInRoot.top
+        // A centered ticket may sit below its real pocket anchor. The preview
+        // must move toward that anchor rather than always moving downward.
+        assertTrue("return preview must move the actual ticket", kotlin.math.abs(returning - lifted.top) > 1f)
+        assertTrue("return preview advances toward original pocket: origin=${original.top}, lifted=${lifted.top}, returning=$returning", kotlin.math.abs(returning - original.top) <
+            kotlin.math.abs(lifted.top - original.top) + 1f)
         compose.runOnIdle { backDispatcher.dispatchOnBackCancelled() }
         compose.onNodeWithText("收起").assertIsDisplayed()
         assertEquals(lifted.top, ticket.fetchSemanticsNode().boundsInRoot.top, 1f)
@@ -457,6 +471,37 @@ class JourneyPocketTest {
         first.performClick()
         checkWidth()
         captureOutsideFocus("wallet_pulled_ticket")
+    }
+
+    @Test
+    fun ticketStackUsesAvailableViewportWithCountNextToPaper() {
+        showJourneys(count = 3, dark = false)
+        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        val page = compose.onNodeWithTag("ticket-stack-pager").fetchSemanticsNode().boundsInRoot
+        val card = compose.onNodeWithTag("ticket-lift-ticket-0").fetchSemanticsNode().boundsInRoot
+        val count = compose.onNodeWithTag("ticket-stack-position").fetchSemanticsNode().boundsInRoot
+        val center = (card.center.y - page.top) / page.height
+        assertTrue("实际票面应在剩余画布的偏上视觉中心：$center", center in 0.40f..0.62f)
+        assertTrue("票序计数应紧贴实际纸边，不再贴筛选栏", count.bottom < card.top && card.top - count.bottom < card.height * 0.32f)
+        captureOutsideFocus("ticket_centered_light")
+        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("ticket-stack-position").assert(hasText("2 / 3"))
+        compose.onNodeWithText("D267").assertIsDisplayed()
+        captureOutsideFocus("ticket_centered_second_light")
+    }
+
+    @Test
+    fun ticketStackCompactWindowKeepsCountAndFieldsReachable() {
+        showJourneys(count = 2, dark = true, reduceMotion = true,
+            frame = Modifier.size(320.dp, 420.dp), fontScale = 1.4f)
+        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithTag("ticket-stack-position").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("D266").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("12:30").performScrollTo().assertIsDisplayed()
+        captureOutsideFocus("ticket_centered_compact_large_text")
+        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("ticket-stack-position").performScrollTo().assert(hasText("2 / 2"))
+        compose.onNodeWithText("D267").performScrollTo().assertIsDisplayed()
     }
 
     @Test
