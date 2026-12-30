@@ -349,8 +349,10 @@ class JournalNotebookTest {
         compose.onNodeWithText("00:12").assertIsDisplayed()
         compose.onNodeWithContentDescription("手账相片").performScrollTo().performClick()
         compose.onNode(isDialog()).assertIsDisplayed()
-        compose.onNodeWithContentDescription("关闭").performClick()
+        Espresso.pressBack()
+        compose.onNode(isDialog()).assertDoesNotExist()
         compose.onNodeWithText("海风").assertIsDisplayed()
+        assertNull(written)
         compose.onNodeWithContentDescription("播放").performClick()
         compose.waitUntil(5_000) {
             compose.onAllNodesWithContentDescription("暂停").fetchSemanticsNodes().isNotEmpty()
@@ -557,7 +559,7 @@ class JournalNotebookTest {
     }
 
     @Test
-    fun outsideTapSavesAFullPageAndCancelPreservesTheSavedVersion() {
+    fun outsideTapSavesAFullPageAndXPersistsFurtherEdits() {
         show()
         compose.onNodeWithContentDescription("记录旅行手账").performClick()
         val note = "窗外是青山".repeat(20)
@@ -566,8 +568,65 @@ class JournalNotebookTest {
         compose.onNodeWithContentDescription("已封存旅行手账").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("临时修改")
         compose.onNodeWithContentDescription("关闭").performScrollTo().performClick()
+        compose.onNodeWithTag("journal-pages").assertDoesNotExist()
+        assertEquals("临时修改", written?.content)
         compose.onNodeWithContentDescription("已封存旅行手账").performClick()
-        compose.onNode(hasSetTextAction()).assertTextContains(note)
+        compose.onNode(hasSetTextAction()).assertTextContains("临时修改")
+    }
+
+    @Test
+    fun trueBackDismissalSavesAfterReturningFromReadOnlyPage() {
+        show(reduceMotion = true, previous = mutableStateOf(listOf(oldPage("old", "曾经来过", 1797955200000L))))
+        compose.onNodeWithContentDescription("记录旅行手账").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("再次抵达")
+        compose.onNodeWithTag("journal-pages").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("曾经来过").assertIsDisplayed()
+        Espresso.pressBack()
+        // Back from a previous page should return to the draft without persisting or closing.
+        compose.onNode(hasSetTextAction()).assertTextContains("再次抵达")
+        assertNull(written)
+        Espresso.pressBack()
+        compose.onNodeWithTag("journal-pages").assertDoesNotExist()
+        assertEquals("再次抵达", written?.content)
+        compose.onNodeWithContentDescription("已封存旅行手账").performClick()
+        compose.onNode(hasSetTextAction()).assertTextContains("再次抵达")
+    }
+
+    @Test
+    fun failedXSaveKeepsDraftAndASecondDismissalCanRetry() {
+        show(reduceMotion = true, failFirstSave = true)
+        compose.onNodeWithContentDescription("记录旅行手账").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("再试一次")
+        compose.onNodeWithContentDescription("关闭").performClick()
+        compose.onNode(hasSetTextAction()).assertTextContains("再试一次")
+        assertNull(written)
+        // The existing outside-tap path can safely retry the failed X save.
+        tapOutside()
+        compose.onNodeWithTag("journal-pages").assertDoesNotExist()
+        assertEquals("再试一次", written?.content)
+    }
+
+    @Test
+    fun closingAnEmptyNewNotebookDoesNotCreateARecord() {
+        show(reduceMotion = true)
+        compose.onNodeWithContentDescription("记录旅行手账").performClick()
+        compose.onNodeWithContentDescription("关闭").performClick()
+        compose.onNodeWithTag("journal-pages").assertDoesNotExist()
+        compose.onNodeWithContentDescription("记录旅行手账").assertIsDisplayed()
+        assertNull(written)
+    }
+
+    @Test
+    fun clearingExistingNoteAndClosingDoesNotSilentlyDeleteIt() {
+        val original = oldPage("existing", "保留已经保存的记录", 1797955200000L)
+        show(initial = original, reduceMotion = true)
+        compose.onNodeWithContentDescription("已封存旅行手账").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("")
+        compose.onNodeWithContentDescription("关闭").performClick()
+        compose.onNodeWithTag("journal-pages").assertDoesNotExist()
+        assertNull(written)
+        compose.onNodeWithContentDescription("已封存旅行手账").performClick()
+        compose.onNode(hasSetTextAction()).assertTextContains(original.content)
     }
 
     @Test

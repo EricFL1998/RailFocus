@@ -96,6 +96,7 @@ internal fun JournalEditDialog(
     var audio by rememberSaveable { mutableStateOf(journal?.audioPath) }
     var duration by rememberSaveable { mutableIntStateOf(journal?.audioDurationSec ?: 0) }
     var closing by remember { mutableStateOf(false) }
+    var mediaRequestPending by rememberSaveable { mutableStateOf(false) }
     val recorder = remember { JournalAudioRecorder(context.applicationContext) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
     var seconds by remember { mutableIntStateOf(0) }
@@ -133,13 +134,12 @@ internal fun JournalEditDialog(
     LaunchedEffect(journal?.updatedAt) {
         if (journal != null && journal.updatedAt != originalVersion) close()
     }
-    BackHandler { if (editable) close() }
 
     fun recordingError() {
         Toast.makeText(context, R.string.journal_record_failed, Toast.LENGTH_SHORT).show()
     }
     fun startRecording() {
-        if (!editable || recorder.isRecording) return
+        if (!editable || mediaRequestPending || recorder.isRecording) return
         val file = File(context.cacheDir, "voice_temp_${System.currentTimeMillis()}.m4a")
         if (recorder.start(file)) {
             seconds = 0
@@ -160,16 +160,23 @@ internal fun JournalEditDialog(
     }
 
     fun saveAndClose() {
-        if (!editable) return
+        // All actual dismissals share the same persistence path. A pending picker/permission
+        // result or a failed recording must not lose the current draft or close the book.
+        if (!editable || mediaRequestPending) return
         focus.clearFocus()
         if (recordingFile != null && !stopRecording()) return
         val content = text.trim()
         val empty = content.isEmpty() && images.isEmpty() && audio == null
         val unchanged = journal != null && content == journal.content &&
             images == originalImages && audio == journal.audioPath
+        // Empty input never creates a journal or silently deletes an existing one.
         if (empty || unchanged) close()
         else onSave(content, images, audio, duration)
     }
+
+    // JournalPages registers its more specific Back handler for historical pages below;
+    // a photo preview also has its own dialog Back. Only true book dismissal saves here.
+    BackHandler { saveAndClose() }
 
     LaunchedEffect(recordingFile) {
         if (recordingFile == null) return@LaunchedEffect
@@ -184,13 +191,15 @@ internal fun JournalEditDialog(
     }
 
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        mediaRequestPending = false
         if (granted) startRecording()
         else Toast.makeText(context, R.string.journal_mic_required, Toast.LENGTH_SHORT).show()
     }
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = MaxPhotos),
     ) { picked ->
-        if (picked.isNotEmpty()) {
+        mediaRequestPending = false
+        if (!closing && picked.isNotEmpty()) {
             images = ArrayList((images + picked).distinct().take(MaxPhotos))
             revealAttachment = true
         }
@@ -226,7 +235,7 @@ internal fun JournalEditDialog(
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         modifier = Modifier.railNumberMotion(text.length),
                     )
-                    RailIconButton(onClick = { close() }, enabled = editable) {
+                    RailIconButton(onClick = { saveAndClose() }, enabled = editable && !mediaRequestPending) {
                         Icon(Icons.Default.Close, stringResource(R.string.action_close), tint = Pencil)
                     }
                 }
@@ -293,10 +302,17 @@ internal fun JournalEditDialog(
                 ) {
                     if (!recording) {
                         RailIconButton(
-                            enabled = editable && images.size < MaxPhotos,
+                            enabled = editable && !mediaRequestPending && images.size < MaxPhotos,
                             onClick = {
+                                if (mediaRequestPending) return@RailIconButton
                                 focus.clearFocus()
-                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                mediaRequestPending = true
+                                runCatching {
+                                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }.onFailure {
+                                    mediaRequestPending = false
+                                    Toast.makeText(context, R.string.journal_photo_missing, Toast.LENGTH_SHORT).show()
+                                }
                             },
                             colors = IconButtonDefaults.iconButtonColors(
                                 containerColor = JournalAccent, contentColor = JournalInk,
@@ -310,7 +326,7 @@ internal fun JournalEditDialog(
                         }
                     }
                     RailTextButton(
-                        enabled = editable,
+                        enabled = editable && !mediaRequestPending,
                         colors = ButtonDefaults.textButtonColors(
                             containerColor = if (recording) Color(0x1F9F3629) else JournalAccent,
                             disabledContainerColor = JournalAccent,
@@ -324,7 +340,16 @@ internal fun JournalEditDialog(
                                 recording -> stopRecording()
                                 ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                                     PackageManager.PERMISSION_GRANTED -> startRecording()
-                                else -> microphone.launch(Manifest.permission.RECORD_AUDIO)
+                                else -> {
+                                    if (!mediaRequestPending) {
+                                        mediaRequestPending = true
+                                        runCatching { microphone.launch(Manifest.permission.RECORD_AUDIO) }
+                                            .onFailure {
+                                                mediaRequestPending = false
+                                                Toast.makeText(context, R.string.journal_mic_required, Toast.LENGTH_SHORT).show()
+                                            }
+                                    }
+                                }
                             }
                         },
                     ) {
