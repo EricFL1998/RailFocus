@@ -87,6 +87,13 @@ class FocusTypeSelectionPopupTest {
         compose.onNodeWithText("泉州南 → 厦门北").assertIsDisplayed()
         compose.onNodeWithText("挑选座位").assertDoesNotExist()
         compose.onNodeWithText("选择座位").assertDoesNotExist()
+        captureStage("seat-viewport")
+        val sheetCenter = compose.onNodeWithTag("boarding-sheet", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.center.x
+        val gridCenter = compose.onNodeWithTag("boarding-cabin-grid", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.center.x
+        assertEquals("the actual cabin is centered in its sheet", sheetCenter, gridCenter,
+            with(compose.density) { 2.dp.toPx() })
         val first = compose.onNodeWithContentDescription("座位 01A 靠窗").fetchSemanticsNode().boundsInRoot
         val second = compose.onNodeWithContentDescription("座位 02A 靠窗").fetchSemanticsNode().boundsInRoot
         assertTrue(first.center.y < second.center.y)
@@ -108,6 +115,7 @@ class FocusTypeSelectionPopupTest {
         compose.onNodeWithText("选择专注模式").assertDoesNotExist()
         compose.onNodeWithText("同车旅客只看到专注类别，原名仅自己可见").assertIsDisplayed()
         compose.onNodeWithText("二等座").assertIsDisplayed()
+        captureStage("scene-viewport")
         compose.onNodeWithText("阅读").performClick()
         compose.waitForIdle()
         val (type, seat, carriage) = requireNotNull(selection)
@@ -209,6 +217,36 @@ class FocusTypeSelectionPopupTest {
         compose.onNodeWithTag("boarding-seat-badge").assertIsDisplayed()
         compose.onNodeWithText("阅读").assertIsDisplayed()
         captureStage("long-route-scene")
+    }
+
+    @Test
+    fun seatFacesFillTheActualSheetAndMaintainTouchTargetsAtNarrowLargeText() {
+        showPicker(MembershipTier.CLASSIC, compact = true, compactWidthDp = 320,
+            fontScaleOverride = 1.4f)
+        val sheet = compose.onNodeWithTag("boarding-sheet", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val firstFace = compose.onNodeWithTag("boarding-seat-face-01A", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val lastFace = compose.onNodeWithTag("boarding-seat-face-01F", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val first = compose.onNodeWithContentDescription("座位 01A 靠窗")
+            .fetchSemanticsNode().boundsInRoot
+        val last = compose.onNodeWithContentDescription("座位 01F 靠窗")
+            .fetchSemanticsNode().boundsInRoot
+        val minTarget = with(compose.density) { 48.dp.toPx() }
+        assertTrue("visible seats use the panel's available width",
+            (lastFace.right - firstFace.left) / sheet.width >= 0.80f)
+        assertTrue("first and last actual touch targets remain at least 48dp",
+            first.width >= minTarget - 1f && first.height >= minTarget - 1f &&
+            last.width >= minTarget - 1f && last.height >= minTarget - 1f)
+        assertEquals(firstFace.height, lastFace.height, 1f)
+        captureStage("full-cabin-narrow")
+        val lastRow = compose.onNodeWithContentDescription("座位 05F 靠窗")
+        lastRow.performScrollTo().performClick()
+        compose.onNodeWithTag("boarding-seat-badge").assertIsDisplayed()
+        compose.onNodeWithText("换座").performClick()
+        compose.onNodeWithContentDescription("座位 02F 靠窗").performScrollTo().performClick()
+        compose.onNodeWithTag("boarding-seat-badge").assertIsDisplayed()
     }
 
 }

@@ -391,7 +391,11 @@ fun FocusTypeSelectionPopup(
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .widthIn(max = if (wide && hasSeat) 860.dp else 560.dp)
+                .widthIn(max = when {
+                    wide && hasSeat -> 860.dp
+                    !hasSeat -> 460.dp // Keep a wide single-coach panel proportionate to the actual seats.
+                    else -> 560.dp
+                })
                 .fillMaxWidth()
                 .wrapContentHeight()
                 .heightIn(max = maxHeight * 0.90f)
@@ -422,13 +426,14 @@ fun FocusTypeSelectionPopup(
                     .fillMaxWidth()
                     .verticalScroll(contentScroll, overscrollEffect = null)
                     .graphicsLayer { alpha = surfaceContentAlpha }
-                    .padding(horizontal = 20.dp)
-                    .navigationBarsPadding()
-                    .padding(bottom = 20.dp),
+                    // Seat map uses 12dp gutters; preserve the established 20dp header
+                    // and scene controls separately, so changing stage never shifts them.
+                    .padding(horizontal = 12.dp)
+                    .navigationBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(48.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.size(38.dp, 4.dp).background(
@@ -449,12 +454,14 @@ fun FocusTypeSelectionPopup(
                     displayCarriage = displayCarriage,
                     stackDetails = stackTrainDetails,
                     showTrainPill = !hasSeat || wide,
+                    modifier = Modifier.padding(horizontal = 8.dp),
                 )
-                Spacer(Modifier.height(16.dp))
 
                 if (wide && hasSeat) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = 8.dp)
+                            .padding(top = 16.dp, bottom = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(24.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
@@ -473,10 +480,11 @@ fun FocusTypeSelectionPopup(
                         }
                     }
                 } else {
-                    SharedTransitionLayout {
+                    SharedTransitionLayout(Modifier.fillMaxWidth()) {
                     val seatScope = this
                     AnimatedContent(
                         targetState = selectedSeat,
+                        modifier = Modifier.fillMaxWidth(),
                         transitionSpec = {
                             if (reduceMotion) {
                                 (fadeIn(snap()) togetherWith fadeOut(snap())).using(null)
@@ -498,13 +506,15 @@ fun FocusTypeSelectionPopup(
                         label = "boarding-stage",
                     ) { seat ->
                         if (seat == null) {
-                            HsrCabinMap(coachClass, selectedSeat, cabinSelected, seatScope, this@AnimatedContent)
+                            HsrCabinMap(coachClass, selectedSeat, cabinSelected, seatScope, this@AnimatedContent,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
                         } else {
                             SceneSelectionContent(
                                 coachClass, displayCarriage, seat, focusTypes,
                                 onChangeSeat = changeSeat,
                                 heroScope = sharedTransitionScope, heroVisibility = animatedVisibilityScope,
                                 seatScope = seatScope, seatVisibility = this@AnimatedContent,
+                                modifier = Modifier.padding(horizontal = 8.dp).padding(top = 16.dp, bottom = 20.dp),
                                 onTypeSelected = { if (selectedSeat == seat) chooseType(it, seat) },
                             )
                         }
@@ -522,6 +532,7 @@ private fun BoardingHeader(
     displayCarriage: String,
     stackDetails: Boolean,
     showTrainPill: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val carriage = stringResource(R.string.seat_cabin_number, displayCarriage)
     val detailStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
@@ -529,7 +540,7 @@ private fun BoardingHeader(
     // The actual route, not another screen title, anchors seat selection opposite the train.
     val prominentRoute = showTrainPill && routeSummary != null
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -597,7 +608,7 @@ private fun BoardingHeader(
     }
 }
 
-private val WindowWidth = 16.dp
+private val WindowWidth = 10.dp
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -607,6 +618,7 @@ private fun HsrCabinMap(
     onSeatSelected: (SelectedSeat, SeatAnchor) -> Unit,
     seatScope: SharedTransitionScope? = null,
     seatVisibility: AnimatedVisibilityScope? = null,
+    modifier: Modifier = Modifier,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val isBusiness = coachClass == HsrCoachClass.BUSINESS
@@ -638,17 +650,23 @@ private fun HsrCabinMap(
     val upholstery = lerp(MaterialTheme.colorScheme.surfaceContainerHighest, accentColor, 0.09f)
     val idleSeatColor = if (night) CabinLight.copy(alpha = 0.055f).compositeOver(upholstery) else upholstery
 
-    // 5 列各 48dp，另留 36dp 过道、两侧车窗和内边距，宽屏上也保持纵向车厢比例。
-    val cabinMaxWidth = 328.dp
-    val cabinShape = RailSmoothShape(28.dp)
+    // Use the room in the actual boarding sheet, not a small second card surrounded by
+    // margins. Cap only genuinely wide layouts to retain believable coach proportions.
+    val cabinMaxWidth = when (coachClass) {
+        HsrCoachClass.SECOND -> 400.dp
+        HsrCoachClass.FIRST -> 390.dp
+        HsrCoachClass.BUSINESS -> 360.dp
+    }
+    val cabinShape = RailSmoothShape(18.dp)
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .widthIn(max = cabinMaxWidth)
             .fillMaxWidth()
-            .clip(cabinShape)
-            .background(hullColor, cabinShape)
-            .padding(horizontal = 10.dp, vertical = 16.dp),
+            .testTag("boarding-cabin-grid")
+            // The normal sheet is the surface; the night carriage keeps its warm physical glow.
+            .then(if (night) Modifier.clip(cabinShape).background(hullColor, cabinShape) else Modifier)
+            .padding(horizontal = 1.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // 切换席别时车厢排布柔和过渡（3+2 <-> 2+2 <-> 1+2）
@@ -678,8 +696,8 @@ private fun HsrCabinMap(
                     if (index == activeCoach.leftColumns.size) {
                         Column(
                             modifier = Modifier
-                                .widthIn(min = 36.dp)
-                                .padding(horizontal = 3.dp)
+                                .widthIn(min = 30.dp)
+                                .padding(horizontal = 2.dp)
                                 .then(aisleBackground),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -701,7 +719,7 @@ private fun HsrCabinMap(
                                         color = if (active) onAccentContainer else rowLabelColor,
                                         modifier = Modifier
                                             .background(pillColor, CircleShape)
-                                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                                            .padding(horizontal = 3.dp, vertical = 3.dp),
                                     )
                                 }
                             }
@@ -868,13 +886,13 @@ private fun HsrSeatTile(
                 role = Role.Button,
                 onClick = { onClick(currentAnchor) },
             )
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = 2.5.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = coachClass.seatHeightDp + if (business) 12.dp else 4.dp)
                 .fillMaxSize()
+                .testTag("boarding-seat-face-${seatCode}")
                 .journeyHeroBounds(seatScope, seatVisibility, "boarding-seat-${seatCode}")
                 .pressScale(interactionSource, pressedScale = 0.93f)
                 .background(seatColor, MaterialTheme.shapes.small),
@@ -904,13 +922,14 @@ private fun SceneSelectionContent(
     heroVisibility: AnimatedVisibilityScope? = null,
     seatScope: SharedTransitionScope? = null,
     seatVisibility: AnimatedVisibilityScope? = null,
+    modifier: Modifier = Modifier,
 ) {
     val isBusiness = coachClass == HsrCoachClass.BUSINESS
     val badgeBg = if (isBusiness) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer
     val badgeFg = if (isBusiness) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
     val density = LocalDensity.current
     Column(
-        modifier = Modifier.fillMaxWidth().testTag("boarding-scene-content"),
+        modifier = modifier.fillMaxWidth().testTag("boarding-scene-content"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // The selected seat remains a readable anchor, even after the seat map is no longer shown.
