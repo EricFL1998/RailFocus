@@ -35,10 +35,10 @@ internal fun CardShadows(cameraDistancePx: Float, pose: () -> CardShadowPose) {
                 translationY = p.offsetY + 5.dp.toPx() + 10.dp.toPx() * p.lift
                 scaleX = 0.97f + 0.05f * p.lift
                 scaleY = scaleX
-                alpha = 0.18f + 0.05f * p.lift
+                alpha = 0.025f + 0.12f * p.lift
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
-            .shelfShadow(CardShape, Shadow(17.dp, Color(0xFF10111E))),
+            .shelfShadow(CardShape, Shadow(8.dp, Color(0xFF10111E))),
     )
     Box(
         Modifier.fillMaxSize()
@@ -50,9 +50,9 @@ internal fun CardShadows(cameraDistancePx: Float, pose: () -> CardShadowPose) {
                 rotationZ = p.roll
                 translationX = p.offsetX
                 translationY = p.offsetY + 2.dp.toPx()
-                alpha = (1f - p.lift) * 0.26f
+                alpha = (1f - p.lift) * 0.04f
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
-            .shelfShadow(CardShape, Shadow(4.dp, Color.Black)),
+            .shelfShadow(CardShape, Shadow(2.dp, Color.Black)),
     )
 }

@@ -88,7 +88,7 @@ internal fun preloadJournalTextures(context: android.content.Context) {
 }
 
 internal val JournalInk = Color(0xFF204F45)
-internal val Paper = Color(0xFFF9F2E2)
+internal val Paper = Color(0xFFF8FAF7)
 private const val RestAngle = 7f
 // 透视投影本身会在侧视时加速，给封面正面多留一点行程。
 private val HingeEasing = CubicBezierEasing(0.25f, 0.15f, 0.74f, 0.68f)
@@ -196,16 +196,7 @@ private fun JournalBinding(
                         .bookPaper(grain, Paper, page = 1),
                 )
             }
-            if (spread && preview == null) {
-                // 翻动时只在最后一张纸背印图，落定后由左页接住，避免书脊旁重影。
-                val inset = if (showLeftPage) sheetInsets(unit).calculateBottomPadding() else 0.dp
-                Spacer(
-                    Modifier.align(Alignment.Center).offset(y = -inset / 2)
-                        .fillMaxWidth(0.78f).aspectRatio(2.76f)
-                        .graphicsLayer { scaleX = -1f }
-                        .railEngraving(if (showLeftPage) RailPrint.Frontispiece else RailPrint.Blind),
-                )
-            }
+
         }
     }
 }
@@ -219,7 +210,7 @@ private fun Modifier.projectCover(
     val h = size.height
     val projection = PageProjection(size)
     val outline = shape.createOutline(size, layoutDirection, this)
-    val edgeColors = listOf(Color(0xFF081F18), Color(0xFF336354), Color(0xFF8DA38A), Color(0xFF224C3D))
+    val edgeColors = listOf(Color(0xFF20483E), Color(0xFF345E53), Color(0xFFB8D4C9), Color(0xFF214B43))
     val depthLimit = minOf(6.dp.toPx(), w * 0.027f)
     val edgeBrush = Brush.horizontalGradient(edgeColors, endX = depthLimit.coerceAtLeast(1f))
     onDrawWithContent {
@@ -264,7 +255,7 @@ private fun JournalCover(
     modifier: Modifier,
     insideCover: @Composable BoxScope.() -> Unit,
 ) {
-    val gold = Color(0xFFFFE4A5)
+    val gold = Color(0xFFE3EFE7)
     BoxWithConstraints(modifier.clearAndSetSemantics {}) {
         val unit = minOf(maxWidth, maxHeight * 0.76f)
         val hinge = if (!inside) unit * 0.035f else 0.dp
@@ -273,8 +264,8 @@ private fun JournalCover(
             Modifier.fillMaxSize().projectCover(pose, shape, inset).clip(shape).drawWithCache {
                 val w = size.width
                 onDrawBehind {
-                    drawRect(Color(0xFF426658))
-                    drawRect(Color(0xFF385B4D), size = Size(w * 0.10f, size.height))
+                    drawRect(Color(0xFF214B43))
+                    drawRect(Color(0xFF37695C), size = Size(w * 0.085f, size.height))
                 }
 
             },
@@ -430,7 +421,7 @@ internal fun PinnedPhotos(images: List<Uri>, onRemove: ((Uri) -> Unit)? = null) 
                             }
                             .paperClip()
                             .shadow(4.dp, RoundedCornerShape(2.dp))
-                            .background(Brush.linearGradient(listOf(Color.White, Color(0xFFFCF8F0), Color(0xFFEAE2D3))))
+                            .background(Color(0xFFF8FAF7))
                             .padding(4.dp).padding(bottom = 6.dp),
                     ) {
                         AsyncImage(
@@ -525,22 +516,13 @@ private fun Modifier.paperClip() = drawWithCache {
         cubicTo(5f, -10.7f, -5f, -10.7f, -5f, -4f)
         addPath(front)
     }
-    val brass = Brush.linearGradient(
-        0f to Color(0xFFAD6B27), 0.18f to Color(0xFFFFE39C), 0.37f to Color(0xFFB57731),
-        0.6f to Color(0xFFFFDA87), 0.85f to Color(0xFFAD6827), 1f to Color(0xFFFFDC93),
-        start = Offset(-4f, -9f), end = Offset(4f, 24f),
-    )
-    fun line(width: Float) = Stroke(width, cap = StrokeCap.Round)
+    val line = Stroke(1.65f, cap = StrokeCap.Round)
     fun DrawScope.drawWire(path: Path, lift: Float) = withTransform({
         translate(anchor, 0f)
         rotate(12f, Offset.Zero)
         scale(unit, unit, Offset.Zero)
     }) {
-        translate(0.9f * lift, 1.2f * lift) { drawPath(path, Color(0x27261508), style = line(3f)) }
-        translate(0.45f * lift, 0.6f * lift) { drawPath(path, Color(0x69241408), style = line(2.15f)) }
-        drawPath(path, Color(0xFF77451D), style = line(2f))
-        drawPath(path, brass, style = line(1.45f))
-        translate(-0.26f, -0.25f) { drawPath(path, Color(0xFFFFF1BF), style = line(0.45f)) }
+        drawPath(path, Color(0xFF657A70), style = line)
     }
     onDrawWithContent {
         drawWire(wire, lift = 1f)

@@ -5,6 +5,7 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
@@ -27,10 +28,7 @@ internal fun sheetInsets(unit: Dp) = PaddingValues(
 )
 
 private val leafTones = listOf(
-    1f to Color(0xFF8F704B), 0.93f to Color(0xFFD2BB92), 0.79f to Color(0xFFE6D4B2),
-    0.72f to Color(0xFFBFAB89), 0.64f to Color(0xFFEFDFBF), 0.47f to Color(0xFFD1B995),
-    0.40f to Color(0xFFE7D7B7), 0.32f to Color(0xFFF9ECCE), 0.20f to Color(0xFFC8B18E),
-    0.14f to Color(0xFFE1D2B7), 0.06f to Color(0xFFB59C7A),
+    1f to Color(0xFFCED9D1), 0.50f to Color(0xFFE3EAE4), 0.06f to Color(0xFFF8FAF7),
 )
 
 internal fun Modifier.journalPageBlock(
@@ -48,7 +46,7 @@ internal fun Modifier.journalPageBlock(
     val bottom = size.height - insets.calculateBottomPadding().roundToPx()
     val radius = u * 0.067f
     val hinge = u * 0.02f
-    val thickness = u * 0.020f
+    val thickness = u * 0.010f
     val leaves = leafTones.map { (fraction, tint) ->
         val depth = thickness * fraction
         val x = right + depth
@@ -70,19 +68,10 @@ internal fun Modifier.journalPageBlock(
         }
         leaf to tint
     }
-    val spine = Brush.horizontalGradient(
-        0f to Color(0xFF0A201B), 0.09f to Color(0xFF346350), 0.22f to Color(0xFF0F3227),
-        0.47f to Color(0xFF244B38), 0.65f to Color(0xFF0B2118), 1f to Color(0xFF173D2E),
-        endX = u * 0.085f,
-    )
-    val welt = Brush.verticalGradient(
-        0f to Color.Transparent, 0.55f to Color(0x66040F0A), 0.72f to Color(0x26C3CDB3),
-        1f to Color(0xAE020C07), startY = bottom,
-    )
-    val bindingShade = Brush.horizontalGradient(
-        0f to Color(0xB24B2D13), 0.32f to Color(0x50634727), 1f to Color.Transparent,
-        startX = left, endX = left + u * 0.09f,
-    )
+    val spine = Color(0xFF295348)
+    val welt = Color(0xFF294B42)
+    val bindingShade = Color(0x16305244)
+
 
     // 织带穿在纸层中间，随书芯缩放。斜裁自由端略偏向左侧。
     val width = minOf(u * 0.092f, 13.dp.toPx())
@@ -122,10 +111,8 @@ internal fun Modifier.journalPageBlock(
     onDrawBehind {
         clipRect(left + hinge, radius, right - radius, bottom - hinge, ClipOp.Difference) {
             clipPath(board) {
-                drawRect(spine)
-
                 drawRect(welt)
-                for (i in 0 until leaves.size - 3) drawPath(leaves[i].first, leaves[i].second)
+                drawRect(spine, size = Size(u * 0.035f, size.height))
                 drawPath(leaves.first().first, bindingShade)
             }
             // 根部夹在书页中。向左展开时丝带稍慢半拍，落定前轻轻摆回。
@@ -140,7 +127,7 @@ internal fun Modifier.journalPageBlock(
 
             }
             // 最上面几页压住织带的根部。
-            for (i in leaves.size - 3 until leaves.size) drawPath(leaves[i].first, leaves[i].second)
+            for ((leaf, tone) in leaves) drawPath(leaf, tone)
         }
     }
 }

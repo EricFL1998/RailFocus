@@ -329,7 +329,7 @@ class JourneyPocketTest {
     }
 
     @Test
-    fun onlyTheMapShowsLeatherToTheLeftOfTheBinding() {
+    fun onlyTheMapShowsTheDigitalCoverToTheLeftOfBinding() {
         val stops = listOf("台州", "温州", "宁波", "杭州", "绍兴", "金华").map { city ->
             Station(id = city, name = city, city = city, province = "浙江省")
         }
@@ -343,7 +343,7 @@ class JourneyPocketTest {
             val x = with(compose.density) { 2.dp.roundToPx() }
             val color = pixels[x, pixels.height / 2]
             if (page == 1) {
-                assertTrue("leather=$color", color.red > color.green + 0.10f && color.green < 0.4f)
+                assertTrue("cover=$color", color.green > color.red && color.green < 0.6f)
             } else {
                 assertTrue("paper=$color", color.red > 0.75f && color.green > 0.7f && color.blue > 0.55f)
             }
@@ -808,37 +808,29 @@ class JourneyPocketTest {
     }
 
     @Test
-    fun returningFromMapAlreadyShadesTheCoverAtThePocketLip() {
+    fun returningFromMapReturnsActualCoverToDigitalWalletWithoutPhantomLip() {
         showJourneys(count = 3, dark = true)
-        compose.onNodeWithText("枚城市印章", substring = true).performClick()
+        compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().performClick()
         compose.onNodeWithText(appName).performClick()
         compose.onNodeWithText("中国铁路足迹").assertIsDisplayed()
         tapOutsideBook()
         compose.onNodeWithText(appName).assertIsDisplayed()
         compose.mainClock.autoAdvance = false
         tapOutsideBook()
-        compose.mainClock.advanceTimeBy(368)
-
-        // 交接前只看浮层。按不透明封面的下沿找到袋口，比较贴边和远离袋口的皮面。
-        val cover = compose.onNode(hasText(appName) and hasAnyAncestor(isDialog()), useUnmergedTree = true)
-        val center = cover.fetchSemanticsNode().boundsInRoot.center.x
-        val pixels = compose.onNode(isDialog()).captureToImage().toPixelMap()
-        with(compose.density) {
-            val x = center.toInt() - 38.dp.roundToPx()
-            val lip = (pixels.height - 1 downTo 0).first { pixels[x, it].alpha > 0.9f }
-            fun redAt(distance: Int) = pixels[x, lip - distance.dp.roundToPx()].red.toDouble()
-            val edge = (1..3).map(::redAt).average()
-            val leather = (15..18).map(::redAt).average()
-            assertTrue("edge=$edge leather=$leather", edge < leather * 0.8)
-        }
+        compose.mainClock.advanceTimeBy(220)
+        captureOutsideFocus("book_return_mid_digital", dialog = true)
         compose.mainClock.autoAdvance = true
         compose.onNode(isDialog()).assertDoesNotExist()
+        compose.onNodeWithText("枚城市印章", substring = true).performClick()
+        compose.onNodeWithText(appName).performClick()
+        compose.onNodeWithText("中国铁路足迹").assertIsDisplayed()
+        closeBookAndReturnToPocket()
     }
 
     @Test
     fun journalMovesAndTurnsTogetherOnTheWayOutAndBack() {
         showJourneys(count = 3, dark = true)
-        val inPocket = compose.onNode(hasText(appName) and !hasAnyAncestor(isDialog()), useUnmergedTree = true)
+        val inPocket = compose.onNodeWithTag("wallet-record-slot", useUnmergedTree = true)
         val originalCover = inPocket.fetchSemanticsNode().id
         val lettering = compose.onNode(hasText(appName) and hasAnyAncestor(isDialog()), useUnmergedTree = true)
         fun position() = lettering.fetchSemanticsNode().boundsInRoot.center
@@ -857,7 +849,8 @@ class JourneyPocketTest {
         assertEquals(originalCover, inPocket.fetchSemanticsNode().id)
         assertTrue(
             "start=$start lifting=$lifting centered=$centered",
-            lifting.y < start.y && lifting.y > centered.y && lifting.x > start.x && lifting.x < centered.x,
+            kotlin.math.abs(lifting.y - centered.y) < kotlin.math.abs(start.y - centered.y) &&
+                kotlin.math.abs(lifting.x - centered.x) < kotlin.math.abs(start.x - centered.x) + 1f,
         )
 
         compose.mainClock.autoAdvance = false
@@ -867,7 +860,8 @@ class JourneyPocketTest {
         compose.mainClock.autoAdvance = true
         assertTrue(
             "returning=$returning",
-            returning.y > centered.y && returning.y < start.y && returning.x < centered.x,
+            kotlin.math.abs(returning.y - start.y) < kotlin.math.abs(centered.y - start.y) &&
+                kotlin.math.abs(returning.x - start.x) < kotlin.math.abs(centered.x - start.x) + 1f,
         )
         compose.onNode(isDialog()).assertDoesNotExist()
         assertEquals(originalCover, inPocket.assertIsDisplayed().fetchSemanticsNode().id)
@@ -910,39 +904,37 @@ class JourneyPocketTest {
     }
 
     @Test
-    fun growingCollectionTightensThePocketEvenBeyondThePreviewLimit() {
+    fun growingCollectionRemainsCompactAndShowsOnlyRealCount() {
         val count = mutableIntStateOf(2)
         showJourneys(count = 24, dark = true, collectionSize = { count.intValue })
-        var previousHeight = Float.MAX_VALUE
+        var maximumHeight = Float.MAX_VALUE
         for (size in listOf(2, 3, 4, 5, 24)) {
             compose.runOnIdle { count.intValue = size }
-            val pocket = compose.onNodeWithText("车票夹").performScrollTo()
-            val height = pocket.fetchSemanticsNode().boundsInRoot.height
-            assertTrue("size=$size height=$height previous=$previousHeight", height < previousHeight)
+            compose.onNodeWithText("车票夹").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("${size}张车票").assertIsDisplayed()
+            val slot = compose.onNodeWithTag("wallet-ticket-slot", useUnmergedTree = true)
+            val height = slot.fetchSemanticsNode().boundsInRoot.height
+            assertTrue("size=$size height=$height max=$maximumHeight", height <= maximumHeight + 2f)
+            if (size == 2) maximumHeight = height
             compose.onNodeWithText("D266").assertIsDisplayed()
-            previousHeight = height
+            compose.onNodeWithText("D267").assertDoesNotExist()
         }
     }
 
     @Test
-    fun pocketShowsTheRealRearDatesAndRefundStatusInOrder() {
+    fun realRearTicketsAreOnlyPaperEdgesUntilActuallySelected() {
         showJourneys(count = 5, dark = true)
         compose.onNodeWithText("车票夹").performScrollTo()
-        fun headerY(text: String): Float {
-            // 后排文字可以被盖住，检查夹内真实票头的顺序，跳过展开列表的预排版节点。
-            val nodes = compose.onAllNodes(hasText(text), useUnmergedTree = true)
-            val visible = nodes.fetchSemanticsNodes().indices.single { nodes[it].isDisplayed() }
-            return nodes[visible].fetchSemanticsNode().boundsInRoot.center.y
-        }
-        val latest = headerY("2026年12月22日")
-        val previous = headerY("2026年12月21日")
-        val refunded = headerY("2026年12月20日")
-        assertTrue(refunded < previous && previous < latest)
-        assertEquals(refunded, headerY("已退票"), with(compose.density) { 6.dp.toPx() })
+        compose.onNodeWithText("D266").assertIsDisplayed()
         compose.onNodeWithText("D267").assertDoesNotExist()
-        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithText("D268").assertDoesNotExist()
+        compose.onNodeWithText("车票夹").performClick()
         compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeLeft() }
         compose.onNodeWithText("D267").assertIsDisplayed()
+        compose.onNodeWithTag("ticket-stack-pager").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("D268").assertIsDisplayed()
+        compose.onNodeWithText("已退票").assertIsDisplayed()
+        compose.onNodeWithText("未达成").assertIsDisplayed()
     }
 
     @Test
@@ -1031,6 +1023,9 @@ class JourneyPocketTest {
         compose.mainClock.advanceTimeBy(96)
         val intermediate = folded.fetchSemanticsNode().boundsInRoot.height
         assertTrue(intermediate > height)
+        captureOutsideFocus("wallet_hinge_mid_96ms")
+        compose.mainClock.advanceTimeBy(64)
+        captureOutsideFocus("wallet_hinge_mid_160ms")
         compose.mainClock.autoAdvance = true
         compose.onNodeWithTag("wallet-member-slot", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("车票夹").performScrollTo().assertHasClickAction()

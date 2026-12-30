@@ -409,34 +409,15 @@ private fun ChinaProvinceVectorMap(
             }
 
             val polygons = asset.provinces.associate { it.name to buildProvincePaths(it) }
-            val atlas = Brush.linearGradient(
-                listOf(Color(0xFFF2EAD6), Color(0xFFE9DEC3), Color(0xFFE1D3B3)),
-            )
-            val ink = Brush.verticalGradient(
-                colors = listOf(PassportPalette.MapLitFillHighlight, PassportPalette.MapLitFill),
-                startY = padY,
-                endY = padY + mapH,
-            )
-            val gridStroke = Stroke(
-                width = 0.7.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 8f)),
-            )
-            val gridColor = PassportPalette.PaperWatermark.copy(alpha = 0.18f)
+            val atlas = PassportPalette.MapUnlitFill
+            val ink = PassportPalette.MapLitFill
             onDrawBehind {
-                // 护照页背景经纬虚线网
-                for (i in 1..3) {
-                    val gx = padX + mapW * (i / 4f)
-                    drawLine(gridColor, Offset(gx, padY), Offset(gx, padY + mapH), strokeWidth = gridStroke.width, pathEffect = gridStroke.pathEffect)
-                    val gy = padY + mapH * (i / 4f)
-                    drawLine(gridColor, Offset(padX, gy), Offset(padX + mapW, gy), strokeWidth = gridStroke.width, pathEffect = gridStroke.pathEffect)
-                }
-
                 // Layer 1: 未点亮省份
                 asset.provinces.forEach { prov ->
                     if (prov.name !in litProvinces) {
                         polygons.getValue(prov.name).forEach { path ->
                             drawPath(path, atlas)
-                            drawPath(path, Color(0xFFBFAC88), style = unlitBorder)
+                            drawPath(path, PassportPalette.MapUnlitBorder, style = unlitBorder)
                         }
                     }
                 }

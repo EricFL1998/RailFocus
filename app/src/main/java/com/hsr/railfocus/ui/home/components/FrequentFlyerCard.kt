@@ -52,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -262,7 +263,7 @@ fun FrequentFlyerCard(
     val tierTitleText = stringResource(tier.titleRes)
     val maxOffsetXPx = with(density) { 12.dp.toPx() }
     val maxOffsetYPx = with(density) { 16.dp.toPx() }
-    val slabThicknessPx = with(density) { 3.5.dp.toPx() }
+    val slabThicknessPx = with(density) { 1.dp.toPx() }
     val cameraDistancePx = 14f * density.density
     val reflection = remember {
         { computeCardReflection(tiltX.value, tiltY.value, lift.value) }
@@ -272,7 +273,7 @@ fun FrequentFlyerCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(CardAspectRatio)
+            .aspectRatio(CardAspectRatio / (density.fontScale / 1.1f).coerceAtLeast(1f))
             .semantics {
                 contentDescription = tierTitleText
             }
@@ -552,7 +553,7 @@ private fun MinimalMetalCardFace(
                 ) {
                     Text(
                         text = stringResource(R.string.club_total_focus_minutes, flyerState.totalFocusMinutes),
-                        modifier = Modifier.railNumberMotion(flyerState.totalFocusMinutes),
+                        modifier = Modifier.weight(1f).padding(end = 6.dp).railNumberMotion(flyerState.totalFocusMinutes),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Bold,
                             color = style.text.copy(alpha = 0.92f),
@@ -564,7 +565,8 @@ private fun MinimalMetalCardFace(
                         val remaining = (nextTier.requiredMinutes - flyerState.totalFocusMinutes).coerceAtLeast(0)
                         Text(
                             text = stringResource(R.string.club_upgrade_required, remaining),
-                            modifier = Modifier.railNumberMotion(remaining),
+                            modifier = Modifier.weight(1f).railNumberMotion(remaining),
+                            textAlign = TextAlign.End,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = style.accent,
@@ -574,6 +576,7 @@ private fun MinimalMetalCardFace(
                     } else {
                         Text(
                             text = stringResource(R.string.club_max_tier_reached),
+                            modifier = Modifier.weight(1f), textAlign = TextAlign.End,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = style.accent,

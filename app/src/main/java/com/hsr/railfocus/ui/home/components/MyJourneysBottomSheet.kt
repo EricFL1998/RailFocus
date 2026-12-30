@@ -161,6 +161,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.PI
 import kotlin.random.Random
 
 // 保存布局引用，点击时才换算到屏幕坐标，拖动抽屉时不逐帧写入状态。
@@ -184,6 +186,8 @@ fun MyJourneysContent(
     onSortOrder: (Boolean) -> Unit,
     isFullyExpanded: () -> Boolean = { false },
     onUnfoldWallet: () -> Unit = {},
+    onFoldWallet: () -> Unit = {},
+    onFoldedWalletHeight: (Dp) -> Unit = {},
     isSheetOpening: Boolean = false,
     covered: Boolean = false,
     modifier: Modifier = Modifier,
@@ -202,6 +206,7 @@ fun MyJourneysContent(
     // 实体常客卡处于 3D 拖拽态时提升层级，浮于相邻卡片之上
     var isClubCardInteracting by remember { mutableStateOf(false) }
     var walletExpanded by remember { mutableStateOf(false) }
+    var foldedBackingHeight by remember { mutableStateOf<Dp?>(null) }
     val walletMotion = animateFloatAsState(
         if (walletExpanded) 1f else 0f,
         if (reduceMotion) snap() else spring(dampingRatio = 0.82f, stiffness = 450f),
@@ -231,6 +236,7 @@ fun MyJourneysContent(
     // 抽屉和票夹一起移动，点击时才计算两者之间的偏移。
     var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var holder by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var holderFront by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val anchorTopInViewportPx = remember { mutableFloatStateOf(0f) }
     val filterHeightPx = remember { mutableFloatStateOf(0f) }
 
@@ -243,7 +249,9 @@ fun MyJourneysContent(
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         val parent = viewport?.takeIf { it.isAttached } ?: return
         val slot = holder?.takeIf { it.isAttached } ?: return
-        anchorTopInViewportPx.floatValue = slot.positionInRoot().y - parent.positionInRoot().y
+        val frontTop = holderFront?.takeIf { it.isAttached }?.positionInRoot()?.y
+            ?: (slot.positionInRoot().y + with(density) { stack.top(0).toPx() })
+        anchorTopInViewportPx.floatValue = frontTop - parent.positionInRoot().y
         deckReady = true
         deckStage = DeckStage.Opening
     }
@@ -272,6 +280,7 @@ fun MyJourneysContent(
 
     BackHandler(enabled = walletExpanded && !isDeckMounted && !showPassport) {
         walletExpanded = false
+        onFoldWallet()
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
 
@@ -375,16 +384,27 @@ fun MyJourneysContent(
                 val closeWallet = stringResource(R.string.wallet_close_action)
                 Box(
                     Modifier.fillMaxWidth().testTag("personal-travel-wallet")
+                        .onSizeChanged { size ->
+                            if (!walletExpanded && walletMotion.value < 0.01f) {
+                                val h = with(density) { size.height.toDp() }
+                                foldedBackingHeight = h
+                                onFoldedWalletHeight(h)
+                            }
+                        }
                         .then(if (walletReady) Modifier.semantics {
                             customActions = listOf(CustomAccessibilityAction(closeWallet) {
                                 walletExpanded = false
+                                onFoldWallet()
                                 true
                             })
                         } else Modifier),
                 ) {
-                    Box(Modifier.matchParentSize().graphicsLayer {
-                        alpha = (1f - walletMotion.value).coerceIn(0f, 1f)
-                    }.background(PocketStyle.Ticket.lining, walletShape))
+                    Box((foldedBackingHeight?.let { Modifier.fillMaxWidth().height(it) } ?: Modifier.matchParentSize())
+                        .graphicsLayer {
+                            // The compact backing never stretches into a new
+                            // background panel as the three real cards unfold.
+                            alpha = (1f - walletMotion.value * 2.1f).coerceIn(0f, 1f)
+                        }.background(MaterialTheme.colorScheme.surfaceContainerHighest, walletShape))
                     WalletObjectLayout(
                         progress = walletMotion,
                         modifier = Modifier.fillMaxWidth().then(
@@ -414,6 +434,7 @@ fun MyJourneysContent(
                                 pouchInDeck = pouchInDeck,
                                 detailed = !isSheetOpening || deckReady,
                                 onPositioned = { holder = it },
+                                onFrontPositioned = { holderFront = it },
                                 onPress = { if (walletReady) deckReady = true },
                                 onClick = { if (walletReady) expandHolderSmoothly() },
                                 modifier = Modifier.fillMaxWidth().testTag("wallet-ticket-slot"),
@@ -444,14 +465,15 @@ fun MyJourneysContent(
                         // the whole object is actionable, no hidden sibling controls.
                         Box(Modifier.matchParentSize().testTag("wallet-open")
                             .semantics { contentDescription = openWallet }
-                            .clickable(role = Role.Button, onClick = {
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
+                                role = Role.Button, onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 walletExpanded = true
                                 onUnfoldWallet()
                             }))
                     }
                 }
-                Spacer(Modifier.navigationBarsPadding().height(28.dp))
+                Spacer(Modifier.navigationBarsPadding().height(if (walletExpanded) 28.dp else 8.dp))
             }
 
             if (deckReady) {
@@ -534,14 +556,14 @@ private fun WalletObjectLayout(progress: State<Float>, modifier: Modifier = Modi
         val children = measurables.map { it.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)) }
         val fraction = progress.value.coerceIn(0f, 1f)
         val width = constraints.maxWidth
-        val camera = 14f * density
-        val expandedGap = 18.dp.roundToPx()
-        val foldedStep = 62.dp.roundToPx()
+        val camera = 28f * density
+        val expandedGap = 12.dp.roundToPx()
+        val foldedStep = 22.dp.roundToPx()
         var expandedTop = 0
         val placements = children.mapIndexed { i, child ->
             // Show the genuine book first behind the ticket and membership card.
             // All three exposed upper edges identify the folded wallet before tapping.
-            val foldedTop = 8.dp.roundToPx() + (children.lastIndex - i) * foldedStep
+            val foldedTop = 6.dp.roundToPx() + (children.lastIndex - i) * foldedStep
             val y = lerpF(foldedTop.toFloat(), expandedTop.toFloat(), fraction).roundToInt()
             expandedTop += child.height + expandedGap
             y
@@ -551,12 +573,17 @@ private fun WalletObjectLayout(progress: State<Float>, modifier: Modifier = Modi
             children.forEachIndexed { i, child ->
                 child.placeWithLayer(0, placements[i], zIndex = (children.size - i).toFloat()) {
                     val folded = 1f - fraction
-                    scaleX = 1f - (0.035f + i * 0.025f) * folded
+                    val hinge = sin(PI.toFloat() * fraction)
+                    scaleX = (1f - (0.035f + i * 0.025f) * folded) * (1f - 0.055f * hinge)
                     scaleY = scaleX
-                    rotationX = 4f * folded
-                    rotationZ = when (i) { 1 -> -1.8f * folded; 2 -> 1.8f * folded; else -> 0f }
+                    // The same three cards articulate in depth around alternating
+                    // hinge edges. Endpoint planes remain flat; the middle is a
+                    // genuine projected flip, not merely a translate or fade.
+                    rotationX = when (i) { 0 -> -61f * hinge; 1 -> 48f * hinge; else -> 36f * hinge }
+                    rotationY = when (i) { 0 -> -6f * hinge; 1 -> 7f * hinge; else -> -5f * hinge }
+                    rotationZ = when (i) { 1 -> -1.5f * folded; 2 -> 1.5f * folded; else -> 0f }
                     cameraDistance = camera
-                    transformOrigin = TransformOrigin(0.5f, 0f)
+                    transformOrigin = TransformOrigin(0.5f, if (i == 0) 1f else 0f)
                 }
             }
         }
@@ -751,6 +778,7 @@ private fun TicketHolderSlot(
     pouchInDeck: Boolean,
     detailed: Boolean,
     onPositioned: (LayoutCoordinates) -> Unit,
+    onFrontPositioned: (LayoutCoordinates) -> Unit,
     onPress: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -760,52 +788,35 @@ private fun TicketHolderSlot(
     val interaction = remember { MutableInteractionSource() }
     val press = rememberPocketPress(interaction)
     val stackTop = stack.top(0)
-    val lipTop = stack.lipTop
-    val frontHeight = ticketFrontHeight()
     Box(
-        modifier = modifier
-            .height(lipTop + frontHeight)
-            .onPlaced(onPositioned)
+        modifier = modifier.onPlaced(onPositioned)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     onPress()
                 }
             }
-            .clickable(
-                enabled = !pouchInDeck,
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            ),
+            .clickable(enabled = !pouchInDeck, interactionSource = interaction,
+                indication = null, role = Role.Button, onClick = onClick),
     ) {
-        TicketPocketBack(stack, pouchInDeck, detailed, Modifier.matchParentSize(), integrated)
+        // Exposed real neighboring ticket edges, no thick green pouch or faux leather.
+        for (depth in stack.visible.lastIndex downTo 1) {
+            TrainTicketHeader(
+                ticket = stack.visible[depth],
+                modifier = Modifier.fillMaxWidth().padding(top = stack.top(depth))
+                    .clearAndSetSemantics {}
+                    .pocketTicket { rotationZ = stack.tilt(depth) },
+            )
+        }
         TrainTicketCard(
-            ticket = latest,
-            onClick = onClick,
-            interactionSource = interaction,
-            detailsModifier = Modifier.padding(top = 42.dp),
+            ticket = latest, onClick = onClick, interactionSource = interaction,
             pocketPreview = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = stackTop)
-                .drawWithContent {
-                    val cutoff = (lipTop - stackTop + PocketStyle.Ticket.lipDepth + 2.dp).toPx()
-                    clipRect(top = -stackTop.toPx(), bottom = cutoff) { this@drawWithContent.drawContent() }
-                }
-                .wrapContentHeight(align = Alignment.Top, unbounded = true)
-                .testTag("ticket-pocket-front")
-                .pocketTicket {
+            pocketCaption = stringResource(R.string.history_ticket_holder_count, stack.total),
+            modifier = Modifier.fillMaxWidth().padding(top = stackTop)
+                .testTag("ticket-pocket-front").onPlaced(onFrontPositioned).pocketTicket {
                     rotationZ = stack.tilt(0) + press.value
                     translationY = -5.dp.toPx() * press.value
                 },
-        )
-        TicketHolderPouchVisual(
-            totalTicketCount = stack.total,
-            detailed = detailed,
-            modifier = Modifier.align(Alignment.BottomCenter).height(frontHeight)
-                .graphicsLayer { alpha = if (pouchInDeck) 0f else 1f },
         )
     }
 }
@@ -1095,7 +1106,7 @@ private fun TicketHolderDeck(
                                         // Subtract the measured placement when moving from the
                                         // actual holder. Count stays attached to this group.
                                         val exposedTop = if (rear.isEmpty()) 8.dp else 24.dp
-                                        translationY = (1f - t) * (holderStartTopPx() + stack.top(0).toPx() -
+                                        translationY = (1f - t) * (holderStartTopPx() -
                                             groupTopPx.floatValue - countHeightPx.floatValue - exposedTop.toPx() + scroll.value)
                                         alpha = (t * 4f).coerceIn(0f, 1f)
                                     },
@@ -1103,8 +1114,8 @@ private fun TicketHolderDeck(
                             ) {
                                 Text(
                                     stringResource(R.string.ticket_stack_position, index + 1, tickets.size),
-                                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
-                                        .onSizeChanged { countHeightPx.floatValue = it.height.toFloat() }
+                                    modifier = Modifier.onSizeChanged { countHeightPx.floatValue = it.height.toFloat() }
+                                        .padding(top = 4.dp, bottom = 10.dp)
                                         .graphicsLayer { alpha = progress }.testTag("ticket-stack-position"),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1175,13 +1186,17 @@ private fun TicketHolderPouchVisual(
     modifier: Modifier = Modifier,
     detailed: Boolean = true,
 ) {
-    PocketFront(
-        style = PocketStyle.Ticket,
-        title = stringResource(R.string.history_ticket_holder_title),
-        summary = stringResource(R.string.history_ticket_holder_count, totalTicketCount),
-        modifier = modifier,
-        detailed = detailed,
-    )
+    Row(
+        modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, RailSmoothShape(20.dp))
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.history_ticket_holder_title), style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.history_ticket_holder_count, totalTicketCount),
+            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /**
@@ -1201,6 +1216,16 @@ fun MyJourneysBottomSheet(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize
+    val screenWidth = with(density) { window.width.toDp() }
+    val screenHeight = with(density) { window.height.toDp() }
+    var foldedHeight by remember { mutableStateOf<Dp?>(null) }
+    val bottomInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+    // Only the measured folded card pack plus its actual native toolbar (64dp),
+    // drag handle (48dp), small shelf margins and navigation safe area.
+    val peek = ((foldedHeight ?: (screenWidth * 0.63f)) + 126.dp + bottomInset)
+        .coerceIn(screenHeight * 0.37f, screenHeight * 0.72f)
     val opening by remember(sheetState) { derivedStateOf { sheetState.currentValue == SheetValue.Hidden } }
     val unlockedFacts = if (opening) emptySet() else viewModel.unlockedCityFacts.collectAsStateWithLifecycle().value
 
@@ -1210,6 +1235,7 @@ fun MyJourneysBottomSheet(
             sheetState = sheetState,
             onDismiss = onDismiss,
             origin = origin,
+            preferredPeekHeight = peek,
         ) {
             WeatherPanel(fillSheet = true, visible = LocalPanelPreparation.current == null, paused = covered) {
                 MyJourneysContent(
@@ -1223,6 +1249,8 @@ fun MyJourneysBottomSheet(
                     covered = covered,
                     isFullyExpanded = { sheetState.currentValue == SheetValue.Expanded },
                     onUnfoldWallet = { scope.launch { sheetState.expand() } },
+                    onFoldWallet = { if (sheetState.hasPartiallyExpandedState) scope.launch { sheetState.partialExpand() } },
+                    onFoldedWalletHeight = { foldedHeight = it },
                     isSheetOpening = opening,
                     onStatusFilter = viewModel::setStatusFilter,
                     onFocusTypeFilter = viewModel::setFocusTypeFilter,

@@ -59,28 +59,28 @@ data class CityStampSpec(
  * 铁路迷护照视觉色板（纸感象牙页 + 勃艮第封面 + 烫金 + 复古印泥色系）。
  */
 object PassportPalette {
-    val CoverDeep = Color(0xFF5D1924)
-    val CoverMid = Color(0xFF74212F)
-    val CoverDarkEdge = Color(0xFF3D0E16)
-    val CoverInnerEndpaper = Color(0xFF4A141D)
-    val GoldFoil = Color(0xFFE9C97D)
-    val GoldFoilSoft = Color(0xFFCBA658)
-    val GoldFoilHighlight = Color(0xFFF9E6B3)
+    val CoverDeep = Color(0xFF214B43)
+    val CoverMid = Color(0xFF37695C)
+    val CoverDarkEdge = Color(0xFF16372F)
+    val CoverInnerEndpaper = Color(0xFF224D43)
+    val GoldFoil = Color(0xFFE4EFE9)
+    val GoldFoilSoft = Color(0xFFB8D4C9)
+    val GoldFoilHighlight = Color(0xFFF3F8F4)
 
-    val PaperBase = Color(0xFFFAF4E6)
-    val PaperEdge = Color(0xFFEEE4CE)
-    val PaperGutterShadow = Color(0xFF6B533B)
-    val PaperWatermark = Color(0xFF9C8A6D)
-    val InkPrimary = Color(0xFF2B241C)
-    val InkSecondary = Color(0xFF6E6150)
-    val InkMuted = Color(0xFF9A8D7B)
+    val PaperBase = Color(0xFFF7FAF7)
+    val PaperEdge = Color(0xFFDCE5DE)
+    val PaperGutterShadow = Color(0xFF53695E)
+    val PaperWatermark = Color(0xFF90A99D)
+    val InkPrimary = Color(0xFF192B23)
+    val InkSecondary = Color(0xFF4C6258)
+    val InkMuted = Color(0xFF708278)
 
     // 地图省份色板
-    val MapUnlitFill = Color(0xFFEBE2CE)
-    val MapUnlitBorder = Color(0xFFCBBCA0)
-    val MapLitFill = Color(0xFFB73832)
-    val MapLitFillHighlight = Color(0xFFD24D43)
-    val MapLitBorder = Color(0xFFF7E7C4)
+    val MapUnlitFill = Color(0xFFE0E8E2)
+    val MapUnlitBorder = Color(0xFFB1C4B8)
+    val MapLitFill = Color(0xFF30775B)
+    val MapLitFillHighlight = Color(0xFF4E9A76)
+    val MapLitBorder = Color(0xFFF2F8F3)
     val MapSelectedStroke = Color(0xFF2B5B47)
 
     // 复古印泥 5 色（高对比度、在暖纸面上极具真实油墨感）

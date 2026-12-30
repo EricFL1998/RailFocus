@@ -58,9 +58,8 @@ internal fun StampSlip(stamp: VisitedCityStamp, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(width = 122.dp, height = 138.dp)
-            .dropShadow(shape, DropShadow(3.dp, Color(0x24000000), offset = DpOffset(1.dp, 2.dp)))
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFFFFF1D1), Color(0xFFC4A27D))))
+            .background(PassportPalette.PaperBase)
             .drawWithCache {
                 val ink = spec.inkColor.copy(alpha = 0.78f)
                 val center = Offset(size.width - 35.dp.toPx(), 37.dp.toPx())
@@ -94,8 +93,8 @@ internal fun StampSlip(stamp: VisitedCityStamp, modifier: Modifier = Modifier) {
 internal fun PassportPageBlock(width: Dp, modifier: Modifier = Modifier) {
     // 页叠和投影按同一书宽缩放，停在袋中时与动画末帧对齐。
     val shadow = DropShadow(
-        radius = width * 0.012f,
-        color = Color(0x28000000),
+        radius = width * 0.004f,
+        color = Color(0x13000000),
         offset = DpOffset(width * 0.006f, width * 0.008f),
     )
     Box(
@@ -105,10 +104,9 @@ internal fun PassportPageBlock(width: Dp, modifier: Modifier = Modifier) {
                 val step = Offset(size.width * 0.004f, size.width * 0.003f)
                 val corner = CornerRadius(size.width * 0.053f)
                 val leaves = listOf(
-                    1f to Color(0xFFB29A77), 0.89f to Color(0xFFF3E3BD), 0.74f to Color(0xFFD9BE97),
-                    0.64f to Color(0xFFFAEDCF), 0.51f to Color(0xFFCBB18C), 0.43f to Color(0xFFEEDDBB),
-                    0.25f to Color(0xFFF8ECCF), 0.16f to Color(0xFFD9BE95), 0.06f to Color(0xFFB39972),
-                ).map { (fraction, color) -> step * (9f * fraction) to color }
+                    0.85f to PassportPalette.PaperEdge, 0.42f to Color(0xFFE6EAE4),
+                    0.06f to PassportPalette.PaperBase,
+                ).map { (fraction, color) -> step * (3f * fraction) to color }
                 val bevel = Brush.verticalGradient(
                     0f to Color(0x665F3015), 0.13f to Color.Transparent,
                     0.56f to Color(0x5CFFF9CC), 0.93f to Color.Transparent, 1f to Color(0x40532F21),
@@ -117,8 +115,8 @@ internal fun PassportPageBlock(width: Dp, modifier: Modifier = Modifier) {
                 onDrawBehind {
                     // 封面和内页都遮住了中心，仅绘制书口和封底露出的部分。
                     clipRect(inset, inset, size.width - inset, size.height - inset, ClipOp.Difference) {
-                        drawRoundRect(PassportPalette.CoverDarkEdge, step * 11f, size, corner)
-                        drawRoundRect(PassportPalette.CoverMid, step * 10f, size, corner)
+                        drawRoundRect(PassportPalette.CoverDarkEdge, step * 4f, size, corner)
+                        drawRoundRect(PassportPalette.CoverMid, step * 3f, size, corner)
                         for ((offset, color) in leaves) drawRoundRect(color, offset, size, corner)
 
                     }
@@ -137,80 +135,35 @@ private fun Modifier.coverLeather(normal: ImageBitmap, press: State<Float>): Mod
 
 @Composable
 internal fun RailfanPassportCover(press: State<Float>, modifier: Modifier = Modifier) {
-    val normal = rememberLeatherNormalBitmap()
-    // 将静态皮革法线贴图、多段渐变与烫金浮雕缓存在独立 GPU 纹理中，
-    // 抽出/放回/翻盖变换期间只做单张纹理变换，不再逐帧重绘复杂着色器与文字。
-    BoxWithConstraints(
-        modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .clip(BookShape)
-            .coverLeather(normal, press),
-    ) {
-        // 非线性字体缩放下先求刻字在封板上的实际尺寸，再逐项转为 sp，避免整行烫金断开。
+    BoxWithConstraints(modifier.clip(BookShape)
+        .background(PassportPalette.CoverDeep)
+        .drawWithCache {
+            onDrawBehind {
+                drawRect(PassportPalette.CoverMid, size = Size(size.width * 0.085f, size.height))
+            }
+        }) {
         val unit = minOf(maxWidth, maxHeight / 1.48f)
         val density = LocalDensity.current
         fun typeSize(fraction: Float) = with(density) { (unit * fraction).toSp() }
-        val gold = Brush.linearGradient(
-            listOf(Color(0xFFF3E3C6), Color(0xFFF3E3C6)),
-        )
-        val lettering = TextStyle(
-            brush = gold,
-            fontWeight = FontWeight.Bold,
-            shadow = Shadow.None,
-        )
-        Column(
-            modifier = Modifier.fillMaxSize().padding(
-                start = maxWidth * 0.15f, end = maxWidth * 0.05f,
-                top = unit * 0.12f, bottom = unit * 0.14f,
-            ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = lettering,
-                fontSize = typeSize(0.041f),
-                letterSpacing = typeSize(0.013f),
-            )
-            Spacer(Modifier.height(unit * 0.035f))
-            Text(
-                text = stringResource(R.string.passport_cover_title),
-                style = lettering,
-                fontWeight = FontWeight.Black,
-                fontSize = typeSize(0.104f),
-                letterSpacing = typeSize(0.022f),
-            )
-            Spacer(Modifier.height(unit * 0.045f))
-            Box(
-                modifier = Modifier
-                    .size(width = unit * 0.52f, height = unit * 0.14f)
-                    .drawWithCache {
-                        val step = size.height * 0.15f
-                        onDrawBehind {
-                            for (i in 0..2) {
-                                val y = center.y + (i - 1) * step
-                                val start = i * step * 1.2f
-                                val end = size.width * 0.31f
-                                drawLine(gold, Offset(start, y), Offset(end, y), step * 0.38f)
-                                drawLine(gold, Offset(size.width - start, y), Offset(size.width - end, y), step * 0.38f)
-                            }
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                BulletTrainIcon(size = unit * 0.14f, tint = PassportPalette.GoldFoilHighlight)
+        Column(Modifier.fillMaxSize().padding(start = maxWidth * 0.14f, end = maxWidth * 0.08f,
+            top = unit * 0.15f, bottom = unit * 0.13f),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+            if (unit >= 100.dp) {
+                Text(stringResource(R.string.app_name),
+                    fontSize = typeSize(0.057f), color = PassportPalette.GoldFoilSoft,
+                    fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.passport_cover_title),
+                    fontSize = typeSize(0.135f), color = PassportPalette.GoldFoilHighlight,
+                    fontWeight = FontWeight.Bold)
+                BulletTrainIcon(size = unit * 0.20f, tint = PassportPalette.GoldFoilSoft)
+                Text("RAILFOCUS", fontSize = typeSize(0.067f),
+                    letterSpacing = typeSize(0.008f), color = PassportPalette.GoldFoilSoft,
+                    fontWeight = FontWeight.Medium)
+            } else {
+                Spacer(Modifier.weight(1f))
+                BulletTrainIcon(size = unit * 0.37f, tint = PassportPalette.GoldFoilHighlight)
+                Spacer(Modifier.weight(1f))
             }
-            Spacer(Modifier.weight(0.65f))
-            Spacer(
-                Modifier.fillMaxWidth().padding(horizontal = unit * 0.025f)
-                    .height(unit * 0.30f).railEngraving(RailPrint.Foil),
-            )
-            Spacer(Modifier.weight(0.35f))
-            Text(
-                text = "CHINA RAILFAN PASSPORT",
-                style = lettering,
-                fontSize = typeSize(0.033f),
-                letterSpacing = typeSize(0.005f),
-            )
         }
     }
 }

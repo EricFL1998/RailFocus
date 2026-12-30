@@ -29,10 +29,10 @@ internal data class MetalCardStyle(
 
 internal fun metalCardStyleFor(tier: MembershipTier): MetalCardStyle = when (tier) {
     MembershipTier.CLASSIC -> MetalCardStyle(
-        baseColors = listOf(Color(0xFF414C55), Color(0xFF202A30), Color(0xFF111C21), Color(0xFF303D42)),
+        baseColors = listOf(Color(0xFF37695C), Color(0xFF214B43), Color(0xFF16372F), Color(0xFF295348)),
         foilColors = listOf(Color(0xFFFFFFFF), Color(0xFFBED0D5), Color(0xFFF4FCFF), Color(0xFFB5C6CE)),
         edgeHighlight = Color(0xFFE0FBFF), edgeCore = Color(0xFF748B93), edgeDark = Color(0xFF142328),
-        text = Color(0xFFEDF5F5), accent = Color(0xFFC3E0DF), sheenTint = Color(0xFFCEE3E4),
+        text = Color(0xFFF3F8F4), accent = Color(0xFFC1DDD1), sheenTint = Color(0xFFCEE3E4),
     )
     MembershipTier.SILVER -> MetalCardStyle(
         baseColors = listOf(Color(0xFFA5B3C4), Color(0xFFD0D7E1), Color(0xFFA5B3C1), Color(0xFFC3CBD4)),

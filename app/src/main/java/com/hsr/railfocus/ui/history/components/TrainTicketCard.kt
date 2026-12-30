@@ -77,6 +77,7 @@ fun TrainTicketCard(
     detailsModifier: Modifier = Modifier,
     pocketInset: Dp = 0.dp,
     pocketPreview: Boolean = false,
+    pocketCaption: String? = null,
     seatInfoModifier: Modifier = Modifier,
     seatClassModifier: Modifier = Modifier,
     heroSurfaceProgress: Float = 1f,
@@ -125,6 +126,7 @@ fun TrainTicketCard(
         forceDarkTheme = forceDarkTheme,
         isPunched = isPunched && (!pocketPreview || shareRequested),
         routeOnly = pocketPreview && !shareRequested,
+        pocketCaption = pocketCaption,
         interactions = interactions,
         detailsModifier = detailsModifier,
         pocketInset = pocketInset,
@@ -174,6 +176,7 @@ private fun TrainTicketFace(
     pocketInset: Dp = 0.dp,
     headerOnly: Boolean = false,
     routeOnly: Boolean = false,
+    pocketCaption: String? = null,
     seatInfoModifier: Modifier = Modifier,
     seatClassModifier: Modifier = Modifier,
     heroSurfaceProgress: Float = 1f,
@@ -257,7 +260,7 @@ private fun TrainTicketFace(
         return
     }
 
-    val cardElevation = 1.dp
+    val cardElevation = if (ticket.completionStatus == statusPending || ticket.completionStatus == statusCheckedIn) 1.dp else 0.dp
     val morphProgress = heroSurfaceProgress.coerceIn(0f, 1f)
     val movingPaperColor = if (morphProgress >= 1f) containerColor else lerp(
         MaterialTheme.colorScheme.surfaceContainerLow, containerColor, morphProgress,
@@ -433,7 +436,16 @@ private fun TrainTicketFace(
 
             // 票夹只露出票头和路线。长按分享时才排版下方的座位、印章和行程详情。
             if (routeOnly) {
-                Spacer(Modifier.height(56.dp))
+                if (pocketCaption != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.history_ticket_holder_title),
+                            style = MaterialTheme.typography.labelLarge, color = primaryTextColor,
+                            fontWeight = FontWeight.SemiBold)
+                        Text(pocketCaption, style = MaterialTheme.typography.labelMedium, color = secondaryTextColor)
+                    }
+                } else Spacer(Modifier.height(56.dp))
                 return@Column
             }
 
@@ -509,9 +521,7 @@ private fun TrainTicketFace(
                     JourneyStatusStamp(
                         ticket = ticket,
                         isDark = darkPaper,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .graphicsLayer { rotationZ = -10f },
+                        modifier = Modifier.align(Alignment.CenterEnd),
                     )
                 }
             }
@@ -564,43 +574,19 @@ private fun JourneyStatusStamp(
     modifier: Modifier = Modifier,
 ) {
     val isCompleted = ticket.isCompleted
-    val stampColor = if (isCompleted) {
-        if (isDark) Color(0xFFEF5350).copy(alpha = 0.82f) else Color(0xFFD32F2F).copy(alpha = 0.85f)
+    val ink = if (isCompleted) {
+        if (isDark) Color(0xFF9BD9AE) else Color(0xFF235F3B)
     } else {
-        if (isDark) Color(0xFF90A4AE).copy(alpha = 0.7f) else Color(0xFF78909C).copy(alpha = 0.75f)
+        if (isDark) Color(0xFFF3AAA3) else Color(0xFFA33830)
     }
-    val titleText = if (isCompleted) "中国铁路" else "客票作废"
-    val mainText = if (isCompleted) stringResource(R.string.history_status_completed) else "已终止"
-    val subText = if (isCompleted) ticket.focusState else "未达成"
-
-    Column(
-        modifier = modifier
-            .border(1.5.dp, stampColor, TicketStampShape)
-            .padding(horizontal = 9.dp, vertical = 3.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp)
-    ) {
-        Text(
-            text = titleText,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 10.sp),
-            color = stampColor,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp
-        )
-        Text(
-            text = mainText,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 14.sp),
-            color = stampColor,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 2.sp
-        )
-        Text(
-            text = subText,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp, lineHeight = 9.sp),
-            color = stampColor,
-            fontWeight = FontWeight.Medium
-        )
-    }
+    // Heading already identifies completion/cancellation. Keep only the actual
+    // focus outcome here, in a compact digital status rather than a fake seal.
+    val outcome = if (isCompleted) ticket.focusState else "未达成"
+    if (outcome.isBlank()) return
+    Text(outcome, modifier = modifier
+        .background(ink.copy(alpha = if (isDark) 0.16f else 0.09f), TicketBadgeShape)
+        .padding(horizontal = 10.dp, vertical = 5.dp),
+        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = ink)
 }
 
 /**

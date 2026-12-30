@@ -154,6 +154,7 @@ data class PassportPocketAnchor(
     val pocketWidthPx: Float,
     val pocketLipLeftYOnScreen: Float,
     val pocketLipRightYOnScreen: Float,
+    val hasPocketLip: Boolean = true,
 )
 
 private fun lerpFloat(start: Float, end: Float, fraction: Float): Float =
@@ -191,75 +192,40 @@ fun RailfanPassportPocketCard(
     val interaction = remember { MutableInteractionSource() }
     val press = rememberPocketPress(interaction)
     val density = LocalDensity.current
-    val style = PocketStyle.Journal
     val passportTitle = stringResource(R.string.passport_title)
-    val lipTop = 120.dp
-    val bookTop = 13.dp
     var pocket by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var book by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
-    // 只在抽出时读取屏幕坐标。上滑、回弹和滚动书架时，不逐帧更新覆盖层的起点。
     fun currentAnchor(): PassportPocketAnchor? {
         val slot = pocket?.takeIf { it.isAttached } ?: return null
         val cover = book?.takeIf { it.isAttached } ?: return null
-        val lip = slot.positionOnScreen()
+        val position = slot.positionOnScreen()
         val top = cover.positionOnScreen()
-        val lipY = lip.y + with(density) { lipTop.toPx() }
         return PassportPocketAnchor(
-            bookLeftOnScreen = top.x,
-            bookTopOnScreen = top.y,
-            bookWidthPx = cover.size.width.toFloat(),
-            bookHeightPx = cover.size.height.toFloat(),
-            pocketLeftOnScreen = lip.x,
-            pocketWidthPx = slot.size.width.toFloat(),
-            pocketLipLeftYOnScreen = lipY,
-            pocketLipRightYOnScreen = lipY + with(density) { style.lipDepth.toPx() },
+            bookLeftOnScreen = top.x, bookTopOnScreen = top.y,
+            bookWidthPx = cover.size.width.toFloat(), bookHeightPx = cover.size.height.toFloat(),
+            pocketLeftOnScreen = position.x, pocketWidthPx = slot.size.width.toFloat(),
+            pocketLipLeftYOnScreen = position.y + slot.size.height,
+            pocketLipRightYOnScreen = position.y + slot.size.height,
+            hasPocketLip = false,
         )
     }
 
+    // A modern digital record card, with the actual book cover as the object
+    // that travels out into its own existing page-turn destination.
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (!showPocketTitle) Modifier.semantics { contentDescription = passportTitle } else Modifier)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = { onClick(currentAnchor()) },
-            ),
+        modifier = modifier.fillMaxWidth().onPlaced { pocket = it }
+            .semantics { contentDescription = passportTitle }
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button,
+                onClick = { onClick(currentAnchor()) })
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(20.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        val bookWidth = (maxWidth * 0.58f).coerceAtMost(218.dp)
-        val bookHeight = bookWidth * 1.48f
-        val bookLeft = (maxWidth - bookWidth) * if (latestStamp == null) 0.42f else 0.23f
-
-        PocketLining(style, Modifier.matchParentSize().padding(top = 32.dp), integrated = integrated)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(lipTop + style.lipDepth + 1.dp)
-                .onPlaced { pocket = it }
-                .drawWithContent {
-                    clipRect(top = -bookTop.toPx(), bottom = size.height) { this@drawWithContent.drawContent() }
-                }
-                .clearAndSetSemantics {},
-        ) {
-            if (latestStamp != null) {
-                StampSlip(
-                    stamp = latestStamp,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 36.dp, end = 25.dp)
-                        .graphicsLayer {
-                            rotationZ = 12f
-                            translationY = -3.dp.toPx() * press.value
-                        },
-                )
-            }
+        val bookWidth = (maxWidth * 0.32f).coerceAtMost(84.dp)
+        val hasWidthForStamp = maxWidth > 260.dp
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(
-                modifier = Modifier
-                    .offset(x = bookLeft, y = bookTop)
-                    .wrapContentSize(Alignment.TopStart, unbounded = true)
-                    .requiredSize(bookWidth, bookHeight)
+                Modifier.size(bookWidth, bookWidth * 1.48f)
                     .onPlaced { book = it }
                     .graphicsLayer {
                         alpha = if (isPulledOut()) 0f else 1f
@@ -267,20 +233,28 @@ fun RailfanPassportPocketCard(
                         rotationZ = PocketBookRotation
                         rotationY = PocketBookTilt
                         cameraDistance = 14f * density.density
-                    },
+                    }.clearAndSetSemantics {},
             ) {
                 PassportPageBlock(bookWidth, Modifier.matchParentSize())
                 RailfanPassportCover(press, Modifier.matchParentSize())
             }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(passportTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.passport_pocket_provinces, litProvinceCount, totalProvinceCount),
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.passport_pocket_stamps, cityStampCount),
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (latestStamp != null && hasWidthForStamp) {
+                val spec = remember(latestStamp.city, latestStamp.province) {
+                    CityStampCatalog.resolve(latestStamp.city, latestStamp.province)
+                }
+                Box(Modifier.size(48.dp).background(PassportPalette.PaperBase, RoundedCornerShape(12.dp))
+                    .clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+                    CityStampEmblem(emblem = spec.emblem, inkColor = spec.inkColor, modifier = Modifier.size(34.dp))
+                }
+            }
         }
-        PocketFront(
-            style = style,
-            title = passportTitle,
-            showTitle = showPocketTitle,
-            summary = stringResource(R.string.passport_pocket_provinces, litProvinceCount, totalProvinceCount),
-            secondarySummary = stringResource(R.string.passport_pocket_stamps, cityStampCount),
-            modifier = Modifier.padding(top = lipTop),
-        )
     }
 }
 
@@ -653,7 +627,7 @@ fun RailfanPassportOverlay(
                             close()
                         }
                         onDrawWithContent {
-                            if (hasExactAnchor && isBelowPocketLip) {
+                            if (hasExactAnchor && anchor?.hasPocketLip != false && isBelowPocketLip) {
                                 clipPath(lipPath) { this@onDrawWithContent.drawContent() }
                             } else {
                                 drawContent()
@@ -779,30 +753,6 @@ fun RailfanPassportOverlay(
                             rotationY = -180f * flip
                             cameraDistance = 18f * density.density
                         }
-                        .drawWithCache {
-                            val outline = BookShape.createOutline(size, layoutDirection, this)
-                            val board = Path().apply { addOutline(outline) }
-                            val gleam = Brush.linearGradient(
-                                0f to Color.Transparent, 0.35f to Color(0x0CFFDA93),
-                                0.52f to Color(0x48FFF0C2), 0.68f to Color(0x19FFDC9F), 1f to Color.Transparent,
-                                end = Offset(size.width, size.height * 0.24f),
-                            )
-                            onDrawWithContent {
-                                drawContent()
-                                val arc = sin(flip * PI).toFloat()
-                                val pull = travel.value
-                                val lift = 4f * pull * (1f - pull)
-                                val strength = arc + 0.58f * lift
-                                if (strength > 0f) {
-                                    val shift = size.width * if (lift > 0f) pull - 0.35f else 0.85f - 1.4f * position
-                                    clipPath(board) {
-                                        translate(left = shift) {
-                                            drawRect(gleam, Offset(-shift, 0f), alpha = strength.coerceAtMost(1f))
-                                        }
-                                    }
-                                }
-                            }
-                        }
                         .then(
                             if (stage == PassportStage.FLOATING && !inside) {
                                 Modifier.clickable(
@@ -834,7 +784,7 @@ fun RailfanPassportOverlay(
                 }
 
                 // 移动的书在独立窗口内。仅在袋口裁剪阶段挂载袋口投影，离开袋口后立即卸载以消除多余离屏合成。
-                if (hasExactAnchor && isBelowPocketLip) {
+                if (hasExactAnchor && anchor?.hasPocketLip != false && isBelowPocketLip) {
                     val headroom = 24.dp
                     PocketLipShadow(
                         style = PocketStyle.Journal,
@@ -940,47 +890,11 @@ private fun RailfanPassportInsideCover(
     showSummary: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val leather = com.hsr.railfocus.ui.components.rememberLeatherNormalBitmap()
-    Box(
-        modifier = modifier
-            .clearAndSetSemantics {}
-            .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp))
-            .drawWithCache {
-                val surface = Brush.linearGradient(
-                    listOf(Color(0xFF97384A), PassportPalette.CoverMid, PassportPalette.CoverInnerEndpaper),
-                )
-                val gutter = Brush.horizontalGradient(
-                    0f to Color.Transparent, 0.46f to Color(0x72C45768),
-                    0.83f to Color(0xB3430911), 1f to PassportPalette.CoverDarkEdge,
-                    startX = size.width - 16.dp.toPx(),
-                )
-                val edge = Brush.verticalGradient(
-                    0f to Color(0x88FFDBB2), 0.006f to Color.Transparent,
-                    0.985f to Color.Transparent, 1f to Color(0xAA210508),
-                )
-                onDrawBehind {
-                    drawRect(surface)
-                    drawRect(gutter)
-
-                    drawRect(edge)
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(modifier = modifier.clearAndSetSemantics {}
+        .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp))
+        .background(PassportPalette.CoverMid),
+        contentAlignment = Alignment.Center) {
         if (!showSummary) return@Box
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val step = 20.dp.toPx()
-            var y = step
-            while (y < size.height) {
-                drawLine(
-                    color = PassportPalette.GoldFoil.copy(alpha = 0.08f),
-                    start = Offset(16.dp.toPx(), y),
-                    end = Offset(size.width - 16.dp.toPx(), y),
-                    strokeWidth = 0.8.dp.toPx(),
-                )
-                y += step
-            }
-        }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),

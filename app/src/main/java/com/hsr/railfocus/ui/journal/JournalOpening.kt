@@ -99,15 +99,7 @@ internal fun JournalOpening(
             val order = if (back) index.toFloat() else -index.toFloat()
             Box(Modifier.matchParentSize().zIndex(order).turningSheet(turn).clip(shape)) {
                 if (index == 0 || back) {
-                    Box(Modifier.fillMaxSize().bookPaper(grain, Paper, page = 1)) {
-                        if (!back || (last && spread)) {
-                            Spacer(
-                                Modifier.align(Alignment.Center).fillMaxWidth(0.78f).aspectRatio(2.76f)
-                                    .graphicsLayer { scaleX = if (back) -1f else 1f }
-                                    .railEngraving(RailPrint.Frontispiece),
-                            )
-                        }
-                    }
+                    Box(Modifier.fillMaxSize().bookPaper(grain, Paper, page = 1))
                 } else {
                     val page = entries.size - index + 1
                     Column(Modifier.fillMaxSize().bookPaper(grain, Paper, page).journalContent()) {

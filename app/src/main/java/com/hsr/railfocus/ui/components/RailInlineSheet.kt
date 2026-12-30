@@ -59,6 +59,7 @@ internal fun RailInlineSheet(
     modifier: Modifier = Modifier,
     sheet: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     halfHeight: Boolean = false,
+    preferredPeekHeight: Dp? = null,
     dismissOnExpandedTap: Boolean = false,
     active: Boolean = true,
     content: @Composable () -> Unit,
@@ -119,7 +120,7 @@ internal fun RailInlineSheet(
         containerColor = Color.Transparent,
         sheetContainerColor = containerColor,
         sheetShape = RailSmoothShape(expandedRadius, topOnly = true),
-        sheetPeekHeight = if (halfHeight) with(density) { (heightPx / 2).toDp() } else 0.dp,
+        sheetPeekHeight = if (halfHeight) preferredPeekHeight ?: with(density) { (heightPx / 2).toDp() } else 0.dp,
         sheetDragHandle = null,
         sheetContent = {
             Column(Modifier.fillMaxWidth().onSizeChanged { size = it }) {

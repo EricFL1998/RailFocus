@@ -244,7 +244,7 @@ class JournalNotebookTest {
     }
 
     @Test
-    fun postmarkOnlyUsesTheFreeSpaceBesideTheRoute() {
+    fun digitalLetterheadLeavesUnusedSpaceCleanAndNeverClipsLongRoute() {
         val wide = mutableStateOf(false)
         compose.setContent {
             Box(Modifier.size(264.dp, 60.dp).background(Color.White).testTag("letterhead")) {
@@ -256,9 +256,12 @@ class JournalNotebookTest {
         val header = compose.onNodeWithTag("letterhead")
         val compact = header.captureToImage().toPixelMap()
         val x = compact.width * 2 / 3
-        fun hasRedInk(color: Color) = color.red > color.green + 0.15f
-        assertTrue((x until compact.width).any { i ->
-            (0 until compact.height).any { j -> hasRedInk(compact[i, j]) }
+        // The modern digital notebook has no fabricated postal seal or ink.
+        assertTrue((x until compact.width).all { i ->
+            (0 until compact.height).all { j ->
+                val pixel = compact[i, j]
+                pixel.red > 0.98f && pixel.green > 0.98f && pixel.blue > 0.98f
+            }
         })
         compose.runOnIdle { wide.value = true }
         val full = header.captureToImage().toPixelMap()
