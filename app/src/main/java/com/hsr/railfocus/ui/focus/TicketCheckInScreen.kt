@@ -1,10 +1,13 @@
 package com.hsr.railfocus.ui.focus
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -12,7 +15,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,7 +58,6 @@ import com.hsr.railfocus.ui.history.TrainTicketHelper
 import com.hsr.railfocus.ui.history.TrainTicketModel
 import com.hsr.railfocus.ui.history.components.TrainTicketCard
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
-import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.util.TicketFeedbackHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -69,6 +71,7 @@ import kotlin.math.sin
  * 仅保留悬浮于地图路线之上的纸质车票本体，无多余悬浮胶囊或引导遮挡；
  * 用户轻触车票直接打孔验票并触发清脆音效与触感震动，随后平滑推入专注旅程。
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun TicketCheckInScreen(
     destination: DestinationOption,
@@ -80,7 +83,10 @@ fun TicketCheckInScreen(
     onCheckInComplete: (carriageNumber: String) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
+    val hero = sharedTransitionScope != null && animatedVisibilityScope != null
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -146,6 +152,7 @@ fun TicketCheckInScreen(
     var isPunched by remember { mutableStateOf(false) }
     var isPunchingInProgress by remember { mutableStateOf(false) }
     var isCompleted by remember { mutableStateOf(false) }
+    var isCancelling by remember { mutableStateOf(false) }
 
     // 构建与历史车票完全一致的数据模型
     val ticketModel = remember(destination, focusType, seatNumber, carriageNumber, isPunched) {
@@ -197,28 +204,13 @@ fun TicketCheckInScreen(
     // 1. 背景柔和遮罩淡入/淡出
     val scrimAlphaAnim = remember { Animatable(if (reduceMotion) 0.42f else 0f) }
     // 2. 车票弹性入场（带微仰角与过冲回弹）
-    val ticketEnterAnim = remember { Animatable(if (reduceMotion) 1f else 0f) }
-    // 3. 点击打孔时的瞬间冲击压缩与回弹（scale + 扭转微倾）
-    val punchRecoilScale = remember { Animatable(1f) }
-    val punchTiltDeg = remember { Animatable(0f) }
+    val ticketEnterAnim = remember { Animatable(if (reduceMotion || hero) 1f else 0f) }
     // 4. 车票发车离场（微蓄力下沉 -> 弹性上推滑出）
     val ticketDepartAnim = remember { Animatable(0f) }
     // 5. 打孔缺口纸屑抛落 + 6 粒色调礼花微爆
     val scrapAnim = remember { Animatable(0f) }
 
-    // 实时按压交互态：手指按下即刻获得 Expressive 弹性下压与轻微倾斜反馈
     val ticketInteractionSource = remember { MutableInteractionSource() }
-    val isTicketPressed by ticketInteractionSource.collectIsPressedAsState()
-    val livePressScale by animateFloatAsState(
-        targetValue = if (isTicketPressed && !isPunchingInProgress) 0.955f else 1f,
-        animationSpec = if (reduceMotion) tween(Motion.Instant) else Motion.press,
-        label = "ticket_live_press_scale",
-    )
-    val livePressTilt by animateFloatAsState(
-        targetValue = if (isTicketPressed && !isPunchingInProgress) -1.2f else 0f,
-        animationSpec = if (reduceMotion) tween(Motion.Instant) else Motion.press,
-        label = "ticket_live_press_tilt",
-    )
 
     // 预加载音效资源 + Expressive 弹簧入场编排
     // 从选座面板无缝交接时，遮罩立即补位（与选座淡出互补无闪烁），车票稍候 95ms 待选座抽屉清空画面后顺势弹起。
@@ -234,7 +226,7 @@ fun TicketCheckInScreen(
                     animationSpec = tween(if (handoffFromSeatPicker) 200 else 260, easing = FastOutSlowInEasing),
                 )
             }
-            launch {
+            if (!hero) launch {
                 if (handoffFromSeatPicker) {
                     delay(95L)
                 }
@@ -248,7 +240,7 @@ fun TicketCheckInScreen(
 
     // 核心点击车票打孔交互：弹性冲击回弹 + 纸屑礼花微爆 + 红章压印 + 蓄力上推发车
     val handleTicketClick = {
-        if (!isPunchingInProgress && !isCompleted) {
+        if (!isPunchingInProgress && !isCompleted && !isCancelling) {
             isPunchingInProgress = true
             scope.launch {
                 isPunched = true
@@ -256,22 +248,6 @@ fun TicketCheckInScreen(
                 TicketFeedbackHelper.performPunchHaptic(context)
 
                 if (!reduceMotion) {
-                    // 瞬间弹性冲击：压缩至 0.925 -> 过冲弹至 1.03 -> 归位 1.0
-                    launch {
-                        punchRecoilScale.animateTo(0.925f, tween(65, easing = FastOutSlowInEasing))
-                        punchRecoilScale.animateTo(
-                            targetValue = 1f,
-                            animationSpec = spring(dampingRatio = 0.45f, stiffness = 620f),
-                        )
-                    }
-                    // 伴随微弱扭转回弹（像真正被检票钳咬住一瞬）
-                    launch {
-                        punchTiltDeg.animateTo(-2.4f, tween(65, easing = FastOutSlowInEasing))
-                        punchTiltDeg.animateTo(
-                            targetValue = 0f,
-                            animationSpec = spring(dampingRatio = 0.5f, stiffness = 550f),
-                        )
-                    }
                     launch {
                         scrapAnim.animateTo(1f, tween(460, easing = LinearOutSlowInEasing))
                     }
@@ -308,6 +284,21 @@ fun TicketCheckInScreen(
         }
     }
 
+    val cancel = {
+        if (!isCancelling && !isPunchingInProgress && !isCompleted) {
+            isCancelling = true
+            scope.launch {
+                if (!reduceMotion && !hero) {
+                    launch { scrimAlphaAnim.animateTo(0f, tween(180)) }
+                    ticketEnterAnim.animateTo(0f, tween(200, easing = FastOutSlowInEasing))
+                }
+                onCancel()
+            }
+        }
+    }
+    // Back is ignored after the authoritative punch; never stop the service handoff halfway.
+    BackHandler { cancel() }
+
     val primaryColor = MaterialTheme.colorScheme.primary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
     val secondaryColor = MaterialTheme.colorScheme.secondary
@@ -321,21 +312,17 @@ fun TicketCheckInScreen(
                 enabled = !isPunchingInProgress && !isCompleted,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = {
-                    scope.launch {
-                        if (!reduceMotion) {
-                            launch { scrimAlphaAnim.animateTo(0f, tween(180)) }
-                            ticketEnterAnim.animateTo(0f, tween(200, easing = FastOutSlowInEasing))
-                        }
-                        onCancel()
-                    }
-                },
+                onClick = cancel,
             ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .padding(horizontal = 24.dp)
+                .fillMaxWidth()
+                .wrapContentHeight()
+                .journeyHeroBounds(sharedTransitionScope, animatedVisibilityScope, "start-journey-button")
+                .testTag("hero-ticket")
                 .graphicsLayer {
                     val enter = ticketEnterAnim.value
                     val depart = ticketDepartAnim.value
@@ -349,17 +336,15 @@ fun TicketCheckInScreen(
                     val departScale = 1f - depart.coerceAtLeast(0f) * 0.14f
                     val departRotX = -depart.coerceAtLeast(0f) * 12f
 
-                    val combinedScale = enterScale * departScale * livePressScale * punchRecoilScale.value
+                    val combinedScale = enterScale * departScale
                     translationY = enterOffsetY + departOffsetY
                     alpha = enter.coerceIn(0f, 1f) * departAlpha
                     scaleX = combinedScale
                     scaleY = combinedScale
                     rotationX = enterRotX + departRotX
-                    rotationZ = enterRotZ + livePressTilt + punchTiltDeg.value
+                    rotationZ = enterRotZ
                     cameraDistance = 14f * density.density
                 }
-                .fillMaxWidth()
-                .wrapContentHeight()
                 .semantics { contentDescription = tapPromptDescription },
         ) {
             // 直接复用历史车票组件，强制浅色模式以呈现经典纸质票面；透传 interactionSource 以驱动实时弹性按压
@@ -369,6 +354,8 @@ fun TicketCheckInScreen(
                 forceDarkTheme = false,
                 interactionSource = ticketInteractionSource,
                 onClick = handleTicketClick,
+                seatInfoModifier = Modifier.journeyHeroBounds(sharedTransitionScope, animatedVisibilityScope, "journey-hero-seat", 1f),
+                seatClassModifier = Modifier.journeyHeroBounds(sharedTransitionScope, animatedVisibilityScope, "journey-hero-mode-${focusType?.id}", 1f),
                 modifier = Modifier.fillMaxWidth(),
             )
 

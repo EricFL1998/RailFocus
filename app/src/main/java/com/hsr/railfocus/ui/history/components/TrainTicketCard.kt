@@ -77,6 +77,8 @@ fun TrainTicketCard(
     detailsModifier: Modifier = Modifier,
     pocketInset: Dp = 0.dp,
     pocketPreview: Boolean = false,
+    seatInfoModifier: Modifier = Modifier,
+    seatClassModifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -124,6 +126,8 @@ fun TrainTicketCard(
         interactions = interactions,
         detailsModifier = detailsModifier,
         pocketInset = pocketInset,
+        seatInfoModifier = seatInfoModifier,
+        seatClassModifier = seatClassModifier,
     )
 }
 
@@ -166,6 +170,8 @@ private fun TrainTicketFace(
     pocketInset: Dp = 0.dp,
     headerOnly: Boolean = false,
     routeOnly: Boolean = false,
+    seatInfoModifier: Modifier = Modifier,
+    seatClassModifier: Modifier = Modifier,
 ) {
 
     // 自动适配深色模式（根据主题背景明度），也可通过 forceDarkTheme 显式指定
@@ -558,7 +564,7 @@ private fun TrainTicketFace(
                     text = ticket.seatClass,
                     style = MaterialTheme.typography.labelSmall,
                     color = seatClassTextColor,
-                    modifier = Modifier
+                    modifier = seatClassModifier
                         .background(seatClassContainer, TicketBadgeShape)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
@@ -566,7 +572,7 @@ private fun TrainTicketFace(
                     text = ticket.seatInfo,
                     style = MaterialTheme.typography.labelSmall,
                     color = seatInfoTextColor,
-                    modifier = Modifier
+                    modifier = seatInfoModifier
                         .background(seatInfoContainer, TicketBadgeShape)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 )

@@ -3,6 +3,10 @@ package com.hsr.railfocus.ui.focus
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -186,6 +190,7 @@ private fun seatPositionRes(column: String): Int = when (column.uppercase()) {
     else -> R.string.seat_pos_middle
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun FocusTypeSelectionPopup(
     focusTypes: List<FocusType>,
@@ -194,7 +199,10 @@ fun FocusTypeSelectionPopup(
     onFocusTypeSelected: (FocusType, String, String) -> Unit,
     onExitFinished: () -> Unit = {},
     onDismiss: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
+    val hero = sharedTransitionScope != null && animatedVisibilityScope != null
     val reduceMotion = LocalReduceMotion.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -238,7 +246,7 @@ fun FocusTypeSelectionPopup(
     }
 
     // 面板自身高度为一个完整行程。拖动时同步更新位置，松手后才交给弹簧。
-    val slide = remember { Animatable(if (reduceMotion) 0f else 1f) }
+    val slide = remember { Animatable(if (reduceMotion || hero) 0f else 1f) }
     val sheetScale = remember { Animatable(1f) }
     var sheetHeight by remember { mutableFloatStateOf(1f) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
@@ -246,14 +254,14 @@ fun FocusTypeSelectionPopup(
     fun fraction() = (dragFraction ?: slide.value).coerceIn(0f, 1f)
 
     LaunchedEffect(Unit) {
-        if (!reduceMotion) slide.animateTo(0f, Motion.settle)
+        if (!reduceMotion && !hero) slide.animateTo(0f, Motion.settle)
     }
 
     fun dismissSmoothly(velocity: Float = 0f) {
         if (isProceedingToSession || dismissing) return
         dismissing = true
         scope.launch {
-            if (!reduceMotion) {
+            if (!reduceMotion && !hero) {
                 slide.snapTo(fraction())
                 dragFraction = null
                 slide.animateTo(
@@ -340,7 +348,7 @@ fun FocusTypeSelectionPopup(
             // Preserve the existing boarding-to-check-in overlap and service handoff.
             onFocusTypeSelected(type, seat.code, shortCarriage)
             scope.launch {
-                if (!reduceMotion) {
+                if (!reduceMotion && !hero) {
                     launch { sheetScale.animateTo(0.95f, tween(200, easing = FastOutSlowInEasing)) }
                     slide.animateTo(
                         1f,
@@ -391,6 +399,7 @@ fun FocusTypeSelectionPopup(
                     scaleY = sheetScale.value
                     transformOrigin = TransformOrigin(0.5f, 1f)
                 }
+                .journeyHeroBounds(sharedTransitionScope, animatedVisibilityScope, "start-journey-button")
                 .nestedScroll(sheetScroll)
                 // Consume taps on the modal's background, but expose only real controls to accessibility.
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
@@ -450,12 +459,15 @@ fun FocusTypeSelectionPopup(
                                 SceneSelectionContent(
                                     coachClass, displayCarriage, seat, focusTypes,
                                     showTitle = true, onChangeSeat = changeSeat,
+                                    heroScope = sharedTransitionScope, heroVisibility = animatedVisibilityScope,
                                     onTypeSelected = { chooseType(it, seat) },
                                 )
                             }
                         }
                     }
                 } else {
+                    SharedTransitionLayout {
+                    val seatScope = this
                     AnimatedContent(
                         targetState = selectedSeat,
                         transitionSpec = {
@@ -478,14 +490,17 @@ fun FocusTypeSelectionPopup(
                         label = "boarding-stage",
                     ) { seat ->
                         if (seat == null) {
-                            HsrCabinMap(coachClass, selectedSeat, cabinSelected)
+                            HsrCabinMap(coachClass, selectedSeat, cabinSelected, seatScope, this@AnimatedContent)
                         } else {
                             SceneSelectionContent(
                                 coachClass, displayCarriage, seat, focusTypes,
                                 showTitle = false, onChangeSeat = changeSeat,
+                                heroScope = sharedTransitionScope, heroVisibility = animatedVisibilityScope,
+                                seatScope = seatScope, seatVisibility = this@AnimatedContent,
                                 onTypeSelected = { if (selectedSeat == seat) chooseType(it, seat) },
                             )
                         }
+                    }
                     }
                 }
             }
@@ -577,11 +592,14 @@ private fun BoardingHeader(
 
 private val WindowWidth = 16.dp
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun HsrCabinMap(
     coachClass: HsrCoachClass,
     selectedSeat: SelectedSeat?,
     onSeatSelected: (SelectedSeat, SeatAnchor) -> Unit,
+    seatScope: SharedTransitionScope? = null,
+    seatVisibility: AnimatedVisibilityScope? = null,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val isBusiness = coachClass == HsrCoachClass.BUSINESS
@@ -694,6 +712,7 @@ private fun HsrCabinMap(
                                 isSelected = selectedSeat == seat,
                                 onClick = { anchor -> onSeatSelected(seat, anchor) },
                                 modifier = Modifier.fillMaxWidth().height(rowHeight),
+                                seatScope = seatScope, seatVisibility = seatVisibility,
                             )
                         }
                     }
@@ -790,6 +809,7 @@ private fun CabinWindowTick(
 }
 
 /** 整格可点，按压只缩放座位色块。 */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun HsrSeatTile(
     label: String,
@@ -799,6 +819,8 @@ private fun HsrSeatTile(
     isSelected: Boolean,
     onClick: (SeatAnchor) -> Unit,
     modifier: Modifier = Modifier,
+    seatScope: SharedTransitionScope? = null,
+    seatVisibility: AnimatedVisibilityScope? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val reduceMotion = LocalReduceMotion.current
@@ -846,6 +868,7 @@ private fun HsrSeatTile(
             modifier = Modifier
                 .widthIn(max = coachClass.seatHeightDp + if (business) 12.dp else 4.dp)
                 .fillMaxSize()
+                .journeyHeroBounds(seatScope, seatVisibility, "boarding-seat-${seatCode}")
                 .pressScale(interactionSource, pressedScale = 0.93f)
                 .background(seatColor, MaterialTheme.shapes.small),
             contentAlignment = Alignment.Center,
@@ -861,6 +884,7 @@ private fun HsrSeatTile(
 }
 
 /** Scene choices are content of the current boarding surface, never a second popup. */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun SceneSelectionContent(
     coachClass: HsrCoachClass,
@@ -870,6 +894,10 @@ private fun SceneSelectionContent(
     showTitle: Boolean,
     onChangeSeat: () -> Unit,
     onTypeSelected: (FocusType) -> Unit,
+    heroScope: SharedTransitionScope? = null,
+    heroVisibility: AnimatedVisibilityScope? = null,
+    seatScope: SharedTransitionScope? = null,
+    seatVisibility: AnimatedVisibilityScope? = null,
 ) {
     val isBusiness = coachClass == HsrCoachClass.BUSINESS
     val badgeBg = if (isBusiness) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer
@@ -894,7 +922,9 @@ private fun SceneSelectionContent(
                     shape = RailSmoothShape(20.dp),
                     color = badgeBg,
                     contentColor = badgeFg,
-                    modifier = Modifier.testTag("boarding-seat-badge"),
+                    modifier = Modifier.testTag("boarding-seat-badge")
+                        .journeyHeroBounds(seatScope, seatVisibility, "boarding-seat-${seat.code}")
+                        .journeyHeroBounds(heroScope, heroVisibility, "journey-hero-seat", 1f),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -949,7 +979,8 @@ private fun SceneSelectionContent(
                     ) {
                         group.forEach { type ->
                             Box(Modifier.weight(1f)) {
-                                ExpressiveTypeChip(type = type, onClick = { onTypeSelected(type) })
+                                ExpressiveTypeChip(type = type, onClick = { onTypeSelected(type) },
+                                    modifier = Modifier.journeyHeroBounds(heroScope, heroVisibility, "journey-hero-mode-${type.id}", 1f))
                             }
                         }
                         repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
@@ -964,12 +995,13 @@ private fun SceneSelectionContent(
 private fun ExpressiveTypeChip(
     type: FocusType,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 50.dp)
             .railPress(interactionSource, RailSmoothShape(20.dp)),

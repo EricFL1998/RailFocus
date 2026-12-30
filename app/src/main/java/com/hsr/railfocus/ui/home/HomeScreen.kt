@@ -165,7 +165,6 @@ fun HomeScreen(
     )
     var activeDestinationJson by rememberSaveable { mutableStateOf("") }
     var pendingDestination by remember { mutableStateOf<DestinationOption?>(null) }
-    var showFocusTypePopup by remember { mutableStateOf(false) }
     var pendingFocusType by remember { mutableStateOf<com.hsr.railfocus.ui.focus.FocusType?>(null) }
     var pendingSeatNumber by remember { mutableStateOf<String?>(null) }
     var pendingCarriageNumber by remember { mutableStateOf<String?>(null) }
@@ -178,11 +177,14 @@ fun HomeScreen(
     // 进入路线选择时把时长重置回最小值，保证每次进入都默认是最少时间。
     // 返回首页时的重置挪到退出转场结束之后（见下面回到首页稳定后的重置）：
     // 在离开的那一刻重置会把目的地列表整表换掉，退出动画的路线来源随之改变。
+    var previousPlanningPhase by remember { mutableStateOf(phase) }
     LaunchedEffect(phase) {
+        val previousPhase = previousPlanningPhase
+        previousPlanningPhase = phase
         when {
             // 进入专注页不重置，保持选中项与正在进行的旅程一致；
             // 若当前已处于最小时长且有默认目的地，避免入场瞬间重复触发异步重算导致相机二次抖动
-            phase == HomePhase.JourneySelection -> {
+            phase == HomePhase.JourneySelection && previousPhase == HomePhase.None -> {
                 val cur = timeSelectionUiState
                 if (cur.selectedDuration != cur.minDuration || cur.selectedDestination == null) {
                     timeSelectionViewModel.resetToMinimum()
@@ -269,11 +271,12 @@ fun HomeScreen(
     }
 
     // FocusSession 阶段交由 FocusSessionScreen 内部的 PredictiveBackHandler 弹出确认框，避免误滑直接终止旅程
-    PredictiveBackHandler(enabled = phase != HomePhase.None && phase != HomePhase.FocusSession) { progressFlow ->
+    PredictiveBackHandler(enabled = phase != HomePhase.None && phase != HomePhase.FocusSession &&
+        phase != HomePhase.Boarding && phase != HomePhase.CheckIn) { progressFlow ->
         try {
             progressFlow.collect { _ -> }
             phase = when (phase) {
-                HomePhase.CheckIn -> HomePhase.JourneySelection
+                HomePhase.Boarding, HomePhase.CheckIn -> HomePhase.JourneySelection
                 HomePhase.Overview, HomePhase.ReturningFromOverview -> HomePhase.ReturningFromOverview
                 else -> HomePhase.None
             }
@@ -334,7 +337,7 @@ fun HomeScreen(
                 initialPosition = homeTarget,
                 // 路线选择中手动搜索换了起点时，“我的位置”标记临时放到起点站；
                 // 返回后传回 null，标记恢复到家基地（首次为真实定位，之后为最近到达的站点）。
-                locationMarkerPosition = if (phase == HomePhase.JourneySelection) {
+                locationMarkerPosition = if (phase == HomePhase.JourneySelection || phase == HomePhase.Boarding) {
                     timeSelectionUiState.startStation.let { GeoPoint(it.lat, it.lng) }
                 } else null,
                 initialZoom = 4.0,
@@ -364,7 +367,7 @@ fun HomeScreen(
                     HomePhase.None, HomePhase.MyJourneys, HomePhase.Data,
                     HomePhase.Overview, HomePhase.ReturningFromOverview -> 168
                     HomePhase.FocusSession -> focusMapInsets.bottomDp
-                    HomePhase.JourneySelection, HomePhase.CheckIn -> bottomPanelHeightWithMargin
+                    HomePhase.JourneySelection, HomePhase.Boarding, HomePhase.CheckIn -> bottomPanelHeightWithMargin
                 },
                 showLocationMarker = !overviewActive && phase != HomePhase.FocusSession && isLocationKnown,
                 basemapLabelOpacity = if (phase == HomePhase.FocusSession) 0.45f else 1.0f,
@@ -449,7 +452,7 @@ fun HomeScreen(
                             // 退出时共享按钮仍在淡出，不能从首页误开选座。
                             if (phase == HomePhase.JourneySelection) {
                                 pendingDestination = destination
-                                showFocusTypePopup = true
+                                phase = HomePhase.Boarding
                             }
                         },
                         onBottomPanelHeightChanged = { height: Int ->
@@ -458,6 +461,8 @@ fun HomeScreen(
                     )
                 }
             }
+            val frequentFlyer by viewModel.frequentFlyerState.collectAsStateWithLifecycle()
+            val focusTypes by viewModel.focusTypes.collectAsStateWithLifecycle()
             phaseTransition.AnimatedContent(
                 transitionSpec = {
                     when {
@@ -465,12 +470,14 @@ fun HomeScreen(
                             (initialState == HomePhase.JourneySelection && targetState == HomePhase.None) ->
                             if (reduceMotion) EnterTransition.None togetherWith ExitTransition.None
                             else fadeIn(tween(ROUTE_TRANSITION_MS)) togetherWith fadeOut(tween(ROUTE_TRANSITION_MS))
-                        initialState == HomePhase.JourneySelection && targetState == HomePhase.CheckIn ->
-                            fadeIn(tween(180)) togetherWith fadeOut(tween(190))
+                        (initialState == HomePhase.JourneySelection && targetState == HomePhase.Boarding) ||
+                            (initialState == HomePhase.Boarding && targetState == HomePhase.JourneySelection) ||
+                            (initialState == HomePhase.Boarding && targetState == HomePhase.CheckIn) ||
+                            (initialState == HomePhase.CheckIn && targetState == HomePhase.JourneySelection) ->
+                            if (reduceMotion) EnterTransition.None togetherWith ExitTransition.None
+                            else fadeIn(tween(400)) togetherWith fadeOut(tween(400))
                         initialState == HomePhase.CheckIn && targetState == HomePhase.FocusSession ->
                             EnterTransition.None togetherWith fadeOut(tween(220))
-                        initialState == HomePhase.CheckIn && targetState == HomePhase.JourneySelection ->
-                            fadeIn(tween(220)) togetherWith fadeOut(tween(180))
                         else ->
                             fadeIn(tween(300)) togetherWith fadeOut(tween(300))
                     }
@@ -478,6 +485,30 @@ fun HomeScreen(
             ) { targetPhase ->
                 when (targetPhase) {
                     HomePhase.JourneySelection -> selectionContent(this@AnimatedContent)
+                    HomePhase.Boarding -> {
+                        val destination = pendingDestination
+                        if (destination == null) {
+                            LaunchedEffect(Unit) { phase = HomePhase.JourneySelection }
+                        } else {
+                            LaunchedEffect(Unit) { TicketFeedbackHelper.preload(context) }
+                            FocusTypeSelectionPopup(
+                                focusTypes = focusTypes,
+                                destination = destination,
+                                membershipTier = frequentFlyer.tier,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = this@AnimatedContent,
+                                onFocusTypeSelected = { type, seat, carriage ->
+                                    if (phase == HomePhase.Boarding) {
+                                        pendingFocusType = type
+                                        pendingSeatNumber = seat
+                                        pendingCarriageNumber = carriage
+                                        phase = HomePhase.CheckIn
+                                    }
+                                },
+                                onDismiss = { if (phase == HomePhase.Boarding) phase = HomePhase.JourneySelection },
+                            )
+                        }
+                    }
                     HomePhase.CheckIn -> {
                         pendingDestination?.let { destination ->
                             TicketCheckInScreen(
@@ -486,6 +517,8 @@ fun HomeScreen(
                                 seatNumber = pendingSeatNumber,
                                 initialCarriageNumber = pendingCarriageNumber,
                                 handoffFromSeatPicker = true,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = this@AnimatedContent,
                                 onDepartStart = { carriageNumber ->
                                     // 车票收入动画期间并行完成重活（前台服务 + 旅程初始化），
                                     // 动画结束切页时专注界面即为轻量组合，消除转场卡顿。
@@ -568,8 +601,6 @@ fun HomeScreen(
                 }
             }
 
-            // 抽屉和选座复用同一次订阅，避免刚打开时先显示一帧默认会员卡。
-            val frequentFlyer by viewModel.frequentFlyerState.collectAsStateWithLifecycle()
             // 首页就绪即在后台制票，点击「我的」时直接读取同一份历史，首页无需订阅整张列表。
             val preparePanels = {
                 isSplashReady && homeResumed && phase == HomePhase.None && !uiState.isLoading && !touchingMap.value
@@ -635,38 +666,6 @@ fun HomeScreen(
                 )
             }
 
-            val focusTypes by viewModel.focusTypes.collectAsStateWithLifecycle()
-
-            LaunchedEffect(showFocusTypePopup) {
-                if (showFocusTypePopup) {
-                    TicketFeedbackHelper.preload(context)
-                }
-            }
-
-            if (showFocusTypePopup && pendingDestination != null) {
-                FocusTypeSelectionPopup(
-                    focusTypes = focusTypes,
-                    destination = pendingDestination,
-                    membershipTier = frequentFlyer.tier,
-                    onFocusTypeSelected = { focusType, seatNumber, carriageNumber ->
-                        pendingDestination?.let {
-                            pendingFocusType = focusType
-                            pendingSeatNumber = seatNumber
-                            pendingCarriageNumber = carriageNumber
-                            phase = HomePhase.CheckIn
-                        }
-                    },
-                    onExitFinished = {
-                        showFocusTypePopup = false
-                    },
-                    onDismiss = {
-                        showFocusTypePopup = false
-                        pendingDestination = null
-                        pendingCarriageNumber = null
-                    }
-                )
-            }
-
             // 启动时自动检查更新：发现新版本弹出提示，忽略同一版本后不再打扰
             val pendingUpdate by viewModel.pendingUpdate.collectAsStateWithLifecycle()
             var dismissedUpdateVersion by remember { mutableStateOf<String?>(null) }
@@ -687,9 +686,9 @@ fun HomeScreen(
 private const val HOME_LAYER_FADE_MS = 300
 
 private enum class HomePhase {
-    None, MyJourneys, Data, Overview, ReturningFromOverview, JourneySelection, CheckIn, FocusSession;
+    None, MyJourneys, Data, Overview, ReturningFromOverview, JourneySelection, Boarding, CheckIn, FocusSession;
 
-    val showsRoute get() = this == JourneySelection || this == CheckIn || this == FocusSession
+    val showsRoute get() = this == JourneySelection || this == Boarding || this == CheckIn || this == FocusSession
 }
 
 private data class CameraState(
@@ -724,7 +723,7 @@ private fun computeCameraState(
     // 我们必须继续提供之前的路线数据，否则地图层会瞬间变空导致“消失”感。
     val currentRoute = if (phase == HomePhase.FocusSession) {
         focusPath
-    } else if (phase == HomePhase.JourneySelection || phase == HomePhase.CheckIn) {
+    } else if (phase == HomePhase.JourneySelection || phase == HomePhase.Boarding || phase == HomePhase.CheckIn) {
         selectedDestination?.pathStations
     } else if (isExiting) {
         // 退出阶段：使用离开路线时留下的路线快照供地图参考（用于退出动画）
@@ -733,7 +732,7 @@ private fun computeCameraState(
 
     val currentSegments = if (phase == HomePhase.FocusSession) {
         focusSegments
-    } else if (phase == HomePhase.JourneySelection || phase == HomePhase.CheckIn) {
+    } else if (phase == HomePhase.JourneySelection || phase == HomePhase.Boarding || phase == HomePhase.CheckIn) {
         selectedRouteSegments
     } else if (isExiting) {
         focusSegments.ifEmpty { exitRouteSegments }
