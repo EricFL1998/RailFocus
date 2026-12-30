@@ -232,24 +232,8 @@ fun FrequentFlyerCard(
         }
     }
 
-    // 从静态卡面的中点起步。票夹盖住卡片时只保存相位，返回后沿原方向继续。
-    var pausedPhase by remember { mutableFloatStateOf(0f) }
-    val idlePhase = if (reduceMotion || !animateSheen) {
-        null
-    } else {
-        val infiniteTransition = rememberInfiniteTransition(label = "card_idle_sheen")
-        val phase = infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(13_600, easing = LinearEasing)),
-            label = "idle_sheen_phase",
-        )
-        DisposableEffect(phase) {
-            onDispose { pausedPhase = (pausedPhase + phase.value) % 1f }
-        }
-        phase
-    }
-
+    // The latest flat-material design intentionally has no autonomous sheen.
+    // The physical card still tilts and returns on direct manipulation.
     fun releaseDragToOrigin() {
         isActivelyDragging = false
         settleJob?.cancel()
@@ -280,11 +264,8 @@ fun FrequentFlyerCard(
     val maxOffsetYPx = with(density) { 16.dp.toPx() }
     val slabThicknessPx = with(density) { 3.5.dp.toPx() }
     val cameraDistancePx = 14f * density.density
-    val reflection = remember(idlePhase) {
-        {
-            val phase = pausedPhase + (idlePhase?.value ?: 0f)
-            computeCardReflection(tiltX.value, tiltY.value, lift.value, sin(2f * PI.toFloat() * phase))
-        }
+    val reflection = remember {
+        { computeCardReflection(tiltX.value, tiltY.value, lift.value) }
     }
 
     // 外层容器保持静止几何边界承接触摸坐标，防止 3D 变换干扰手指采样
@@ -492,7 +473,7 @@ private fun MinimalMetalCardFace(
             1f
         }
     }
-    val foilBrush = remember(style) { Brush.verticalGradient(style.foilColors) }
+    val foilBrush = remember(style) { Brush.verticalGradient(listOf(style.text, style.text)) }
 
     Box(
         modifier = Modifier
@@ -527,7 +508,7 @@ private fun MinimalMetalCardFace(
                             fontWeight = FontWeight.Bold,
                             color = style.text.copy(alpha = 0.84f),
                             letterSpacing = 1.sp,
-                            shadow = style.letterShadow,
+                            shadow = androidx.compose.ui.graphics.Shadow.None,
                         ),
                     )
                 }
@@ -546,7 +527,7 @@ private fun MinimalMetalCardFace(
                         brush = foilBrush,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.2.sp,
-                        shadow = style.letterShadow,
+                        shadow = androidx.compose.ui.graphics.Shadow.None,
                     ),
                 )
 
@@ -615,7 +596,7 @@ private fun MinimalMetalCardFace(
                             .clip(RoundedCornerShape(2.5.dp))
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(style.accent.copy(alpha = 0.82f), style.foilColors.first()),
+                                    listOf(style.accent, style.accent),
                                 ),
                             ),
                     )

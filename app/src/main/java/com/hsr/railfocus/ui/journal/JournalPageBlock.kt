@@ -123,7 +123,7 @@ internal fun Modifier.journalPageBlock(
         clipRect(left + hinge, radius, right - radius, bottom - hinge, ClipOp.Difference) {
             clipPath(board) {
                 drawRect(spine)
-                drawLeather(leather, 0.22f)
+
                 drawRect(welt)
                 for (i in 0 until leaves.size - 3) drawPath(leaves[i].first, leaves[i].second)
                 drawPath(leaves.first().first, bindingShade)
@@ -135,19 +135,9 @@ internal fun Modifier.journalPageBlock(
                 translate(origin.x, origin.y)
                 rotate(swing, Offset(width / 2f, 0f))
             }) {
-                for (i in 1..4) {
-                    translate(width * 0.034f * i, width * 0.025f * i) {
-                        drawPath(ribbon, Color(0x210D0805))
-                    }
-                }
-                drawPath(ribbon, silk)
-                clipPath(ribbon) {
-                    drawRect(fold, topLeft = Offset(-width, 0f))
-                    drawPath(weave, Color(0x542E050F), style = Stroke(pitch * 0.38f))
-                    translate(top = pitch * 0.46f) {
-                        drawPath(weave, Color(0x38FFCB9F), style = Stroke(pitch * 0.31f))
-                    }
-                }
+                translate(width * 0.04f, width * 0.03f) { drawPath(ribbon, Color(0x220D0805)) }
+                drawPath(ribbon, Color(0xFF9C3839))
+
             }
             // 最上面几页压住织带的根部。
             for (i in leaves.size - 3 until leaves.size) drawPath(leaves[i].first, leaves[i].second)

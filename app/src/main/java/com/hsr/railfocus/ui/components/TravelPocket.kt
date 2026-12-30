@@ -173,34 +173,8 @@ internal fun PocketLining(
         return
     }
     val shape = RoundedCornerShape(28.dp)
-    if (!detailed) {
-        Box(modifier.background(style.lining, shape))
-        return
-    }
-    val normal = rememberLeatherNormalBitmap()
-    // 投影留在外层，皮纹主体缓存在 GPU 离屏纹理中，展开/收回平移时零重复光栅化
-    Box(
-        modifier
-            .shelfShadow(shape, DropShadow(4.dp, Color(0x28000000), offset = DpOffset(0.dp, 2.dp)))
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(style.mid, style.lining, style.dark)))
-            .drawWithCache {
-                val shine = Brush.verticalGradient(
-                    listOf(Color(0x24FFFFFF), Color.Transparent),
-                    endY = 7.dp.toPx(),
-                )
-                val shade = Brush.verticalGradient(
-                    listOf(Color.Transparent, Color(0x34000000)),
-                    endY = size.height * 0.64f,
-                )
-                onDrawBehind {
-                    drawRect(shade)
-                    drawRect(shine)
-                    drawLeather(normal, 0.20f, 0.58f)
-                }
-            },
-    )
+    Box(modifier.background(style.lining, shape))
+
 }
 
 private class PocketShape(val style: PocketStyle) : Shape {
@@ -239,91 +213,36 @@ private fun Density.stitches(seam: Path): Path {
 internal val LocalTicketLeather = staticCompositionLocalOf<ImageBitmap?> { null }
 
 internal fun Density.prepareTicketLeather(context: android.content.Context, size: Size): DrawScope.() -> Unit =
-    prepareLeather(PocketShape(PocketStyle.Ticket), size, LeatherNormalCache.get(context.applicationContext))
+    prepareFlatPocket(PocketShape(PocketStyle.Ticket), size)
 
 @Composable
 private fun Modifier.leatherFront(shape: PocketShape, detailed: Boolean): Modifier {
     val surface = if (shape.style == PocketStyle.Ticket) LocalTicketLeather.current else null
-    val normal = if (detailed) rememberLeatherNormalBitmap() else null
     return drawWithCache {
-        when {
-            surface != null && surface.width == size.width.toInt() && surface.height == size.height.toInt() ->
-                onDrawBehind { drawImage(surface) }
-            normal != null -> onDrawBehind(prepareLeather(shape, size, normal))
-            else -> {
-                val outline = shape.createOutline(size, layoutDirection, this)
-                onDrawBehind { drawOutline(outline, shape.style.mid) }
-            }
-        }
+        if (surface != null && surface.width == size.width.toInt() && surface.height == size.height.toInt())
+            onDrawBehind { drawImage(surface) }
+        else onDrawBehind(prepareFlatPocket(shape, size))
     }
 }
 
-private fun Density.prepareLeather(shape: PocketShape, size: Size, normal: ImageBitmap): DrawScope.() -> Unit {
+private fun Density.prepareFlatPocket(shape: PocketShape, size: Size): DrawScope.() -> Unit {
     val style = shape.style
-    val w = size.width
-    val h = size.height
     val depth = style.lipDepth.toPx()
-    val radius = 28.dp.toPx()
-    val body = shape.outline(size, depth, radius)
-    val seam = shape.outline(size, depth, radius, 7.dp.toPx())
-    val stitches = stitches(seam)
-    val edge = Path().apply { pocketLip(style, 0f, 0f, w, depth) }
-    val color = Brush.radialGradient(
-        listOf(style.light, style.mid, style.dark),
-        center = Offset(w * 0.22f, 0f), radius = w * 0.84f,
-    )
-    val curvedFace = Brush.verticalGradient(
-        0f to Color(0x10000000), 0.34f to Color.Transparent,
-        0.72f to Color(0x08000000), 1f to Color(0x24000000),
-    )
-    val rim = Brush.horizontalGradient(
-        0f to Color(0x18FFE0BC), 0.18f to Color(0x48FFE9CE),
-        0.67f to Color(0x34FFDDB7), 1f to Color(0x12FFEED3),
-    )
-    val slope = Brush.horizontalGradient(
-        0f to Color(0x50000000), 0.014f to Color(0x30FFF1DB),
-        0.065f to Color.Transparent, 0.88f to Color.Transparent,
-        0.99f to Color(0x4D000000), 1f to Color(0x96000000),
-    )
-    val rollover = Brush.verticalGradient(
-        0f to Color.Transparent, 0.67f to Color(0x48000000), 1f to Color(0x94000000),
-        startY = h - 16.dp.toPx(),
-    )
-    val hole = Stroke(1.85.dp.toPx(), cap = StrokeCap.Round)
-    val cord = Stroke(0.97.dp.toPx(), cap = StrokeCap.Round)
+    val body = shape.outline(size, depth, 28.dp.toPx())
+    val edge = Path().apply { pocketLip(style, 0f, 0f, size.width, depth) }
     return {
-        drawPath(body, color)
+        drawPath(body, style.mid)
+        // The single narrow contact edge indicates the actual opening; no grain,
+        // faux leather stitching, metallic trim, or plastic-like bevel.
         clipPath(body) {
-            drawRect(curvedFace)
-            // Follow the rounded cut all the way around, including the two bottom corners.
-            drawRect(slope, alpha = 0.24f)
-            drawRect(rollover, alpha = 0.25f)
-            drawPath(body, Color(0x10000000), style = Stroke(3.dp.toPx()))
-            drawPath(body, Color(0x26000000), style = Stroke(2.dp.toPx()))
-            drawPath(body, rim, alpha = 0.4f, style = Stroke(1.1.dp.toPx()))
-            // The rolled edge catches light above the stitch line.
-            for (width in 1..2) {
-                drawPath(edge, Color(0x0CFFF3DC), style = Stroke(width * 3.dp.toPx()))
-            }
-            drawPath(edge, Color(0x42170C06), style = Stroke(2.2.dp.toPx()))
-            drawPath(edge, rim, style = Stroke(1.7.dp.toPx()))
-            translate(top = 3.2.dp.toPx()) {
-                drawPath(edge, rim, alpha = 0.72f, style = Stroke(1.1.dp.toPx()))
-            }
-            drawLeather(normal, 0.22f, if (style == PocketStyle.Ticket) 0.15f else 0.78f)
-            drawPath(seam, Color(0x20000000), style = Stroke(2.6.dp.toPx()))
-            drawPath(stitches, Color(0x47000000), style = hole)
-            translate(top = -0.35.dp.toPx()) {
-                drawPath(stitches, style.thread, alpha = 0.53f, style = cord)
-            }
+            drawPath(edge, style.dark.copy(alpha = 0.6f), style = Stroke(1.dp.toPx()))
         }
     }
 }
 
 @Composable
 private fun Modifier.pocketFrontShadow(shape: PocketShape): Modifier =
-    shelfShadow(shape, DropShadow(5.dp, Color(0x30000000), offset = DpOffset(0.dp, -2.dp)))
-        .shelfShadow(shape, DropShadow(2.dp, Color(0x24000000), offset = DpOffset(0.dp, -1.dp)))
+    shelfShadow(shape, DropShadow(2.dp, Color(0x20000000), offset = DpOffset(0.dp, -1.dp)))
 
 @Composable
 internal fun PocketLipShadow(style: PocketStyle, modifier: Modifier = Modifier) {
@@ -346,7 +265,7 @@ internal fun PocketFront(
     showTitle: Boolean = true,
 ) {
     val shape = remember(style) { PocketShape(style) }
-    val imprint = Shadow(Color(0x29210F05), Offset(0f, -0.5f), 0.8f)
+    val imprint = Shadow.None
     val surface = if (detailed) {
         Modifier.pocketFrontShadow(shape)
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -385,63 +304,6 @@ internal fun PocketFront(
                 }
             }
         }
-        if (style == PocketStyle.Journal) JournalTab(rememberLeatherNormalBitmap())
-        else Spacer(Modifier.width(22.dp))
+        Spacer(Modifier.width(16.dp))
     }
-}
-
-@Composable
-private fun JournalTab(normal: ImageBitmap) {
-    val shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
-    Box(
-        Modifier
-            .size(58.dp, 42.dp)
-            .dropShadow(shape, DropShadow(5.dp, Color(0x8C100400), offset = DpOffset(-1.dp, 4.dp)))
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    0f to Color(0xFF4C6653), 0.09f to Color(0xFF75917D), 0.8f to Color(0xFF526C59),
-                    0.94f to Color(0xFF435B4B), 1f to Color(0xFF354D40),
-                ),
-            )
-            .drawWithCache {
-                val c = Offset(size.height / 2, size.height / 2)
-                val r = 11.dp.toPx()
-                val returnFold = Brush.horizontalGradient(
-                    0f to Color.Transparent, 0.72f to Color(0x18FFEEE3), 1f to Color(0xB0180903),
-                    startX = size.width * 0.6f,
-                )
-                val seam = Path().apply {
-                    val margin = 4.dp.toPx()
-                    val arc = c.y - margin
-                    moveTo(size.width, size.height - margin)
-                    lineTo(c.x, size.height - margin)
-                    arcTo(Rect(c, arc), 90f, 180f, false)
-                    lineTo(size.width, margin)
-                }
-                val stitch = Stroke(
-                    0.8.dp.toPx(), cap = StrokeCap.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.6.dp.toPx(), 2.dp.toPx())),
-                )
-                val brass = Brush.radialGradient(
-                    0f to Color(0xFFFFEDBC), 0.35f to Color(0xFFE3BA77),
-                    0.63f to Color(0xFFB78045), 0.8f to Color(0xFF96612E), 1f to Color(0xFFCB9554),
-                    center = c - Offset(r * 0.46f, r * 0.56f), radius = r * 1.68f,
-                )
-                val bevel = Brush.verticalGradient(
-                    listOf(Color(0xFFFFEDC8), Color(0xFFBE9153), Color(0xFF82522C), Color(0xFFFBD198)),
-                    startY = c.y - r, endY = c.y + r,
-                )
-                onDrawBehind {
-                    drawRect(returnFold)
-                    drawLeather(normal, 0.7f, 0.43f)
-                    drawPath(seam, Color(0x55FFD69E), style = stitch)
-                    drawCircle(Color(0x660F0400), r + 2.dp.toPx(), c + Offset(0f, 1.5.dp.toPx()))
-                    drawCircle(Color(0xFF3C1B0E), r + 0.8.dp.toPx(), c)
-                    drawCircle(bevel, r, c)
-                    drawCircle(brass, r - 1.2.dp.toPx(), c)
-                    drawCircle(bevel, r * 0.68f, c, style = Stroke(0.55.dp.toPx()))
-                }
-            },
-    )
 }

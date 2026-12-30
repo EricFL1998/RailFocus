@@ -26,6 +26,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -292,6 +293,7 @@ class FrequentFlyerCardUiTest {
             }
         }
         compose.waitForIdle()
+        compose.onNodeWithContentDescription("展开旅行钱包").performClick()
         compose.onNodeWithText("金卡会员").assertIsDisplayed()
         if (captureEnabled) {
             saveShot("04_my_journeys_shelf", compose.onRoot().captureToImage().asAndroidBitmap())

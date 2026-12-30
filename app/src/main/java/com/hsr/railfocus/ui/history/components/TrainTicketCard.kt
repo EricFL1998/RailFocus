@@ -237,10 +237,10 @@ private fun TrainTicketFace(
 
     // 完成该次旅程时所拥有的常客会员等级为车票赋予专属新样式
     val cardBorder = when (ticket.memberTierName) {
-        "SILVER" -> BorderStroke(1.5.dp, if (isDark) Color(0xFFCBD5E0) else Color(0xFF94A3B8))
-        "GOLD" -> BorderStroke(2.dp, if (isDark) Color(0xFFF6E05E) else Color(0xFFD97706))
-        "PLATINUM" -> BorderStroke(2.dp, if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7))
-        "DIAMOND" -> BorderStroke(2.5.dp, if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED))
+        "SILVER" -> BorderStroke(1.dp, if (isDark) Color(0xFFCBD5E0) else Color(0xFF94A3B8))
+        "GOLD" -> BorderStroke(1.dp, if (isDark) Color(0xFFF6E05E) else Color(0xFFD97706))
+        "PLATINUM" -> BorderStroke(1.dp, if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7))
+        "DIAMOND" -> BorderStroke(1.dp, if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED))
         else -> baseBorder
     }
     val secondaryTextColor = if (darkPaper) Color(0xFFB1BFB7) else Color(0xFF536159)
@@ -257,7 +257,7 @@ private fun TrainTicketFace(
         return
     }
 
-    val cardElevation = if (isDark) 3.dp else 2.dp
+    val cardElevation = 1.dp
     val morphProgress = heroSurfaceProgress.coerceIn(0f, 1f)
     val movingPaperColor = if (morphProgress >= 1f) containerColor else lerp(
         MaterialTheme.colorScheme.surfaceContainerLow, containerColor, morphProgress,
@@ -314,131 +314,8 @@ private fun TrainTicketFace(
                     compositingStrategy = CompositingStrategy.Offscreen
                 },
             ) {
-                Spacer(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .drawWithCache {
-                            val grainPoints = if (!darkPaper) {
-                                val paperRandom = java.util.Random(ticket.record.id.hashCode().toLong())
-                                List(52) {
-                                    Offset(
-                                        paperRandom.nextFloat() * size.width,
-                                        paperRandom.nextFloat() * size.height,
-                                    )
-                                }
-                            } else emptyList()
-                            val grainColor = Color(
-                                if (ticket.trainSeries == TrainSeries.G_SERIES) 0xFF8D6E63 else 0xFF64748B,
-                            ).copy(alpha = 0.022f)
-                            val grainRadius = 0.55.dp.toPx()
-
-                            val stars = if (isSleeper) {
-                                val random = java.util.Random(ticket.record.id.hashCode().toLong())
-                                List(38) { i ->
-                                    val x = random.nextFloat() * size.width
-                                    val y = random.nextFloat() * size.height
-                                    val r = 0.8f + random.nextFloat() * 1.5f
-                                    val alpha = 0.25f + random.nextFloat() * 0.65f
-                                    val color = if (i % 5 == 0) Color(0xFFFFE082).copy(alpha = alpha) else Color(0xFFE8EAF6).copy(alpha = alpha)
-                                    Triple(Offset(x, y), r, color)
-                                }
-                            } else emptyList()
-                            val sleeperAuroraCenter = Offset(size.width * 0.85f, size.height * 0.15f)
-                            val sleeperAuroraRadius = (size.width * 0.6f).coerceAtLeast(1f)
-                            val sleeperAuroraBrush = if (isSleeper) {
-                                Brush.radialGradient(
-                                    colors = listOf(Color(0xFF3F51B5).copy(alpha = 0.18f), Color.Transparent),
-                                    center = sleeperAuroraCenter,
-                                    radius = sleeperAuroraRadius,
-                                )
-                            } else null
-
-                            val tierLinearBrush = when (ticket.memberTierName) {
-                                "GOLD" -> Brush.linearGradient(
-                                    colors = listOf(
-                                        Color(0xFFF59E0B).copy(alpha = if (isDark) 0.18f else 0.14f),
-                                        Color.Transparent,
-                                        Color(0xFFD97706).copy(alpha = if (isDark) 0.12f else 0.08f),
-                                    ),
-                                    start = Offset.Zero,
-                                    end = Offset(size.width, size.height),
-                                )
-                                "PLATINUM" -> Brush.linearGradient(
-                                    colors = listOf(
-                                        Color(0xFF0284C7).copy(alpha = if (isDark) 0.22f else 0.16f),
-                                        Color(0xFF38BDF8).copy(alpha = if (isDark) 0.14f else 0.09f),
-                                        Color.Transparent,
-                                        Color(0xFF0EA5E9).copy(alpha = if (isDark) 0.16f else 0.12f),
-                                    ),
-                                    start = Offset(0f, size.height),
-                                    end = Offset(size.width, 0f),
-                                )
-                                "DIAMOND" -> Brush.linearGradient(
-                                    colors = listOf(
-                                        Color(0xFF7C3AED).copy(alpha = if (isDark) 0.26f else 0.18f),
-                                        Color(0xFF2563EB).copy(alpha = if (isDark) 0.18f else 0.12f),
-                                        Color.Transparent,
-                                    ),
-                                    start = Offset.Zero,
-                                    end = Offset(size.width, size.height),
-                                )
-                                else -> null
-                            }
-
-                            val tierGlowCenter = when (ticket.memberTierName) {
-                                "SILVER" -> Offset(size.width * 0.9f, 0f)
-                                "GOLD" -> Offset(size.width * 0.85f, 20f)
-                                "PLATINUM" -> Offset(size.width * 0.88f, 20f)
-                                "DIAMOND" -> Offset(size.width * 0.85f, 20f)
-                                else -> Offset.Zero
-                            }
-                            val tierGlowRadius = when (ticket.memberTierName) {
-                                "SILVER", "PLATINUM" -> (size.width * 0.55f).coerceAtLeast(1f)
-                                "GOLD" -> (size.width * 0.5f).coerceAtLeast(1f)
-                                "DIAMOND" -> (size.width * 0.6f).coerceAtLeast(1f)
-                                else -> 1f
-                            }
-                            val tierGlowBrush = when (ticket.memberTierName) {
-                                "SILVER" -> Brush.radialGradient(
-                                    colors = listOf(Color(0xFFCBD5E0).copy(alpha = if (isDark) 0.22f else 0.35f), Color.Transparent),
-                                    center = tierGlowCenter,
-                                    radius = tierGlowRadius,
-                                )
-                                "GOLD" -> Brush.radialGradient(
-                                    colors = listOf(Color(0xFFFBBF24).copy(alpha = if (isDark) 0.28f else 0.2f), Color.Transparent),
-                                    center = tierGlowCenter,
-                                    radius = tierGlowRadius,
-                                )
-                                "PLATINUM" -> Brush.radialGradient(
-                                    colors = listOf(Color(0xFF38BDF8).copy(alpha = if (isDark) 0.3f else 0.22f), Color.Transparent),
-                                    center = tierGlowCenter,
-                                    radius = tierGlowRadius,
-                                )
-                                "DIAMOND" -> Brush.radialGradient(
-                                    colors = listOf(Color(0xFFA78BFA).copy(alpha = if (isDark) 0.35f else 0.25f), Color.Transparent),
-                                    center = tierGlowCenter,
-                                    radius = tierGlowRadius,
-                                )
-                                else -> null
-                            }
-
-                            onDrawBehind {
-                                for (pt in grainPoints) {
-                                    drawCircle(color = grainColor, radius = grainRadius, center = pt)
-                                }
-                                for ((pt, r, color) in stars) {
-                                    drawCircle(color = color, radius = r, center = pt)
-                                }
-                                sleeperAuroraBrush?.let {
-                                    drawCircle(brush = it, radius = sleeperAuroraRadius, center = sleeperAuroraCenter)
-                                }
-                                tierLinearBrush?.let { drawRect(brush = it) }
-                                tierGlowBrush?.let {
-                                    drawCircle(brush = it, radius = tierGlowRadius, center = tierGlowCenter)
-                                }
-                            }
-                        },
-                )
+                // Flat real digital paper; the series/tier identity is still
+                // represented by its original semantic labels and tonal colors.
         Column(
             modifier = Modifier
                 .fillMaxWidth()

@@ -58,7 +58,7 @@ internal fun StampSlip(stamp: VisitedCityStamp, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(width = 122.dp, height = 138.dp)
-            .dropShadow(shape, DropShadow(8.dp, Color(0x77000000), offset = DpOffset(2.dp, 4.dp)))
+            .dropShadow(shape, DropShadow(3.dp, Color(0x24000000), offset = DpOffset(1.dp, 2.dp)))
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xFFFFF1D1), Color(0xFFC4A27D))))
             .drawWithCache {
@@ -94,9 +94,9 @@ internal fun StampSlip(stamp: VisitedCityStamp, modifier: Modifier = Modifier) {
 internal fun PassportPageBlock(width: Dp, modifier: Modifier = Modifier) {
     // 页叠和投影按同一书宽缩放，停在袋中时与动画末帧对齐。
     val shadow = DropShadow(
-        radius = width * 0.037f,
-        color = Color(0xA0000000),
-        offset = DpOffset(width * 0.026f, width * 0.031f),
+        radius = width * 0.012f,
+        color = Color(0x28000000),
+        offset = DpOffset(width * 0.006f, width * 0.008f),
     )
     Box(
         modifier
@@ -120,7 +120,7 @@ internal fun PassportPageBlock(width: Dp, modifier: Modifier = Modifier) {
                         drawRoundRect(PassportPalette.CoverDarkEdge, step * 11f, size, corner)
                         drawRoundRect(PassportPalette.CoverMid, step * 10f, size, corner)
                         for ((offset, color) in leaves) drawRoundRect(color, offset, size, corner)
-                        drawRoundRect(bevel, leaves.first().first, size, corner)
+
                     }
                 }
             },
@@ -129,65 +129,9 @@ internal fun PassportPageBlock(width: Dp, modifier: Modifier = Modifier) {
 
 private fun Modifier.coverLeather(normal: ImageBitmap, press: State<Float>): Modifier = drawWithCache {
     val w = size.width
-    val h = size.height
-    val claret = Brush.linearGradient(
-        0f to Color(0xFF8F5A60), 0.31f to Color(0xFF7D4C53),
-        0.66f to Color(0xFF674048), 1f to Color(0xFF54373C),
-        start = Offset(w * 0.09f, 0f), end = Offset(w, h * 0.72f),
-    )
-    val spine = Brush.horizontalGradient(
-        0f to Color(0xFF400E1D), 0.16f to Color(0xFF892438),
-        0.34f to Color(0xFF973448), 0.59f to Color(0xFF7D1F34),
-        0.69f to Color(0xFF450F21), 0.78f to Color(0xFFAB4658),
-        1f to Color.Transparent,
-        endX = w * 0.147f,
-    )
-    val bands = Brush.horizontalGradient(
-        listOf(Color(0xFF976037), Color(0xFFFFE295), Color(0xFF915227)),
-        endX = w * 0.09f,
-    )
-    val edges = Brush.verticalGradient(
-        0f to Color(0xB8FFCCAF), 0.006f to Color(0x22FFF3D7), 0.016f to Color.Transparent,
-        0.97f to Color.Transparent, 1f to Color(0x89000000),
-    )
-    val fold = Brush.horizontalGradient(
-        0f to Color.Transparent, 0.88f to Color(0x26FFBF92), 1f to Color(0x82000000),
-        startX = 0.92f * w,
-    )
-    val foil = Brush.linearGradient(
-        listOf(Color(0xFFF3BB6F), Color(0xFFFFE9A8), Color(0xFFBD793F), Color(0xFFF6D28A)),
-        end = Offset(w, h * 0.4f),
-    )
-    val light = Brush.horizontalGradient(
-        listOf(Color.Transparent, Color(0x26FFE2B9), Color(0x18FFE2B9)),
-        startX = w * 0.50f,
-    )
-    val tooling = Stroke(w * 0.0046f)
-    val gilding = Stroke(w * 0.0034f)
-    val border = Size(w * 0.80f, h - w * 0.10f)
-    val corner = CornerRadius(w * 0.033f)
-    val bandsAt = floatArrayOf(0.088f, 0.102f, 0.88f, 0.894f)
-    val piping = Brush.horizontalGradient(
-        0f to Color.Transparent, 0.28f to Color(0x730F0205),
-        0.74f to Color(0x69FFAA8A), 1f to Color.Transparent,
-        startX = w * 0.105f, endX = w * 0.12f,
-    )
     onDrawBehind {
-        drawRect(claret)
-        drawRect(spine, size = Size(w * 0.147f, h), alpha = 0.48f)
-        drawRect(piping, alpha = 0.45f)
-        for (y in bandsAt) {
-            drawRect(Color(0x700F0105), Offset(0f, h * y), Size(w * 0.086f, w * 0.011f))
-            drawRect(bands, Offset(0f, h * y), Size(w * 0.085f, w * 0.007f))
-        }
-        drawRect(edges, alpha = 0.42f)
-        drawRect(fold, alpha = 0.42f)
-        drawLeather(normal, 0.20f, 0.37f)
-        // 按下时仅改变皮面的反光，封板始终和书芯等大。
-        val amount = press.value.coerceIn(0f, 1f)
-        if (amount > 0f) drawRect(light, alpha = amount)
-        drawRoundRect(Color(0x991C030C), Offset(w * 0.15f, w * 0.054f), border, corner, style = tooling)
-        drawRoundRect(foil, Offset(w * 0.15f, w * 0.05f), border, corner, style = gilding)
+        drawRect(Color(0xFF784B52))
+        drawRect(Color(0xFF684049), size = Size(w * 0.12f, size.height))
     }
 }
 
@@ -207,12 +151,12 @@ internal fun RailfanPassportCover(press: State<Float>, modifier: Modifier = Modi
         val density = LocalDensity.current
         fun typeSize(fraction: Float) = with(density) { (unit * fraction).toSp() }
         val gold = Brush.linearGradient(
-            listOf(Color(0xFFF1BE70), Color(0xFFFFEDB7), Color(0xFFDFA353), Color(0xFFFFDF93)),
+            listOf(Color(0xFFF3E3C6), Color(0xFFF3E3C6)),
         )
         val lettering = TextStyle(
             brush = gold,
             fontWeight = FontWeight.Bold,
-            shadow = Shadow(Color(0xBF500B1E), Offset(0f, 2f), 2f),
+            shadow = Shadow.None,
         )
         Column(
             modifier = Modifier.fillMaxSize().padding(

@@ -186,6 +186,7 @@ fun RailfanPassportPocketCard(
     modifier: Modifier = Modifier,
     latestStamp: VisitedCityStamp? = null,
     integrated: Boolean = false,
+    showPocketTitle: Boolean = !integrated,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val press = rememberPocketPress(interaction)
@@ -219,7 +220,7 @@ fun RailfanPassportPocketCard(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (integrated) Modifier.semantics { contentDescription = passportTitle } else Modifier)
+            .then(if (!showPocketTitle) Modifier.semantics { contentDescription = passportTitle } else Modifier)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -275,7 +276,7 @@ fun RailfanPassportPocketCard(
         PocketFront(
             style = style,
             title = passportTitle,
-            showTitle = !integrated,
+            showTitle = showPocketTitle,
             summary = stringResource(R.string.passport_pocket_provinces, litProvinceCount, totalProvinceCount),
             secondarySummary = stringResource(R.string.passport_pocket_stamps, cityStampCount),
             modifier = Modifier.padding(top = lipTop),
@@ -960,7 +961,7 @@ private fun RailfanPassportInsideCover(
                 onDrawBehind {
                     drawRect(surface)
                     drawRect(gutter)
-                    drawLeather(leather, 0.23f, 0.37f)
+
                     drawRect(edge)
                 }
             },

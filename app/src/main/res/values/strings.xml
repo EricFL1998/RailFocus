@@ -142,6 +142,9 @@
     <string name="history_status_delayed">晚点%1$d分</string>
    <string name="history_distance">距离</string>
     <string name="history_unit_km">km</string>
+    <string name="wallet_open_action">展开旅行钱包</string>
+    <string name="ticket_stack_position">%1$d / %2$d</string>
+    <string name="wallet_close_action">收起旅行钱包</string>
     <string name="history_ticket_holder_title">车票夹</string>
     <string name="history_ticket_holder_count">%1$d张车票</string>
     <string name="history_ticket_holder_collapse">收起</string>

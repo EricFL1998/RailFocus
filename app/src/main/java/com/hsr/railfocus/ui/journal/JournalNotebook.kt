@@ -272,109 +272,17 @@ private fun JournalCover(
         Box(
             Modifier.fillMaxSize().projectCover(pose, shape, inset).clip(shape).drawWithCache {
                 val w = size.width
-                val h = size.height
-                val backBase = Brush.linearGradient(listOf(Color(0xFF527565), Color(0xFF3F6354), Color(0xFF334F43)))
-                val backSpine = Brush.horizontalGradient(
-                    0f to Color(0xFF0A201B), 0.12f to Color(0xEC0B2C21),
-                    0.39f to Color(0x9742735E), 1f to Color.Transparent, endX = 18.dp.toPx(),
-                )
-                val backTrim = Brush.verticalGradient(
-                    0f to Color(0x94F5E2BD), 0.004f to Color.Transparent,
-                    0.984f to Color.Transparent, 0.996f to Color(0x7004160E),
-                    0.998f to Color(0x38BDC9AA), 1f to Color(0xC004160E),
-                )
-                val frontBase = Brush.linearGradient(listOf(Color(0xFF577967), Color(0xFF426658), Color(0xFF344E43)))
-                val frontSpine = Brush.horizontalGradient(
-                    0f to Color(0xFF0B2721), 0.16f to Color(0xFF307264), 0.32f to Color(0xFF5A9682),
-                    0.53f to Color(0xFF2D6455), 0.68f to Color(0xFF0B312C), 0.74f to Color(0xFF508574),
-                    1f to Color.Transparent, endX = w * 0.19f,
-                )
-                val frontVertical = Brush.verticalGradient(
-                    0f to Color(0xAFFFEBC9), 0.008f to Color(0x23FFEBC9), 0.025f to Color.Transparent,
-                    0.96f to Color.Transparent, 1f to Color(0xC000120C),
-                )
-                val frontEdge = Brush.horizontalGradient(
-                    0f to Color.Transparent, 0.92f to Color.Transparent,
-                    0.985f to Color(0x3902140F), 1f to Color(0xA8000E0B),
-                )
-                val seam = Path().apply {
-                    moveTo(w * 0.16f, w * 0.036f)
-                    lineTo(w * 0.908f, w * 0.036f)
-                    quadraticTo(w * 0.964f, w * 0.036f, w * 0.964f, w * 0.092f)
-                    lineTo(w * 0.964f, h - w * 0.092f)
-                    quadraticTo(w * 0.964f, h - w * 0.036f, w * 0.908f, h - w * 0.036f)
-                    lineTo(w * 0.16f, h - w * 0.036f)
-                }
-                val thread = PathEffect.dashPathEffect(floatArrayOf(w * 0.018f, w * 0.011f))
-                val seamShadow = Stroke(w * 0.007f, cap = StrokeCap.Round, pathEffect = thread)
-                val seamThread = Stroke(w * 0.0038f, cap = StrokeCap.Round, pathEffect = thread)
-                val foil = Brush.horizontalGradient(
-                    listOf(Color(0xFF946638), gold, Color(0xFFC29653)), endX = w * 0.11f,
-                )
-                val foilYs = listOf(h * 0.15f, h * 0.18f, h * 0.81f, h * 0.84f)
-                val foilEndX = w * 0.105f
-                val foilStroke = w * 0.014f
-                val reflection = Brush.radialGradient(
-                    listOf(Color(0x32FFEDBD), Color.Transparent),
-                    center = Offset(w * 0.36f, h * 0.2f), radius = w * 0.73f,
-                )
                 onDrawBehind {
-                    if (inside) {
-                        // 背面按书脊镜像展开。皮面在装订处受压，越靠近书芯越暗。
-                        drawRect(backBase)
-                        drawRect(backSpine, alpha = 0.54f)
-                        drawRect(backTrim, alpha = 0.40f)
-                        drawLeather(normal, 0.23f)
-                        return@onDrawBehind
-                    }
-                    drawRect(frontBase)
-                    drawRect(frontSpine, alpha = 0.53f)
-                    drawRect(frontVertical, alpha = 0.40f)
-                    drawRect(frontEdge, alpha = 0.42f)
-                    val p = pose.value
-                    val shift = p.lift * 0.57f * w
-                    translate(left = shift) {
-                        drawRect(reflection, topLeft = Offset(-shift, 0f), alpha = 0.08f + 0.30f * p.lift)
-                    }
-                    // 先上色再压出皮纹，侧光下依然能看到细小的凹凸。
-                    drawLeather(normal, 0.22f)
-                    if (p.lift > 0f) drawLeather(normal, p.lift * 0.08f)
-                    drawPath(seam, Color(0x99061911), style = seamShadow)
-                    translate(top = -w * 0.0014f) {
-                        drawPath(seam, Color(0xB5B7AD7F), style = seamThread)
-                    }
-                    for (y in foilYs) {
-                        drawLine(foil, Offset(0f, y), Offset(foilEndX, y), foilStroke)
-                    }
+                    drawRect(Color(0xFF426658))
+                    drawRect(Color(0xFF385B4D), size = Size(w * 0.10f, size.height))
                 }
+
             },
             contentAlignment = Alignment.Center,
         ) {
             if (!inside) {
-                Spacer(
-                    Modifier.align(Alignment.BottomCenter)
-                        .padding(bottom = unit * 0.16f)
-                        .offset(x = unit * 0.054f)
-                        .size(unit * 0.72f, unit * 0.27f)
-                        .railEngraving(RailPrint.Blind),
-                )
                 Column(
-                    Modifier.offset(x = unit * 0.06f, y = -unit * 0.043f)
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithCache {
-                            val glint = Brush.linearGradient(
-                                0f to Color(0xFFBC8846), 0.25f to Color(0xFFE4BD78),
-                                0.43f to Color(0xFFFFE6A9), 0.61f to Color(0xFFD0A257),
-                                1f to Color(0xFFF6D999),
-                            )
-                            onDrawWithContent {
-                                drawContent()
-                                val shift = (pose.value.lift * 0.42f - 0.18f) * size.width
-                                translate(left = shift) {
-                                    drawRect(glint, topLeft = Offset(-shift, 0f), blendMode = BlendMode.SrcIn)
-                                }
-                            }
-                        },
+                    Modifier.offset(x = unit * 0.06f, y = -unit * 0.043f),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     BulletTrainIcon(tint = gold, size = unit * 0.24f)

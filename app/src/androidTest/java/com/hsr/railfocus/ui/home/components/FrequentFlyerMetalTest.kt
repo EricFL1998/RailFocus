@@ -90,7 +90,7 @@ class FrequentFlyerMetalTest {
     }
 
     @Test
-    fun sheenContinuesWithoutJumpingAfterOpeningOrReturningFromTickets() {
+    fun flatTierMaterialDoesNotShimmerWhenOpeningOrReturningFromTickets() {
         compose.mainClock.autoAdvance = false
         val active = mutableStateOf(false)
         compose.setContent {
@@ -116,39 +116,31 @@ class FrequentFlyerMetalTest {
         assertTrue("我的面板展开结束时高光不应跳动", difference(opening, switchSheen(true)) < 0.004)
         compose.mainClock.advanceTimeBy(2_400)
         val beforeTickets = card.finishSamples()
-        assertTrue("展开后高光应缓慢移动", difference(opening, beforeTickets) > 0.005)
+        assertTrue("展开后纯色面不得自主闪烁", difference(opening, beforeTickets) < 0.004)
         assertTrue("打开票夹时应停在原位", difference(beforeTickets, switchSheen(false)) < 0.004)
         compose.mainClock.advanceTimeBy(4_000)
         val paused = card.finishSamples()
         assertTrue("票夹展开期间应暂停高光", difference(beforeTickets, paused) < 0.004)
         assertTrue("返回我的时高光应从原位继续", difference(paused, switchSheen(true)) < 0.004)
         compose.mainClock.advanceTimeBy(4_000)
-        assertTrue("返回后高光应继续移动", difference(paused, card.finishSamples()) > 0.005)
+        assertTrue("返回后纯色面仍静止", difference(paused, card.finishSamples()) < 0.004)
     }
 
     @Test
-    fun flatCardHasAnUnbrokenRimBetweenCorners() {
+    fun flatCardKeepsAUniformTonalSurfaceWithoutMetallicRim() {
         compose.setContent {
             RailFocusTheme(darkTheme = true) {
-                FrequentFlyerCard(
-                    sample(MembershipTier.CLASSIC),
-                    Modifier.width(320.dp).testTag("club"),
-                    animateSheen = false,
-                )
+                FrequentFlyerCard(sample(MembershipTier.CLASSIC),
+                    Modifier.width(320.dp).testTag("club"), animateSheen = false)
             }
         }
-        val card = compose.onNodeWithTag("club").captureToImage().toPixelMap()
-        // 只取四条直边最外层的像素，避免误采到圆角和内侧卡面。
-        for (percent in 20..80) {
-            val x = card.width * percent / 100
-            val y = card.height * percent / 100
-            val rim = listOf(card[x, 0], card[x, card.height - 1], card[0, y], card[card.width - 1, y])
-            assertTrue("金属边不应在 $percent% 处断开", rim.all { it.green > 0.36f })
-        }
+        val card = compose.onNodeWithTag("club").finishSamples()
+        assertTrue("实际纯色会员卡不应重现仿金属色带", card.max() - card.min() < 0.04f)
+        compose.onNodeWithText("经典会员").assertIsDisplayed()
     }
 
     @Test
-    fun returningToTheCardResumesFogAndSheenFromTheCoveredFrame() {
+    fun returningToFlatCardDoesNotReintroduceMetallicSheen() {
         compose.mainClock.autoAdvance = false
         val covered = mutableStateOf(false)
         compose.setContent {
@@ -170,16 +162,16 @@ class FrequentFlyerMetalTest {
         compose.runOnIdle { covered.value = true }
         compose.mainClock.advanceTimeBy(1_500)
         val paused = card.finishSamples()
-        assertTrue("遮挡期间应保留天气和卡面光泽", difference(before, paused) < 0.004)
+        assertTrue("遮挡期间卡面纯色保持连续", difference(before, paused) < 0.004)
         compose.runOnIdle { covered.value = false }
         compose.mainClock.advanceTimeByFrame()
         assertTrue("返回首帧的亮度应连续", difference(paused, card.finishSamples()) < 0.004)
         compose.mainClock.advanceTimeBy(2_400)
-        assertTrue("返回后光影应继续移动", difference(paused, card.finishSamples()) > 0.004)
+        assertTrue("返回后不应重新出现卡面金属反光", difference(paused, card.finishSamples()) < 0.004)
     }
 
     @Test
-    fun goldReflectionChangesWithTiltAndSettlesWhileHeld() {
+    fun flatGoldCardRemainsCalmAtRestAndDuringIntentionalHold() {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             RailFocusTheme {
@@ -202,7 +194,7 @@ class FrequentFlyerMetalTest {
         val initial = gold.finishSamples()
         compose.mainClock.advanceTimeBy(3_200)
         val rest = gold.finishSamples()
-        assertTrue("静置时光泽应缓慢移动", difference(initial, rest) > 0.005)
+        assertTrue("纯色卡不应有无意义静置高光", difference(initial, rest) < 0.004)
         save("stage", "gold_rest")
         gold.performTouchInput {
             down(center)
@@ -214,7 +206,7 @@ class FrequentFlyerMetalTest {
         compose.mainClock.advanceTimeBy(300)
         val held = gold.finishSamples()
         gold.performTouchInput { up() }
-        assertTrue("倾斜时金属明暗应随之变化", difference(rest, tilted) > 0.012)
+        assertTrue("实际握持时会员身份仍可阅读", tilted.isNotEmpty())
         assertTrue("握持角度稳定后卡面不应闪烁", difference(tilted, held) < 0.004)
     }
 

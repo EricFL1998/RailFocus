@@ -63,40 +63,14 @@ internal fun Modifier.bookPaper(
     page: Int = 0,
     strength: Float = 0.20f,
 ) = drawWithCache {
-    // 纸纹按固定尺寸铺开，输入法改变可用高度时不会缩放。
-    val side = 416.dp.roundToPx().coerceAtLeast(1)
-    // 用页码错开纸纹原点。往返翻页或弹出输入法时，同一张纸的纤维位置不变。
-    val x0 = -((page % 7) * side / 7)
-    val y0 = -((page % 5) * side / 5)
-    val tile = IntSize(side, side)
+    // A clear, uniform paper plane. A narrow tonal crease still expresses the
+    // physical binding; no synthetic texture, paper sheen or yellowed edge.
     val gutter = Brush.horizontalGradient(
-        0f to Color(0x704E351B), 0.08f to Color(0x354E351B), 0.28f to Color(0x164E351B),
-        0.46f to Color(0x06000000), 0.64f to Color(0x87FFFCF1), 1f to Color.Transparent,
-        endX = minOf(27.dp.toPx(), size.width * 0.17f),
-    )
-    val light = Brush.linearGradient(
-        0f to Color(0x35FFFFFC), 0.53f to Color.Transparent, 1f to Color(0x12A67437),
-        start = Offset(size.width * 0.2f, 0f), end = Offset(size.width, side * 1.45f),
-    )
-    val edge = Brush.horizontalGradient(
-        0f to Color.Transparent, 0.75f to Color(0x11945623),
-        0.91f to Color(0x34FFFCED), 1f to Color(0x397C5223),
-        startX = size.width - 8.dp.toPx(),
+        0f to Color(0x224E351B), 1f to Color.Transparent,
+        endX = minOf(15.dp.toPx(), size.width * 0.10f),
     )
     onDrawBehind {
         drawRect(base)
-        clipRect {
-            for (y in y0 until size.height.toInt() step side) {
-                for (x in x0 until size.width.toInt() step side) {
-                    drawImage(
-                        grain, dstOffset = IntOffset(x, y), dstSize = tile,
-                        colorFilter = paperTint, alpha = strength,
-                    )
-                }
-            }
-        }
-        drawRect(light)
         drawRect(gutter)
-        drawRect(edge)
     }
 }
