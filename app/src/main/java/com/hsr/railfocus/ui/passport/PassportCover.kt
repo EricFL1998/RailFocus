@@ -131,8 +131,8 @@ private fun Modifier.coverLeather(normal: ImageBitmap, press: State<Float>): Mod
     val w = size.width
     val h = size.height
     val claret = Brush.linearGradient(
-        0f to Color(0xFF923342), 0.31f to Color(0xFF7F2135),
-        0.66f to Color(0xFF691829), 1f to Color(0xFF420E20),
+        0f to Color(0xFF8F5A60), 0.31f to Color(0xFF7D4C53),
+        0.66f to Color(0xFF674048), 1f to Color(0xFF54373C),
         start = Offset(w * 0.09f, 0f), end = Offset(w, h * 0.72f),
     )
     val spine = Brush.horizontalGradient(
@@ -174,15 +174,15 @@ private fun Modifier.coverLeather(normal: ImageBitmap, press: State<Float>): Mod
     )
     onDrawBehind {
         drawRect(claret)
-        drawRect(spine, size = Size(w * 0.147f, h))
-        drawRect(piping)
+        drawRect(spine, size = Size(w * 0.147f, h), alpha = 0.48f)
+        drawRect(piping, alpha = 0.45f)
         for (y in bandsAt) {
             drawRect(Color(0x700F0105), Offset(0f, h * y), Size(w * 0.086f, w * 0.011f))
             drawRect(bands, Offset(0f, h * y), Size(w * 0.085f, w * 0.007f))
         }
-        drawRect(edges)
-        drawRect(fold)
-        drawLeather(normal, 0.79f, 0.37f)
+        drawRect(edges, alpha = 0.42f)
+        drawRect(fold, alpha = 0.42f)
+        drawLeather(normal, 0.20f, 0.37f)
         // 按下时仅改变皮面的反光，封板始终和书芯等大。
         val amount = press.value.coerceIn(0f, 1f)
         if (amount > 0f) drawRect(light, alpha = amount)

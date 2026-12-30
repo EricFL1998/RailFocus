@@ -539,7 +539,7 @@ fun PassportPaperFrame(
     val paper = rememberBookPaper()
     Box(
         modifier = modifier.fillMaxSize()
-            .bookPaper(paper, PassportPalette.PaperBase, page = pageNumber, strength = 0.43f)
+            .bookPaper(paper, PassportPalette.PaperBase, page = pageNumber, strength = 0.16f)
             .passportIntaglio(stamps = pageNumber > 1),
     ) {
         Column(

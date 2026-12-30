@@ -56,6 +56,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.JourneyRecord
+import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.ui.history.HistoryUiState
@@ -217,6 +218,7 @@ class JourneyPocketTest {
         destinations: List<Station> = emptyList(),
         isSheetOpening: () -> Boolean = { false },
         collectionSize: () -> Int = { count },
+        flyer: FrequentFlyerState = FrequentFlyerState(),
     ) {
         val tickets = sampleTickets(count, destinations)
         compose.setContent {
@@ -230,6 +232,7 @@ class JourneyPocketTest {
                             tickets = collection,
                             filteredTickets = collection.drop(filteredOut),
                         ),
+                        frequentFlyer = flyer,
                         onSettingsClick = {},
                         onFocusTypeSettingsClick = {},
                         onStatusFilter = {},
@@ -884,8 +887,9 @@ class JourneyPocketTest {
     @Test
     fun journalIsAvailableBeforeFirstJourney() {
         showJourneys(count = 0, dark = true)
-        compose.onNodeWithText("车票夹").assertDoesNotExist()
-        compose.onNodeWithText("0 枚城市印章", substring = true).performClick()
+        compose.onNodeWithText("车票夹").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("0张车票").assertIsDisplayed()
+        compose.onNodeWithText("0 枚城市印章", substring = true).performScrollTo().performClick()
         compose.onNodeWithText(appName).assertIsDisplayed()
     }
 
@@ -929,5 +933,67 @@ class JourneyPocketTest {
         showJourneys(count = 12, dark = false)
         compose.onNodeWithText("D266").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("D267").assertDoesNotExist()
+    }
+
+    // The capture uses only existing labels/actions and the same test fixture so
+    // the original separate artifacts can be captured in a baseline build too.
+    @Test
+    fun sameTravelWalletFixtureLightForComparison() {
+        showJourneys(3, dark = false, reduceMotion = true, flyer = FrequentFlyerState(totalFocusMinutes = 60))
+        compose.onNodeWithContentDescription("经典会员").performScrollTo().assertIsDisplayed()
+        captureOutsideFocus("wallet_closed_light")
+        compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().assertIsDisplayed()
+        captureOutsideFocus("wallet_lower_light")
+        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithText("D266").assertIsDisplayed()
+        Espresso.pressBack()
+        compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText(appName).performClick()
+        compose.onNodeWithText("中国铁路足迹").assertIsDisplayed()
+        captureOutsideFocus("wallet_book_open_light", dialog = true)
+        closeBookAndReturnToPocket()
+    }
+
+    @Test
+    fun sameTravelWalletFixtureDarkForComparison() {
+        showJourneys(3, dark = true, reduceMotion = true, flyer = FrequentFlyerState(totalFocusMinutes = 60))
+        compose.onNodeWithContentDescription("经典会员").performScrollTo().assertIsDisplayed()
+        captureOutsideFocus("wallet_closed_dark")
+        compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().assertIsDisplayed()
+        captureOutsideFocus("wallet_lower_dark")
+    }
+
+    @Test
+    fun theThreePhysicalSlotsRemainInOneWalletAndEachOriginalEntryWorks() {
+        showJourneys(3, dark = false, reduceMotion = true, flyer = FrequentFlyerState(totalFocusMinutes = 60))
+        val wallet = compose.onNodeWithTag("personal-travel-wallet", useUnmergedTree = true)
+        wallet.assertExists()
+        compose.onNodeWithTag("wallet-member-slot", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        val member = compose.onNodeWithContentDescription("经典会员").assertIsDisplayed()
+        val memberTop = member.fetchSemanticsNode().boundsInRoot.top
+        val ticket = compose.onNodeWithTag("wallet-ticket-slot", useUnmergedTree = true)
+        val record = compose.onNodeWithTag("wallet-record-slot", useUnmergedTree = true)
+        assertTrue(ticket.fetchSemanticsNode().boundsInRoot.top > memberTop)
+        compose.onNodeWithText("车票夹").performScrollTo().assertHasClickAction()
+        compose.onNodeWithText("3张车票").assertIsDisplayed()
+        record.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("枚城市印章", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("车票夹").performScrollTo().performClick()
+        compose.onNodeWithText("D266").assertIsDisplayed()
+        Espresso.pressBack()
+        compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText(appName).performClick()
+        compose.onNodeWithText("中国铁路足迹").assertIsDisplayed()
+        closeBookAndReturnToPocket()
+    }
+
+    @Test
+    fun emptyWalletShowsActualZeroTicketCompartmentAndNoFakeTicket() {
+        showJourneys(0, dark = true, reduceMotion = true)
+        compose.onNodeWithTag("wallet-ticket-slot", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("0张车票").assertIsDisplayed()
+        compose.onNodeWithText("D266").assertDoesNotExist()
+        compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().assertHasClickAction()
+        captureOutsideFocus("wallet_empty_dark")
     }
 }

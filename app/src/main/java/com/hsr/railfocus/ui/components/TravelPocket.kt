@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -72,12 +74,12 @@ internal enum class PocketStyle(
     val lipDepth: Dp,
 ) {
     Ticket(
-        Color(0xFF34705D), Color(0xFF1A5142), Color(0xFF112F28),
-        Color(0xFF102D29), Color(0xFFA9C3AC), 14.dp,
+        Color(0xFF4F7666), Color(0xFF3B6254), Color(0xFF304D42),
+        Color(0xFF355246), Color(0xFFB2C0AE), 14.dp,
     ),
     Journal(
-        Color(0xFFAC6238), Color(0xFF884327), Color(0xFF51261B),
-        Color(0xFF47261F), Color(0xFFECC08B), 26.dp,
+        Color(0xFF577969), Color(0xFF44695A), Color(0xFF345245),
+        Color(0xFF355246), Color(0xFFC0C7B4), 26.dp,
     ),
 }
 
@@ -160,7 +162,16 @@ internal fun Path.pocketLip(
 }
 
 @Composable
-internal fun PocketLining(style: PocketStyle, modifier: Modifier = Modifier, detailed: Boolean = true) {
+internal fun PocketLining(
+    style: PocketStyle, modifier: Modifier = Modifier, detailed: Boolean = true,
+    integrated: Boolean = false,
+) {
+    if (integrated) {
+        // The one wallet backing is already behind this slot, so do not draw a
+        // detached, rounded second backing or drop shadow.
+        Box(modifier)
+        return
+    }
     val shape = RoundedCornerShape(28.dp)
     if (!detailed) {
         Box(modifier.background(style.lining, shape))
@@ -170,23 +181,23 @@ internal fun PocketLining(style: PocketStyle, modifier: Modifier = Modifier, det
     // 投影留在外层，皮纹主体缓存在 GPU 离屏纹理中，展开/收回平移时零重复光栅化
     Box(
         modifier
-            .shelfShadow(shape, DropShadow(9.dp, Color(0x44000000), offset = DpOffset(0.dp, 4.dp)))
+            .shelfShadow(shape, DropShadow(4.dp, Color(0x28000000), offset = DpOffset(0.dp, 2.dp)))
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .clip(shape)
             .background(Brush.verticalGradient(listOf(style.mid, style.lining, style.dark)))
             .drawWithCache {
                 val shine = Brush.verticalGradient(
-                    listOf(Color(0x68FFFFFF), Color.Transparent),
+                    listOf(Color(0x24FFFFFF), Color.Transparent),
                     endY = 7.dp.toPx(),
                 )
                 val shade = Brush.verticalGradient(
-                    listOf(Color.Transparent, Color(0x9A000000)),
+                    listOf(Color.Transparent, Color(0x34000000)),
                     endY = size.height * 0.64f,
                 )
                 onDrawBehind {
                     drawRect(shade)
                     drawRect(shine)
-                    drawLeather(normal, 0.61f, 0.58f)
+                    drawLeather(normal, 0.20f, 0.58f)
                 }
             },
     )
@@ -262,12 +273,12 @@ private fun Density.prepareLeather(shape: PocketShape, size: Size, normal: Image
         center = Offset(w * 0.22f, 0f), radius = w * 0.84f,
     )
     val curvedFace = Brush.verticalGradient(
-        0f to Color(0x24000000), 0.34f to Color.Transparent,
-        0.72f to Color(0x10000000), 1f to Color(0x64000000),
+        0f to Color(0x10000000), 0.34f to Color.Transparent,
+        0.72f to Color(0x08000000), 1f to Color(0x24000000),
     )
     val rim = Brush.horizontalGradient(
-        0f to Color(0x42FFE0BC), 0.18f to Color(0xBDFFE9CE),
-        0.67f to Color(0x76FFDDB7), 1f to Color(0x22FFEED3),
+        0f to Color(0x18FFE0BC), 0.18f to Color(0x48FFE9CE),
+        0.67f to Color(0x34FFDDB7), 1f to Color(0x12FFEED3),
     )
     val slope = Brush.horizontalGradient(
         0f to Color(0x50000000), 0.014f to Color(0x30FFF1DB),
@@ -285,25 +296,25 @@ private fun Density.prepareLeather(shape: PocketShape, size: Size, normal: Image
         clipPath(body) {
             drawRect(curvedFace)
             // Follow the rounded cut all the way around, including the two bottom corners.
-            drawRect(slope)
-            drawRect(rollover)
-            drawPath(body, Color(0x30000000), style = Stroke(8.dp.toPx()))
-            drawPath(body, Color(0x78000000), style = Stroke(5.dp.toPx()))
+            drawRect(slope, alpha = 0.24f)
+            drawRect(rollover, alpha = 0.25f)
+            drawPath(body, Color(0x10000000), style = Stroke(3.dp.toPx()))
+            drawPath(body, Color(0x26000000), style = Stroke(2.dp.toPx()))
             drawPath(body, rim, alpha = 0.4f, style = Stroke(1.1.dp.toPx()))
             // The rolled edge catches light above the stitch line.
-            for (width in 1..8) {
+            for (width in 1..2) {
                 drawPath(edge, Color(0x0CFFF3DC), style = Stroke(width * 3.dp.toPx()))
             }
-            drawPath(edge, Color(0x9B170C06), style = Stroke(5.8.dp.toPx()))
+            drawPath(edge, Color(0x42170C06), style = Stroke(2.2.dp.toPx()))
             drawPath(edge, rim, style = Stroke(1.7.dp.toPx()))
             translate(top = 3.2.dp.toPx()) {
                 drawPath(edge, rim, alpha = 0.72f, style = Stroke(1.1.dp.toPx()))
             }
-            drawLeather(normal, 0.77f, if (style == PocketStyle.Ticket) 0.15f else 0.78f)
+            drawLeather(normal, 0.22f, if (style == PocketStyle.Ticket) 0.15f else 0.78f)
             drawPath(seam, Color(0x20000000), style = Stroke(2.6.dp.toPx()))
             drawPath(stitches, Color(0x47000000), style = hole)
             translate(top = -0.35.dp.toPx()) {
-                drawPath(stitches, style.thread, alpha = 0.74f, style = cord)
+                drawPath(stitches, style.thread, alpha = 0.53f, style = cord)
             }
         }
     }
@@ -311,13 +322,17 @@ private fun Density.prepareLeather(shape: PocketShape, size: Size, normal: Image
 
 @Composable
 private fun Modifier.pocketFrontShadow(shape: PocketShape): Modifier =
-    shelfShadow(shape, DropShadow(14.dp, Color(0x64000000), offset = DpOffset(0.dp, -5.dp)))
-        .shelfShadow(shape, DropShadow(4.dp, Color(0x80000000), offset = DpOffset(0.dp, -1.dp)))
+    shelfShadow(shape, DropShadow(5.dp, Color(0x30000000), offset = DpOffset(0.dp, -2.dp)))
+        .shelfShadow(shape, DropShadow(2.dp, Color(0x24000000), offset = DpOffset(0.dp, -1.dp)))
 
 @Composable
 internal fun PocketLipShadow(style: PocketStyle, modifier: Modifier = Modifier) {
     val shape = remember(style) { PocketShape(style) }
-    Box(modifier.pocketFrontShadow(shape))
+    // During insertion the pocket lip really occludes the moving cover.
+    // Keep the contact shadow, independent of the lighter static leather.
+    Box(modifier
+        .shelfShadow(shape, DropShadow(14.dp, Color(0x64000000), offset = DpOffset(0.dp, -5.dp)))
+        .shelfShadow(shape, DropShadow(4.dp, Color(0x80000000), offset = DpOffset(0.dp, -1.dp))))
 }
 
 @Composable
@@ -328,9 +343,10 @@ internal fun PocketFront(
     modifier: Modifier = Modifier,
     secondarySummary: String? = null,
     detailed: Boolean = true,
+    showTitle: Boolean = true,
 ) {
     val shape = remember(style) { PocketShape(style) }
-    val imprint = Shadow(Color(0x9C210F05), Offset(0f, -1.5f), 1.6f)
+    val imprint = Shadow(Color(0x29210F05), Offset(0f, -0.5f), 0.8f)
     val surface = if (detailed) {
         Modifier.pocketFrontShadow(shape)
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -348,13 +364,15 @@ internal fun PocketFront(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge.copy(shadow = imprint),
-                color = Color(0xFFFFF5E0),
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.sp,
-            )
+            if (showTitle) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge.copy(shadow = imprint),
+                    color = Color(0xFFFFF5E0),
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.sp,
+                )
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 val label = MaterialTheme.typography.labelMedium.copy(
                     fontFeatureSettings = "tnum",
@@ -367,20 +385,8 @@ internal fun PocketFront(
                 }
             }
         }
-        if (style == PocketStyle.Ticket) TicketImprint() else JournalTab(rememberLeatherNormalBitmap())
-    }
-}
-
-/** A small blind deboss on the ticket wallet, catching light along its lower edge. */
-@Composable
-private fun TicketImprint() {
-    Box(Modifier.padding(end = 24.dp)) {
-        BulletTrainIcon(
-            size = 33.dp,
-            tint = Color(0x5CC0E3C7),
-            modifier = Modifier.offset(y = 0.8.dp),
-        )
-        BulletTrainIcon(size = 33.dp, tint = Color(0xBA051B14))
+        if (style == PocketStyle.Journal) JournalTab(rememberLeatherNormalBitmap())
+        else Spacer(Modifier.width(22.dp))
     }
 }
 
@@ -394,8 +400,8 @@ private fun JournalTab(normal: ImageBitmap) {
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    0f to Color(0xFF60341C), 0.09f to Color(0xFFB87043), 0.8f to Color(0xFF824223),
-                    0.94f to Color(0xFF56260F), 1f to Color(0xFF321307),
+                    0f to Color(0xFF4C6653), 0.09f to Color(0xFF75917D), 0.8f to Color(0xFF526C59),
+                    0.94f to Color(0xFF435B4B), 1f to Color(0xFF354D40),
                 ),
             )
             .drawWithCache {

@@ -47,8 +47,6 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -386,77 +384,93 @@ fun MyJourneysContent(
                     .padding(start = PocketSideInset, end = PocketSideInset, top = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) shelf@{
-                // 实体金属常客会员卡（支持按住拖拽 3D 效果，松手回弹归位）
-                FrequentFlyerCard(
-                    flyerState = frequentFlyer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .zIndex(if (isClubCardInteracting) 10f else 0f),
-                    animateSheen = !covered && !isSheetOpening && !isDeckMounted && !showPassport &&
-                        LocalWindowInfo.current.isWindowFocused,
-                    onInteractionActiveChanged = { isClubCardInteracting = it },
-                )
-
-                // 预览和会员卡属于同一首屏。只把屏幕下方的记录本留到抽屉就位后。
-                if (uiState.isLoading) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (LocalPanelPreparation.current == null) CircularProgressIndicator()
-                    }
-                } else if (uiState.isEmpty) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RailSmoothShape(28.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ),
-                    ) {
-                        EmptyJourneysState(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp, horizontal = 20.dp),
+                // 一个真实旅行钱包，共享封皮、三个插槽。对象仍是原可操作会员卡、
+                // 实际票堆及可抽出的记录本，绝不另包三个通用内容卡。
+                val walletShape = RailSmoothShape(28.dp)
+                Column(
+                    Modifier.fillMaxWidth().testTag("personal-travel-wallet")
+                        .background(PocketStyle.Ticket.lining, walletShape)
+                        .drawWithCache {
+                            val outline = walletShape.createOutline(size, layoutDirection, this)
+                            onDrawWithContent {
+                                drawContent()
+                                drawOutline(outline, PocketStyle.Ticket.thread.copy(alpha = 0.24f),
+                                    style = Stroke(1.dp.toPx()))
+                            }
+                        },
+                ) wallet@{
+                    Box(Modifier.fillMaxWidth().testTag("wallet-member-slot")
+                        .zIndex(if (isClubCardInteracting) 10f else 0f).padding(top = 12.dp)) {
+                        FrequentFlyerCard(
+                            flyerState = frequentFlyer,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                            // Calm satin material; retain the existing pause/resume and held-card reflection.
+                            animateSheen = !covered && !isSheetOpening && !isDeckMounted && !showPassport &&
+                                LocalWindowInfo.current.isWindowFocused,
+                            onInteractionActiveChanged = { isClubCardInteracting = it },
                         )
                     }
-                } else {
-                    TicketHolderSlot(
-                        stack = stack,
-                        pouchInDeck = pouchInDeck,
-                        // 票面和袋口随会员卡一起出现，抽屉就位或用户触碰时再补齐投影等细节。
-                        detailed = !isSheetOpening || deckReady,
-                        onPositioned = { holder = it },
-                        onPress = { deckReady = true },
-                        onClick = { expandHolderSmoothly() },
-                        modifier = Modifier.fillMaxWidth(),
+                    // The rear slot lip belongs to the common wallet, not a new button.
+                    Box(
+                        Modifier.fillMaxWidth().height(14.dp).drawWithCache {
+                            val edge = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(0f, 0f)
+                                quadraticTo(size.width / 2f, size.height * 0.55f, size.width, 0f)
+                                lineTo(size.width, size.height)
+                                lineTo(0f, size.height)
+                                close()
+                            }
+                            onDrawBehind {
+                                drawPath(edge, PocketStyle.Ticket.mid)
+                            }
+                        },
+                    )
+
+                    if (uiState.isLoading) {
+                        Box(
+                            Modifier.fillMaxWidth().height(64.dp).testTag("wallet-ticket-slot"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (LocalPanelPreparation.current == null) CircularProgressIndicator()
+                        }
+                    } else if (uiState.isEmpty) {
+                        // Real empty compartment: no invented ticket and no dead detail button.
+                        Column(Modifier.fillMaxWidth().testTag("wallet-ticket-slot")) {
+                            Spacer(Modifier.height(24.dp))
+                            TicketHolderPouchVisual(totalTicketCount = 0,
+                                modifier = Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        TicketHolderSlot(
+                            stack = stack,
+                            pouchInDeck = pouchInDeck,
+                            detailed = !isSheetOpening || deckReady,
+                            onPositioned = { holder = it },
+                            onPress = { deckReady = true },
+                            onClick = { expandHolderSmoothly() },
+                            modifier = Modifier.fillMaxWidth().testTag("wallet-ticket-slot"),
+                            integrated = true,
+                        )
+                    }
+
+                    if (isSheetOpening) return@wallet
+                    RailfanPassportPocketCard(
+                        litProvinceCount = litProvinces.size,
+                        cityStampCount = visitedCityStamps.size,
+                        latestStamp = visitedCityStamps.lastOrNull(),
+                        isPulledOut = { hideEmbeddedPassport },
+                        onClick = { anchor ->
+                            if (!showPassport) {
+                                passportAnchor = anchor
+                                hideEmbeddedPassport = reduceMotion
+                                showPassport = true
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("wallet-record-slot"),
+                        integrated = true,
                     )
                 }
-
-                if (isSheetOpening) return@shelf
-                HomePanelSection {
-                    Column {
-                        // 暖栗鞍革斜切「记录本」
-                        RailfanPassportPocketCard(
-                            litProvinceCount = litProvinces.size,
-                            cityStampCount = visitedCityStamps.size,
-                            latestStamp = visitedCityStamps.lastOrNull(),
-                            isPulledOut = { hideEmbeddedPassport },
-                            onClick = { anchor ->
-                                if (!showPassport) {
-                                    passportAnchor = anchor
-                                    // 减少动态效果时直接显示悬浮封面，同一帧收起袋中的封面。
-                                    hideEmbeddedPassport = reduceMotion
-                                    showPassport = true
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        Spacer(Modifier.navigationBarsPadding().height(36.dp))
-                    }
-                }
+                Spacer(Modifier.navigationBarsPadding().height(28.dp))
             }
 
             if (deckReady) {
@@ -652,6 +666,7 @@ private fun TicketPocketBack(
     pouchInDeck: Boolean,
     detailed: Boolean,
     modifier: Modifier = Modifier,
+    integrated: Boolean = false,
 ) {
     Box(modifier) {
         PocketLining(
@@ -661,6 +676,7 @@ private fun TicketPocketBack(
                 .padding(top = LiningTopInset)
                 .graphicsLayer { alpha = if (pouchInDeck) 0f else 1f },
             detailed = detailed,
+            integrated = integrated,
         )
         for (depth in stack.visible.lastIndex downTo 1) {
             TrainTicketHeader(
@@ -724,6 +740,7 @@ private fun TicketHolderSlot(
     onPress: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    integrated: Boolean = false,
 ) {
     val latest = stack.visible.firstOrNull() ?: return
     val interaction = remember { MutableInteractionSource() }
@@ -749,7 +766,7 @@ private fun TicketHolderSlot(
                 onClick = onClick,
             ),
     ) {
-        TicketPocketBack(stack, pouchInDeck, detailed, Modifier.matchParentSize())
+        TicketPocketBack(stack, pouchInDeck, detailed, Modifier.matchParentSize(), integrated)
         TrainTicketCard(
             ticket = latest,
             onClick = onClick,

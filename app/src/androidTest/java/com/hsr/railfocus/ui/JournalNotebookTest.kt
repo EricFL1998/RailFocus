@@ -349,7 +349,15 @@ class JournalNotebookTest {
         compose.onNodeWithText("00:12").assertIsDisplayed()
         compose.onNodeWithContentDescription("手账相片").performScrollTo().performClick()
         compose.onNode(isDialog()).assertIsDisplayed()
-        Espresso.pressBack()
+        // The image preview has its own platform Dialog window. Espresso's default
+        // activity-root selector may wait on the background window without focus.
+        // Inject the actual system Back key into the currently focused window instead.
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.waitForIdle(100, 3_000)
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            automation.executeShellCommand("input keyevent KEYCODE_BACK")
+        ).use { it.readBytes() }
+        compose.waitUntil(5_000) { compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         compose.onNode(isDialog()).assertDoesNotExist()
         compose.onNodeWithText("海风").assertIsDisplayed()
         assertNull(written)

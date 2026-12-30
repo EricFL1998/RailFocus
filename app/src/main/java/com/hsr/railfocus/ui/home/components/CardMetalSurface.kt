@@ -161,18 +161,18 @@ private fun Density.prepareMetal(size: Size, style: MetalCardStyle): DrawScope.(
         drawRect(base)
         drawRect(
             softbox.project(source, r.slope, w * 0.86f),
-            alpha = (if (style.darkInk) 0.48f else 0.23f) + intensity,
+            alpha = (if (style.darkInk) 0.23f else 0.12f) + intensity,
         )
-        drawRect(grain, alpha = 0.68f)
+        drawRect(grain, alpha = 0.15f)
         drawRect(
             gleam.project(source, r.slope, w * (0.21f - 0.07f * r.grazing)),
-            alpha = (if (style.darkInk) 0.24f else 0.10f) + intensity * 0.65f,
+            alpha = (if (style.darkInk) 0.08f else 0.035f) + intensity * 0.45f,
         )
         translate(top = etchedStroke.width) {
-            drawPath(etching, shade, alpha = 0.28f, style = etchedStroke)
+            drawPath(etching, shade, alpha = 0.13f, style = etchedStroke)
         }
         val engraving = engravedLight.project(source, r.slope, w * 0.52f)
-        drawPath(etching, engraving, alpha = 0.58f, style = etchedStroke)
+        drawPath(etching, engraving, alpha = 0.26f, style = etchedStroke)
         sky.forEachIndexed { i, point ->
             drawCircle(engraving, (0.35f + i % 5 * 0.11f).dp.toPx(), point)
         }
@@ -220,7 +220,7 @@ internal fun Modifier.foilStamp(
             val source = Offset(r.center.x * w - margin, (r.center.y - 0.4f) * h + size.height / 2)
             drawRect(
                 foil.project(source, r.slope, w * 0.17f),
-                alpha = if (style.darkInk) 0.30f else 0.85f,
+                alpha = if (style.darkInk) 0.22f else 0.48f,
                 blendMode = BlendMode.SrcAtop,
             )
         }

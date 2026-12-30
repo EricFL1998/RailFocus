@@ -185,11 +185,13 @@ fun RailfanPassportPocketCard(
     onClick: (PassportPocketAnchor?) -> Unit,
     modifier: Modifier = Modifier,
     latestStamp: VisitedCityStamp? = null,
+    integrated: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val press = rememberPocketPress(interaction)
     val density = LocalDensity.current
     val style = PocketStyle.Journal
+    val passportTitle = stringResource(R.string.passport_title)
     val lipTop = 120.dp
     val bookTop = 13.dp
     var pocket by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -217,6 +219,7 @@ fun RailfanPassportPocketCard(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (integrated) Modifier.semantics { contentDescription = passportTitle } else Modifier)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -228,7 +231,7 @@ fun RailfanPassportPocketCard(
         val bookHeight = bookWidth * 1.48f
         val bookLeft = (maxWidth - bookWidth) * if (latestStamp == null) 0.42f else 0.23f
 
-        PocketLining(style, Modifier.matchParentSize().padding(top = 32.dp))
+        PocketLining(style, Modifier.matchParentSize().padding(top = 32.dp), integrated = integrated)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -271,7 +274,8 @@ fun RailfanPassportPocketCard(
         }
         PocketFront(
             style = style,
-            title = stringResource(R.string.passport_title),
+            title = passportTitle,
+            showTitle = !integrated,
             summary = stringResource(R.string.passport_pocket_provinces, litProvinceCount, totalProvinceCount),
             secondarySummary = stringResource(R.string.passport_pocket_stamps, cityStampCount),
             modifier = Modifier.padding(top = lipTop),
@@ -956,7 +960,7 @@ private fun RailfanPassportInsideCover(
                 onDrawBehind {
                     drawRect(surface)
                     drawRect(gutter)
-                    drawLeather(leather, 1f, 0.37f)
+                    drawLeather(leather, 0.23f, 0.37f)
                     drawRect(edge)
                 }
             },

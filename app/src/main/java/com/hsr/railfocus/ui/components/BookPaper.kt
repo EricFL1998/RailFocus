@@ -61,7 +61,7 @@ internal fun Modifier.bookPaper(
     grain: ImageBitmap,
     base: Color,
     page: Int = 0,
-    strength: Float = 0.56f,
+    strength: Float = 0.20f,
 ) = drawWithCache {
     // 纸纹按固定尺寸铺开，输入法改变可用高度时不会缩放。
     val side = 416.dp.roundToPx().coerceAtLeast(1)
@@ -70,7 +70,7 @@ internal fun Modifier.bookPaper(
     val y0 = -((page % 5) * side / 5)
     val tile = IntSize(side, side)
     val gutter = Brush.horizontalGradient(
-        0f to Color(0xA14E351B), 0.08f to Color(0x534E351B), 0.28f to Color(0x244E351B),
+        0f to Color(0x704E351B), 0.08f to Color(0x354E351B), 0.28f to Color(0x164E351B),
         0.46f to Color(0x06000000), 0.64f to Color(0x87FFFCF1), 1f to Color.Transparent,
         endX = minOf(27.dp.toPx(), size.width * 0.17f),
     )
@@ -80,7 +80,7 @@ internal fun Modifier.bookPaper(
     )
     val edge = Brush.horizontalGradient(
         0f to Color.Transparent, 0.75f to Color(0x11945623),
-        0.91f to Color(0x68FFFCED), 1f to Color(0x597C5223),
+        0.91f to Color(0x34FFFCED), 1f to Color(0x397C5223),
         startX = size.width - 8.dp.toPx(),
     )
     onDrawBehind {

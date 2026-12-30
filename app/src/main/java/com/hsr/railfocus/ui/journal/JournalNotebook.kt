@@ -273,7 +273,7 @@ private fun JournalCover(
             Modifier.fillMaxSize().projectCover(pose, shape, inset).clip(shape).drawWithCache {
                 val w = size.width
                 val h = size.height
-                val backBase = Brush.linearGradient(listOf(Color(0xFF336453), Color(0xFF153E32), Color(0xFF0F2A21)))
+                val backBase = Brush.linearGradient(listOf(Color(0xFF527565), Color(0xFF3F6354), Color(0xFF334F43)))
                 val backSpine = Brush.horizontalGradient(
                     0f to Color(0xFF0A201B), 0.12f to Color(0xEC0B2C21),
                     0.39f to Color(0x9742735E), 1f to Color.Transparent, endX = 18.dp.toPx(),
@@ -283,7 +283,7 @@ private fun JournalCover(
                     0.984f to Color.Transparent, 0.996f to Color(0x7004160E),
                     0.998f to Color(0x38BDC9AA), 1f to Color(0xC004160E),
                 )
-                val frontBase = Brush.linearGradient(listOf(Color(0xFF366450), Color(0xFF163E32), Color(0xFF102B24)))
+                val frontBase = Brush.linearGradient(listOf(Color(0xFF577967), Color(0xFF426658), Color(0xFF344E43)))
                 val frontSpine = Brush.horizontalGradient(
                     0f to Color(0xFF0B2721), 0.16f to Color(0xFF307264), 0.32f to Color(0xFF5A9682),
                     0.53f to Color(0xFF2D6455), 0.68f to Color(0xFF0B312C), 0.74f to Color(0xFF508574),
@@ -322,23 +322,23 @@ private fun JournalCover(
                     if (inside) {
                         // 背面按书脊镜像展开。皮面在装订处受压，越靠近书芯越暗。
                         drawRect(backBase)
-                        drawRect(backSpine)
-                        drawRect(backTrim)
-                        drawLeather(normal, 1f)
+                        drawRect(backSpine, alpha = 0.54f)
+                        drawRect(backTrim, alpha = 0.40f)
+                        drawLeather(normal, 0.23f)
                         return@onDrawBehind
                     }
                     drawRect(frontBase)
-                    drawRect(frontSpine)
-                    drawRect(frontVertical)
-                    drawRect(frontEdge)
+                    drawRect(frontSpine, alpha = 0.53f)
+                    drawRect(frontVertical, alpha = 0.40f)
+                    drawRect(frontEdge, alpha = 0.42f)
                     val p = pose.value
                     val shift = p.lift * 0.57f * w
                     translate(left = shift) {
-                        drawRect(reflection, topLeft = Offset(-shift, 0f), alpha = 0.18f + 0.82f * p.lift)
+                        drawRect(reflection, topLeft = Offset(-shift, 0f), alpha = 0.08f + 0.30f * p.lift)
                     }
                     // 先上色再压出皮纹，侧光下依然能看到细小的凹凸。
-                    drawLeather(normal, 0.94f)
-                    if (p.lift > 0f) drawLeather(normal, p.lift * 0.24f)
+                    drawLeather(normal, 0.22f)
+                    if (p.lift > 0f) drawLeather(normal, p.lift * 0.08f)
                     drawPath(seam, Color(0x99061911), style = seamShadow)
                     translate(top = -w * 0.0014f) {
                         drawPath(seam, Color(0xB5B7AD7F), style = seamThread)

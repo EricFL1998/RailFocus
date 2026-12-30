@@ -123,7 +123,7 @@ internal fun Modifier.journalPageBlock(
         clipRect(left + hinge, radius, right - radius, bottom - hinge, ClipOp.Difference) {
             clipPath(board) {
                 drawRect(spine)
-                drawLeather(leather, 0.85f)
+                drawLeather(leather, 0.22f)
                 drawRect(welt)
                 for (i in 0 until leaves.size - 3) drawPath(leaves[i].first, leaves[i].second)
                 drawPath(leaves.first().first, bindingShade)
