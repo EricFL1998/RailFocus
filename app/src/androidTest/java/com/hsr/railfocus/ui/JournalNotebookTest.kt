@@ -160,10 +160,18 @@ class JournalNotebookTest {
             compose.onNodeWithContentDescription("记录旅行手账").performClick()
             compose.mainClock.advanceTimeBy(550)
             compose.onNodeWithTag("journal-opening").assertIsDisplayed()
-            compose.onNodeWithText("旧手账3", useUnmergedTree = true).assertExists()
-            compose.onNodeWithText("旧手账4", useUnmergedTree = true).assertDoesNotExist()
+            // The pager can precompose its adjacent page while the book opens.
+            // Inspect the animated preview itself, not hidden pager descendants
+            // in the unmerged tree; neither should expose a duplicate to accessibility.
+            fun previewText(text: String) = compose.onNode(
+                hasText(text) and hasAnyAncestor(hasTestTag("journal-opening")),
+                useUnmergedTree = true,
+            )
+            previewText("旧手账3").assertExists()
+            previewText("旧手账4").assertDoesNotExist()
             compose.mainClock.advanceTimeBy(440)
-            compose.onNodeWithText("旧手账1", useUnmergedTree = true).assertExists()
+            previewText("旧手账1").assertExists()
+            compose.onAllNodesWithText("旧手账1").assertCountEquals(0)
             compose.mainClock.advanceTimeBy(650)
             compose.onNodeWithTag("journal-opening").assertDoesNotExist()
             compose.onNode(hasSetTextAction()).assertTextContains("")
