@@ -140,7 +140,6 @@ private fun JournalBinding(
     showLeftPage: Boolean = false,
     openingJournals: List<JourneyJournal>? = null,
     composeContent: Boolean = false,
-    flatness: Float = 0f,
     content: @Composable () -> Unit,
 ) {
     // 连续的投影数据只在绘制阶段读。只有穿过书脊时，才切换正反面和圆角。
@@ -149,24 +148,16 @@ private fun JournalBinding(
     val leather = rememberLeatherNormalBitmap()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val unit = minOf(maxWidth, maxHeight * 0.76f)
-        val radius = unit * (0.067f * (1f - flatness))
-        val hinge = unit * (0.02f * (1f - flatness))
+        val radius = unit * 0.067f
+        val hinge = unit * 0.02f
         val shape = RoundedCornerShape(hinge, radius, radius, hinge)
         val board = if (inside) RoundedCornerShape(0.dp, radius, radius, 0.dp) else shape
         // 书芯固定在装订线右边，左侧随封面一起翻开。
-        // 书壳只服务于翻开的过程。落定后纸页直接铺开。
-        if (flatness < 1f) {
-            Box(
-                Modifier.matchParentSize()
-                    .graphicsLayer { alpha = 1f - flatness }
-                    .shadow(minOf(unit * 0.09f, 14.dp), board, clip = false)
-                    .journalPageBlock(unit, board, leather, ribbonDrop, progress),
-            )
-        }
-        val inset = unit * (1f - flatness)
         Box(
             Modifier.fillMaxSize()
-                .padding(sheetInsets(inset))
+                .shadow(minOf(unit * 0.09f, 14.dp), board, clip = false)
+                .journalPageBlock(unit, board, leather, ribbonDrop, progress)
+                .padding(sheetInsets(unit))
                 .clip(shape)
                 .background(Paper),
         ) {
@@ -193,10 +184,9 @@ private fun JournalBinding(
                 Modifier.matchParentSize().zIndex(if (inside) 1f else 0f).padding(sheetInsets(unit)),
             )
         }
-        if (flatness < 1f) JournalCover(
+        JournalCover(
             saved, pose, inside, leather, unit * 0.055f,
-            Modifier.matchParentSize().graphicsLayer { alpha = 1f - flatness }
-                .padding(end = unit * 0.042f),
+            Modifier.matchParentSize().padding(end = unit * 0.042f),
         ) {
             if (showLeftPage && grain != null) {
                 Box(
@@ -459,25 +449,18 @@ internal fun NotebookSheet(
                     }
                 },
         )
-        // 保留原来的抽出、合盖和历史纸页掠过；尾段展开至可用窗口。
-        // 右边 8dp 保留点纸外保存手势，键盘只缩写作区域。
-        val flatness = if (progress.value >= 1f) 1f else ((progress.value - 0.82f) / 0.18f).coerceIn(0f, 1f)
-        Box(Modifier.matchParentSize().safeDrawingPadding().graphicsLayer { alpha = flatness }.background(Paper))
         BoxWithConstraints(
-            Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 8.dp),
+            Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 15.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
             val spread = maxWidth >= MinSpreadWidth
-            val bookWidth = minOf(if (spread) maxWidth / 2 else maxWidth - 14.dp, 440.dp)
-                .coerceAtLeast(1.dp)
-            val bookHeight = minOf(maxHeight, maxOf(470.dp, bookWidth * 1.56f))
-            val width = bookWidth + (maxWidth - bookWidth) * flatness
-            val height = bookHeight + (maxHeight - bookHeight) * flatness
-            val ribbonDrop = 8.dp + (maxHeight - bookHeight) / 2
+            val width = minOf(if (spread) maxWidth / 2 else maxWidth, 440.dp)
+            val height = minOf(maxHeight, maxOf(470.dp, width * 1.56f))
+            val ribbonDrop = 8.dp + (maxHeight - height) / 2
             val travel = progress.asState()
             Box(
                 Modifier.size(width, height)
-                    .absoluteOffset(x = if (spread) bookWidth / 2 * (1f - flatness) else 0.dp)
+                    .absoluteOffset(x = if (spread) width / 2 else 0.dp)
                     .onGloballyPositioned { page = it.boundsInRoot() }
                     .graphicsLayer {
                         val t = travel.value
@@ -503,7 +486,6 @@ internal fun NotebookSheet(
                     showLeftPage = showLeftPage,
                     openingJournals = if (saved || reduceMotion || closing) null else previousJournals,
                     composeContent = true,
-                    flatness = flatness,
                     content = content,
                 )
             }

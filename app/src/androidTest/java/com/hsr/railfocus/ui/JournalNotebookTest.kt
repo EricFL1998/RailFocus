@@ -408,48 +408,39 @@ class JournalNotebookTest {
     }
 
     @Test
-    fun openedBookSettlesIntoFullPaperWithoutTheCoverFrame() {
+    fun openCoverReachesTheLeftEdgeAndKeepsThePaperInset() {
         show()
         compose.onNodeWithContentDescription("记录旅行手账").performClick()
         val editor = compose.onNode(hasSetTextAction()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val pixels = compose.onRoot().captureToImage().toPixelMap()
         val y = editor.center.y.toInt()
         val left = pixels[1, y]
-        assertTrue("paper edge=$left", left.red > 0.75f && left.green > 0.7f && left.blue > 0.55f)
+        assertTrue("cover=$left", left.green > left.red + 0.045f && left.green > left.blue)
         val paper = pixels[editor.left.toInt() - 2, y]
         assertTrue("paper=$paper", paper.red > 0.75f && paper.green > 0.7f && paper.blue > 0.6f)
         assertTrue(editor.left > 0f && editor.right < pixels.width)
-        val page = compose.onNodeWithTag("journal-pages").fetchSemanticsNode().boundsInRoot
-        assertTrue("paper occupies available width", page.width > pixels.width * 0.9f)
         compose.onNodeWithText("完成").assertDoesNotExist()
     }
 
     @Test
-    fun independentToolsSaveAndReadOldPagesWithoutEditingThem() {
+    fun originalPaperToolsPreserveDraftAndOldPagesAreReadOnly() {
         show(reduceMotion = true, previous = mutableStateOf(listOf(oldPage("old", "海边", 1797955200000L))))
         compose.onNodeWithContentDescription("记录旅行手账").performClick()
         val paper = compose.onNodeWithTag("journal-pages")
-        val tools = compose.onNodeWithTag("journal-floating-tools")
-        val save = compose.onNodeWithTag("journal-save")
-        tools.assertIsDisplayed()
-        compose.onNodeWithContentDescription("图片").assertIsDisplayed()
-        compose.onNodeWithText("录音").assertIsDisplayed()
-        assertTrue("tools are independent of paper pager",
-            compose.onAllNodes(hasTestTag("journal-floating-tools") and hasAnyAncestor(hasTestTag("journal-pages")))
-                .fetchSemanticsNodes().isEmpty())
+        // The original ink-toned media chips live on the paper, not in an extra shell.
+        compose.onNode(hasContentDescription("图片") and hasAnyAncestor(hasTestTag("journal-pages"))).assertIsDisplayed()
+        compose.onNode(hasText("录音") and hasAnyAncestor(hasTestTag("journal-pages"))).assertIsDisplayed()
+        compose.onNodeWithContentDescription("关闭").assertIsDisplayed()
+        compose.onNodeWithTag("journal-save").assertDoesNotExist()
         compose.onNode(hasSetTextAction()).performTextInput("窗外有海")
-        tools.assertIsDisplayed()
-        val controls = tools.fetchSemanticsNode().boundsInRoot
-        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        assertTrue("tools remain inside available window", controls.bottom <= screen.bottom && controls.top >= screen.top)
         paper.performTouchInput { swipeLeft() }
         compose.onNodeWithText("海边").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
         compose.onNodeWithContentDescription("图片").assertDoesNotExist()
         compose.onNodeWithText("录音").assertDoesNotExist()
-        save.assertIsDisplayed()
         paper.performTouchInput { swipeRight() }
         compose.onNode(hasSetTextAction()).assertTextContains("窗外有海")
-        save.performClick()
+        tapOutside()
         paper.assertDoesNotExist()
         assertEquals("窗外有海", written?.content)
     }
