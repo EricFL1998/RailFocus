@@ -982,11 +982,6 @@ private fun SceneSelectionContent(
                 }
             }
         }
-        Text(
-            text = stringResource(R.string.focus_name_visibility),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columns = if (maxWidth < 280.dp * density.fontScale) 1 else 2
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -664,7 +664,6 @@
     <!-- 同车乘客同步与车厢泡泡 -->
     <string name="settings_passenger_sync_title">同车同步</string>
     <string name="settings_passenger_sync_summary">开启后，匹配的旅客可见模拟起终站、席别、形象和专注类别。类别在本机匹配，场景原名仅自己可见。本机记住此选择</string>
-    <string name="focus_name_visibility">同车旅客只看到专注类别，原名仅自己可见</string>
     <string name="focus_name_legacy_hint">可保留原名，改名时最多 %1$d 个字</string>
     <string name="focus_name_too_long">名称最多 %1$d 个字，请缩短后保存</string>
     <string name="focus_name_length">%1$d/%2$d</string>
