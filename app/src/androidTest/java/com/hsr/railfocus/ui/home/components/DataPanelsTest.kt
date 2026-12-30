@@ -52,6 +52,8 @@ class DataPanelsTest {
         topDestinations = listOf("杭州" to 28, "上海" to 17, "南京" to 9),
         focusDurationGroups = listOf(FocusDurationGroup(0, 30, 625), FocusDurationGroup(1, 80, 3910), FocusDurationGroup(2, 28, 2305)),
         destinationTotals = mapOf("杭州" to DestinationTotals(28, 1450, 5518.0), "上海" to DestinationTotals(17, 860, 3217.0), "南京" to DestinationTotals(9, 422, 2119.0)),
+        longestJourney = JourneyExtreme("北京南", "上海虹桥", 320, 1318.0),
+        shortestJourney = JourneyExtreme("南京南", "南京", 18, 36.0),
     )
 
     @Test
@@ -99,6 +101,27 @@ class DataPanelsTest {
         compose.onNodeWithTag("selected-destination-total").assert(hasText("专注 860 分钟 · 3,217 km"))
         compose.onNodeWithText("上海").performClick()
         compose.onNodeWithTag("selected-destination-total").assertDoesNotExist()
+    }
+
+    @Test
+    fun realJourneyExtremesAndOneReferenceAreDirectlyExplorable() {
+        show(sample)
+        val longest = compose.onNodeWithTag("journey-extreme-0").performScrollTo()
+        longest.assert(hasText("北京南 → 上海虹桥")).performClick()
+        compose.onNodeWithTag("selected-extreme-minutes").assert(hasText("专注 320 分钟")).performScrollTo().assertIsDisplayed()
+        capture("extreme_longest")
+        val shortest = compose.onNodeWithTag("journey-extreme-1").performScrollTo()
+        shortest.assert(hasText("南京南 → 南京")).performClick()
+        compose.onNodeWithTag("selected-extreme-minutes").assert(hasText("专注 18 分钟")).performScrollTo().assertIsDisplayed()
+        capture("extreme_shortest")
+        shortest.performScrollTo().performClick()
+        compose.onNodeWithTag("selected-extreme-minutes").assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.data_more_distance_comparisons)).performScrollTo().performClick()
+        val reference = compose.onNodeWithTag("selected-mileage-reference")
+        reference.assert(hasText("4.07")).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.data_fact_equator)).performScrollTo().performClick()
+        reference.assert(hasText("0.56")).performScrollTo().assertIsDisplayed()
+        capture("single_reference")
     }
 
     @Test

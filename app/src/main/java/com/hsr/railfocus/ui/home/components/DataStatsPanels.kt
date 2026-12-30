@@ -55,10 +55,6 @@ internal fun DataStatsPanels(stats: DataStats, modifier: Modifier = Modifier) {
             Metric(R.string.data_fact_avg_focus, format.format(stats.averageFocusMinutes), R.string.data_unit_minutes),
             Metric(R.string.data_stat_cities, format.format(stats.uniqueCities), R.string.data_unit_cities),
         ))
-        MetricGrid(listOf(
-            Metric(R.string.data_stat_max_dist, format.format(stats.longestJourneyKm.toInt()), R.string.history_unit_km),
-            Metric(R.string.data_stat_min_dist, format.format(stats.shortestJourneyKm.toInt()), R.string.history_unit_km),
-        ))
         if (stats.focusDurationGroups.any { it.count > 0 }) {
             FocusDurationDistribution(stats.focusDurationGroups)
         }
@@ -70,14 +66,95 @@ internal fun DataStatsPanels(stats: DataStats, modifier: Modifier = Modifier) {
         } else {
             DestinationRanking(stats.topDestinations, stats.destinationTotals)
         }
-        // Both legacy mileage equivalents remain accessible, but neither crowds the summary.
-        DataPanel(
-            title = stringResource(R.string.data_more_distance_comparisons),
-        ) {
-            MetricGrid(listOf(
-                Metric(R.string.data_fact_equator, String.format(Locale.CHINA, "%.2f", stats.equatorLoops), R.string.data_unit_loops),
-                Metric(R.string.data_fact_china, String.format(Locale.CHINA, "%.2f", stats.chinaCrossings), R.string.data_unit_times),
-            ))
+        if (stats.totalJourneys > 0) JourneyExtremes(stats)
+        // Existing reference values, one at a time. This is only an on-demand
+        // alternate reading and not another summary of mileage.
+        DataPanel(title = stringResource(R.string.data_more_distance_comparisons)) {
+            DistanceReference(stats)
+        }
+    }
+}
+
+@Composable
+private fun JourneyExtremes(stats: DataStats) {
+    val colors = MaterialTheme.colorScheme
+    val reduced = LocalReduceMotion.current
+    val format = remember { NumberFormat.getIntegerInstance(Locale.CHINA) }
+    val entries = listOf(
+        Triple(R.string.data_stat_max_dist, stats.longestJourneyKm, stats.longestJourney),
+        Triple(R.string.data_stat_min_dist, stats.shortestJourneyKm, stats.shortestJourney),
+    )
+    var selected by rememberSaveable { mutableIntStateOf(-1) }
+    val max = stats.longestJourneyKm.coerceAtLeast(1.0)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(stringResource(R.string.data_journey_extremes), style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold)
+        entries.forEachIndexed { index, (label, km, journey) ->
+            val chosen = selected == index
+            var visible by remember { mutableStateOf(false) }
+            val fraction by animateFloatAsState(
+                targetValue = if (visible || reduced) (km / max).toFloat().coerceIn(0f, 1f) else 0f,
+                animationSpec = if (reduced) snap() else tween(350), label = "real distance comparison",
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.fillMaxWidth()
+                    .then(if (journey != null) Modifier.heightIn(min = 48.dp).selectable(
+                        selected = chosen, role = Role.Tab,
+                        interactionSource = remember { MutableInteractionSource() }, indication = null,
+                        onClick = { selected = if (chosen) -1 else index }) else Modifier)
+                    .testTag("journey-extreme-$index").semantics(mergeDescendants = true) {}
+                    .onVisibilityChanged(minFractionVisible = 0.35f) { if (it) visible = true },
+                    verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(stringResource(label), style = MaterialTheme.typography.labelMedium,
+                                color = if (chosen) colors.primary else colors.onSurfaceVariant)
+                            if (journey != null) Text("${journey.origin} → ${journey.destination}",
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                        Text("${format.format(km.toInt())} ${stringResource(R.string.history_unit_km)}",
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold, color = if (chosen) colors.primary else colors.onSurface)
+                    }
+                    if (km > 0.0) Spacer(Modifier.fillMaxWidth().height(8.dp).drawBehind {
+                        val w = size.width * fraction
+                        if (w > 0f) drawRoundRect(if (chosen) colors.primary else colors.secondary,
+                            Offset(if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - w, 0f),
+                            Size(w, size.height), CornerRadius(minOf(w, size.height) / 2f))
+                    })
+                }
+                RailExpand(visible = chosen && journey != null) {
+                    if (journey != null) Text(
+                        stringResource(R.string.data_extreme_focus_minutes, journey.minutes),
+                        modifier = Modifier.testTag("selected-extreme-minutes"),
+                        style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DistanceReference(stats: DataStats) {
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    val labels = listOf(R.string.data_fact_china, R.string.data_fact_equator)
+    val values = listOf(stats.chinaCrossings, stats.equatorLoops)
+    val units = listOf(R.string.data_unit_times, R.string.data_unit_loops)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            labels.forEachIndexed { i, label ->
+                SegmentedButton(selected = selected == i, onClick = { selected = i },
+                    shape = SegmentedButtonDefaults.itemShape(i, labels.size)) { Text(stringResource(label)) }
+            }
+        }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(String.format(Locale.CHINA, "%.2f", values[selected]),
+                modifier = Modifier.testTag("selected-mileage-reference"),
+                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold)
+            Text(stringResource(units[selected]), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

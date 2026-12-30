@@ -46,6 +46,10 @@ class AggregateFootprintFixtureTest {
         assertEquals(4, stats.destinationTotals.values.sumOf { it.count })
         assertEquals(stats.totalFocusMinutes, stats.destinationTotals.values.sumOf { it.minutes })
         assertEquals(stats.totalDistanceKm, stats.destinationTotals.values.sumOf { it.km }, 0.01)
+        val longest = requireNotNull(stats.longestJourney)
+        val shortest = requireNotNull(stats.shortestJourney)
+        assertEquals(stats.longestJourneyKm, longest.km, 0.01)
+        assertEquals(stats.shortestJourneyKm, shortest.km, 0.01)
 
         var opened = 0
         compose.setContent {
@@ -90,6 +94,18 @@ class AggregateFootprintFixtureTest {
             .performScrollTo().assertIsDisplayed()
 
         capture("graph_ranking")
+        compose.onNodeWithTag("journey-extreme-0")
+            .assert(hasText("${longest.origin} → ${longest.destination}")).performScrollTo().performClick()
+        compose.onNodeWithTag("selected-extreme-minutes")
+            .assert(hasText(context.getString(R.string.data_extreme_focus_minutes, longest.minutes)))
+            .performScrollTo().assertIsDisplayed()
+        capture("graph_longest_selected")
+        compose.onNodeWithTag("journey-extreme-1")
+            .assert(hasText("${shortest.origin} → ${shortest.destination}")).performScrollTo().performClick()
+        compose.onNodeWithTag("selected-extreme-minutes")
+            .assert(hasText(context.getString(R.string.data_extreme_focus_minutes, shortest.minutes)))
+            .performScrollTo().assertIsDisplayed()
+        capture("graph_shortest_selected")
         compose.onNodeWithText(context.getString(R.string.data_more_distance_comparisons)).performScrollTo().performClick()
         compose.onNodeWithText(context.getString(R.string.data_fact_equator)).performScrollTo().assertIsDisplayed()
         capture("graph_disclosure")

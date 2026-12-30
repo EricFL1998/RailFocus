@@ -5,6 +5,7 @@ import java.time.YearMonth
 
 data class FocusDurationGroup(val range: Int, val count: Int, val minutes: Int)
 data class DestinationTotals(val count: Int, val minutes: Int, val km: Double)
+data class JourneyExtreme(val origin: String, val destination: String, val minutes: Int, val km: Double)
 
 data class DataStats(
     val totalJourneys: Int,
@@ -20,6 +21,8 @@ data class DataStats(
     val topDestinations: List<Pair<String, Int>>,
     val focusDurationGroups: List<FocusDurationGroup> = emptyList(),
     val destinationTotals: Map<String, DestinationTotals> = emptyMap(),
+    val longestJourney: JourneyExtreme? = null,
+    val shortestJourney: JourneyExtreme? = null,
 )
 
 /** 仅统计已完成的旅程。与票夹当前的筛选和排序无关。 */
@@ -64,5 +67,11 @@ internal fun List<TrainTicketModel>.calculateDataStats(): DataStats {
         topDestinations = topDestinations,
         focusDurationGroups = focusDurationGroups,
         destinationTotals = destinationTotals,
+        longestJourney = records.maxByOrNull { it.path.totalDistanceKm }?.let {
+            JourneyExtreme(it.startStation.name, it.endStation.name, it.actualDurationMin, it.path.totalDistanceKm)
+        },
+        shortestJourney = records.minByOrNull { it.path.totalDistanceKm }?.let {
+            JourneyExtreme(it.startStation.name, it.endStation.name, it.actualDurationMin, it.path.totalDistanceKm)
+        },
     )
 }

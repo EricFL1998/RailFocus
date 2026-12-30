@@ -171,6 +171,8 @@
     <string name="data_unit_minutes">分钟</string>
     <string name="data_top_destinations">热门目的地</string>
     <string name="data_stats_grid">旅行习惯</string>
+    <string name="data_journey_extremes">旅程之最</string>
+    <string name="data_extreme_focus_minutes">专注 %1$d 分钟</string>
     <string name="data_more_distance_comparisons">里程参照</string>
     <string name="data_duration_distribution">每趟专注时长（分钟）</string>
     <string name="data_duration_under_30">少于30</string>
