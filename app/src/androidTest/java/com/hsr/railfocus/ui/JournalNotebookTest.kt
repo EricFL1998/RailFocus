@@ -18,6 +18,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import android.graphics.Bitmap
+import java.io.File
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -397,18 +400,74 @@ class JournalNotebookTest {
     }
 
     @Test
-    fun openCoverReachesTheLeftEdgeAndKeepsThePaperInset() {
+    fun openedBookSettlesIntoFullPaperWithoutTheCoverFrame() {
         show()
         compose.onNodeWithContentDescription("记录旅行手账").performClick()
         val editor = compose.onNode(hasSetTextAction()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val pixels = compose.onRoot().captureToImage().toPixelMap()
         val y = editor.center.y.toInt()
         val left = pixels[1, y]
-        assertTrue("cover=$left", left.green > left.red + 0.045f && left.green > left.blue)
+        assertTrue("paper edge=$left", left.red > 0.75f && left.green > 0.7f && left.blue > 0.55f)
         val paper = pixels[editor.left.toInt() - 2, y]
         assertTrue("paper=$paper", paper.red > 0.75f && paper.green > 0.7f && paper.blue > 0.6f)
         assertTrue(editor.left > 0f && editor.right < pixels.width)
+        val page = compose.onNodeWithTag("journal-pages").fetchSemanticsNode().boundsInRoot
+        assertTrue("paper occupies available width", page.width > pixels.width * 0.9f)
         compose.onNodeWithText("完成").assertDoesNotExist()
+    }
+
+    @Test
+    fun independentToolsSaveAndReadOldPagesWithoutEditingThem() {
+        show(reduceMotion = true, previous = mutableStateOf(listOf(oldPage("old", "海边", 1797955200000L))))
+        compose.onNodeWithContentDescription("记录旅行手账").performClick()
+        val paper = compose.onNodeWithTag("journal-pages")
+        val tools = compose.onNodeWithTag("journal-floating-tools")
+        val save = compose.onNodeWithTag("journal-save")
+        tools.assertIsDisplayed()
+        compose.onNodeWithContentDescription("图片").assertIsDisplayed()
+        compose.onNodeWithText("录音").assertIsDisplayed()
+        assertTrue("tools are independent of paper pager",
+            compose.onAllNodes(hasTestTag("journal-floating-tools") and hasAnyAncestor(hasTestTag("journal-pages")))
+                .fetchSemanticsNodes().isEmpty())
+        compose.onNode(hasSetTextAction()).performTextInput("窗外有海")
+        tools.assertIsDisplayed()
+        val controls = tools.fetchSemanticsNode().boundsInRoot
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue("tools remain inside available window", controls.bottom <= screen.bottom && controls.top >= screen.top)
+        paper.performTouchInput { swipeLeft() }
+        compose.onNodeWithText("海边").assertIsDisplayed()
+        compose.onNodeWithContentDescription("图片").assertDoesNotExist()
+        compose.onNodeWithText("录音").assertDoesNotExist()
+        save.assertIsDisplayed()
+        paper.performTouchInput { swipeRight() }
+        compose.onNode(hasSetTextAction()).assertTextContains("窗外有海")
+        save.performClick()
+        paper.assertDoesNotExist()
+        assertEquals("窗外有海", written?.content)
+    }
+
+    @Test
+    fun matchingJournalPaperAndOldPageCapture() {
+        val fixture = oldPage("current", "车窗外是青山，抵达时天空刚好放晴。", 1797955200000L)
+        val old = oldPage("old", "第一次来时，海边有晚霞。", 1797019200000L)
+        show(initial = fixture, reduceMotion = true, previous = mutableStateOf(listOf(old)))
+        compose.onNodeWithContentDescription("已封存旅行手账").performClick()
+        compose.onNode(hasSetTextAction()).assertTextContains(fixture.content)
+        captureJournal("paper_current")
+        compose.onNodeWithTag("journal-pages").performTouchInput { swipeLeft() }
+        compose.onNodeWithText(old.content).assertIsDisplayed()
+        captureJournal("paper_previous")
+        compose.onNodeWithTag("journal-pages").performTouchInput { swipeRight() }
+        compose.onNode(hasSetTextAction()).assertTextContains(fixture.content)
+    }
+
+    private fun captureJournal(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("captureShots") != "true") return
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = File(context.externalCacheDir, "journal_page_shots").apply { mkdirs() }
+        File(folder, "$name.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
     }
 
     @Test

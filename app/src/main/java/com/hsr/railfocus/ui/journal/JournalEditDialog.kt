@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
@@ -32,6 +33,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
@@ -50,7 +52,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.hsr.railfocus.ui.components.RailIconButton
-import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.theme.railNumberMotion
 
 private const val MaxPhotos = 3
@@ -212,6 +213,67 @@ internal fun JournalEditDialog(
         JournalPages(
             previousJournals = previousJournals,
             canTurn = editable && !recording,
+            toolbarVisible = progress.value >= 0.995f && !closing,
+            toolbar = { active ->
+                // 独立按钮悬浮于正文，键盘上方仍可使用。
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (active && !recording) {
+                        FilledTonalIconButton(
+                            enabled = editable && images.size < MaxPhotos,
+                            onClick = {
+                                focus.clearFocus()
+                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            val label = if (images.isEmpty()) stringResource(R.string.journal_image_label)
+                            else stringResource(R.string.journal_image_count, images.size)
+                            Icon(Icons.Default.AddPhotoAlternate, label)
+                        }
+                    }
+                    if (active) {
+                        FilledTonalButton(
+                            enabled = editable,
+                            onClick = {
+                                focus.clearFocus()
+                                when {
+                                    recording -> stopRecording()
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                                        PackageManager.PERMISSION_GRANTED -> startRecording()
+                                    else -> microphone.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            colors = if (recording) ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            ) else ButtonDefaults.filledTonalButtonColors(),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Icon(if (recording) Icons.Default.Stop else Icons.Default.Mic, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (recording) stringResource(R.string.voice_stop_recording, seconds)
+                                else stringResource(R.string.voice_record),
+                                modifier = Modifier.railNumberMotion(if (recording) seconds else null),
+                            )
+                        }
+                    }
+                    FilledIconButton(
+                        enabled = editable,
+                        onClick = ::saveAndClose,
+                        modifier = Modifier.size(48.dp).testTag("journal-save"),
+                    ) {
+                        if (isSaving) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else Icon(Icons.Default.Check, stringResource(R.string.action_save_journal))
+                    }
+                }
+            },
         ) { active ->
             JournalWritingArea(scroll) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -277,71 +339,7 @@ internal fun JournalEditDialog(
                 }
             }
 
-            // 合盖后不再接收操作，已印在纸上的图标仍保持原来的墨色。
-            val disabledInk = if (closing) JournalInk else Pencil.copy(alpha = 0.45f)
-            JournalPerforation()
-            val largeText = LocalDensity.current.fontScale > 1.4f
-            // 大字体下让出装饰图标，保留完整标签和触摸区域。
-            FlowRow(
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (!recording) {
-                        RailIconButton(
-                            enabled = editable && images.size < MaxPhotos,
-                            onClick = {
-                                focus.clearFocus()
-                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
-                            colors = IconButtonDefaults.iconButtonColors(
-                                containerColor = JournalAccent, contentColor = JournalInk,
-                                disabledContainerColor = JournalAccent,
-                                disabledContentColor = if (images.size < MaxPhotos) disabledInk else Pencil.copy(alpha = 0.45f),
-                            ),
-                        ) {
-                            val label = if (images.isEmpty()) stringResource(R.string.journal_image_label)
-                            else stringResource(R.string.journal_image_count, images.size)
-                            Icon(Icons.Default.AddPhotoAlternate, label)
-                        }
-                    }
-                    RailTextButton(
-                        enabled = editable,
-                        colors = ButtonDefaults.textButtonColors(
-                            containerColor = if (recording) Color(0x1F9F3629) else JournalAccent,
-                            disabledContainerColor = JournalAccent,
-                            contentColor = if (recording) Color(0xFF9F3629) else JournalInk,
-                            disabledContentColor = disabledInk,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 9.dp),
-                        onClick = {
-                            focus.clearFocus()
-                            when {
-                                recording -> stopRecording()
-                                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                                    PackageManager.PERMISSION_GRANTED -> startRecording()
-                                else -> microphone.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        },
-                    ) {
-                        if (!largeText || recording) {
-                            Icon(if (recording) Icons.Default.Stop else Icons.Default.Mic, null, Modifier.size(22.dp))
-                        }
-                        Text(
-                            if (recording) stringResource(R.string.voice_stop_recording, seconds)
-                            else stringResource(R.string.voice_record),
-                            modifier = Modifier.railNumberMotion(if (recording) seconds else null),
-                        )
-                    }
-                }
-                if (isSaving) {
-                    CircularProgressIndicator(Modifier.size(18.dp), color = JournalInk, strokeWidth = 2.dp)
-                }
-            }
+
         }
     }
 }

@@ -14,8 +14,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,6 +59,8 @@ internal val JournalAccent = JournalInk.copy(alpha = 0.10f)
 internal fun JournalPages(
     previousJournals: List<JourneyJournal>,
     canTurn: Boolean,
+    toolbarVisible: Boolean,
+    toolbar: @Composable (active: Boolean) -> Unit,
     currentPage: @Composable ColumnScope.(active: Boolean) -> Unit,
 ) {
     val grain = rememberBookPaper()
@@ -71,27 +78,42 @@ internal fun JournalPages(
             else pager.animateScrollToPage(0, animationSpec = PageTurn)
         }
     }
-    HorizontalPager(
-        state = pager,
-        modifier = Modifier.fillMaxSize().testTag("journal-pages"),
-        key = { if (it == 0) "current" else previousJournals[it - 1].id },
-        userScrollEnabled = canTurn && previousJournals.isNotEmpty(),
-        flingBehavior = PagerDefaults.flingBehavior(
+    var toolbarHeightPx by remember { mutableIntStateOf(0) }
+    val toolbarInset = with(LocalDensity.current) { toolbarHeightPx.toDp() }
+    Box(Modifier.fillMaxSize()) {
+        HorizontalPager(
             state = pager,
-            snapPositionalThreshold = 0.25f,
-            snapAnimationSpec = if (reduceMotion) snap() else Motion.expressiveEffect,
-        ),
-    ) { page ->
-        val active = pager.currentPage == page
-        Column(
-            Modifier.fillMaxSize()
-                .then(if (active) Modifier else Modifier.clearAndSetSemantics {})
-                .then(if (reduceMotion) Modifier else Modifier.journalLeaf(pager, page))
-                .bookPaper(grain, Paper, page)
-                .journalContent(),
-        ) {
-            if (page == 0) currentPage(active)
-            else PreviousJournalPage(previousJournals[page - 1], active)
+            modifier = Modifier.fillMaxSize().testTag("journal-pages"),
+            key = { if (it == 0) "current" else previousJournals[it - 1].id },
+            userScrollEnabled = canTurn && previousJournals.isNotEmpty(),
+            flingBehavior = PagerDefaults.flingBehavior(
+                state = pager,
+                snapPositionalThreshold = 0.25f,
+                snapAnimationSpec = if (reduceMotion) snap() else Motion.expressiveEffect,
+            ),
+        ) { page ->
+            val active = pager.currentPage == page
+            Column(
+                Modifier.fillMaxSize()
+                    .then(if (active) Modifier else Modifier.clearAndSetSemantics {})
+                    .then(if (reduceMotion) Modifier else Modifier.journalLeaf(pager, page))
+                    .bookPaper(grain, Paper, page)
+                    .journalContent()
+                    // 浮动工具不遮挡正文及附件。
+                    .padding(bottom = if (toolbarVisible) toolbarInset + 8.dp else 0.dp),
+            ) {
+                if (page == 0) currentPage(active)
+                else PreviousJournalPage(previousJournals[page - 1], active)
+            }
+        }
+        if (toolbarVisible) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp)
+                    .padding(bottom = 8.dp)
+                    .onSizeChanged { toolbarHeightPx = it.height }
+                    .testTag("journal-floating-tools"),
+                contentAlignment = Alignment.Center,
+            ) { toolbar(pager.currentPage == 0) }
         }
     }
 }
