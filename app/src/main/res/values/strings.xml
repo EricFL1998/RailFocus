@@ -166,13 +166,13 @@
     <string name="data_unit_minutes">分钟</string>
     <string name="data_top_destinations">热门目的地</string>
     <string name="data_stats_grid">统计数据</string>
-    <string name="data_stats_summary">总时长 %1$d 分钟 · %2$d 座城市</string>
+    <string name="data_stats_cities_summary">探索 %1$d 座城市</string>
     <string name="data_stat_total_time">总时长</string>
     <string name="data_stat_cities">探索城市</string>
     <string name="data_stat_max_dist">最长旅程</string>
     <string name="data_stat_min_dist">最短旅程</string>
     <string name="data_unit_cities">座</string>
-    <string name="data_recent_focus">近期旅程</string>
+    <string name="data_recent_focus">旅程日历</string>
     <string name="data_heatmap_month_label">%1$d年%2$d月</string>
     <string name="data_heatmap_prev_month">上个月</string>
     <string name="data_heatmap_next_month">下个月</string>
@@ -245,8 +245,8 @@
     <string name="widget_quick_depart_label">快捷发车条</string>
     <string name="widget_quick_depart_desc">单行极简胶囊条，查看行程状态并一键发车专注</string>
     <string name="data_no_data">暂无数据</string>
-    <string name="data_recent_focus_empty">本月还没有出发，完成专注旅程后会点亮对应日期格</string>
-    <string name="data_top_destinations_empty">完成旅程后，常去的城市会排在这里</string>
+    <string name="data_recent_focus_empty">本月无旅程</string>
+    <string name="data_top_destinations_empty">暂无到访</string>
     <string name="data_top_destinations_summary">最常去 %1$s · %2$d 座城市</string>
     <string name="data_arrival_count">%1$d次到达</string>
 

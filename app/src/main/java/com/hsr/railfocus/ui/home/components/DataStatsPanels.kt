@@ -10,12 +10,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,7 +23,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -53,8 +49,7 @@ internal fun DataStatsPanels(stats: DataStats, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         DataPanel(
             title = stringResource(R.string.data_stats_grid),
-            icon = Icons.Default.Insights,
-            summary = stringResource(R.string.data_stats_summary, stats.totalFocusMinutes, stats.uniqueCities),
+            summary = stringResource(R.string.data_stats_cities_summary, stats.uniqueCities),
         ) {
             JourneyStatistics(stats)
         }
@@ -62,7 +57,6 @@ internal fun DataStatsPanels(stats: DataStats, modifier: Modifier = Modifier) {
         val destinations = stats.topDestinations
         DataPanel(
             title = stringResource(R.string.data_top_destinations),
-            icon = Icons.Default.Place,
             summary = if (destinations.isEmpty()) stringResource(R.string.data_no_data)
                 else stringResource(R.string.data_top_destinations_summary, destinations.first().first, stats.uniqueCities),
         ) {
@@ -82,7 +76,6 @@ internal fun DataStatsPanels(stats: DataStats, modifier: Modifier = Modifier) {
 @Composable
 private fun DataPanel(
     title: String,
-    icon: ImageVector,
     summary: String,
     content: @Composable () -> Unit,
 ) {
@@ -111,11 +104,6 @@ private fun DataPanel(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    icon, null, tint = colors.onPrimaryContainer,
-                    modifier = Modifier.background(colors.primaryContainer, RailSmoothShape(12.dp))
-                        .padding(8.dp).size(18.dp),
-                )
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                     RailExpand(visible = !expanded) {
@@ -148,7 +136,7 @@ private fun JourneyStatistics(stats: DataStats) {
     val format = remember { NumberFormat.getIntegerInstance(Locale.CHINA) }
     val metrics = remember(stats) {
         listOf(
-            Metric(R.string.data_fact_completed, format.format(stats.totalJourneys), R.string.data_unit_times),
+            Metric(R.string.data_fact_avg_focus, format.format(stats.averageFocusMinutes), R.string.data_unit_minutes),
             Metric(R.string.data_stat_max_dist, format.format(stats.longestJourneyKm.toInt()), R.string.history_unit_km),
             Metric(R.string.data_stat_min_dist, format.format(stats.shortestJourneyKm.toInt()), R.string.history_unit_km),
             Metric(R.string.data_stat_cities, format.format(stats.uniqueCities), R.string.data_unit_cities),
@@ -164,7 +152,6 @@ private fun JourneyStatistics(stats: DataStats) {
             else -> 1
         }
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            FocusMinutes(stats, format, stacked = available < 250.dp)
             for (row in metrics.chunked(columns)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
@@ -178,45 +165,7 @@ private fun JourneyStatistics(stats: DataStats) {
 }
 
 @Composable
-private fun FocusMinutes(stats: DataStats, format: NumberFormat, stacked: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    val total = Metric(R.string.data_stat_total_time, format.format(stats.totalFocusMinutes), R.string.data_unit_minutes)
-    val average = Metric(R.string.data_fact_avg_focus, format.format(stats.averageFocusMinutes), R.string.data_unit_minutes)
-    @Composable
-    fun Block(metric: Metric, modifier: Modifier) {
-        val first = metric == total
-        val shape = when {
-            stacked && first -> RoundedCornerShape(20.dp, 20.dp, 6.dp, 6.dp)
-            stacked -> RoundedCornerShape(6.dp, 6.dp, 20.dp, 20.dp)
-            first -> RoundedCornerShape(20.dp, 6.dp, 6.dp, 20.dp)
-            else -> RoundedCornerShape(6.dp, 20.dp, 20.dp, 6.dp)
-        }
-        Surface(
-            modifier = modifier,
-            color = if (first) colors.primaryContainer else colors.secondaryContainer,
-            shape = shape,
-        ) {
-            MetricValue(metric, Modifier.padding(14.dp), prominent = true)
-        }
-    }
-    if (stacked) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Block(total, Modifier.fillMaxWidth())
-            Block(average, Modifier.fillMaxWidth())
-        }
-    } else {
-        Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Block(total, Modifier.weight(1.18f).fillMaxHeight())
-            Block(average, Modifier.weight(1f).fillMaxHeight())
-        }
-    }
-}
-
-@Composable
-private fun MetricValue(metric: Metric, modifier: Modifier = Modifier, prominent: Boolean = false) {
+private fun MetricValue(metric: Metric, modifier: Modifier = Modifier) {
     val color = LocalContentColor.current
     Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
@@ -231,9 +180,9 @@ private fun MetricValue(metric: Metric, modifier: Modifier = Modifier, prominent
                 modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum", color = color,
-                    lineHeight = if (prominent) 34.sp else 27.sp,
+                    lineHeight = 27.sp,
                 ),
-                autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = if (prominent) 28.sp else 21.sp),
+                autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = 21.sp),
             )
             Text(
                 stringResource(metric.unit), Modifier.alignByBaseline(),

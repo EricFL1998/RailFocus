@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -57,8 +59,12 @@ class TotalDistanceCardTest {
         for (label in listOf("总里程", "22,359", "km")) {
             compose.onAllNodesWithText(label).assertCountEquals(2)
         }
+        compose.onAllNodesWithText("总时长").assertCountEquals(2)
+        compose.onAllNodesWithText("完成旅程").assertCountEquals(2)
+        compose.onAllNodesWithText("6,840").assertCountEquals(2)
+        compose.onAllNodesWithText("138").assertCountEquals(2)
         val card = compose.onNodeWithTag("light").assertIsDisplayed().fetchSemanticsNode()
-        val limit = with(compose.density) { 166.dp.roundToPx() }
+        val limit = with(compose.density) { 205.dp.roundToPx() }
         assertTrue("总里程卡片高度 ${card.size.height}px", card.size.height <= limit)
     }
 
@@ -70,6 +76,7 @@ class TotalDistanceCardTest {
         val map = compose.onNodeWithContentDescription(context.getString(R.string.data_all_journeys_entry))
         val scale = compose.onNodeWithContentDescription(context.getString(R.string.action_switch_scale))
         compose.onNodeWithText(context.getString(R.string.scale_greatwall, "1.1")).assertIsDisplayed()
+        compose.onNodeWithTag("data-distance-scale-rail", useUnmergedTree = true).assertDoesNotExist()
         scale.performClick()
         val newLabel = compose.onNodeWithText(context.getString(R.string.data_distance_equiv, "17.0"))
         newLabel.assertIsDisplayed()
@@ -80,7 +87,7 @@ class TotalDistanceCardTest {
             assertEquals(1, mapOpens)
             distance.doubleValue = 0.0
         }
-        compose.onNodeWithText("0").assertIsDisplayed()
+        compose.onNodeWithTag("data-total-mileage").assertIsDisplayed().assert(hasText("0"))
         scale.assertDoesNotExist()
         newLabel.assertDoesNotExist()
         map.performClick()
@@ -117,6 +124,8 @@ class TotalDistanceCardTest {
             ) {
                 TotalDistanceCard(
                     totalDistanceKm = km,
+                    totalFocusMinutes = 6_840,
+                    totalJourneys = 138,
                     onAllJourneysClick = onOpen,
                     modifier = Modifier.width(width).testTag(if (dark) "dark" else "light"),
                 )

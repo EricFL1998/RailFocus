@@ -58,11 +58,14 @@ class DataPanelsTest {
         val shortest = compose.onNodeWithText(context.getString(R.string.data_stat_min_dist))
         val arrivals = compose.onNodeWithText(context.getString(R.string.data_arrival_count, 17))
         val labels = listOf(
-            R.string.data_stat_total_time, R.string.data_fact_avg_focus, R.string.data_stat_cities,
-            R.string.data_fact_completed, R.string.data_stat_max_dist, R.string.data_stat_min_dist,
+            R.string.data_fact_avg_focus, R.string.data_stat_cities,
+            R.string.data_stat_max_dist, R.string.data_stat_min_dist,
             R.string.data_fact_equator, R.string.data_fact_china,
         )
         labels.forEach { compose.onNodeWithText(context.getString(it)).assertExists() }
+        // These two actual values now live once in the mileage overview, not twice.
+        compose.onNodeWithText(context.getString(R.string.data_stat_total_time)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.data_fact_completed)).assertDoesNotExist()
         compose.onNodeWithText("连续专注").assertDoesNotExist()
         for ((city, count) in sample.topDestinations) {
             compose.onNodeWithText(city).assertExists()
@@ -103,12 +106,9 @@ class DataPanelsTest {
         show(stats, 320.dp, dark = true)
         capture("dark")
         val minutes = compose.onAllNodesWithText(context.getString(R.string.data_unit_minutes), useUnmergedTree = true)
-        minutes.assertCountEquals(2)
+        minutes.assertCountEquals(1)
         minutes[0].assertIsDisplayed()
-        minutes[1].assertIsDisplayed()
-        val total = compose.onNodeWithText(context.getString(R.string.data_stat_total_time)).fetchSemanticsNode()
-        val average = compose.onNodeWithText(context.getString(R.string.data_fact_avg_focus)).fetchSemanticsNode()
-        assertEquals(total.boundsInRoot.bottom, average.boundsInRoot.bottom, 1f)
+        compose.onNodeWithText(context.getString(R.string.data_fact_avg_focus)).assertIsDisplayed()
         compose.onNodeWithText(city).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.data_arrival_count, 12_345)).assertIsDisplayed()
         val texts = compose.onAllNodes(

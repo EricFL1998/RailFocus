@@ -110,6 +110,39 @@ class OutsideFocusDetailTest {
         photo.assertIsDisplayed()
     }
 
+    @Test
+    fun datedHeatmapAndAggregateHeroKeepTheActualFixture() {
+        showData(dark = false, reduced = true)
+        compose.onNodeWithTag("data-total-mileage").assert(hasText("539"))
+        compose.onNodeWithTag("data-total-focus").assert(hasText("125"))
+        compose.onNodeWithTag("data-completed-trips").assert(hasText("4"))
+        // Every real date, including an empty day, is readable. Province is secondary,
+        // and tapping a date still uses the actual original summary/selection.
+        for (day in 1..month.lengthOfMonth()) {
+            compose.onNodeWithTag("heatmap-day-${month.atDay(day)}", useUnmergedTree = true)
+                .assert(hasAnyDescendant(hasText(day.toString())))
+        }
+        val firstNode = compose.onNodeWithTag("heatmap-day-${date}", useUnmergedTree = true)
+        firstNode.assert(hasAnyDescendant(hasText("浙")))
+        val empty = month.atDay(3)
+        val emptyLabel = context.getString(R.string.data_heatmap_day_empty, empty.monthValue, empty.dayOfMonth)
+        compose.onNodeWithContentDescription(emptyLabel).performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithText(emptyLabel).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription(dayLabel(first)).performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("day-trips").assert(hasText("3"))
+        compose.onNodeWithTag("day-minutes").assert(hasText("95"))
+        compose.onNodeWithTag("day-distance").assert(hasText("428"))
+        compose.onNodeWithText(context.getString(R.string.data_recent_focus_empty)).assertDoesNotExist()
+        val previous = compose.onNodeWithContentDescription(context.getString(R.string.data_heatmap_prev_month))
+        previous.performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.data_recent_focus_empty)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("day-journey-detail").assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.data_heatmap_next_month))
+            .performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.data_recent_focus_empty)).assertDoesNotExist()
+    }
+
+
     private fun capture(name: String) {
         if (InstrumentationRegistry.getArguments().getString("captureShots") != "true") return
         val dir = File(context.externalCacheDir, "outside_focus_shots").apply { mkdirs() }

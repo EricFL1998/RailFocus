@@ -44,16 +44,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,10 +64,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
@@ -80,6 +77,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -131,6 +129,8 @@ fun DataContent(
         // 1. 总里程与总旅程地图主卡
         TotalDistanceCard(
             totalDistanceKm = stats.totalDistanceKm,
+            totalFocusMinutes = stats.totalFocusMinutes,
+            totalJourneys = stats.totalJourneys,
             onAllJourneysClick = onAllJourneysClick,
             mapButtonModifier = mapButtonModifier,
         )
@@ -228,40 +228,25 @@ private fun MonthlyJourneyHeatmapCard(
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
+        val fontScale = LocalDensity.current.fontScale
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
+        val showProvinceLabel = (maxWidth - 36.dp) / 7f >= 32.dp * fontScale
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 标题栏 + 月份切换胶囊
+            // Calendar identity and a single native control for the actual month.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Surface(
-                        modifier = Modifier.size(34.dp),
-                        shape = RailSmoothShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.CalendarMonth,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                    Text(
-                        text = stringResource(R.string.data_recent_focus),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.data_recent_focus),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
 
                 // 月份切换器：< 2026年12月 >
                 Surface(
@@ -374,14 +359,6 @@ private fun MonthlyJourneyHeatmapCard(
                     val totalSlots = ((leadingEmpty + daysInMonth + 6) / 7) * 7
                     val rowCount = totalSlots / 7
 
-                    // 每月共用一条入场时间线，按日错峰绘制，切月时不让月底的日期等太久。
-                    val revealProgress = remember(displayMonth, reduceMotion) {
-                        Animatable(if (reduceMotion) 1f else 0f)
-                    }
-                    if (!preparing) LaunchedEffect(revealProgress) {
-                        if (!reduceMotion) revealProgress.animateTo(1f, tween(560, easing = LinearEasing))
-                    }
-
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -404,7 +381,7 @@ private fun MonthlyJourneyHeatmapCard(
                                             tileColor = levelColors[level],
                                             isToday = date == today,
                                             isSelected = date == selectedDate,
-                                            reveal = revealProgress.asState(),
+                                            showProvinceLabel = showProvinceLabel,
                                             modifier = Modifier.weight(1f).aspectRatio(1f),
                                             onClick = {
                                                 if (selectedMonth == displayMonth) {
@@ -429,6 +406,14 @@ private fun MonthlyJourneyHeatmapCard(
                             }
                         }
                     }
+                }
+
+                if ((heatmapByMonth[selectedMonth]?.totalJourneys ?: 0) == 0 && selectedDate == null) {
+                    Text(stringResource(R.string.data_recent_focus_empty),
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center)
                 }
 
                 // 点选日期详情条（点击任意方块丝滑展开/收起）
@@ -462,19 +447,15 @@ private fun MonthlyJourneyHeatmapCard(
                     }
                     displayedSelectedDate?.let { date ->
                         val dayInfo = heatmapByMonth[YearMonth.from(date)]?.days?.get(date)
-                        Surface(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 14.dp)
+                                .padding(top = 12.dp)
                                 .bringIntoViewRequester(detail)
                                 .animateContentSize(if (reduceMotion) snap() else spring(dampingRatio = 0.86f, stiffness = 540f)),
-                            shape = RailSmoothShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 DayJourneyDetail(date, dayInfo)
 
                                 val unlocked = dayInfo?.newlyArrivedProvinces.orEmpty()
@@ -502,11 +483,11 @@ private fun MonthlyJourneyHeatmapCard(
                                         }
                                     }
                                 }
-                            }
                         }
                     }
                 }
             }
+        }
         }
     }
 }
@@ -608,28 +589,27 @@ private fun HeatmapDay(
     tileColor: Color,
     isToday: Boolean,
     isSelected: Boolean,
-    reveal: State<Float>,
+    showProvinceLabel: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    // 整月共用入场时间线。按下时由 Material 按需创建水波纹，避免首帧为每一天订阅交互和启动动画。
+    // Keep the data readable immediately; only the actual month and selected detail move.
     val tileShape = RailSmoothShape(if (isSelected) 12.dp else 10.dp)
     val colors = MaterialTheme.colorScheme
     val resources = LocalResources.current
-    val start = (date.dayOfMonth - 1).toFloat() / (date.lengthOfMonth() - 1) * 0.4f
+    val provinces = dayInfo?.newlyArrivedProvinces.orEmpty()
+    // Select a real theme tint with sufficient contrast on every heat level/day & night.
+    fun contrast(foreground: Color): Float {
+        val a = foreground.luminance()
+        val b = tileColor.luminance()
+        return (maxOf(a,b) + 0.05f) / (minOf(a,b) + 0.05f)
+    }
+    val preferred = listOf(colors.onSurface, colors.onPrimary, colors.onPrimaryContainer).maxBy(::contrast)
+    val tint = if (contrast(preferred) >= 4.5f) preferred
+        else if (tileColor.luminance() > 0.179f) Color.Black else Color.White
     Box(
         modifier = modifier
-            .graphicsLayer {
-                val t = ((reveal.value - start) / 0.6f).coerceIn(0f, 1f)
-                val u = t - 1f
-                val pop = u * u * (2.6f * u + 1.6f) + 1f
-                scaleX = 0.76f + 0.24f * pop
-                scaleY = scaleX
-                translationY = (1f - pop) * -6.dp.toPx()
-                alpha = (t * 1.6f).coerceIn(0f, 1f)
-                shape = tileShape
-                clip = true
-            }
+            .clip(tileShape)
             .background(tileColor)
             .then(
                 when {
@@ -638,71 +618,32 @@ private fun HeatmapDay(
                     else -> Modifier
                 },
             )
+            .testTag("heatmap-day-${date}")
             .semantics {
                 contentDescription = resources.heatmapDaySummary(date, dayInfo)
                 selected = isSelected
+                if (provinces.isNotEmpty()) stateDescription = provinces.joinToString("、") { it.fullName }
             }
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        val provinces = dayInfo?.newlyArrivedProvinces.orEmpty()
-        if (provinces.isNotEmpty()) {
-            val tint = if (tileColor.luminance() > 0.48f) colors.onPrimaryContainer else colors.onPrimary
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
-                text = provinces.first().shortCode,
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, lineHeight = 16.sp),
-                fontWeight = FontWeight.Black,
+                text = date.dayOfMonth.toString(),
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum", lineHeight = 16.sp),
+                fontWeight = if (isSelected || dayInfo != null) FontWeight.Bold else FontWeight.Medium,
                 color = tint,
                 maxLines = 1,
             )
-            if (provinces.size > 1) {
-                Box(
-                    modifier = Modifier.align(Alignment.TopEnd).padding(3.5.dp)
-                        .size(4.dp).background(tint.copy(alpha = 0.85f), CircleShape),
-                )
+            if (provinces.isNotEmpty() && showProvinceLabel) {
+                Text(text = provinces.first().shortCode, color = tint,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                    maxLines = 1)
             }
         }
-    }
-}
-
-/** 卡片内的空状态占位：图标 + 说明文字 */
-@Composable
-private fun EmptyHint(
-    text: String,
-    modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
-    hint: String? = null,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(28.dp)
-                    .padding(bottom = 2.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-            )
-        }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            textAlign = TextAlign.Center,
-        )
-        if (hint != null) {
-            Text(
-                text = hint,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                textAlign = TextAlign.Center,
-            )
+        if (provinces.isNotEmpty() && (!showProvinceLabel || provinces.size > 1)) {
+            Box(Modifier.align(Alignment.TopEnd).padding(3.5.dp)
+                .size(4.dp).background(tint, CircleShape))
         }
     }
 }

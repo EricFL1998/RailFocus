@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +44,8 @@ import java.util.Locale
 @Composable
 internal fun TotalDistanceCard(
     totalDistanceKm: Double,
+    totalFocusMinutes: Int,
+    totalJourneys: Int,
     onAllJourneysClick: () -> Unit,
     modifier: Modifier = Modifier,
     mapButtonModifier: Modifier = Modifier,
@@ -77,7 +80,7 @@ internal fun TotalDistanceCard(
             ) {
                 DataNumber(
                     text = number,
-                    modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                    modifier = Modifier.weight(1f, fill = false).alignByBaseline().testTag("data-total-mileage"),
                     delayMillis = 80,
                     style = MaterialTheme.typography.displaySmall.copy(
                         color = colors.onSurface,
@@ -93,8 +96,9 @@ internal fun TotalDistanceCard(
                     color = colors.onSurfaceVariant,
                 )
             }
+            MileageSummaryReads(totalFocusMinutes, totalJourneys)
             Row(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -122,6 +126,48 @@ internal fun TotalDistanceCard(
                         )
                     },
             )
+        }
+    }
+}
+
+/** Actual aggregate values are visible alongside mileage, never duplicated in lower sections. */
+@Composable
+private fun MileageSummaryReads(totalFocusMinutes: Int, totalJourneys: Int) {
+    val format = remember { NumberFormat.getIntegerInstance(Locale.CHINA) }
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 3.dp)) {
+        if (maxWidth / density.fontScale < 220.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                MileageSummaryRead(R.string.data_stat_total_time, format.format(totalFocusMinutes),
+                    R.string.data_unit_minutes, Modifier.testTag("data-total-focus"))
+                MileageSummaryRead(R.string.data_fact_completed, format.format(totalJourneys),
+                    R.string.data_unit_times, Modifier.testTag("data-completed-trips"))
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MileageSummaryRead(R.string.data_stat_total_time, format.format(totalFocusMinutes),
+                    R.string.data_unit_minutes, Modifier.weight(1f).testTag("data-total-focus"))
+                MileageSummaryRead(R.string.data_fact_completed, format.format(totalJourneys),
+                    R.string.data_unit_times, Modifier.weight(1f).testTag("data-completed-trips"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MileageSummaryRead(label: Int, value: String, unit: Int, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Text(stringResource(label), style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            DataNumber(text = value, modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    color = colors.onSurface, fontWeight = FontWeight.ExtraBold,
+                    fontFeatureSettings = "tnum"),
+                autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 19.sp))
+            Text(stringResource(unit), modifier = Modifier.alignByBaseline(),
+                style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
     }
 }
