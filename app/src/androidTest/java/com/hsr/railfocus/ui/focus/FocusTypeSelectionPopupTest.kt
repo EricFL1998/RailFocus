@@ -1,16 +1,25 @@
 package com.hsr.railfocus.ui.focus
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import android.graphics.Bitmap
 import com.hsr.railfocus.domain.model.MembershipTier
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
@@ -29,6 +38,7 @@ class FocusTypeSelectionPopupTest {
     private fun showPicker(
         tier: MembershipTier,
         dark: Boolean = false,
+        compact: Boolean = false,
         onDismiss: () -> Unit = {},
         onSelected: (FocusType, String, String) -> Unit = { _, _, _ -> },
     ) {
@@ -37,13 +47,19 @@ class FocusTypeSelectionPopupTest {
         val route = DestinationOption(end, 13, 45.0, 1.0, pathStations = listOf(start, end))
         compose.setContent {
             RailFocusTheme(darkTheme = dark) {
-                FocusTypeSelectionPopup(
-                    focusTypes = FocusType.DEFAULT_LIST,
-                    destination = route,
-                    membershipTier = tier,
-                    onFocusTypeSelected = onSelected,
-                    onDismiss = onDismiss,
-                )
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    Box(
+                        if (compact) Modifier.widthIn(max = 400.dp).fillMaxHeight() else Modifier.fillMaxSize()
+                    ) {
+                        FocusTypeSelectionPopup(
+                            focusTypes = FocusType.DEFAULT_LIST,
+                            destination = route,
+                            membershipTier = tier,
+                            onFocusTypeSelected = onSelected,
+                            onDismiss = onDismiss,
+                        )
+                    }
+                }
             }
         }
     }
@@ -58,7 +74,8 @@ class FocusTypeSelectionPopupTest {
         val first = compose.onNodeWithContentDescription("座位 01A 靠窗").fetchSemanticsNode().boundsInRoot
         val second = compose.onNodeWithContentDescription("座位 02A 靠窗").fetchSemanticsNode().boundsInRoot
         assertTrue(first.center.y < second.center.y)
-        compose.onNodeWithText("车厢", substring = true).assertIsDisplayed()
+        val initialCarriage = compose.onNodeWithText("车厢", substring = true).assertIsDisplayed()
+            .fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
         compose.onNodeWithText("二等座", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("座位 06F 靠窗").assertDoesNotExist()
         val left = compose.onNodeWithContentDescription("座位 05B 中间")
@@ -69,7 +86,8 @@ class FocusTypeSelectionPopupTest {
         assertEquals(leftBounds.width, rightBounds.width, 1f)
         assertEquals(leftBounds.center.y, rightBounds.center.y, 1f)
 
-        window.performClick().assertIsSelected()
+        window.performClick()
+        compose.onNodeWithTag("boarding-seat-badge").assertIsDisplayed()
         compose.onNodeWithText("同车旅客只看到专注类别，原名仅自己可见").assertIsDisplayed()
         compose.onNodeWithText("二等座").assertIsDisplayed()
         compose.onNodeWithText("阅读").performClick()
@@ -77,7 +95,7 @@ class FocusTypeSelectionPopupTest {
         val (type, seat, carriage) = requireNotNull(selection)
         assertEquals("阅读", type.displayName)
         assertEquals("05F", seat)
-        compose.onNodeWithText("${carriage.padStart(2, '0')}车厢", substring = true).assertExists()
+        assertTrue(initialCarriage.contains("${carriage.padStart(2, '0')}车厢"))
     }
 
     @Test
@@ -112,4 +130,42 @@ class FocusTypeSelectionPopupTest {
         compose.onNodeWithContentDescription("座位 04A 靠窗").performScrollTo().performClick()
         compose.onNodeWithText("商务座").assertIsDisplayed()
     }
+    private fun captureStage(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("railNewUiScreenshots") != "true") return
+        compose.waitForIdle()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        try {
+            instrumentation.targetContext.cacheDir.resolve("newui-" + name + ".png").outputStream().use {
+                screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        } finally {
+            screenshot.recycle()
+        }
+    }
+
+    @Test
+    fun compactSceneReplacesCabinAndCanChangeSeatWithoutClosingTheSheet() {
+        var dismissals = 0
+        val selections = mutableListOf<String>()
+        showPicker(MembershipTier.CLASSIC, compact = true, onDismiss = { dismissals++ }) { _, seat, _ ->
+            selections += seat
+        }
+        captureStage("seat")
+        compose.onNodeWithContentDescription("座位 01A 靠窗").performClick()
+        compose.onNodeWithTag("boarding-sheet").assertIsDisplayed()
+        compose.onNodeWithTag("boarding-seat-badge").assertIsDisplayed()
+        compose.onNodeWithContentDescription("座位 01A 靠窗").assertDoesNotExist()
+        captureStage("scene")
+        compose.onNodeWithText("换座").performClick()
+        compose.onNodeWithContentDescription("座位 02F 靠窗").performScrollTo().performClick()
+        compose.onNodeWithTag("boarding-seat-badge").assertIsDisplayed()
+        compose.onNodeWithText("阅读").performClick()
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertEquals(0, dismissals)
+            assertEquals(listOf("02F"), selections)
+        }
+    }
+
 }

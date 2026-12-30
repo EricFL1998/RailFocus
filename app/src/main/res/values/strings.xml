@@ -365,6 +365,7 @@
     <string name="seat_pick_subtitle">选一个喜欢的座位，准备登车</string>
     <string name="seat_label">座位 %1$s</string>
     <string name="scene_pick_title">选择专注场景</string>
+    <string name="boarding_change_seat">换座</string>
     <string name="seat_coach_second">二等座</string>
     <string name="seat_coach_first">一等座</string>
     <string name="seat_coach_business">商务座</string>

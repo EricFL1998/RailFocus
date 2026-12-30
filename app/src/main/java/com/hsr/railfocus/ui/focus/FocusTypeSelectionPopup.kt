@@ -3,13 +3,13 @@ package com.hsr.railfocus.ui.focus
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,7 +33,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -42,11 +40,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -64,7 +68,6 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.translate
@@ -76,19 +79,22 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -195,13 +201,19 @@ fun FocusTypeSelectionPopup(
     val density = LocalDensity.current
 
     val coachClass = remember(membershipTier) { coachClassForTier(membershipTier) }
-    val assignedCarriageNum = remember(coachClass) { randomCarriageForCoach(coachClass) }
+    val assignedCarriageNum = rememberSaveable(coachClass.name) { randomCarriageForCoach(coachClass) }
     val displayCarriage = remember(assignedCarriageNum) { "%02d".format(assignedCarriageNum) }
     val shortCarriage = remember(assignedCarriageNum) { assignedCarriageNum.toString() }
-    var selectedSeat by remember { mutableStateOf<SelectedSeat?>(null) }
+    var selectedSeatCode by rememberSaveable(coachClass.name) { mutableStateOf<String?>(null) }
+    val selectedSeat by remember(coachClass.name) {
+        derivedStateOf {
+            selectedSeatCode?.let { code ->
+                code.dropLast(1).toIntOrNull()?.let { row -> SelectedSeat(row, code.takeLast(1)) }
+            }
+        }
+    }
     var selectedSeatAnchor by remember { mutableStateOf(SeatAnchor()) }
     var containerOffset by remember { mutableStateOf(Offset.Zero) }
-    var popupSize by remember { mutableStateOf(IntSize.Zero) }
     var isProceedingToSession by remember { mutableStateOf(false) }
 
     val unknownMark = stringResource(R.string.just_go_unknown_mark)
@@ -256,19 +268,25 @@ fun FocusTypeSelectionPopup(
 
     BackHandler(enabled = !isProceedingToSession) {
         if (selectedSeat != null) {
-            selectedSeat = null
+            selectedSeatCode = null
         } else {
             dismissSmoothly()
         }
     }
 
     val contentScroll = rememberScrollState()
+    val hasSeat = selectedSeat != null
+    // The compact sheet changes stages rather than layering a popup over the cabin.
+    // Always show the beginning of the next stage even if the chosen seat was scrolled off top.
+    LaunchedEffect(hasSeat) {
+        contentScroll.scrollTo(0)
+    }
     val closeSheet by rememberUpdatedState(::dismissSmoothly)
     val sheetScroll = remember(contentScroll, density, reduceMotion) {
         object : NestedScrollConnection {
             // 内容仍能向下拖时优先滚列表。到顶后才把剩余手势交给面板，反向时先复位。
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || selectedSeat != null ||
+                if (source != NestedScrollSource.UserInput ||
                     dismissing || isProceedingToSession || contentScroll.canScrollBackward
                 ) return Offset.Zero
                 val current = fraction()
@@ -284,7 +302,13 @@ fun FocusTypeSelectionPopup(
                 val velocity = available.y
                 val fling = with(density) { 650.dp.toPx() }
                 if (position > 0f && (velocity > fling || (position > 0.30f && velocity > -fling))) {
-                    closeSheet(velocity)
+                    if (selectedSeat != null) {
+                        // A downward gesture from the scene stage goes back one step, not out of the booking.
+                        selectedSeatCode = null
+                        slide.snapTo(if (reduceMotion) 0f else position)
+                        dragFraction = null
+                        if (!reduceMotion) slide.animateTo(0f, Motion.settle, initialVelocity = velocity / sheetHeight)
+                    } else closeSheet(velocity)
                 } else {
                     slide.snapTo(if (reduceMotion) 0f else position)
                     dragFraction = null
@@ -296,27 +320,67 @@ fun FocusTypeSelectionPopup(
         }
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .drawBehind { drawRect(Color.Black, alpha = 0.38f * (1f - fraction())) }
-            .onGloballyPositioned { containerOffset = it.positionInRoot() }
-            .clickable(
-                enabled = !isProceedingToSession,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = { dismissSmoothly() },
-            ),
-    ) {
-        val statusBarTopPx = WindowInsets.statusBars.getTop(density)
-        val screenWidthPx = constraints.maxWidth
-        val screenHeightPx = constraints.maxHeight
-        val stackTrainDetails = maxWidth < 312.dp * density.fontScale
+    val changeSeat = {
+        if (!isProceedingToSession) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            selectedSeatCode = null
+        }
+    }
+    val cabinSelected: (SelectedSeat, SeatAnchor) -> Unit = { seat, anchor ->
+        if (!isProceedingToSession && !dismissing) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            selectedSeatAnchor = anchor
+            selectedSeatCode = seat.code
+        }
+    }
+    val chooseType: (FocusType, SelectedSeat) -> Unit = { type, seat ->
+        if (!isProceedingToSession) {
+            isProceedingToSession = true
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            // Preserve the existing boarding-to-check-in overlap and service handoff.
+            onFocusTypeSelected(type, seat.code, shortCarriage)
+            scope.launch {
+                if (!reduceMotion) {
+                    launch { sheetScale.animateTo(0.95f, tween(200, easing = FastOutSlowInEasing)) }
+                    slide.animateTo(
+                        1f,
+                        tween(230, easing = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0f, 0.2f, 1f)),
+                    )
+                }
+                onExitFinished()
+            }
+        }
+    }
 
-        // 底部高铁选座抽屉
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().onGloballyPositioned { containerOffset = it.positionInRoot() },
+    ) {
+        // One modal layer. The scrim is a sibling, so neither a no-op clickable nor a
+        // transparent second modal traps TalkBack actions inside the actual sheet.
+        Box(
+            Modifier.fillMaxSize()
+                .drawBehind { drawRect(Color.Black, alpha = 0.38f * (1f - fraction())) }
+                .clickable(
+                    enabled = !isProceedingToSession,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { if (selectedSeat != null) changeSeat() else dismissSmoothly() },
+                )
+                .clearAndSetSemantics {},
+        )
+        val wide = maxWidth >= 720.dp && density.fontScale < 1.35f
+        val stackTrainDetails = maxWidth < 350.dp * density.fontScale
+        val screenWidthPx = constraints.maxWidth
+        val seatCenterX = selectedSeatAnchor.positionInRoot.x - containerOffset.x + selectedSeatAnchor.size.width / 2f
+        val pivotFractionX = if (screenWidthPx > 0 && selectedSeatAnchor.size.width > 0) {
+            (seatCenterX / screenWidthPx.toFloat()).coerceIn(0.15f, 0.85f)
+        } else 0.5f
+        val panelTitle = stringResource(if (hasSeat && !wide) R.string.scene_pick_title else R.string.seat_pick_title)
+
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .widthIn(max = if (wide && hasSeat) 860.dp else 560.dp)
                 .fillMaxWidth()
                 .wrapContentHeight()
                 .heightIn(max = maxHeight * 0.90f)
@@ -328,11 +392,10 @@ fun FocusTypeSelectionPopup(
                     transformOrigin = TransformOrigin(0.5f, 1f)
                 }
                 .nestedScroll(sheetScroll)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                ),
+                // Consume taps on the modal's background, but expose only real controls to accessibility.
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+                .semantics { paneTitle = panelTitle }
+                .testTag("boarding-sheet"),
             shape = RailSmoothShape(36.dp, topOnly = true),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 4.dp,
@@ -341,144 +404,88 @@ fun FocusTypeSelectionPopup(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .animateContentSize(
-                        animationSpec = if (reduceMotion) tween(Motion.Instant) else SizeSettleSpec,
-                    )
                     .verticalScroll(contentScroll, overscrollEffect = null)
-                    .padding(horizontal = 22.dp)
+                    .padding(horizontal = 20.dp)
                     .navigationBarsPadding()
                     .padding(bottom = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // M3E 底部抽屉手柄
                 Box(
-                    modifier = Modifier
-                        .size(38.dp, 4.dp)
-                        .background(
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                            CircleShape,
-                        ),
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(38.dp, 4.dp).background(
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f), CircleShape,
+                    ))
+                    if (!hasSeat) {
+                        IconButton(
+                            onClick = { dismissSmoothly() },
+                            modifier = Modifier.align(Alignment.CenterEnd).size(48.dp),
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
+                        }
+                    }
+                }
 
                 BoardingHeader(
                     routeSummary = routeSummary,
                     displayCarriage = displayCarriage,
                     stackDetails = stackTrainDetails,
+                    title = panelTitle,
+                    showTrainPill = !hasSeat || wide,
                 )
+                Spacer(Modifier.height(16.dp))
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 核心视觉：高铁车厢平面选座图（按常客等级自动升舱并随机分配编组车厢）
-                HsrCabinMap(
-                    coachClass = coachClass,
-                    selectedSeat = selectedSeat,
-                    onSeatSelected = { seat, anchor ->
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        selectedSeat = seat
-                        selectedSeatAnchor = anchor
-                    },
-                )
-            }
-        }
-
-        // --- 锚定在选中座位正上方的专注场景浮层（置于 Surface 外部防止裁剪） ---
-        val seatRelX = selectedSeatAnchor.positionInRoot.x - containerOffset.x
-        val seatCenterX = seatRelX + selectedSeatAnchor.size.width / 2f
-        val pivotFractionX = if (screenWidthPx > 0) {
-            (seatCenterX / screenWidthPx.toFloat()).coerceIn(0.18f, 0.82f)
-        } else {
-            0.5f
-        }
-
-        // 透明外点关闭层（无额外遮罩）
-        if (selectedSeat != null && !isProceedingToSession) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { selectedSeat = null },
-                    ),
-            )
-        }
-
-        AnimatedVisibility(
-            visible = selectedSeat != null && !isProceedingToSession,
-            enter = if (reduceMotion) {
-                fadeIn(tween(Motion.Instant))
-            } else {
-                fadeIn(tween(150)) + scaleIn(
-                    initialScale = 0.82f,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 540f),
-                    transformOrigin = TransformOrigin(pivotFractionX, 1f),
-                )
-            },
-            exit = if (reduceMotion) {
-                fadeOut(tween(Motion.Instant))
-            } else {
-                fadeOut(tween(110)) + scaleOut(
-                    targetScale = 0.90f,
-                    transformOrigin = TransformOrigin(pivotFractionX, 1f),
-                )
-            },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            selectedSeat?.let { seat ->
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    val horizontalPadPx = with(density) { 20.dp.roundToPx() }
-                    val gapAboveSeatPx = with(density) { 12.dp.roundToPx() }
-                    val minTopPx = statusBarTopPx + with(density) { 16.dp.roundToPx() }
-                    val fallbackPopupH = with(density) { 268.dp.roundToPx() }
-
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                val actualH = if (popupSize.height > 0) popupSize.height else fallbackPopupH
-                                val seatTopRelY = selectedSeatAnchor.positionInRoot.y - containerOffset.y
-                                val desiredY = (seatTopRelY - actualH - gapAboveSeatPx).roundToInt()
-                                val maxBottomY = (screenHeightPx - actualH - with(density) { 24.dp.roundToPx() })
-                                    .coerceAtLeast(minTopPx)
-                                val clampedY = desiredY.coerceIn(minTopPx, maxBottomY)
-                                IntOffset(0, clampedY)
-                            }
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
-                            .onSizeChanged { popupSize = it },
-                        contentAlignment = Alignment.Center,
+                if (wide && hasSeat) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        val pointerOffsetX = (seatCenterX - horizontalPadPx).coerceAtLeast(0f)
-                        FocusSceneAnchoredPopup(
-                            coachClass = coachClass,
-                            displayCarriage = displayCarriage,
-                            seat = seat,
-                            focusTypes = focusTypes,
-                            pointerXInCardPx = pointerOffsetX,
-                            onTypeSelected = { type ->
-                                if (isProceedingToSession) return@FocusSceneAnchoredPopup
-                                isProceedingToSession = true
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                // 立刻通知外层切换至 CheckIn，使车票在选座抽屉退场半程时顺势弹起，
-                                // 遮罩同步淡出与车票遮罩互补，彻底消除闪烁和空场。
-                                onFocusTypeSelected(type, seat.code, shortCarriage)
-                                scope.launch {
-                                    if (!reduceMotion) {
-                                        launch { sheetScale.animateTo(0.95f, tween(200, easing = FastOutSlowInEasing)) }
-                                        slide.animateTo(
-                                            1f,
-                                            tween(230, easing = androidx.compose.animation.core.CubicBezierEasing(0.32f, 0f, 0.2f, 1f)),
-                                        )
-                                    }
-                                    onExitFinished()
-                                }
-                            },
-                        )
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                            HsrCabinMap(coachClass, selectedSeat, cabinSelected)
+                        }
+                        Box(Modifier.weight(1f)) {
+                            selectedSeat?.let { seat ->
+                                SceneSelectionContent(
+                                    coachClass, displayCarriage, seat, focusTypes,
+                                    showTitle = true, onChangeSeat = changeSeat,
+                                    onTypeSelected = { chooseType(it, seat) },
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    AnimatedContent(
+                        targetState = selectedSeat,
+                        transitionSpec = {
+                            if (reduceMotion) {
+                                (fadeIn(snap()) togetherWith fadeOut(snap())).using(null)
+                            } else {
+                                // The selected tile supplies the pivot. Seat map and scene controls replace
+                                // one another in the same native sheet with a spring-settled size change.
+                                val pivot = TransformOrigin(pivotFractionX, 1f)
+                                (fadeIn(tween(140)) + scaleIn(
+                                    initialScale = 0.96f,
+                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 500f),
+                                    transformOrigin = pivot,
+                                ) togetherWith (fadeOut(tween(100)) + scaleOut(
+                                    targetScale = 0.985f, transformOrigin = pivot,
+                                ))).using(SizeTransform(clip = true) { _, _ -> SizeSettleSpec })
+                            }
+                        },
+                        contentAlignment = Alignment.TopCenter,
+                        label = "boarding-stage",
+                    ) { seat ->
+                        if (seat == null) {
+                            HsrCabinMap(coachClass, selectedSeat, cabinSelected)
+                        } else {
+                            SceneSelectionContent(
+                                coachClass, displayCarriage, seat, focusTypes,
+                                showTitle = false, onChangeSeat = changeSeat,
+                                onTypeSelected = { if (selectedSeat == seat) chooseType(it, seat) },
+                            )
+                        }
                     }
                 }
             }
@@ -491,6 +498,8 @@ private fun BoardingHeader(
     routeSummary: Triple<String, String, Int>?,
     displayCarriage: String,
     stackDetails: Boolean,
+    title: String,
+    showTrainPill: Boolean,
 ) {
     val carriage = stringResource(R.string.seat_cabin_number, displayCarriage)
     val detailStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
@@ -502,8 +511,9 @@ private fun BoardingHeader(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = stringResource(R.string.seat_pick_title),
-                style = MaterialTheme.typography.headlineMedium.copy(
+                text = title,
+                style = (if (showTrainPill) MaterialTheme.typography.headlineMedium
+                    else MaterialTheme.typography.headlineSmall).copy(
                     fontWeight = FontWeight.Black,
                     letterSpacing = (-0.8).sp,
                 ),
@@ -517,8 +527,10 @@ private fun BoardingHeader(
             )
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
-        if (routeSummary != null) {
+        if (showTrainPill) {
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        if (showTrainPill && routeSummary != null) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -557,7 +569,7 @@ private fun BoardingHeader(
                     )
                 }
             }
-        } else {
+        } else if (showTrainPill) {
             Text(carriage, style = detailStyle, color = detailColor)
         }
     }
@@ -848,144 +860,103 @@ private fun HsrSeatTile(
     }
 }
 
-/**
- * 锚定在选中座位正上方的 M3E 专注场景浮层，底部带柔和小尖角指向所选座位。
- */
+/** Scene choices are content of the current boarding surface, never a second popup. */
 @Composable
-private fun FocusSceneAnchoredPopup(
+private fun SceneSelectionContent(
     coachClass: HsrCoachClass,
     displayCarriage: String,
     seat: SelectedSeat,
     focusTypes: List<FocusType>,
-    pointerXInCardPx: Float,
+    showTitle: Boolean,
+    onChangeSeat: () -> Unit,
     onTypeSelected: (FocusType) -> Unit,
 ) {
     val isBusiness = coachClass == HsrCoachClass.BUSINESS
     val badgeBg = if (isBusiness) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer
     val badgeFg = if (isBusiness) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
-    val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh
-
+    val density = LocalDensity.current
     Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth().testTag("boarding-scene-content"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                ),
-            shape = RailSmoothShape(30.dp),
-            color = cardColor,
-            tonalElevation = 0.dp,
-            shadowElevation = 8.dp,
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                horizontalAlignment = Alignment.Start,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+        if (showTitle) {
+            Text(
+                stringResource(R.string.scene_pick_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+            )
+        }
+        // The selected seat remains a readable anchor, even after the seat map is no longer shown.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stacked = maxWidth < 310.dp * density.fontScale
+            val badge: @Composable () -> Unit = {
+                Surface(
+                    shape = RailSmoothShape(20.dp),
+                    color = badgeBg,
+                    contentColor = badgeFg,
+                    modifier = Modifier.testTag("boarding-seat-badge"),
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = badgeBg,
-                        contentColor = badgeFg,
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            BulletTrainIcon(size = 13.dp, tint = badgeFg)
+                        BulletTrainIcon(size = 20.dp, tint = badgeFg)
+                        Column {
                             Text(
-                                text = stringResource(
-                                    R.string.ticket_seat_format,
-                                    displayCarriage,
-                                    seat.code,
-                                ),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Black,
-                                    fontFeatureSettings = "tnum",
-                                ),
+                                stringResource(R.string.ticket_seat_format, displayCarriage, seat.code),
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Black,
                             )
-                        }
-                    }
-
-                    Text(
-                        text = stringResource(coachClass.labelRes),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = stringResource(R.string.scene_pick_title),
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = (-0.5).sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-
-                Text(
-                    text = stringResource(R.string.focus_name_visibility),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-
-                val chunkedTypes = focusTypes.chunked(2)
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    chunkedTypes.forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            pair.forEach { type ->
-                                Box(modifier = Modifier.weight(1f)) {
-                                    ExpressiveTypeChip(
-                                        type = type,
-                                        onClick = { onTypeSelected(type) },
-                                    )
-                                }
-                            }
-                            if (pair.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
+                            Text(stringResource(coachClass.labelRes), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
             }
+            val swapButton: @Composable () -> Unit = {
+                FilledTonalButton(onClick = onChangeSeat, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.boarding_change_seat))
+                }
+            }
+            if (stacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    badge()
+                    swapButton()
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    badge()
+                    swapButton()
+                }
+            }
         }
-
-        // 柔和圆角小指示角：对准所点座位的水平中心
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(10.dp)
-                .drawBehind {
-                    val safeMargin = 38.dp.toPx()
-                    val cx = pointerXInCardPx.coerceIn(safeMargin, (size.width - safeMargin).coerceAtLeast(safeMargin))
-                    val halfW = 10.dp.toPx()
-                    val tipY = size.height
-                    val pointerPath = Path().apply {
-                        moveTo(cx - halfW, 0f)
-                        quadraticTo(cx - halfW * 0.35f, 0f, cx - 2.dp.toPx(), tipY - 2.dp.toPx())
-                        quadraticTo(cx, tipY, cx + 2.dp.toPx(), tipY - 2.dp.toPx())
-                        quadraticTo(cx + halfW * 0.35f, 0f, cx + halfW, 0f)
-                        close()
-                    }
-                    drawPath(path = pointerPath, color = cardColor)
-                },
+        Text(
+            text = stringResource(R.string.focus_name_visibility),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = if (maxWidth < 280.dp * density.fontScale) 1 else 2
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                focusTypes.chunked(columns).forEach { group ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        group.forEach { type ->
+                            Box(Modifier.weight(1f)) {
+                                ExpressiveTypeChip(type = type, onClick = { onTypeSelected(type) })
+                            }
+                        }
+                        repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1023,8 +994,7 @@ private fun ExpressiveTypeChip(
                 style = MaterialTheme.typography.bodyMedium,
                 color = type.color,
                 fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
         }
     }
