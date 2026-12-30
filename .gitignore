@@ -9,6 +9,8 @@ local.properties
 .externalNativeBuild
 .cxx
 *.apk
+*.apk.idsig
+*.apk.sha256
 *.aab
 *.keystore
 *.jks
@@ -21,9 +23,13 @@ keystore.properties
 
 # 本地 OSM 数据与生成工具产物（体积巨大，不入库）
 scripts/osm_data/
+__pycache__/
 
 # 本地音频源文件
 audio/
 
 # 预置数据库修复备份文件
 app/src/main/assets/databases/*.bak*
+
+# 独立服务端仓库（已托管至 railfocus-server）
+/sync-server/

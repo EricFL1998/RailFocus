@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#B5332E" role="img" aria-label="莫斯科 · 红场彩顶">
+  <title>莫斯科 · 红场彩顶 · Москва</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M7 152V78A73 73 0 0 1 153 78V152Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M7 152V78A73 73 0 0 1 153 78V152Z" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="translate(80 80) scale(0.91) translate(-80 -80)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-75 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-60 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-45 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-30 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-15 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(0 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(15 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(30 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(45 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(60 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(75 80 78)"/>
+    <path d="M22 88H138" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="13" y="128" width="134" height="18" rx="0" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="58.5" y="43.5" width="43" height="43" viewBox="0 0 48 48" color="#B5332E" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M18 22C10 14 22 11 24 6C26 11 38 14 30 22Z M18 22V42H30V22Z M6 30H14V42H6Z M34 30H42V42H34Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M24 3V7 M21 5H27 M17 19Q24 16 26 10 M22 22Q29 18 30 14 M10 14V19 M38 14V19 M3 42H45 M18 27H30" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M6 30C-2 24 8 21 10 17C12 21 22 24 14 30Z M34 30C26 24 36 21 38 17C40 21 50 24 42 30Z M21 42V35Q24 28 27 35V42Z M9 33H11V38H9Z M37 33H39V38H37Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="35" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · RU</text>
+    <text x="80" y="99" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">莫斯科</text>
+    <text x="80" y="117" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">红场彩顶</text>
+    <text x="80" y="138" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="#FAF4E6" opacity="1" id="local-name" font-family="Arial, sans-serif">Москва</text>
+  </g>
+</svg>

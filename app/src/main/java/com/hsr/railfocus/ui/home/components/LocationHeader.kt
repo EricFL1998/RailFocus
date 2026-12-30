@@ -6,12 +6,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.*
@@ -33,6 +31,8 @@ import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.WeatherInfo
 import com.hsr.railfocus.domain.model.weatherConditionIcon
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 
 /**
@@ -52,26 +52,26 @@ fun LocationHeader(
 ) {
     val reduceMotion = LocalReduceMotion.current
 
+    val radius = 30.dp
+    val inset = 12.dp
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(30.dp),
+        shape = RailSmoothShape(radius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp,
+        shadowElevation = 3.dp,
     ) {
         Row(
             modifier = Modifier
-                .padding(start = 12.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                .padding(horizontal = inset, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val primaryColor = MaterialTheme.colorScheme.primary
             val beaconContainer = MaterialTheme.colorScheme.primaryContainer
 
             // 车站定位信标动画（尊重减弱动效/省电模式，并在 drawBehind 阶段重绘消除重组）
-            val pulseProgress = if (reduceMotion) {
-                0.35f
+            val pulse = if (reduceMotion) {
+                null
             } else {
                 val infiniteTransition = rememberInfiniteTransition(label = "beacon")
                 infiniteTransition.animateFloat(
@@ -82,7 +82,7 @@ fun LocationHeader(
                         repeatMode = RepeatMode.Restart
                     ),
                     label = "beacon_pulse"
-                ).value
+                )
             }
 
             Box(
@@ -90,7 +90,8 @@ fun LocationHeader(
                     .size(40.dp)
                     .drawBehind {
                         val maxRadius = size.minDimension / 2f
-                        if (!reduceMotion) {
+                        if (pulse != null) {
+                            val pulseProgress = pulse.value
                             val currentRadius = maxRadius * (0.45f + 0.55f * pulseProgress)
                             val alpha = ((1f - pulseProgress) * 0.42f).coerceIn(0f, 0.42f)
                             drawCircle(
@@ -116,7 +117,7 @@ fun LocationHeader(
             Spacer(modifier = Modifier.width(10.dp))
 
             Column(
-                modifier = Modifier.padding(vertical = 2.dp),
+                modifier = Modifier.weight(1f, fill = false).padding(vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 // 问候语：Expressive 加粗字重
@@ -129,10 +130,10 @@ fun LocationHeader(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
 
-                // 城市 + 车站（等宽数字防跳动）
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                // 长站名和大字号时整组换行，右侧天气仍保留自然宽度。
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = cityName,
@@ -158,7 +159,7 @@ fun LocationHeader(
             if (weatherInfo != null) {
                 Spacer(modifier = Modifier.width(12.dp))
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RailSmoothShape(radius - inset),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ) {
@@ -175,6 +176,7 @@ fun LocationHeader(
                         )
                         Text(
                             text = "${weatherInfo.temperatureC.toInt()}°",
+                            modifier = Modifier.railNumberMotion(weatherInfo.temperatureC.toInt(), tapFeedback = true),
                             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,

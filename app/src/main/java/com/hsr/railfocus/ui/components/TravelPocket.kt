@@ -1,9 +1,7 @@
 package com.hsr.railfocus.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,9 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
@@ -31,9 +29,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -42,11 +40,13 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,10 +59,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
-import com.hsr.railfocus.ui.theme.LocalReduceMotion
-import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.railNumberMotion
+import com.hsr.railfocus.ui.theme.rememberRailPressure
 import kotlin.math.roundToInt
-import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
 
 internal enum class PocketStyle(
     val light: Color,
@@ -136,15 +135,7 @@ internal fun DrawScope.drawLeather(normal: ImageBitmap, strength: Float, offset:
 }
 
 @Composable
-internal fun rememberPocketPress(source: MutableInteractionSource): State<Float> {
-    val pressed = source.collectIsPressedAsState()
-    val reduceMotion = LocalReduceMotion.current
-    return animateFloatAsState(
-        targetValue = if (pressed.value && !reduceMotion) 1f else 0f,
-        animationSpec = Motion.press,
-        label = "pocketPress",
-    )
-}
+internal fun rememberPocketPress(source: MutableInteractionSource): State<Float> = rememberRailPressure(source)
 
 /** The overlay clips the moving book against the very same edge as the leather. */
 internal fun Path.pocketLip(
@@ -169,13 +160,17 @@ internal fun Path.pocketLip(
 }
 
 @Composable
-internal fun PocketLining(style: PocketStyle, modifier: Modifier = Modifier) {
+internal fun PocketLining(style: PocketStyle, modifier: Modifier = Modifier, detailed: Boolean = true) {
     val shape = RoundedCornerShape(28.dp)
+    if (!detailed) {
+        Box(modifier.background(style.lining, shape))
+        return
+    }
     val normal = rememberLeatherNormalBitmap()
     // 投影留在外层，皮纹主体缓存在 GPU 离屏纹理中，展开/收回平移时零重复光栅化
     Box(
         modifier
-            .dropShadow(shape, DropShadow(9.dp, Color(0x44000000), offset = DpOffset(0.dp, 4.dp)))
+            .shelfShadow(shape, DropShadow(9.dp, Color(0x44000000), offset = DpOffset(0.dp, 4.dp)))
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .clip(shape)
             .background(Brush.verticalGradient(listOf(style.mid, style.lining, style.dark)))
@@ -215,7 +210,7 @@ private class PocketShape(val style: PocketStyle) : Shape {
 }
 
 /** Slanted saddle stitches with a tiny recessed hole at each end. */
-private fun CacheDrawScope.stitches(seam: Path): Path {
+private fun Density.stitches(seam: Path): Path {
     val measure = PathMeasure().apply { setPath(seam, true) }
     val count = (measure.length / 5.7.dp.toPx()).roundToInt().coerceAtLeast(1)
     val step = measure.length / count
@@ -230,7 +225,29 @@ private fun CacheDrawScope.stitches(seam: Path): Path {
     }
 }
 
-private fun Modifier.leatherFront(shape: PocketShape, normal: ImageBitmap): Modifier = drawWithCache {
+internal val LocalTicketLeather = staticCompositionLocalOf<ImageBitmap?> { null }
+
+internal fun Density.prepareTicketLeather(context: android.content.Context, size: Size): DrawScope.() -> Unit =
+    prepareLeather(PocketShape(PocketStyle.Ticket), size, LeatherNormalCache.get(context.applicationContext))
+
+@Composable
+private fun Modifier.leatherFront(shape: PocketShape, detailed: Boolean): Modifier {
+    val surface = if (shape.style == PocketStyle.Ticket) LocalTicketLeather.current else null
+    val normal = if (detailed) rememberLeatherNormalBitmap() else null
+    return drawWithCache {
+        when {
+            surface != null && surface.width == size.width.toInt() && surface.height == size.height.toInt() ->
+                onDrawBehind { drawImage(surface) }
+            normal != null -> onDrawBehind(prepareLeather(shape, size, normal))
+            else -> {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                onDrawBehind { drawOutline(outline, shape.style.mid) }
+            }
+        }
+    }
+}
+
+private fun Density.prepareLeather(shape: PocketShape, size: Size, normal: ImageBitmap): DrawScope.() -> Unit {
     val style = shape.style
     val w = size.width
     val h = size.height
@@ -263,7 +280,7 @@ private fun Modifier.leatherFront(shape: PocketShape, normal: ImageBitmap): Modi
     )
     val hole = Stroke(1.85.dp.toPx(), cap = StrokeCap.Round)
     val cord = Stroke(0.97.dp.toPx(), cap = StrokeCap.Round)
-    onDrawBehind {
+    return {
         drawPath(body, color)
         clipPath(body) {
             drawRect(curvedFace)
@@ -292,9 +309,10 @@ private fun Modifier.leatherFront(shape: PocketShape, normal: ImageBitmap): Modi
     }
 }
 
+@Composable
 private fun Modifier.pocketFrontShadow(shape: PocketShape): Modifier =
-    dropShadow(shape, DropShadow(14.dp, Color(0x64000000), offset = DpOffset(0.dp, -5.dp)))
-        .dropShadow(shape, DropShadow(4.dp, Color(0x80000000), offset = DpOffset(0.dp, -1.dp)))
+    shelfShadow(shape, DropShadow(14.dp, Color(0x64000000), offset = DpOffset(0.dp, -5.dp)))
+        .shelfShadow(shape, DropShadow(4.dp, Color(0x80000000), offset = DpOffset(0.dp, -1.dp)))
 
 @Composable
 internal fun PocketLipShadow(style: PocketStyle, modifier: Modifier = Modifier) {
@@ -309,17 +327,19 @@ internal fun PocketFront(
     summary: String,
     modifier: Modifier = Modifier,
     secondarySummary: String? = null,
+    detailed: Boolean = true,
 ) {
     val shape = remember(style) { PocketShape(style) }
-    val normal = rememberLeatherNormalBitmap()
     val imprint = Shadow(Color(0x9C210F05), Offset(0f, -1.5f), 1.6f)
+    val surface = if (detailed) {
+        Modifier.pocketFrontShadow(shape)
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    } else Modifier
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .pocketFrontShadow(shape)
-            // 袋口移动或随架缩放淡出时复用整块皮纹与缝线 GPU 纹理，投影留在图层外避免裁掉上沿。
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .leatherFront(shape, normal)
+            .then(surface)
+            .leatherFront(shape, detailed)
             .padding(start = 22.dp, top = style.lipDepth + 9.dp, bottom = 17.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -341,11 +361,13 @@ internal fun PocketFront(
                     shadow = imprint,
                     color = if (style == PocketStyle.Ticket) Color(0xFFD0EADB) else Color(0xFFFFE1BA),
                 )
-                Text(summary, style = label)
-                if (secondarySummary != null) Text(secondarySummary, style = label)
+                Text(summary, modifier = Modifier.railNumberMotion(summary), style = label)
+                if (secondarySummary != null) {
+                    Text(secondarySummary, modifier = Modifier.railNumberMotion(secondarySummary), style = label)
+                }
             }
         }
-        if (style == PocketStyle.Ticket) TicketImprint() else JournalTab(normal)
+        if (style == PocketStyle.Ticket) TicketImprint() else JournalTab(rememberLeatherNormalBitmap())
     }
 }
 

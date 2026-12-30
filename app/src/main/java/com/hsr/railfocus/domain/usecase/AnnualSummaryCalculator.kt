@@ -185,8 +185,7 @@ private class JourneyTotals {
         val topStation = destinations.values.maxByOrNull { it.visits }
         val topScenes = scenes.entries.sortedByDescending { it.value }.take(4).map { it.toPair() }
         val period = AnnualDeparturePeriod.entries.maxBy { periods[it.ordinal] }
-        val streak = longestStreak()
-        val (title, tagline) = travelerTitle(distance, streak, total, period, topScenes.firstOrNull()?.second ?: 0)
+        val (title, tagline) = travelerTitle(distance, total, period, topScenes.firstOrNull()?.second ?: 0)
         return AnnualSummary(
             year = year,
             daysRemaining = daysRemaining,
@@ -194,7 +193,6 @@ private class JourneyTotals {
             totalDistanceKm = distance,
             totalDurationMin = duration,
             activeDaysCount = days.size,
-            longestStreakDays = streak,
             visitedCitiesCount = cities.size,
             visitedProvincesCount = provinces.size,
             visitedProvinces = provinces.toList(),
@@ -223,18 +221,6 @@ private class JourneyTotals {
             travelerTagline = tagline,
             funFacts = funFacts(total, distance, duration),
         )
-    }
-
-    private fun longestStreak(): Int {
-        var previous = 0
-        var current = 0
-        var best = 0
-        for (date in days.keys) {
-            current = if (date.dayOfYear == previous + 1) current + 1 else 1
-            best = maxOf(best, current)
-            previous = date.dayOfYear
-        }
-        return best
     }
 
     private fun funFacts(total: Int, distance: Double, duration: Int): AnnualFunFacts {
@@ -290,13 +276,11 @@ private fun percent(value: Int, total: Int): Int =
 // 称号会出现在公开分享的海报上，只用计数和时段，避免带出自定义场景或站名。
 private fun travelerTitle(
     distance: Double,
-    streak: Int,
     trips: Int,
     period: AnnualDeparturePeriod,
     topSceneCount: Int,
 ): Pair<String, String> = when {
     distance >= 10_000 -> "万里旅人" to "这一年，车窗外的风景换了又换。"
-    streak >= 14 -> "每日常客" to "连续 $streak 天，你都为自己留了一段时间。"
     period == AnnualDeparturePeriod.NIGHT && trips >= 5 -> "星夜旅人" to "夜深了，车窗里还亮着一盏灯。"
     period == AnnualDeparturePeriod.MORNING && trips >= 5 -> "晨光旅人" to "迎着晨光，给一天一个安静的开头。"
     topSceneCount >= 5 -> "专列常客" to "一趟又一趟，留给同一件事。"

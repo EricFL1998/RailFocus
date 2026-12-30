@@ -8,15 +8,14 @@ import com.hsr.railfocus.data.local.entity.toDomainModel
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.model.journey.TrainSpeedModel
+import com.hsr.railfocus.domain.repository.RailNetwork
 import com.hsr.railfocus.util.GeoPoint
 import com.hsr.railfocus.util.PolylineCodec
+import com.hsr.railfocus.util.synchronizedLruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.Collections
-import java.util.LinkedHashMap
-import java.util.PriorityQueue
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,7 +28,7 @@ class RailGraph @Inject constructor(
     private val stationDataAccess: StationDataAccess,
     private val edgeDataAccess: EdgeDataAccess,
     private val edgeGeometryDataAccess: EdgeGeometryDataAccess,
-) {
+) : RailNetwork {
 
     @Volatile
     private var adjacencyList: Map<String, List<Edge>>? = null
@@ -62,14 +61,7 @@ class RailGraph @Inject constructor(
     private val speedModel = TrainSpeedModel()
 
     /** 按需加载的真实区间铁路折线 LRU 缓存（key = "fromId\u0000toId"） */
-    private val geometryCache: MutableMap<String, List<GeoPoint>> =
-        Collections.synchronizedMap(
-            object : LinkedHashMap<String, List<GeoPoint>>(256, 0.75f, true) {
-                override fun removeEldestEntry(
-                    eldest: MutableMap.MutableEntry<String, List<GeoPoint>>?,
-                ): Boolean = size > 512
-            }
-        )
+    private val geometryCache = synchronizedLruCache<String, List<GeoPoint>>(capacity = 512)
 
     companion object {
         /** 除起点、终点外，每个途经站随机停靠 1-2 分钟（见 [TrainSpeedModel.dwellMinutesFor]）。 */
@@ -117,7 +109,7 @@ class RailGraph @Inject constructor(
                     if (!needForward && !needReverse) continue
 
                     val distKm = edge.distanceKm ?: 0.0
-                    val maxSpeed = edge.maxSpeedKmh.coerceIn(60, 380)
+                    val maxSpeed = TrainSpeedModel.effectiveSpeedLimit(edge.maxSpeedKmh.toFloat()).toInt()
                     val dur = speedModel.computeTravelTimeMinutes(distKm.toFloat(), maxSpeed.toFloat())
                     val lineName = edge.lineName.orEmpty()
 
@@ -142,59 +134,28 @@ class RailGraph @Inject constructor(
         return adjacencyList?.get(stationId)?.any { it.toStationId != stationId } == true
     }
 
-    /**
-     * Dijkstra 最短路径算法（按距离）
-     */
-    suspend fun findShortestPath(fromId: String, toId: String): PathResult? {
+    /** 按里程查找最短路径。 */
+    suspend fun findShortestPath(fromId: String, toId: String): PathResult? =
+        findPath(fromId, toId, RailPathSearch.Metric.DISTANCE)
+
+    /** 按行驶和中途停站时长查找最快路径。 */
+    suspend fun findFastestPath(fromId: String, toId: String): PathResult? =
+        findPath(fromId, toId, RailPathSearch.Metric.TIME)
+
+    private suspend fun findPath(
+        fromId: String,
+        toId: String,
+        metric: RailPathSearch.Metric,
+    ): PathResult? {
         ensureAdjacencyList()
+        val adjacency = adjacencyList ?: return null
+        if (fromId !in adjacency || toId !in adjacency) return null
 
-        val adjList = adjacencyList ?: return null
-        if ((fromId !in adjList) || (toId !in adjList)) return null
-
-        val path = withContext(Dispatchers.Default) {
-            val distances = mutableMapOf(fromId to 0.0)
-            val previous = mutableMapOf<String, String>()
-            val visited = mutableSetOf<String>()
-
-            val queue = PriorityQueue<Pair<String, Double>>(compareBy { it.second })
-            queue.add(fromId to 0.0)
-
-            while (queue.isNotEmpty()) {
-                val (currentId, currentDist) = queue.poll() ?: break
-
-                if (currentId == toId) break
-                if (currentId in visited) continue
-
-                visited.add(currentId)
-
-                adjList[currentId]?.forEach { edge ->
-                    if (edge.toStationId !in visited) {
-                        val newDist = currentDist + edge.distanceKm
-                        val oldDist = (distances[edge.toStationId] ?: Double.MAX_VALUE)
-
-                        if (newDist < oldDist) {
-                            distances[edge.toStationId] = newDist
-                            previous[edge.toStationId] = currentId
-                            queue.add(edge.toStationId to newDist)
-                        }
-                    }
-                }
-            }
-
-            if (toId !in distances) return@withContext null
-
-            val list = mutableListOf<String>()
-            var current = toId
-            while (current != fromId) {
-                list.add(current)
-                current = previous[current] ?: return@withContext null
-            }
-            list.add(fromId)
-            list.reverse()
-            list
-        } ?: return null
-
-        return buildPathResult(adjList, path)
+        return withContext(Dispatchers.Default) {
+            val route = RailPathSearch(adjacency, fromId).findPath(toId, metric)
+                ?: return@withContext null
+            route.toPathResult(ensureStationCache())
+        }
     }
 
     /**
@@ -236,322 +197,52 @@ class RailGraph @Inject constructor(
         }
     }
 
-    /**
-     * 根据专注时长查找可达站点
-     */
+    /** 根据专注时长查找可达站点。 */
     suspend fun findStationsByDuration(
         fromId: String,
         durationMin: Int,
         tolerance: Int = 10,
     ): List<Station> {
-        ensureAdjacencyList()
-
-        val adjList = adjacencyList ?: return emptyList()
-        if (fromId !in adjList) return emptyList()
-
+        val times = findStationsWithinDurationWithTime(fromId, durationMin + tolerance)
         val minDuration = durationMin - tolerance
-        val maxDuration = durationMin + tolerance
-
-        val durations = mutableMapOf(fromId to 0)
-        val visited = mutableSetOf<String>()
-        val result = mutableSetOf<String>()
-
-        val queue = PriorityQueue<Pair<String, Int>>(compareBy { it.second })
-        queue.add(fromId to 0)
-
-        while (queue.isNotEmpty()) {
-            val (currentId, currentDuration) = queue.poll() ?: break
-
-            if (currentDuration > maxDuration) break
-            if (currentId in visited) continue
-
-            visited.add(currentId)
-
-            if (currentId != fromId && currentDuration in minDuration..maxDuration) {
-                result.add(currentId)
-            }
-
-            adjList[currentId]?.forEach { edge ->
-                if (edge.toStationId !in visited) {
-                    val dwell = if (currentId == fromId) 0 else dwellMinutesFor(currentId)
-                    val newDuration = currentDuration + edge.durationMin + dwell
-                    val oldDuration = (durations[edge.toStationId] ?: Int.MAX_VALUE)
-
-                    if (newDuration < oldDuration && newDuration <= maxDuration) {
-                        durations[edge.toStationId] = newDuration
-                        queue.add(edge.toStationId to newDuration)
-                    }
-                }
-            }
-        }
-
-        if (result.isEmpty()) return emptyList()
+        if (times.values.none { it >= minDuration }) return emptyList()
 
         val stations = ensureStationCache()
-        return result.mapNotNull { stations[it] }
+        return times.mapNotNull { (id, minutes) ->
+            if (minutes >= minDuration) stations[id] else null
+        }
     }
 
-    /**
-     * 查找指定时间内的所有可达站点（不含起点站），并返回每个站点的最快到达时间。
-     */
+    /** 查找指定时间内的所有可达站点（不含起点站），返回各站的最快到达时间。 */
     suspend fun findStationsWithinDurationWithTime(
         fromId: String,
         durationMin: Int,
     ): Map<String, Int> {
         ensureAdjacencyList()
-
-        val adjList = adjacencyList ?: return emptyMap()
-        if (fromId !in adjList) return emptyMap()
+        val adjacency = adjacencyList ?: return emptyMap()
+        if (fromId !in adjacency) return emptyMap()
 
         return withContext(Dispatchers.Default) {
-            val durations = mutableMapOf(fromId to 0)
-            val visited = mutableSetOf<String>()
-            val result = mutableMapOf<String, Int>()
-
-            val queue = PriorityQueue<Pair<String, Int>>(compareBy { it.second })
-            queue.add(fromId to 0)
-
-            while (queue.isNotEmpty()) {
-                val (currentId, currentDuration) = queue.poll() ?: break
-
-                if (currentDuration > durationMin) break
-                if (currentId in visited) continue
-
-                visited.add(currentId)
-
-                if (currentId != fromId) {
-                    result[currentId] = currentDuration
-                }
-
-                adjList[currentId]?.forEach { edge ->
-                    if (edge.toStationId !in visited) {
-                        val dwell = if (currentId == fromId) 0 else dwellMinutesFor(currentId)
-                        val newDuration = currentDuration + edge.durationMin + dwell
-                        val oldDuration = (durations[edge.toStationId] ?: Int.MAX_VALUE)
-
-                        if (newDuration < oldDuration && newDuration <= durationMin) {
-                            durations[edge.toStationId] = newDuration
-                            queue.add(edge.toStationId to newDuration)
-                        }
-                    }
-                }
-            }
-
-            result
+            RailPathSearch(adjacency, fromId).arrivalTimes(durationMin)
         }
     }
 
-    /**
-     * 查找指定时间窗 [minDurationMin, durationMin + toleranceMin] 内的所有可达站点与完整 PathResult。
-     * 仅对落在目标时间窗内的节点回溯构建 PathResult，并使用 previousEdge 避免线性扫描邻接表。
-     */
-    suspend fun findAllReachablePathsWithinDuration(
+    /** 查找时间窗 [minDurationMin, durationMin + toleranceMin] 内的可达站点和完整路径。 */
+    override suspend fun findAllReachablePathsWithinDuration(
         fromId: String,
         durationMin: Int,
-        toleranceMin: Int = 30,
-        minDurationMin: Int = 0,
+        toleranceMin: Int,
+        minDurationMin: Int,
     ): Map<String, PathResult> {
         ensureAdjacencyList()
+        val adjacency = adjacencyList ?: return emptyMap()
+        if (fromId !in adjacency) return emptyMap()
 
-        val adjList = adjacencyList ?: return emptyMap()
-        if (fromId !in adjList) return emptyMap()
-
-        val allStations = ensureStationCache()
-
+        val stations = ensureStationCache()
         return withContext(Dispatchers.Default) {
-            val searchLimit = durationMin + toleranceMin
-            val durations = mutableMapOf(fromId to 0)
-            val previous = mutableMapOf<String, String>()
-            val previousEdge = mutableMapOf<String, Edge>()
-            val visited = mutableSetOf<String>()
-
-            val queue = PriorityQueue<Pair<String, Int>>(compareBy { it.second })
-            queue.add(fromId to 0)
-
-            while (queue.isNotEmpty()) {
-                val (currentId, currentDuration) = queue.poll() ?: break
-
-                if (currentDuration > searchLimit) break
-                if (currentId in visited) continue
-
-                visited.add(currentId)
-
-                adjList[currentId]?.forEach { edge ->
-                    if (edge.toStationId !in visited) {
-                        val dwell = if (currentId == fromId) 0 else dwellMinutesFor(currentId)
-                        val newDuration = currentDuration + edge.durationMin + dwell
-                        val oldDuration = (durations[edge.toStationId] ?: Int.MAX_VALUE)
-
-                        if (newDuration < oldDuration && newDuration <= searchLimit) {
-                            durations[edge.toStationId] = newDuration
-                            previous[edge.toStationId] = currentId
-                            previousEdge[edge.toStationId] = edge
-                            queue.add(edge.toStationId to newDuration)
-                        }
-                    }
-                }
-            }
-
-            val results = mutableMapOf<String, PathResult>()
-            val pathIds = ArrayList<String>(16)
-            val pathEdgeRefs = ArrayList<Edge>(16)
-
-            for ((targetId, targetDuration) in durations) {
-                if (targetId == fromId || targetDuration < minDurationMin) continue
-
-                pathIds.clear()
-                pathEdgeRefs.clear()
-                var curr: String? = targetId
-                while (curr != null) {
-                    pathIds.add(curr)
-                    if (curr == fromId) break
-                    previousEdge[curr]?.let { pathEdgeRefs.add(it) }
-                    curr = previous[curr]
-                }
-
-                if (pathIds.lastOrNull() != fromId) continue
-                pathIds.reverse()
-                pathEdgeRefs.reverse()
-
-                val stations = ArrayList<Station>(pathIds.size)
-                var valid = true
-                for (id in pathIds) {
-                    val st = allStations[id]
-                    if (st == null) {
-                        valid = false
-                        break
-                    }
-                    stations.add(st)
-                }
-                if (!valid) continue
-
-                var totalDistance = 0.0
-                val edges = ArrayList<PathResult.PathEdge>(pathEdgeRefs.size)
-                for (i in 0 until pathEdgeRefs.size) {
-                    val edge = pathEdgeRefs[i]
-                    totalDistance += edge.distanceKm
-                    edges.add(
-                        PathResult.PathEdge(
-                            from = stations[i],
-                            to = stations[i + 1],
-                            durationMin = edge.durationMin,
-                            lineName = edge.lineName,
-                            distanceKm = edge.distanceKm,
-                            maxSpeedKmh = edge.maxSpeedKmh,
-                        )
-                    )
-                }
-
-                results[targetId] = PathResult(
-                    path = stations,
-                    totalDistanceKm = totalDistance,
-                    totalDurationMin = targetDuration,
-                    edges = edges,
-                )
-            }
-
-            results
+            val window = minDurationMin..(durationMin + toleranceMin)
+            RailPathSearch(adjacency, fromId).pathsWithin(window, stations)
         }
-    }
-
-    /**
-     * Dijkstra 最短路径算法（按时间）
-     */
-    suspend fun findFastestPath(fromId: String, toId: String): PathResult? {
-        ensureAdjacencyList()
-
-        val adjList = adjacencyList ?: return null
-        if ((fromId !in adjList) || (toId !in adjList)) return null
-
-        val path = withContext(Dispatchers.Default) {
-            val durations = mutableMapOf(fromId to 0)
-            val previous = mutableMapOf<String, String>()
-            val visited = mutableSetOf<String>()
-
-            val queue = PriorityQueue<Pair<String, Int>>(compareBy { it.second })
-            queue.add(fromId to 0)
-
-            while (queue.isNotEmpty()) {
-                val (currentId, currentDuration) = queue.poll() ?: break
-
-                if (currentId == toId) break
-                if (currentId in visited) continue
-
-                visited.add(currentId)
-
-                adjList[currentId]?.forEach { edge ->
-                    if (edge.toStationId !in visited) {
-                        val dwell = if (currentId == fromId) 0 else dwellMinutesFor(currentId)
-                        val newDuration = currentDuration + edge.durationMin + dwell
-                        val oldDuration = (durations[edge.toStationId] ?: Int.MAX_VALUE)
-
-                        if (newDuration < oldDuration) {
-                            durations[edge.toStationId] = newDuration
-                            previous[edge.toStationId] = currentId
-                            queue.add(edge.toStationId to newDuration)
-                        }
-                    }
-                }
-            }
-
-            if (toId !in durations) return@withContext null
-
-            val list = mutableListOf<String>()
-            var current = toId
-            while (current != fromId) {
-                list.add(current)
-                current = previous[current] ?: return@withContext null
-            }
-            list.add(fromId)
-            list.reverse()
-            list
-        } ?: return null
-
-        return buildPathResult(adjList, path)
-    }
-
-    private suspend fun buildPathResult(
-        adjList: Map<String, List<Edge>>,
-        path: List<String>,
-    ): PathResult {
-        val allStations = ensureStationCache()
-        val stations = path.mapNotNull { allStations[it] }
-
-        var totalDistance = 0.0
-        var totalDuration = 0
-        val edges = ArrayList<PathResult.PathEdge>((path.size - 1).coerceAtLeast(0))
-
-        for (i in 0 until path.size - 1) {
-            val fromId = path[i]
-            val toId = path[i + 1]
-            val edge = adjList[fromId]?.find { it.toStationId == toId }
-            if (edge != null) {
-                totalDistance += edge.distanceKm
-                totalDuration += edge.durationMin
-                if (i > 0) {
-                    totalDuration += dwellMinutesFor(fromId)
-                }
-                if (i + 1 < stations.size) {
-                    edges.add(
-                        PathResult.PathEdge(
-                            from = stations[i],
-                            to = stations[i + 1],
-                            durationMin = edge.durationMin,
-                            lineName = edge.lineName,
-                            distanceKm = edge.distanceKm,
-                            maxSpeedKmh = edge.maxSpeedKmh,
-                        )
-                    )
-                }
-            }
-        }
-
-        return PathResult(
-            path = stations,
-            totalDistanceKm = totalDistance,
-            totalDurationMin = totalDuration,
-            edges = edges,
-        )
     }
 
     /**
@@ -560,7 +251,7 @@ class RailGraph @Inject constructor(
      * 优先命中内存 LRU 缓存，未命中的区段通过单次批量 SQL 查询从 `edge_geometries` 表加载并解码；
      * 若某段不存在真实折线（如旧版历史记录中的跨站边），优雅回退为起终点两点直连。
      */
-    suspend fun getRouteSegmentGeometries(stations: List<Station>): List<List<GeoPoint>> {
+    override suspend fun getRouteSegmentGeometries(stations: List<Station>): List<List<GeoPoint>> {
         if (stations.size < 2) return emptyList()
 
         val missingStationIds = LinkedHashSet<String>()
@@ -685,12 +376,12 @@ class RailGraph @Inject constructor(
      *
      * 仅在尽头站（度为 1）或无其他可行分支时才允许折返 [previousStationId]。
      */
-    suspend fun pickNextUnvisitedEdge(
+    override suspend fun pickNextUnvisitedEdge(
         currentStationId: String,
         previousStationId: String?,
         historicallyVisitedIds: Set<String>,
         sessionVisitedIds: Set<String>,
-        random: kotlin.random.Random = kotlin.random.Random.Default,
+        random: kotlin.random.Random,
     ): PathResult.PathEdge? {
         ensureAdjacencyList()
         val adjList = adjacencyList ?: return null

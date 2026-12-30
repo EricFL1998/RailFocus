@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#244F7A" role="img" aria-label="维尔纽斯 · 气球越塔">
+  <title>维尔纽斯 · 气球越塔 · Vilnius</title>
+  <g id="frame" stroke-linejoin="round">
+    <ellipse cx="80" cy="80" rx="76" ry="67" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <ellipse cx="80" cy="80" rx="69" ry="60" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 55q5-4 10 0t10 0 M130 55q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 62q5-4 10 0t10 0 M130 62q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M30 69q5-4 10 0t10 0 M130 69q-5-4-10 0t-10 0" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="43" y="114" width="74" height="16" rx="8" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="63" y="42" width="34" height="34" viewBox="0 0 48 48" color="#244F7A" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M11 26C4 19 2 16 4 10C7 1 22 1 25 10C27 16 24 20 18 26Z M28 33V20L35 17L42 20V35Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M14.5 4C8 9 10 19 14 25 M14.5 4C21 10 19 19 15 25 M5 17H24 M35 17V6 M28 24H42 M4 43Q25 25 44 40 M23 43Q31 38 41 44" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M11 28H18L17 33H12Z M34 5L45 7L43 13L34 11Z M32 27H35V31H32Z M38 27H40V31H38Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="35" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · LT</text>
+    <text x="80" y="87" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">维尔纽斯</text>
+    <text x="80" y="104" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">气球越塔</text>
+    <text x="80" y="122" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="#FAF4E6" opacity="1" id="local-name" font-family="Arial, sans-serif">Vilnius</text>
+  </g>
+</svg>

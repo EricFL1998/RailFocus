@@ -18,3 +18,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Rail Focus"
 include(":app")
+include(":wear-sync")

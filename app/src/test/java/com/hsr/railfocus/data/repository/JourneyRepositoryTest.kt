@@ -14,6 +14,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
@@ -46,6 +47,44 @@ class JourneyRepositoryTest {
         assertEquals(currentEnd.name, record.endStation.name)
         assertEquals(30.6, record.endStation.lat, 0.0)
         assertEquals(path, record.path)
+    }
+
+    @Test
+    fun sameIdWithReplacedOrCorruptPathNeverUsesThePreviousSnapshot() = runTest {
+        val replacement = path.copy(totalDistanceKm = 80.0)
+        coEvery { journeys.getById(ticket.id) } returnsMany listOf(
+            ticket,
+            ticket.copy(pathJson = appJson.encodeToString(replacement)),
+            ticket.copy(pathJson = "{"),
+        )
+        coEvery { stations.getById(any()) } returns null
+
+        assertEquals(path, repository.getJourneyById(ticket.id)?.path)
+        assertEquals(replacement, repository.getJourneyById(ticket.id)?.path)
+        assertNull(repository.getJourneyById(ticket.id))
+    }
+
+    @Test
+    fun rejectedOpenEndedCheckpointCannotChangeTheSavedPath() = runTest {
+        coEvery { journeys.getById(ticket.id) } returns ticket
+        coEvery { journeys.updateActiveOpenEndedRoute(any(), any(), any(), any()) } returns Unit
+        coEvery { stations.getById(any()) } returns null
+        repository.updateActiveOpenEndedRoute(ticket.id, end.id, path.copy(totalDistanceKm = 150.0), 30)
+        assertEquals(path, repository.getJourneyById(ticket.id)?.path)
+    }
+
+    @Test
+    fun unchangedHistorySkipsStationLookupButNewSnapshotsAreRestored() = runTest {
+        val replacement = path.copy(totalDistanceKm = 60.0)
+        every { journeys.getCompletedHistoryFlow() } returns flowOf(
+            listOf(ticket),
+            listOf(ticket.copy()),
+            listOf(ticket.copy(pathJson = appJson.encodeToString(replacement))),
+        )
+        coEvery { stations.getStationsByIds(any()) } returns emptyList()
+        val snapshots = repository.getJourneyHistoryFlow().toList()
+        assertEquals(listOf(path, replacement), snapshots.map { it.single().path })
+        coVerify(exactly = 2) { stations.getStationsByIds(any()) }
     }
 
     @Test

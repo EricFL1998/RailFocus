@@ -24,6 +24,11 @@ import osmium
 from shapely import Point, LineString
 from shapely.strtree import STRtree
 
+if __package__:
+    from .rail_polyline import encode_polyline
+else:
+    from rail_polyline import encode_polyline
+
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PBF_PATH = os.path.join(ROOT_DIR, "scripts", "osm_data", "china-latest.osm.pbf")
 CACHE_PATH = os.path.join(ROOT_DIR, "scripts", "osm_data", "china_rail_cache.pkl")
@@ -68,26 +73,6 @@ def parse_maxspeed(tags) -> int:
     if usage == "branch":
         return 120
     return 140
-
-
-def encode_polyline(coords: list[tuple[float, float]], precision: int = 5) -> str:
-    """Google Encoded Polyline (lat, lon) -> compact ASCII string."""
-    factor = 10 ** precision
-    out = []
-    prev_lat = 0
-    prev_lon = 0
-    for lat, lon in coords:
-        ilat = int(round(lat * factor))
-        ilon = int(round(lon * factor))
-        for diff in (ilat - prev_lat, ilon - prev_lon):
-            v = ~(diff << 1) if diff < 0 else (diff << 1)
-            while v >= 0x20:
-                out.append(chr((0x20 | (v & 0x1F)) + 63))
-                v >>= 5
-            out.append(chr(v + 63))
-        prev_lat = ilat
-        prev_lon = ilon
-    return "".join(out)
 
 
 def simplify_coords(coords: list[tuple[float, float]], tolerance_deg: float = 0.001) -> list[tuple[float, float]]:

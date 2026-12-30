@@ -45,7 +45,7 @@ class DataPanelsTest {
     private val sample = DataStats(
         totalJourneys = 138, totalFocusMinutes = 6_840, totalDistanceKm = 22_359.0,
         uniqueCities = 26, longestJourneyKm = 1318.0, shortestJourneyKm = 36.0,
-        equatorLoops = 0.56, chinaCrossings = 4.07, averageFocusMinutes = 49, streakDays = 12,
+        equatorLoops = 0.56, chinaCrossings = 4.07, averageFocusMinutes = 49,
         monthlyHeatmap = emptyMap(),
         topDestinations = listOf("杭州" to 28, "上海" to 17, "南京" to 9),
     )
@@ -60,9 +60,10 @@ class DataPanelsTest {
         val labels = listOf(
             R.string.data_stat_total_time, R.string.data_fact_avg_focus, R.string.data_stat_cities,
             R.string.data_fact_completed, R.string.data_stat_max_dist, R.string.data_stat_min_dist,
-            R.string.data_fact_equator, R.string.data_fact_china, R.string.data_stat_streak,
+            R.string.data_fact_equator, R.string.data_fact_china,
         )
         labels.forEach { compose.onNodeWithText(context.getString(it)).assertExists() }
+        compose.onNodeWithText("连续专注").assertDoesNotExist()
         for ((city, count) in sample.topDestinations) {
             compose.onNodeWithText(city).assertExists()
             compose.onNodeWithText(context.getString(R.string.data_arrival_count, count)).assertExists()
@@ -83,7 +84,7 @@ class DataPanelsTest {
 
     @Test
     fun emptyRankingShowsHintInsteadOfDestinations() {
-        show(DataStats(0, 0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0, emptyMap(), emptyList()))
+        show(DataStats(0, 0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, 0, emptyMap(), emptyList()))
         val hint = compose.onNodeWithText(context.getString(R.string.data_top_destinations_empty))
         hint.performScrollTo().assertIsDisplayed()
         capture("empty")

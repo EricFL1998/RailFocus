@@ -65,9 +65,9 @@ class TrainSpeedModelTest {
             elapsedSeconds = 100
         )
         
-        // 巡航速度应该在 285-315 km/h 之间（300 ± 5%）
+        // 巡航速度保持在区间限速的 95% ~ 100%。
         assertTrue("巡航速度应该 >= 285 km/h", speed >= 285f)
-        assertTrue("巡航速度应该 <= 315 km/h", speed <= 315f)
+        assertTrue("巡航速度应该 <= 300 km/h", speed <= 300f)
     }
     
     @Test
@@ -90,8 +90,37 @@ class TrainSpeedModelTest {
         
         // 所有速度都应该在合理范围内
         speeds.forEach { speed ->
-            assertTrue("速度应该在 285-315 范围内", (speed in 285f..315f))
+            assertTrue("速度应该在 285-300 范围内", (speed in 285f..300f))
         }
+    }
+
+    @Test
+    fun `起步补偿加减速和巡航均不超过区间限速`() {
+        for (limit in listOf(1f, 5f, 15f, 30f, 59f, 60f, 160f, 300f, 350f, 380f)) {
+            for (distance in listOf(0f, 0.001f, 99.999f)) {
+                val speed = speedModel.calculateSpeed(distance, 100f, 187, limit)
+                assertTrue("限速 $limit，位置 $distance km，实际 $speed", speed in 0f..limit)
+            }
+            for (seconds in 0..300) {
+                val speed = speedModel.calculateSpeed(50f, 100f, seconds, limit)
+                assertTrue("限速 $limit，第 $seconds 秒实际 $speed", speed in (0.95f * limit)..limit)
+            }
+        }
+    }
+
+    @Test
+    fun `低限速按原值计算耗时且无效值回退到60`() {
+        assertEquals(1215, speedModel.computeTravelTimeSeconds(10f, 30f))
+        assertEquals(20, speedModel.computeTravelTimeMinutes(10f, 30f))
+        val fallback = speedModel.computeTravelTimeSeconds(10f, 60f)
+        for (invalid in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            assertEquals(fallback, speedModel.computeTravelTimeSeconds(10f, invalid))
+            assertTrue(speedModel.calculateSpeed(5f, 10f, 187, invalid) in 57f..60f)
+        }
+        assertEquals(
+            speedModel.computeTravelTimeSeconds(100f, 380f),
+            speedModel.computeTravelTimeSeconds(100f, 400f),
+        )
     }
     
     @Test

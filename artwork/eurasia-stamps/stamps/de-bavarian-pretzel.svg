@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#7B3E4F" role="img" aria-label="慕尼黑 · 巴伐麦香">
+  <title>慕尼黑 · 巴伐麦香 · München</title>
+  <g id="frame" stroke-linejoin="round">
+    <circle cx="80" cy="80" r="75" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <circle cx="80" cy="80" r="67" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" stroke-dasharray="3.2 2"/>
+    <path d="M33 120H127" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+  </g>
+  <svg id="emblem" x="60.5" y="40.5" width="39" height="39" viewBox="0 0 48 48" color="#7B3E4F" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M24 11C8-5-7 22 12 35Q24 46 36 35C55 22 40-5 24 11Z M20 17Q14 8 10 17Q7 23 14 28L22 23Z M28 17Q34 8 38 17Q41 23 34 28L26 23Z M18 32L24 27L30 32Q24 36 18 32Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M15 9L20 17 M28 17L33 9 M14 28L9 33 M34 28L39 33 M17 11L13 11 M31 11L35 11" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M20 17L23 11L30 23L27 26Z M22 21L12 29L17 33L25 26Z M5 17L7 20L4 21Z M40 18L43 17L42 21Z M22 36H26V39H22Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="32" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · DE</text>
+    <text x="80" y="92" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">慕尼黑</text>
+    <text x="80" y="110" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">巴伐麦香</text>
+    <text x="80" y="130" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">München</text>
+  </g>
+</svg>

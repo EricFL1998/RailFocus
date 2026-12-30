@@ -35,11 +35,6 @@ import org.junit.Test
 class StartDestinationViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
-    private val welcomeFlags = linkedMapOf(
-        "welcome" to "welcome.v1",
-        "journal" to "journal.v1",
-        "club" to "club.v1",
-    )
 
     private val allGrantedOverview = PermissionsOverview(
         permissions = emptyList(),
@@ -76,7 +71,7 @@ class StartDestinationViewModelTest {
         prefs: UserPreferencesRepository,
         weatherRepo: WeatherRepository = mockk(relaxed = true),
         stationRepo: StationRepository = mockk(relaxed = true),
-        flags: Map<String, String> = welcomeFlags,
+        flags: Map<String, String> = linkedMapOf("journal" to "journal.36a97f3c", "companions" to "companions.789be7b3"),
     ): StartDestinationViewModel = StartDestinationViewModel(
         checkPermissionsUseCase = checkPermissions,
         userPreferencesRepository = prefs,
@@ -87,61 +82,63 @@ class StartDestinationViewModelTest {
     )
 
     @Test
-    fun completedLegacyOnboardingDoesNotReplayTheSixOriginalPages() = runTest(testDispatcher) {
+    fun existingPassengerOnlySeesUnseenCompanionsPageOnce() = runTest(testDispatcher) {
         val permissions = mockk<CheckPermissionsUseCase>()
-        val prefs = mockk<UserPreferencesRepository>()
-        val seen = legacyWelcomeFlags(onboardingCompleted = true)
-        val original = seen.associateBy { it.substringBefore('.') }
-        assertEquals(setOf("welcome", "location", "journey", "focus_guard", "journal", "club"), original.keys)
-        assertTrue(legacyWelcomeFlags(onboardingCompleted = false).isEmpty())
+        val prefs = mockk<UserPreferencesRepository>(relaxUnitFun = true)
         coEvery { permissions() } returns allGrantedOverview
-        every { prefs.themeMode } returns flowOf("auto")
         coEvery { prefs.readStartupSnapshot() } returns StartupPreferencesSnapshot(
-            "auto", true, null, seenWelcomePages = seen,
+            "auto", true, null, legacyWelcomeFlags(onboardingCompleted = true, companionsSeen = false),
         )
+        every { prefs.themeMode } returns flowOf("auto")
 
-        val vm = createViewModel(permissions, prefs, flags = original)
+        val vm = createViewModel(permissions, prefs)
         runCurrent()
         assertEquals(Screen.Home, vm.startDestination.value)
-        assertTrue(vm.pendingWelcomePages.value.isEmpty())
+        assertEquals(listOf("companions"), vm.pendingWelcomePages.value)
         coVerify(exactly = 0) { prefs.markWelcomePageSeen(any()) }
+
+        vm.onWelcomePageShown("companions")
+        vm.onWelcomePageShown("companions")
+        runCurrent()
+        assertTrue(vm.pendingWelcomePages.value.isEmpty())
+        coVerify(exactly = 1) { prefs.markWelcomePageSeen("companions.789be7b3") }
+
+        coEvery { prefs.readStartupSnapshot() } returns StartupPreferencesSnapshot(
+            "auto", true, null, legacyWelcomeFlags(onboardingCompleted = true, companionsSeen = true),
+        )
+        val restarted = createViewModel(permissions, prefs)
+        runCurrent()
+        assertTrue(restarted.pendingWelcomePages.value.isEmpty())
     }
 
     @Test
     fun changedAndNewPagesFollowCurrentOrderAndOnlyViewedPagesPersist() = runTest(testDispatcher) {
         val permissions = mockk<CheckPermissionsUseCase>()
-        val prefs = mockk<UserPreferencesRepository>()
-        val seen = mutableSetOf("welcome.v1", "journal.v1", "removed.v1", "club.v1")
-        val flags = linkedMapOf(
-            "journal" to "journal.v2",
-            "routes" to "routes.v1",
-            "welcome" to "welcome.v1",
-            "club" to "club.v1",
-        )
+        val prefs = mockk<UserPreferencesRepository>(relaxUnitFun = true)
+        val seen = mutableSetOf("first.v1", "second.v1", "removed.v1")
+        val flags = linkedMapOf("second" to "second.v2", "new" to "new.v1", "first" to "first.v1")
         coEvery { permissions() } returns allGrantedOverview
         every { prefs.themeMode } returns flowOf("auto")
         coEvery { prefs.readStartupSnapshot() } answers {
-            StartupPreferencesSnapshot("auto", true, null, seenWelcomePages = seen.toSet())
+            StartupPreferencesSnapshot("auto", true, null, seen.toSet())
         }
-        coEvery { prefs.markWelcomePageSeen(any()) } answers { seen += firstArg<String>() }
+        coEvery { prefs.markWelcomePageSeen(any()) } answers { seen.add(firstArg()) }
 
         val vm = createViewModel(permissions, prefs, flags = flags)
         runCurrent()
         val pages = vm.pendingWelcomePages.value
-        assertEquals(listOf("journal", "routes"), pages)
+        assertEquals(listOf("second", "new"), pages)
         coVerify(exactly = 0) { prefs.markWelcomePageSeen(any()) }
-
-        vm.onWelcomePageShown("journal")
-        vm.onWelcomePageShown("journal")
+        vm.onWelcomePageShown(pages.first())
+        vm.onWelcomePageShown(pages.first())
         runCurrent()
-        assertEquals(listOf("journal", "routes"), pages)
+        coVerify(exactly = 1) { prefs.markWelcomePageSeen("second.v2") }
+        assertEquals(listOf("second", "new"), pages)
         assertTrue(vm.pendingWelcomePages.value.isEmpty())
-        coVerify(exactly = 1) { prefs.markWelcomePageSeen("journal.v2") }
-
         val restarted = createViewModel(permissions, prefs, flags = flags)
         runCurrent()
-        assertEquals(listOf("routes"), restarted.pendingWelcomePages.value)
-        restarted.onWelcomePageShown("routes")
+        assertEquals(listOf("new"), restarted.pendingWelcomePages.value)
+        restarted.onWelcomePageShown("new")
         runCurrent()
         val reopened = createViewModel(permissions, prefs, flags = flags)
         runCurrent()
@@ -149,45 +146,41 @@ class StartDestinationViewModelTest {
     }
 
     @Test
-    fun interruptedOnboardingResumesAtFirstUnreadAndKeepsTheFinalStepUntilCompletion() = runTest(testDispatcher) {
+    fun interruptedOnboardingResumesAtFirstUnreadWithoutSkippingCompletion() = runTest(testDispatcher) {
         val permissions = mockk<CheckPermissionsUseCase>()
         val prefs = mockk<UserPreferencesRepository>()
         coEvery { permissions() } returns allGrantedOverview
         every { prefs.themeMode } returns flowOf("auto")
         coEvery { prefs.readStartupSnapshot() } returns StartupPreferencesSnapshot(
-            "auto", false, null, seenWelcomePages = setOf("welcome.v1", "club.v1"),
+            "auto", false, null, setOf("journal.36a97f3c"),
         )
-
         val vm = createViewModel(permissions, prefs)
         runCurrent()
         assertEquals(Screen.Onboarding(), vm.startDestination.value)
-        assertEquals("journal", vm.initialWelcomePage)
+        assertEquals("companions", vm.initialWelcomePage)
         assertTrue(vm.pendingWelcomePages.value.isEmpty())
 
         coEvery { prefs.readStartupSnapshot() } returns StartupPreferencesSnapshot(
-            "auto", false, null, seenWelcomePages = welcomeFlags.values.toSet(),
+            "auto", false, null, setOf("journal.36a97f3c", "companions.789be7b3"),
         )
         val restarted = createViewModel(permissions, prefs)
         runCurrent()
         assertEquals(Screen.Onboarding(), restarted.startDestination.value)
-        assertEquals("club", restarted.initialWelcomePage)
-        assertTrue(restarted.pendingWelcomePages.value.isEmpty())
+        assertEquals("companions", restarted.initialWelcomePage)
     }
 
     @Test
-    fun restoringPermissionsDoesNotConsumeUnreadWelcomePages() = runTest(testDispatcher) {
+    fun restoringPermissionsDoesNotConsumeUnseenIntro() = runTest(testDispatcher) {
         val permissions = mockk<CheckPermissionsUseCase>()
         val prefs = mockk<UserPreferencesRepository>()
         coEvery { permissions() } returns missingRequiredOverview
+        coEvery { prefs.readStartupSnapshot() } returns StartupPreferencesSnapshot("auto", true, null)
         every { prefs.themeMode } returns flowOf("auto")
-        coEvery { prefs.readStartupSnapshot() } returns StartupPreferencesSnapshot(
-            "auto", true, null, seenWelcomePages = setOf("welcome.v1", "journal.v1"),
-        )
 
         val vm = createViewModel(permissions, prefs)
         runCurrent()
         assertEquals(Screen.Onboarding(startAtPermissions = true), vm.startDestination.value)
-        assertEquals(listOf("club"), vm.pendingWelcomePages.value)
+        assertEquals(listOf("journal", "companions"), vm.pendingWelcomePages.value)
         coVerify(exactly = 0) { prefs.markWelcomePageSeen(any()) }
     }
 
@@ -267,8 +260,8 @@ class StartDestinationViewModelTest {
 
         assertTrue(vm.isBootstrapReady.value)
         assertEquals(Screen.Onboarding(startAtPermissions = false), vm.startDestination.value)
-        assertEquals("welcome", vm.initialWelcomePage)
         assertTrue(vm.pendingWelcomePages.value.isEmpty())
+        assertEquals("journal", vm.initialWelcomePage)
         assertTrue(vm.isSplashReady.value)
     }
 

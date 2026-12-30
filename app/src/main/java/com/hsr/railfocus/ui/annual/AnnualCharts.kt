@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -32,6 +33,7 @@ import com.hsr.railfocus.domain.model.AnnualSummary
 import com.hsr.railfocus.ui.passport.ChinaProvinceMapLoader
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.pressScale
 import kotlinx.coroutines.CancellationException
 
 /** 复用护照的离线地图，只标出本年度实际途经的省份。省名始终在图下列出。 */
@@ -101,6 +103,7 @@ internal fun MonthlyChapter(summary: AnnualSummary) {
             verticalAlignment = Alignment.Bottom,
         ) {
             summary.monthlyMinutes.forEachIndexed { index, duration ->
+                val source = remember { MutableInteractionSource() }
                 val selected = index == chosen
                 val colors = MaterialTheme.colorScheme
                 val fraction = duration.toFloat() / summary.peakMonthMinutes
@@ -111,7 +114,9 @@ internal fun MonthlyChapter(summary: AnnualSummary) {
                 )
                 Column(
                     modifier = Modifier.weight(1f)
+                        .pressScale(source)
                         .selectable(
+                            interactionSource = source,
                             selected = selected,
                             onClick = { chosen = index },
                             role = Role.RadioButton,
@@ -158,7 +163,7 @@ internal fun MonthlyChapter(summary: AnnualSummary) {
                 "当天完成 ${facts.busiestDayTrips} 趟旅程",
             )
         }
-        Caption("全年专注 ${summary.activeDaysCount} 天，最长连续 ${summary.longestStreakDays} 天。")
+        Caption("全年专注 ${summary.activeDaysCount} 天。")
     }
 }
 

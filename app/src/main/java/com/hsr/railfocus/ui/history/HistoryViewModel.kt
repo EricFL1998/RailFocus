@@ -4,11 +4,12 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hsr.railfocus.R
-import com.hsr.railfocus.data.preferences.DailyGoalState
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
-import com.hsr.railfocus.domain.model.FrequentFlyerState
+import com.hsr.railfocus.data.repository.AuthRepository
+import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.JourneyRecord
 import com.hsr.railfocus.domain.usecase.GetJourneyHistoryUseCase
+import com.hsr.railfocus.ui.home.components.calculateDataStats
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -42,24 +42,16 @@ class HistoryViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val getJourneyHistoryUseCase: GetJourneyHistoryUseCase,
     private val preferencesRepository: UserPreferencesRepository,
+    private val authRepository: AuthRepository,
 ) : ViewModel() {
+
+    val authState: StateFlow<AuthState> = authRepository.authState
 
     private val _uiState = MutableStateFlow(HistoryUiState())
     val uiState: StateFlow<HistoryUiState> = _uiState.asStateFlow()
 
-    /** 每日专注目标与连续打卡状态 */
-    val dailyGoalState: StateFlow<DailyGoalState> = preferencesRepository.dailyGoalState
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DailyGoalState(45, 0))
-
-    val frequentFlyerState: StateFlow<FrequentFlyerState> = preferencesRepository.frequentFlyerState
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FrequentFlyerState())
-
     val unlockedCityFacts: StateFlow<Set<String>> = preferencesRepository.unlockedCityFacts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
-
-    fun setDailyGoal(minutes: Int) {
-        viewModelScope.launch { preferencesRepository.setDailyGoal(minutes) }
-    }
 
     init {
         observeHistory()
@@ -80,6 +72,7 @@ class HistoryViewModel @Inject constructor(
                 val availableTypes = tickets.asSequence().mapNotNull { it.record.focusType }.distinct().sorted().toList()
                 val litProvinces = tickets.collectLitProvinces()
                 val visitedCityStamps = tickets.collectVisitedCityStamps()
+                val dataStats = tickets.calculateDataStats()
                 // 制票期间筛选条件可能变化，原子更新时按最新条件重新筛选。
                 _uiState.update { current ->
                     val filtered = filterAndSort(
@@ -95,6 +88,7 @@ class HistoryViewModel @Inject constructor(
                         availableFocusTypes = availableTypes,
                         litProvinces = litProvinces,
                         visitedCityStamps = visitedCityStamps,
+                        dataStats = dataStats,
                         error = null,
                     )
                 }

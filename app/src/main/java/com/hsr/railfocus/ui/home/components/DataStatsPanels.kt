@@ -1,48 +1,50 @@
 package com.hsr.railfocus.ui.home.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
+import com.hsr.railfocus.ui.components.RailExpand
+import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.railNumberMotion
+import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.railPressShape
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -93,25 +95,36 @@ private fun DataPanel(
         label = "panel chevron",
     )
     val state = stringResource(if (expanded) R.string.data_panel_open else R.string.data_panel_closed)
-    Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerLow) {
+    val source = remember { MutableInteractionSource() }
+    val shape = railPressShape(source, if (expanded) 28.dp else 32.dp)
+    Surface(
+        modifier = Modifier.railPress(source, shape),
+        shape = shape,
+        color = colors.surfaceContainerLow,
+    ) {
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .semantics { stateDescription = state }
-                    .clickable(role = Role.Button) { expanded = !expanded }
+                    .clickable(interactionSource = source, role = Role.Button) { expanded = !expanded }
                     .padding(horizontal = 18.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     icon, null, tint = colors.onPrimaryContainer,
-                    modifier = Modifier.background(colors.primaryContainer, RoundedCornerShape(12.dp))
+                    modifier = Modifier.background(colors.primaryContainer, RailSmoothShape(12.dp))
                         .padding(8.dp).size(18.dp),
                 )
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                    if (!expanded) {
-                        Text(summary, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    RailExpand(visible = !expanded) {
+                        Text(
+                            summary,
+                            modifier = Modifier.railNumberMotion(summary),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurfaceVariant,
+                        )
                     }
                 }
                 Icon(
@@ -119,12 +132,7 @@ private fun DataPanel(
                     modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
                 )
             }
-            AnimatedVisibility(
-                visible = expanded,
-                enter = if (reduced) EnterTransition.None else
-                    expandVertically(spring(dampingRatio = 0.88f, stiffness = 450f)) + fadeIn(),
-                exit = if (reduced) ExitTransition.None else shrinkVertically(Motion.enter()) + fadeOut(),
-            ) {
+            RailExpand(visible = expanded) {
                 Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 18.dp)) {
                     content()
                 }
@@ -137,7 +145,6 @@ private data class Metric(val label: Int, val value: String, val unit: Int)
 
 @Composable
 private fun JourneyStatistics(stats: DataStats) {
-    val colors = MaterialTheme.colorScheme
     val format = remember { NumberFormat.getIntegerInstance(Locale.CHINA) }
     val metrics = remember(stats) {
         listOf(
@@ -165,23 +172,6 @@ private fun JourneyStatistics(stats: DataStats) {
                 ) {
                     row.forEach { MetricValue(it, Modifier.weight(1f)) }
                 }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(colors.tertiaryContainer).padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.Default.Whatshot, null, tint = colors.onTertiaryContainer, modifier = Modifier.size(19.dp))
-                Text(
-                    stringResource(R.string.data_stat_streak), Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelLarge, color = colors.onTertiaryContainer,
-                )
-                Text(
-                    stringResource(R.string.data_panel_streak, stats.streakDays),
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                    color = colors.onTertiaryContainer,
-                )
             }
         }
     }
@@ -236,7 +226,7 @@ private fun MetricValue(metric: Metric, modifier: Modifier = Modifier, prominent
         )
         // 先量单位，余下的宽度交给数字自动缩放，换算值再长也不会挤掉单位。
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            BasicText(
+            DataNumber(
                 text = metric.value,
                 modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
                 style = MaterialTheme.typography.titleLarge.copy(
@@ -244,7 +234,6 @@ private fun MetricValue(metric: Metric, modifier: Modifier = Modifier, prominent
                     lineHeight = if (prominent) 34.sp else 27.sp,
                 ),
                 autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = if (prominent) 28.sp else 21.sp),
-                maxLines = 1,
             )
             Text(
                 stringResource(metric.unit), Modifier.alignByBaseline(),
@@ -259,14 +248,20 @@ private fun DestinationRanking(destinations: List<Pair<String, Int>>) {
     val colors = MaterialTheme.colorScheme
     val maximum = destinations.maxOf { it.second }.coerceAtLeast(1)
     val rail = colors.outlineVariant
-    Column {
+    var shown by remember { mutableStateOf(false) }
+    val reduced = LocalReduceMotion.current
+    Column(
+        Modifier
+            .onVisibilityChanged(minFractionVisible = 0.15f) { if (it) shown = true }
+            .animateContentSize(if (reduced) snap() else spring(dampingRatio = 0.84f, stiffness = 540f)),
+    ) {
         destinations.forEachIndexed { index, (city, count) ->
             val first = index == 0
             val last = index == destinations.lastIndex
             val fraction = count.toFloat() / maximum
             val progress by animateFloatAsState(
-                targetValue = fraction,
-                animationSpec = if (LocalReduceMotion.current) snap() else Motion.settle,
+                targetValue = if (shown || reduced) fraction else 0f,
+                animationSpec = if (reduced) snap() else tween(420, delayMillis = index * 55),
                 label = "destination share",
             )
             Row(
@@ -298,16 +293,26 @@ private fun DestinationRanking(destinations: List<Pair<String, Int>>) {
                         )
                         Text(
                             stringResource(R.string.data_arrival_count, count),
+                            modifier = Modifier.railNumberMotion(count, tapFeedback = true),
                             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             color = if (first) colors.primary else colors.onSurfaceVariant,
                         )
                     }
-                    Box(Modifier.fillMaxWidth().height(6.dp).background(colors.surfaceContainerHighest, CircleShape)) {
-                        Box(
-                            Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f))
-                                .background(if (first) colors.primary else colors.secondary, CircleShape),
-                        )
-                    }
+                    // 排行条只更新绘制宽度，动画期间不需要重新测量城市名称。
+                    Spacer(
+                        Modifier.fillMaxWidth().height(6.dp)
+                            .background(colors.surfaceContainerHighest, CircleShape)
+                            .drawBehind {
+                                val width = size.width * progress.coerceIn(0f, 1f)
+                                val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
+                                drawRoundRect(
+                                    color = if (first) colors.primary else colors.secondary,
+                                    topLeft = Offset(x, 0f),
+                                    size = Size(width, size.height),
+                                    cornerRadius = CornerRadius(minOf(width, size.height) / 2f),
+                                )
+                            },
+                    )
                 }
             }
         }

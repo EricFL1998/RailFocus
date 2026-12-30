@@ -1,0 +1,33 @@
+operator	line	stations	pairs	source
+九州旅客鉄道	佐世保線	三河内,大塔,早岐	三河内>早岐,早岐>大塔	https://www.jrkyushu.co.jp/railway/routemap/routemap2510.pdf https://www.jrkyushu-timetable.jp/sp/2701/0030/00305201.html?d=20261223&t=2839502
+九州旅客鉄道	日豊線	臼杵,津久見,日代	臼杵>津久見,津久見>日代	https://www.jrkyushu.co.jp/railway/routemap/routemap2510.pdf https://www.jrkyushu-timetable.jp/jr-k_time/2610/0031/00310501.html?c=28733&d=05&ym=202610
+九州旅客鉄道	肥薩線	人吉,大畑,矢岳	人吉>大畑,大畑>矢岳	https://www.jrkyushu.co.jp/railway/routemap/routemap2510.pdf https://www.jrkyushu.co.jp/news/pdf/natsunorinnjiressya.pdf#page=14
+九州旅客鉄道	肥薩線	矢岳,真幸,吉松	矢岳>真幸,真幸>吉松	https://www.jrkyushu.co.jp/railway/routemap/routemap2510.pdf https://www.jrkyushu.co.jp/news/pdf/natsunorinnjiressya.pdf#page=14
+九州旅客鉄道	豊肥線	赤水,立野,瀬田	赤水>立野,立野>瀬田	https://www.jrkyushu.co.jp/railway/routemap/routemap2510.pdf https://www.jrkyushu-timetable.jp/jr-k_time/2701/0016/00165101.html?c=28588&d=22&ym=202612
+九州旅客鉄道	長崎線	現川,西浦上,浦上	現川>浦上,浦上>西浦上	https://www.jrkyushu.co.jp/railway/routemap/routemap2510.pdf
+九州旅客鉄道	鹿児島線	八幡,陣原,黒崎	八幡>黒崎,黒崎>陣原	https://www.jrkyushu.co.jp/railway/routemap/routemap2510.pdf https://www.jrkyushu.co.jp/sugoca/area/pdf/area_202606.pdf
+北海道旅客鉄道	函館線	近文,納内,深川	近文>納内,納内>深川	https://www.jrhokkaido.co.jp/global/pdf/station02.pdf
+北海道旅客鉄道	函館線	奈井江,茶志内,美唄	奈井江>茶志内,茶志内>美唄	https://www.jrhokkaido.co.jp/global/pdf/station02.pdf
+北海道旅客鉄道	函館線	砂川,豊沼,奈井江	砂川>豊沼,豊沼>奈井江	https://www.jrhokkaido.co.jp/global/pdf/station02.pdf
+北海道旅客鉄道	函館線	鹿部,大沼公園,大沼	鹿部>大沼,大沼>大沼公園	https://www.jrhokkaido.co.jp/global/pdf/station01.pdf
+北海道旅客鉄道	函館線	森,東森,駒ヶ岳	東森>森,森>駒ヶ岳	https://www.jrhokkaido.co.jp/global/pdf/station01.pdf
+北海道旅客鉄道	函館線	大沼,仁山,新函館北斗,七飯	大沼>仁山,新函館北斗>七飯	https://www.jrhokkaido.co.jp/global/pdf/station01.pdf
+北海道旅客鉄道	千歳線	白石,平和,新札幌	白石>平和,平和>新札幌	https://www.jrhokkaido.co.jp/global/pdf/station05.pdf
+北海道旅客鉄道	千歳線	南千歳,新千歳空港,植苗	新千歳空港>南千歳,南千歳>植苗	https://www.jrhokkaido.co.jp/global/pdf/station01.pdf https://www.jrhokkaido.co.jp/global/pdf/station05.pdf
+北海道旅客鉄道	宗谷線	多寄,士別,剣淵	多寄>士別,士別>剣淵	https://www.jrhokkaido.co.jp/global/pdf/station03.pdf
+北海道旅客鉄道	室蘭線	本輪西,東室蘭,輪西	本輪西>東室蘭,東室蘭>輪西	https://www.jrhokkaido.co.jp/global/pdf/station01.pdf
+北海道旅客鉄道	石北線	遠軽,瀬戸瀬,安国	瀬戸瀬>遠軽,遠軽>安国	https://www.jrhokkaido.co.jp/global/pdf/station02.pdf
+北海道旅客鉄道	石北線	白滝,安足間,上川	白滝>上川,上川>安足間	https://www.jrhokkaido.co.jp/global/pdf/station02.pdf
+四国旅客鉄道	予讃線	五郎,新谷,伊予大洲	五郎>伊予大洲,伊予大洲>新谷	https://www.jr-shikoku.co.jp/01_trainbus/jikoku/pdf/iyo-ohira.pdf
+四国旅客鉄道	予讃線	向井原,伊予大平,高野川	伊予大平>向井原,向井原>高野川	https://www.jr-shikoku.co.jp/01_trainbus/jikoku/pdf/iyo-ohira.pdf
+四国旅客鉄道	土讃線	繁藤,新改,土佐山田	繁藤>新改,新改>土佐山田	https://www.jr-shikoku.co.jp/01_trainbus/jikoku/pdf/osugi.pdf
+東海旅客鉄道	東海道線	荒尾,垂井,大垣,関ヶ原	荒尾>大垣,大垣>垂井,垂井>関ヶ原	https://railway.jr-central.co.jp/time-schedule/srch/_pdf/data/202503/tokaido_Mino-akasaka_B_wh_u.pdf https://railway.jr-central.co.jp/time-schedule/srch/_pdf/data/202603/tokaido_Ogaki_A_h_u.pdf
+東海旅客鉄道	紀勢線	梅ヶ谷,紀伊長島,三野瀬	梅ヶ谷>紀伊長島,紀伊長島>三野瀬	https://railway.jr-central.co.jp/time-schedule/srch/_pdf/data/202603/kisei_Kii-nagashima_E_e_ud.pdf
+東海旅客鉄道	身延線	西富士宮,富士宮,源道寺	西富士宮>富士宮,富士宮>源道寺	https://railway.jr-central.co.jp/time-schedule/srch/_pdf/data/202603/minobu_Fujinomiya_B_wh_d.pdf
+西日本旅客鉄道	呉線	新広,広,仁方	新広>広,広>仁方	https://timetable.jr-odekake.net/line-timetable/2460
+西日本旅客鉄道	山陰線	仙崎,長門市,長門三隅	仙崎>長門市,長門市>長門三隅	https://timetable.jr-odekake.net/line-timetable/2438 https://timetable.jr-odekake.net/train-timetable/96171?date=20261007
+西日本旅客鉄道	山陽線	大久保,西明石,明石	大久保>西明石,西明石>明石	https://timetable.jr-odekake.net/train-timetable/378911?date=20261226
+西日本旅客鉄道	山陽線	八本松,寺家,瀬野	寺家>八本松,八本松>瀬野	https://timetable.jr-odekake.net/train-timetable/199461?date=20261223
+西日本旅客鉄道	山陽線	広島,天神川,向洋	天神川>向洋	https://timetable.jr-odekake.net/train-timetable/199461?date=20261223
+西日本旅客鉄道	木次線	八川,出雲坂根,三井野原	八川>出雲坂根,出雲坂根>三井野原	https://timetable.jr-odekake.net/line-timetable/2651
+西日本旅客鉄道	関西線	法隆寺,王寺,三郷	法隆寺>王寺,王寺>三郷	https://www.westjr.co.jp/global/tc/howto/howtosign/ubn.pdf

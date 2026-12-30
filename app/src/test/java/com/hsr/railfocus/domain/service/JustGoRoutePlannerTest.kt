@@ -11,6 +11,7 @@ import com.hsr.railfocus.domain.model.Station
 import io.mockk.clearAllMocks
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -57,6 +58,15 @@ class JustGoRoutePlannerTest {
         lat = 32.0,
         lng = 118.0,
     )
+
+    @Test
+    fun failedHistoryReadFallsBackButCancellationStopsPlanning() = runTest {
+        coEvery { visitedStationDataAccess.getAllVisitedStationIds() } throws IllegalStateException()
+        assertEquals(emptySet<String>(), planner.loadVisitedStationIds())
+        coEvery { visitedStationDataAccess.getAllVisitedStationIds() } throws CancellationException()
+        val failure = runCatching { planner.loadVisitedStationIds() }.exceptionOrNull()
+        assertEquals(CancellationException::class.java, failure?.javaClass)
+    }
 
     @Test
     fun `优先选择直接相邻的未访问车站`() = runTest {

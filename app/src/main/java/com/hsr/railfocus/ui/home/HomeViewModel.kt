@@ -7,8 +7,9 @@ import com.hsr.railfocus.data.location.LocationManager
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.data.repository.AppUpdateInfo
 import com.hsr.railfocus.data.repository.AppUpdateRepository
+import com.hsr.railfocus.data.repository.FactsSyncRepository
 import com.hsr.railfocus.data.repository.UpdateCheckResult
-import com.hsr.railfocus.domain.model.MembershipTier
+import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.data.repository.StationRepository
 import com.hsr.railfocus.data.repository.WeatherRepository
@@ -24,7 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -41,6 +41,7 @@ class HomeViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val focusTypeRepository: com.hsr.railfocus.data.repository.FocusTypeRepository,
     private val appUpdateRepository: AppUpdateRepository,
+    private val factsSyncRepository: FactsSyncRepository,
     private val weatherRepository: WeatherRepository,
     private val weatherManager: WeatherManager,
 ) : ViewModel() {
@@ -65,12 +66,11 @@ class HomeViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
-    val membershipTier: StateFlow<MembershipTier> = preferencesRepository.frequentFlyerState
-        .map { it.tier }
+    val frequentFlyerState: StateFlow<FrequentFlyerState> = preferencesRepository.frequentFlyerState
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = MembershipTier.CLASSIC,
+            initialValue = FrequentFlyerState(),
         )
 
     init {
@@ -78,6 +78,18 @@ class HomeViewModel @Inject constructor(
         loadNearbyStations()
         observeSavedLocationChanges()
         checkForUpdateOnLaunch()
+    }
+
+    private var factsSyncJob: kotlinx.coroutines.Job? = null
+
+    /** 冷启动和返回首页时检查知识增量。限流按上次成功时间计算，离线失败不耽误重试。 */
+    fun syncCloudFactsOnStart() {
+        if (factsSyncJob?.isActive == true) return
+        factsSyncJob = viewModelScope.launch {
+            factsSyncRepository.warmUpFromLocalCache()
+            kotlinx.coroutines.delay(2_000L)
+            factsSyncRepository.syncIfNeeded()
+        }
     }
 
     /**

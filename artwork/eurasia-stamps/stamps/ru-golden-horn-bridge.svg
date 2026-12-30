@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#B5332E" role="img" aria-label="符拉迪沃斯托克 · 金角帆桥">
+  <title>符拉迪沃斯托克 · 金角帆桥 · Владивосток</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M42 12H118L155 80L118 148H42L5 80Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M31 55H57" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M103 55H129" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M36 60H57" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M103 60H124" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M41 65H57" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M103 65H119" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="4" y="78" width="152" height="27" rx="3" fill="currentColor"/>
+    <circle cx="13" cy="91" r="2" fill="#FAF4E6"/>
+    <circle cx="147" cy="91" r="2" fill="#FAF4E6"/>
+    <path d="M40 125H120" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+  </g>
+  <svg id="emblem" x="60" y="36" width="40" height="40" viewBox="0 0 48 48" color="#B5332E" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M10 28L12 6H15L17 28Z M31 28L33 6H36L38 28Z M13 34H38L33 39H18Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M3 25L12 9 M15 10L24 25L33 10 M36 9L45 25 M15 17L20 25 M33 17L28 25 M3 43Q8 40 13 43T23 43T33 43T43 43" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M3 24H45V28H3Z M18 34V31H27V34Z M30 30H33V34H30Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="27" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · RU</text>
+    <text x="80" y="91" font-size="16" font-weight="900" letter-spacing="0.5" fill="#FAF4E6" opacity="1">符拉迪沃斯托克</text>
+    <text x="80" y="116" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">金角帆桥</text>
+    <text x="80" y="134" font-size="10.3907" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Владивосток</text>
+  </g>
+</svg>

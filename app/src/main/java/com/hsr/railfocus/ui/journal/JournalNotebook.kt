@@ -1,5 +1,6 @@
 package com.hsr.railfocus.ui.journal
 
+import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
@@ -9,13 +10,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -55,13 +57,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.BulletTrainIcon
+import com.hsr.railfocus.ui.components.RailIconButton
 import com.hsr.railfocus.ui.components.drawLeather
 import com.hsr.railfocus.ui.components.preloadLeatherNormalBitmap
 import com.hsr.railfocus.ui.components.rememberLeatherNormalBitmap
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.pressScale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -120,6 +126,7 @@ internal fun JournalTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val tabSource = remember { MutableInteractionSource() }
     val label = stringResource(if (saved) R.string.completion_journal_saved else R.string.completion_write_journal)
     Box(
         modifier.size(64.dp, 84.dp)
@@ -128,7 +135,8 @@ internal fun JournalTab(
                 rotationZ = RestAngle
                 alpha = if (progress.value == 0f) 1f else 0f
             }
-            .clickable(role = Role.Button, onClick = onClick)
+            .pressScale(tabSource)
+            .clickable(interactionSource = tabSource, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = label },
     ) {
         JournalBinding(saved, turn = 0f) { }
@@ -506,7 +514,11 @@ internal fun NotebookSheet(
 }
 
 @Composable
-internal fun PinnedPhotos(images: List<android.net.Uri>, onRemove: (android.net.Uri) -> Unit) {
+internal fun PinnedPhotos(images: List<Uri>, onRemove: ((Uri) -> Unit)? = null) {
+    var preview by remember { mutableStateOf<Uri?>(null) }
+    val description = stringResource(
+        if (onRemove == null) R.string.journal_photo_cd else R.string.journal_selected_image_cd,
+    )
     Row(
         Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
@@ -517,25 +529,59 @@ internal fun PinnedPhotos(images: List<android.net.Uri>, onRemove: (android.net.
                 Box(Modifier.weight(1f, fill = false).widthIn(max = 168.dp).aspectRatio(1.15f)) {
                     Box(
                         Modifier.matchParentSize().graphicsLayer { rotationZ = tilt }
+                            .clickable(role = Role.Button) { preview = uri }
                             .paperClip()
                             .shadow(5.dp, RoundedCornerShape(2.dp)).background(Color.White)
                             .padding(4.dp).padding(bottom = 6.dp),
                     ) {
                         AsyncImage(
                             model = uri,
-                            contentDescription = stringResource(R.string.journal_selected_image_cd),
+                            contentDescription = description,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    IconButton(
-                        onClick = { onRemove(uri) },
-                        modifier = Modifier.align(Alignment.TopEnd).offset(9.dp, (-9).dp).size(40.dp),
-                    ) {
-                        Icon(Icons.Default.Close, stringResource(R.string.journal_remove_photo, index + 1),
-                            tint = Color.White, modifier = Modifier.size(21.dp)
-                                .background(Color(0xAC211D19), CircleShape).padding(3.dp))
+                    if (onRemove != null) {
+                        RailIconButton(
+                            onClick = { onRemove(uri) },
+                            modifier = Modifier.align(Alignment.TopEnd).offset(9.dp, (-9).dp).size(40.dp),
+                        ) {
+                            Icon(Icons.Default.Close, stringResource(R.string.journal_remove_photo, index + 1),
+                                tint = Color.White, modifier = Modifier.size(21.dp)
+                                    .background(Color(0xAC211D19), CircleShape).padding(3.dp))
+                        }
                     }
+                }
+            }
+        }
+    }
+    preview?.let { uri ->
+        Dialog(
+            onDismissRequest = { preview = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            var missing by remember(uri) { mutableStateOf(false) }
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.9f))
+                    .clickable { preview = null }.safeDrawingPadding(),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (missing) {
+                    Text(stringResource(R.string.journal_photo_missing), color = Color.White,
+                        style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    AsyncImage(
+                        model = uri, contentDescription = description,
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+                        onError = { missing = true },
+                    )
+                }
+                RailIconButton(
+                    onClick = { preview = null },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                        .background(Color.Black.copy(alpha = 0.52f), CircleShape),
+                ) {
+                    Icon(Icons.Default.Close, stringResource(R.string.action_close), tint = Color.White)
                 }
             }
         }

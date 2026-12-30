@@ -5,9 +5,10 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.hsr.railfocus.data.local.entity.VisitedStationRecordEntity
+import com.hsr.railfocus.domain.repository.VisitedStations
 
 @Dao
-interface VisitedStationDataAccess {
+interface VisitedStationDataAccess : VisitedStations {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(record: VisitedStationRecordEntity)
 
@@ -15,7 +16,7 @@ interface VisitedStationDataAccess {
     suspend fun insertAll(records: List<VisitedStationRecordEntity>)
 
     @Query("SELECT DISTINCT stationId FROM visited_station_records")
-    suspend fun getAllVisitedStationIds(): List<String>
+    override suspend fun getAllVisitedStationIds(): List<String>
 
     @Query("SELECT * FROM visited_station_records ORDER BY visitedAt ASC, id ASC")
     suspend fun getAllRecords(): List<VisitedStationRecordEntity>

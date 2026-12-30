@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#7B3E4F" role="img" aria-label="赤塔 · 林海汽笛">
+  <title>赤塔 · 林海汽笛 · Чита</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M42 12H118L155 80L118 148H42L5 80Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M31 55H57" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M103 55H129" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M36 60H57" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M103 60H124" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M41 65H57" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M103 65H119" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="4" y="78" width="152" height="27" rx="3" fill="currentColor"/>
+    <circle cx="13" cy="91" r="2" fill="#FAF4E6"/>
+    <circle cx="147" cy="91" r="2" fill="#FAF4E6"/>
+    <path d="M40 125H120" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+  </g>
+  <svg id="emblem" x="60" y="36" width="40" height="40" viewBox="0 0 48 48" color="#7B3E4F" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M15 27a10 10 0 1 1 20 0a10 10 0 1 1-20 0Z M22 17L20 11H30L28 17Z M15 36H35L40 43H10Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M18 42L20 37 M25 42V37 M32 42L30 37 M20 27H30 M25 22V32 M25 7Q26 4 31 5T40 4" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M8 7L3 18H6L2 25H6L2 33H13L10 25H14L10 18H13Z M40 11L36 21H38L35 27H38L35 33H46L42 27H45L42 21H45Z M25 23a4 4 0 1 1 0 8a4 4 0 1 1 0-8Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="27" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · RU</text>
+    <text x="80" y="91" font-size="18" font-weight="900" letter-spacing="0.5" fill="#FAF4E6" opacity="1">赤塔</text>
+    <text x="80" y="116" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">林海汽笛</text>
+    <text x="80" y="134" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Чита</text>
+  </g>
+</svg>

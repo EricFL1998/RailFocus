@@ -41,9 +41,12 @@ def city_radius(tags):
 def read_landmarks():
     # Two streaming passes avoid indexing the coordinates of every node in China.
     nodes = osmium.IdTracker()
-    tunnels, coast, cities, radii = [], [], [], []
+    tunnels, coast, water, cities, radii = [], [], [], [], []
     features = osmium.FileProcessor(str(PBF), osmium.osm.NODE | osmium.osm.WAY).with_filter(
-        osmium.filter.TagFilter(("tunnel", "yes"), ("natural", "coastline"), ("place", "city"))
+        osmium.filter.TagFilter(
+            ("tunnel", "yes"), ("natural", "coastline"), ("place", "city"),
+            ("waterway", "river"), ("waterway", "canal"), ("water", "lake"), ("water", "reservoir"),
+        )
     )
     print("OSM snapshot:", features.header.get("timestamp"), flush=True)
     for obj in features:
@@ -59,6 +62,10 @@ def read_landmarks():
             or obj.tags.get("construction:railway") == "rail"
         ):
             target = tunnels
+        elif obj.tags.get("name") and (
+            obj.tags.get("waterway") in ("river", "canal") or obj.tags.get("water") in ("lake", "reservoir")
+        ):
+            target = water
         else:
             continue
         ids = [n.ref for n in obj.nodes]
@@ -78,10 +85,10 @@ def read_landmarks():
             for way in ways if len(way) >= 2 and all(i in locations for i in way)
         ])
 
-    print(f"{len(tunnels)} rail tunnels, {len(coast)} coastlines, {len(cities)} cities", flush=True)
-    if not tunnels or not coast or not cities:
+    print(f"{len(tunnels)} rail tunnels, {len(coast)} coastlines, {len(water)} waterways, {len(cities)} cities", flush=True)
+    if not tunnels or not coast or not water or not cities:
         raise ValueError("Missing required OSM features, use the full China extract")
-    return lines(tunnels), lines(coast), shapely.STRtree(cities), np.array(radii)
+    return lines(tunnels), lines(coast), lines(water), shapely.STRtree(cities), np.array(radii)
 
 
 def decode_polyline(encoded):
@@ -137,6 +144,7 @@ def regions(lat, lon, tunnel):
              | box(35, 37, 90, 103) | box(40.5, 44, 116, 121))
     scene[hills] = "M"
     scene[box(30.1, 31.6, 103.6, 105.1) | box(34, 34.9, 107, 110)] = "F"
+    # Water-rich plains get a wider shoreline search below.
     scene[box(29.8, 33.2, 118.1, 122.5) | box(29.1, 31.4, 111.5, 118.1)
           | box(28.3, 29.8, 115.6, 116.9) | box(28.4, 29.8, 112, 113.4)] = "W"
     scene[box(37, 47, 75, 104) | box(36.5, 41, 104, 107)] = "D"
@@ -151,7 +159,27 @@ def runs(values):
     return pairwise([0, *changes.tolist(), len(values)])
 
 
-def encode_edge(encoded, tunnels, coast, cities, radii):
+def refine_waterways(scene, points, water):
+    # Only split open plains. Keep cities, uplands, coasts and tunnel limits intact.
+    shore = np.zeros(len(scene), dtype=bool)
+    for region, radius_km in (("F", 0.45), ("W", 1.0)):
+        mask = scene == region
+        if mask.any():
+            shore[mask] = nearby(points[mask], water, radius_km)
+
+    # Ignore a brief crossing, and avoid cutting back to fields for a tiny gap.
+    scene[scene == "W"] = "F"
+    for start, end in runs(shore):
+        if shore[start] and end - start >= 8:
+            scene[start:end] = "W"
+    for start, end in runs(scene):
+        if scene[start] != "F" or end - start >= 8:
+            continue
+        if (start > 0 and scene[start - 1] == "W") or (end < len(scene) and scene[end] == "W"):
+            scene[start:end] = "W"
+
+
+def encode_edge(encoded, tunnels, coast, water, cities, radii):
     lat, lon = sample_edge(encoded)
     points = shapely.points(lon, lat)
     # The database simplifies polylines with a tolerance of 0.001 degrees.
@@ -172,6 +200,7 @@ def encode_edge(encoded, tunnels, coast, cities, radii):
         if left == right == "T" and end - start > 2:
             continue
         scene[start:end] = right if left == "T" else left
+    refine_waterways(scene, points, water)
     return "".join(f"{scene[a]}{b - a}" for a, b in runs(scene)), Counter(scene.tolist())
 
 

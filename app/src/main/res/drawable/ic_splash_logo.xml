@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    只共享桌面图标的矢量路径。开屏使用 AnimatedVectorDrawable，让系统在开屏
+    图层按实际尺寸绘制，避免把启动器尺寸的位图放大。无需动画，故不设 target。
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_launcher_foreground" />

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#B5332E" role="img" aria-label="基洛夫 · 彩陶小马">
+  <title>基洛夫 · 彩陶小马 · Киров</title>
+  <g id="frame" stroke-linejoin="round">
+    <rect x="5" y="5" width="150" height="150" rx="22" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <rect x="13" y="13" width="134" height="134" rx="16" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M16 34H144" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M16 126H144" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+  </g>
+  <svg id="emblem" x="58" y="37" width="44" height="44" viewBox="0 0 48 48" color="#B5332E" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M6 42L9 27Q10 20 22 22L27 9L27 4L33 8L44 16L41 21L33 19V28L38 42H31L26 33H18L13 42Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M9 25Q4 17 4 29 M12 37H15 M31 37H36 M27 11L33 19 M15 28H16 M26 28H27" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M18 20Q14 15 19 14Q16 9 21 9Q20 5 26 5L21 20Z M33 11H36V14H33Z M21 23L25 27L21 31L17 27Z M39 20L41 14L44 16L42 21Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="23" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">★ 铁道纪念 · RU ★</text>
+    <text x="80" y="92" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">基洛夫</text>
+    <text x="80" y="112" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">彩陶小马</text>
+    <text x="80" y="137" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Киров</text>
+  </g>
+</svg>

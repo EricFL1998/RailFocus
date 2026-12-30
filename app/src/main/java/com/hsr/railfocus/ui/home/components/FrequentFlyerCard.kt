@@ -1,8 +1,7 @@
 package com.hsr.railfocus.ui.home.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseInOutSine
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -27,8 +26,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,6 +38,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -54,12 +56,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.domain.model.FrequentFlyerState
 import com.hsr.railfocus.domain.model.MembershipTier
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
@@ -228,19 +232,22 @@ fun FrequentFlyerCard(
         }
     }
 
-    val idleDrift = if (reduceMotion || !animateSheen) {
+    // 从静态卡面的中点起步。票夹盖住卡片时只保存相位，返回后沿原方向继续。
+    var pausedPhase by remember { mutableFloatStateOf(0f) }
+    val idlePhase = if (reduceMotion || !animateSheen) {
         null
     } else {
         val infiniteTransition = rememberInfiniteTransition(label = "card_idle_sheen")
-        infiniteTransition.animateFloat(
-            initialValue = -1f,
+        val phase = infiniteTransition.animateFloat(
+            initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(6800, easing = EaseInOutSine),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "idle_sheen_drift",
+            animationSpec = infiniteRepeatable(tween(13_600, easing = LinearEasing)),
+            label = "idle_sheen_phase",
         )
+        DisposableEffect(phase) {
+            onDispose { pausedPhase = (pausedPhase + phase.value) % 1f }
+        }
+        phase
     }
 
     fun releaseDragToOrigin() {
@@ -273,8 +280,11 @@ fun FrequentFlyerCard(
     val maxOffsetYPx = with(density) { 16.dp.toPx() }
     val slabThicknessPx = with(density) { 3.5.dp.toPx() }
     val cameraDistancePx = 14f * density.density
-    val reflection = remember(idleDrift) {
-        { computeCardReflection(tiltX.value, tiltY.value, lift.value, idleDrift?.value ?: 0f) }
+    val reflection = remember(idlePhase) {
+        {
+            val phase = pausedPhase + (idlePhase?.value ?: 0f)
+            computeCardReflection(tiltX.value, tiltY.value, lift.value, sin(2f * PI.toFloat() * phase))
+        }
     }
 
     // 外层容器保持静止几何边界承接触摸坐标，防止 3D 变换干扰手指采样
@@ -412,6 +422,10 @@ fun FrequentFlyerCard(
                     scaleY = scale
                     shape = CardShape
                     clip = true
+                }
+                .drawWithContent {
+                    // 平放时卡芯完全被卡面遮住，无需跟着反光动画逐帧重画。
+                    if (tiltX.value != 0f || tiltY.value != 0f) drawContent()
                 }
                 .metalEdge(style, reflection),
         )
@@ -557,6 +571,7 @@ private fun MinimalMetalCardFace(
                 ) {
                     Text(
                         text = stringResource(R.string.club_total_focus_minutes, flyerState.totalFocusMinutes),
+                        modifier = Modifier.railNumberMotion(flyerState.totalFocusMinutes),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Bold,
                             color = style.text.copy(alpha = 0.92f),
@@ -568,6 +583,7 @@ private fun MinimalMetalCardFace(
                         val remaining = (nextTier.requiredMinutes - flyerState.totalFocusMinutes).coerceAtLeast(0)
                         Text(
                             text = stringResource(R.string.club_upgrade_required, remaining),
+                            modifier = Modifier.railNumberMotion(remaining),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = style.accent,

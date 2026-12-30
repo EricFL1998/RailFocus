@@ -1,5 +1,6 @@
 package com.hsr.railfocus.service
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,6 +17,8 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
 import com.hsr.railfocus.MainActivity
 import com.hsr.railfocus.R
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
@@ -28,6 +31,9 @@ import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.domain.service.JourneyTimerService
 import com.hsr.railfocus.domain.usecase.CompleteJourneyUseCase
 import com.hsr.railfocus.data.repository.JourneyRepository
+import com.hsr.railfocus.data.repository.PassengerSyncCoordinator
+import com.hsr.railfocus.service.wear.WearJourneySync
+import com.hsr.railfocus.wearsync.Action
 import androidx.annotation.RequiresApi
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -53,7 +59,9 @@ import javax.inject.Inject
 class FocusTimerService : Service() {
 
     companion object {
-        const val CHANNEL_ID = "focus_timer"
+        internal const val LEGACY_CHANNEL_ID = "focus_timer"
+        const val CHANNEL_ID = "focus_timer_ongoing"
+        const val CHANNEL_ID_COMPLETED = "focus_timer_completed"
         const val NOTIFICATION_ID = 1001
         const val NOTIFICATION_ID_COMPLETED = 1002
 
@@ -71,6 +79,52 @@ class FocusTimerService : Service() {
 
         private const val AMBIENT_NORMAL_VOLUME = 0.3f
         private const val AMBIENT_DUCK_VOLUME = 0.1f
+
+        internal fun isUserViewingApp(
+            inForeground: Boolean,
+            isInteractive: Boolean,
+            isKeyguardLocked: Boolean,
+        ): Boolean = inForeground && isInteractive && !isKeyguardLocked
+
+        /** 应用位于前台且屏幕点亮并已解锁时返回 true；锁屏/熄屏/后台均返回 false */
+        fun isUserViewingApp(context: Context): Boolean {
+            if (!isAppInForeground) return false
+            val power = context.getSystemService(PowerManager::class.java)
+            val keyguard = context.getSystemService(KeyguardManager::class.java)
+            return isUserViewingApp(
+                inForeground = true,
+                isInteractive = power?.isInteractive ?: true,
+                isKeyguardLocked = keyguard?.isKeyguardLocked ?: false,
+            )
+        }
+
+        /** 渠道的锁屏覆盖值由系统管理。应用在每条旅程通知上声明可见性。 */
+        fun ensureNotificationChannels(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            if (manager.getNotificationChannel(LEGACY_CHANNEL_ID) != null) {
+                manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+            }
+
+            val ongoingChannel = NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.notif_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = context.getString(R.string.notif_channel_desc)
+                setSound(null, null)
+                enableVibration(false)
+            }
+
+            val completedChannel = NotificationChannel(
+                CHANNEL_ID_COMPLETED,
+                context.getString(R.string.notif_channel_completed_name),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = context.getString(R.string.notif_channel_completed_desc)
+            }
+
+            manager.createNotificationChannels(listOf(ongoingChannel, completedChannel))
+        }
 
         fun createStartIntent(context: Context, destinationJson: String, sceneId: String? = null): Intent {
             return Intent(context, FocusTimerService::class.java).apply {
@@ -95,6 +149,8 @@ class FocusTimerService : Service() {
 
     @Inject lateinit var focusTypeRepository: FocusTypeRepository
     @Inject lateinit var permissionRepository: PermissionRepository
+    @Inject lateinit var wearSync: WearJourneySync
+    @Inject lateinit var passengerSync: PassengerSyncCoordinator
     private var pauseAppsJob: Job? = null
     private var sceneId: String? = null
 
@@ -114,8 +170,9 @@ class FocusTimerService : Service() {
     private val powerManager by lazy { getSystemService(PowerManager::class.java) }
     private var totalSeconds: Int = 0
 
-    // 绝对结束时间戳，由系统 UI 托管倒计时
-    private var absoluteEndTimeMillis: Long = 0
+    private var notificationClock: JourneyNotificationClock? = null
+    private var useBasicNotification = false
+    private var ownsTimer = false
 
     // 到站播报文案，优先于常规线路文本展示
     private var arrivalAnnouncement: String? = null
@@ -192,13 +249,7 @@ class FocusTimerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> handleStart(intent)
-            ACTION_PAUSE -> {
-                timerService.pause()
-                pauseAmbience()
-                releaseWakeLock()
-                flushCheckpointAndWidget(timerService.getRemainingSeconds())
-                updateNotification(force = true)
-            }
+            ACTION_PAUSE -> handlePause()
             ACTION_RESUME -> handleResume()
             ACTION_STOP -> {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -231,17 +282,7 @@ class FocusTimerService : Service() {
             } else {
                 timerService.getElapsedSeconds()
             }
-            absoluteEndTimeMillis = System.currentTimeMillis() - (elapsedSec * 1000L)
-
-            createNotificationChannel()
-            val notification = buildNotification(elapsedSec)
-            try {
-                if (Build.VERSION.SDK_INT >= 34) {
-                    startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-                } else {
-                    startForeground(NOTIFICATION_ID, notification)
-                }
-            } catch (_: Exception) {}
+            if (!startTimerForeground(elapsedSec)) return
 
             // Just Go 开放式旅程申请较长上限锁（6 小时），退出或暂停时立即释放
             acquireWakeLock(6 * 3600)
@@ -282,19 +323,7 @@ class FocusTimerService : Service() {
         } else {
             timerService.getRemainingSeconds().coerceIn(0, totalSeconds)
         }
-        absoluteEndTimeMillis = System.currentTimeMillis() + (initialRemainingSec * 1000L)
-
-        createNotificationChannel()
-
-        val notification = buildNotification(initialRemainingSec)
-        
-        try {
-            if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
-        } catch (_: Exception) {}
+        if (!startTimerForeground(initialRemainingSec)) return
 
         acquireWakeLock(totalSeconds)
 
@@ -315,24 +344,14 @@ class FocusTimerService : Service() {
         observePausedApps(selectedScene)
     }
 
+    private fun handlePause() {
+        timerService.pause()
+    }
+
     private fun handleResume() {
         // 进程存活：直接恢复暂停中的计时
         if (timerService.state.value is JourneyTimerService.TimerState.Paused) {
-            if (isJustGoSession || timerService.isOpenEnded) {
-                val elapsed = timerService.getElapsedSeconds()
-                absoluteEndTimeMillis = System.currentTimeMillis() - (elapsed * 1000L)
-                acquireWakeLock(6 * 3600)
-                timerService.resume(serviceScope)
-                resumeAmbience()
-                updateNotification(force = true)
-                return
-            }
-            val remaining = timerService.getRemainingSeconds()
-            absoluteEndTimeMillis = System.currentTimeMillis() + (remaining * 1000L)
-            acquireWakeLock(remaining)
             timerService.resume(serviceScope)
-            resumeAmbience()
-            updateNotification(force = true)
             return
         }
         // 进程被杀后从通知恢复：计时器单例已随进程重建为 Idle，resume() 是 no-op，
@@ -351,17 +370,7 @@ class FocusTimerService : Service() {
                 startStationName = active.startStation.name
                 endStationName = getString(R.string.just_go_unknown_mark)
                 liveRoute = LiveRoute(active.path)
-                absoluteEndTimeMillis = System.currentTimeMillis() - elapsed * 1000L
-
-                createNotificationChannel()
-                val notification = buildNotification(elapsed)
-                try {
-                    if (Build.VERSION.SDK_INT >= 34) {
-                        startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-                    } else {
-                        startForeground(NOTIFICATION_ID, notification)
-                    }
-                } catch (_: Exception) {}
+                if (!startTimerForeground(elapsed)) return@launch
 
                 acquireWakeLock(6 * 3600)
                 timerService.restoreOpenEnded(active.path, elapsed, serviceScope)
@@ -395,17 +404,7 @@ class FocusTimerService : Service() {
             startStationName = active.startStation.name
             endStationName = active.endStation.name
             liveRoute = LiveRoute(active.path)
-            absoluteEndTimeMillis = System.currentTimeMillis() + remaining * 1000L
-
-            createNotificationChannel()
-            val notification = buildNotification(remaining)
-            try {
-                if (Build.VERSION.SDK_INT >= 34) {
-                    startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-                } else {
-                    startForeground(NOTIFICATION_ID, notification)
-                }
-            } catch (_: Exception) {}
+            if (!startTimerForeground(remaining)) return@launch
 
             acquireWakeLock(remaining)
 
@@ -549,20 +548,47 @@ class FocusTimerService : Service() {
     private fun observeTimer() {
         // 先取消旧的观察器，避免多次 ACTION_START 累积重复收集
         observationJobs.forEach { it.cancel() }
+        wearSync.session.attach(timerService) { action ->
+            when (action) {
+                Action.PAUSE -> handlePause()
+                Action.RESUME -> handleResume()
+                else -> return@attach
+            }
+            val progress = timerService.getCurrentProgress()
+            passengerSync.updateProgress(
+                currentStationName = progress?.currentSegmentStartStation?.name,
+                nextStationName = progress?.nextStation?.name,
+                isPaused = timerService.state.value is JourneyTimerService.TimerState.Paused,
+            )
+        }
 
+        var wasPaused = false
+        var hadTitleClock = useTitleClock && powerManager.isInteractive
         val stateJob = timerService.state
             .onEach { state ->
+                wearSync.session.update()
                 when (state) {
                     is JourneyTimerService.TimerState.Running -> {
-                        resumeAmbience()
-                        // 停靠时里程不变，标题倒计时也要跟随秒数更新。熄屏后沿用低频刷新。
-                        if (lastNotifiedDwelling == null || useTitleClock) {
-                            updateNotification(force = lastNotifiedDwelling == null || powerManager.isInteractive)
+                        // 手机界面、手表和通知都能恢复计时，在这里统一接管并刷新锁屏时钟。
+                        val resumed = wasPaused
+                        wasPaused = false
+                        if (resumed) {
+                            timerService.bindScope(serviceScope)
+                            acquireWakeLock(if (state.isOpenEnded) 6 * 3600 else state.remainingSeconds)
                         }
+                        resumeAmbience()
+                        // 熄屏后的第一次更新也立即发布，让原生时钟接替静态标题。
+                        val titleClock = useTitleClock && !useBasicNotification && powerManager.isInteractive
+                        if (resumed || lastNotifiedDwelling == null || titleClock || hadTitleClock) {
+                            updateNotification(force = true)
+                        }
+                        hadTitleClock = titleClock
                     }
                     is JourneyTimerService.TimerState.Paused -> {
+                        wasPaused = true
                         pauseAmbience()
                         releaseWakeLock()
+                        flushCheckpointAndWidget(timerService.getRemainingSeconds())
                         updateNotification(force = true)
                     }
                     is JourneyTimerService.TimerState.Completed -> {
@@ -582,7 +608,11 @@ class FocusTimerService : Service() {
                             }
                         }
                     }
-                    else -> {}
+                    JourneyTimerService.TimerState.Idle -> {
+                        // A cancellation from the watch also stops a service restored without an Activity.
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
                 }
             }
             .launchIn(serviceScope)
@@ -595,6 +625,7 @@ class FocusTimerService : Service() {
                         curStationId != lastNotifiedStationId || progress.isDwelling != lastNotifiedDwelling
                     lastNotifiedStationId = curStationId
                     lastNotifiedDwelling = progress.isDwelling
+                    if (stationOrDwellChanged) wearSync.session.update()
                     // 站次或停靠变化立即同步，其余进度更新由通知节流。
                     updateNotification(force = stationOrDwellChanged)
                     val remaining = timerService.getRemainingSeconds()
@@ -662,15 +693,18 @@ class FocusTimerService : Service() {
     }
 
     private fun updateNotification(force: Boolean = false) {
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
         if (!force && now - lastNotificationUpdateMs < 15_000L) return
         // 完成或停止后不再重新弹出常驻通知，避免完成卡片展示后通知残留
         when (timerService.state.value) {
             is JourneyTimerService.TimerState.Running,
             is JourneyTimerService.TimerState.Paused -> {
-                lastNotificationUpdateMs = now
-                val manager = getSystemService(NotificationManager::class.java)
-                manager.notify(NOTIFICATION_ID, buildNotification())
+                val seconds = if (isJustGoSession || timerService.isOpenEnded) {
+                    timerService.getElapsedSeconds()
+                } else {
+                    timerService.getRemainingSeconds()
+                }
+                if (postTimerNotification(seconds, starting = false)) lastNotificationUpdateMs = now
             }
             else -> Unit
         }
@@ -714,26 +748,55 @@ class FocusTimerService : Service() {
     }
 
     private fun createNotificationChannel() {
-        val manager = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.notif_channel_name),
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = getString(R.string.notif_channel_desc)
-                setSound(null, null)
-                enableVibration(false)
-            }
-        manager.createNotificationChannel(channel)
+        ensureNotificationChannels(this)
     }
 
-    private fun buildNotification(remaining: Int = timerService.getRemainingSeconds()): Notification {
+    private fun startTimerForeground(seconds: Int): Boolean {
+        if (postTimerNotification(seconds, starting = true)) {
+            ownsTimer = true
+            return true
+        }
+        // 系统拒绝启动前台服务时不能留下一个没有通知的后台计时服务。
+        stopSelf()
+        return false
+    }
+
+    private fun postTimerNotification(seconds: Int, starting: Boolean): Boolean {
         val progress = timerService.getCurrentProgress()
-        val isPaused = timerService.state.value is JourneyTimerService.TimerState.Paused
-        return if (Build.VERSION.SDK_INT >= 36) {
-            buildProgressStyleNotification(isPaused, progress, remaining)
-        } else {
-            buildFallbackNotification(isPaused, progress?.currentSegmentIndex ?: 0)
+        val clock = JourneyNotificationClock.from(
+            seconds = seconds,
+            countUp = isJustGoSession || timerService.isOpenEnded,
+            paused = timerService.state.value is JourneyTimerService.TimerState.Paused,
+            nowMillis = System.currentTimeMillis(),
+            previous = if (starting) null else notificationClock,
+        )
+        notificationClock = clock
+
+        fun post(notification: Notification) {
+            if (!starting) {
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+            } else if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= 36 && !useBasicNotification) {
+            try {
+                post(buildProgressStyleNotification(clock, progress))
+                return true
+            } catch (e: RuntimeException) {
+                Log.w("FocusTimerService", "实时通知不可用，改用普通计时通知", e)
+                useBasicNotification = true
+            }
+        }
+        return try {
+            post(buildFallbackNotification(clock, progress))
+            true
+        } catch (e: RuntimeException) {
+            Log.e("FocusTimerService", "无法发布计时通知", e)
+            false
         }
     }
 
@@ -795,43 +858,25 @@ class FocusTimerService : Service() {
         return titleText to contentText
     }
 
+    private fun timerNotificationBuilder(clock: JourneyNotificationClock) =
+        ongoingJourneyNotification(this, clock)
+            .setContentIntent(createContentPendingIntent())
+            .addAction(createNotificationAction(if (clock.paused) ACTION_RESUME else ACTION_PAUSE))
+            .addAction(createNotificationAction(ACTION_STOP))
+
     @RequiresApi(36)
     private fun buildProgressStyleNotification(
-        isPaused: Boolean,
+        clock: JourneyNotificationClock,
         progress: JourneyProgress?,
-        remaining: Int,
     ): Notification {
         val currentSegmentIndex = progress?.currentSegmentIndex ?: 0
-        val countUp = isJustGoSession || timerService.isOpenEnded
-        val displaySeconds = if (countUp) timerService.getElapsedSeconds() else remaining
-        if (!isPaused) {
-            if (countUp) {
-                val expectedStart = System.currentTimeMillis() - displaySeconds * 1000L
-                if (kotlin.math.abs(expectedStart - absoluteEndTimeMillis) > 2_000L) {
-                    absoluteEndTimeMillis = expectedStart
-                }
-            } else if (remaining > 0) {
-                val expectedEnd = System.currentTimeMillis() + remaining * 1000L
-                if (kotlin.math.abs(expectedEnd - absoluteEndTimeMillis) > 2_000L) {
-                    absoluteEndTimeMillis = expectedEnd
-                }
-            }
-        }
-
-        val builder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notif_bullet_train)
-            .setColor(0xFF2E7D32.toInt())
+        val builder = timerNotificationBuilder(clock)
             .setStyle(liveRoute.toProgressStyle(this, currentSegmentIndex, progress?.progressInSegment ?: 0f))
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setCategory(Notification.CATEGORY_PROGRESS)
-            .setContentIntent(createContentPendingIntent())
-            .addAction(createNotificationAction(if (isPaused) ACTION_RESUME else ACTION_PAUSE))
-            .addAction(createNotificationAction(ACTION_STOP))
-            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
 
-        val showTimeInTitle = useTitleClock || isPaused
+        // 熄屏后更新频率较低，交给系统逐秒计时，避免亮屏时看到过期标题。
+        val showTimeInTitle = clock.paused || (useTitleClock && powerManager.isInteractive)
         if (showTimeInTitle) {
+            builder.setTitleClock(clock.seconds)
             builder.setSubText("$startStationName → $endStationName")
             builder.setContentText(
                 liveJourneyDetails(
@@ -840,14 +885,13 @@ class FocusTimerService : Service() {
                     speed = progress?.currentSpeed?.toInt() ?: 0,
                     stoppedAt = progress?.takeIf { it.isDwelling }?.currentSegmentStartStation?.name,
                     announcement = arrivalAnnouncement,
-                    paused = isPaused,
+                    paused = clock.paused,
                 ),
             )
         } else {
-            val (title, content) = buildNotificationContent(isPaused, currentSegmentIndex)
+            val (title, content) = buildNotificationContent(clock.paused, currentSegmentIndex)
             builder.setContentTitle(title).setContentText(content)
         }
-        builder.setLiveCountdown(displaySeconds, absoluteEndTimeMillis, showTimeInTitle, countUp = countUp)
         builder.extras.putBoolean("android.requestPromotedOngoing", true)
         return builder.build()
     }
@@ -859,27 +903,14 @@ class FocusTimerService : Service() {
         return pathStations[nextIndex].name
     }
 
-    private fun buildFallbackNotification(isPaused: Boolean, currentSegmentIndex: Int): Notification {
-        val progress = timerService.getCurrentProgress()
-        val (titleText, contentText) = buildNotificationContent(isPaused, currentSegmentIndex)
-        val countUp = isJustGoSession || timerService.isOpenEnded
-        val progressFraction = if (countUp) (progress?.progressInSegment ?: 0f) else (progress?.overallProgress ?: 0f)
+    private fun buildFallbackNotification(clock: JourneyNotificationClock, progress: JourneyProgress?): Notification {
+        val (titleText, contentText) = buildNotificationContent(clock.paused, progress?.currentSegmentIndex ?: 0)
+        val progressFraction = if (clock.countUp) (progress?.progressInSegment ?: 0f) else (progress?.overallProgress ?: 0f)
 
-        return Notification.Builder(this, CHANNEL_ID)
+        return timerNotificationBuilder(clock)
             .setContentTitle(titleText)
             .setContentText(contentText)
-            .setSmallIcon(R.drawable.ic_notif_bullet_train)
-            .setColor(0xFF2E7D32.toInt())
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setWhen(absoluteEndTimeMillis)
-            .setUsesChronometer(!isPaused)
-            .setChronometerCountDown(!countUp)
-            .setShowWhen(!isPaused)
             .setProgress(100, (progressFraction * 100).toInt().coerceIn(0, 100), false)
-            .setContentIntent(createContentPendingIntent())
-            .addAction(createNotificationAction(if (isPaused) ACTION_RESUME else ACTION_PAUSE))
-            .addAction(createNotificationAction(ACTION_STOP))
             .build()
     }
 
@@ -928,9 +959,10 @@ class FocusTimerService : Service() {
     }
 
     private fun showCompletionNotification() {
-        // 应用在前台时会直接展示完成卡片，无需再弹通知
-        if (isAppInForeground) return
+        // 应用在前台且已解锁时会直接展示完成卡片，无需再弹通知
+        if (isUserViewingApp(this)) return
         try {
+            createNotificationChannel()
             val manager = getSystemService(NotificationManager::class.java)
             val intent = Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -941,16 +973,11 @@ class FocusTimerService : Service() {
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notification = Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle(getString(R.string.notif_completed_title, endStationName))
-                .setContentText(getString(R.string.notif_completed_content))
-                .setSmallIcon(R.drawable.ic_notif_bullet_train)
-                .setColor(0xFF2E7D32.toInt())
-                .setAutoCancel(true)
-                .setContentIntent(pendingIntent)
-                .build()
+            val notification = completedJourneyNotification(this, endStationName, pendingIntent)
             manager.notify(NOTIFICATION_ID_COMPLETED, notification)
-        } catch (_: Exception) {}
+        } catch (e: RuntimeException) {
+            Log.w("FocusTimerService", "无法发布到站提醒", e)
+        }
     }
 
     private fun acquireWakeLock(timeoutSeconds: Int) {
@@ -991,7 +1018,11 @@ class FocusTimerService : Service() {
         preferenceJob?.cancel()
         announcementClearJob?.cancel()
         observationJobs.forEach { it.cancel() }
-        timerService.stop()
+        // 启动前台失败时，计时仍由发车页面持有。
+        if (ownsTimer) {
+            wearSync.session.detach()
+            timerService.stop()
+        }
         serviceScope.cancel()
         wakeLock?.takeIf { it.isHeld }?.release()
     }

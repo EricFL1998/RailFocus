@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#6D4C2F" role="img" aria-label="格拉斯哥 · 河畔巨臂">
+  <title>格拉斯哥 · 河畔巨臂 · Glasgow</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M42 12H118L155 80L118 148H42L5 80Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M31 55H57" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M103 55H129" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M36 60H57" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M103 60H124" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M41 65H57" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M103 65H119" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="4" y="78" width="152" height="27" rx="3" fill="currentColor"/>
+    <circle cx="13" cy="91" r="2" fill="#FAF4E6"/>
+    <circle cx="147" cy="91" r="2" fill="#FAF4E6"/>
+    <path d="M40 125H120" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+  </g>
+  <svg id="emblem" x="60" y="36" width="40" height="40" viewBox="0 0 48 48" color="#6D4C2F" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M26 37V14H35V37Z M4 14V8H43V14Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M7 14V27Q7 31 11 29 M7 8L30 4L41 8 M7 13L11 8L16 13L21 8L26 13L31 8L36 13 M27 16L34 25L27 34 M34 16L27 25L34 34 M4 42H16 M22 43H43" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M35 14H43V21H35Z M23 34H38V39H23Z M3 32L20 32L16 38H7Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="27" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · GB</text>
+    <text x="80" y="91" font-size="18" font-weight="900" letter-spacing="0.5" fill="#FAF4E6" opacity="1">格拉斯哥</text>
+    <text x="80" y="116" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">河畔巨臂</text>
+    <text x="80" y="134" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Glasgow</text>
+  </g>
+</svg>

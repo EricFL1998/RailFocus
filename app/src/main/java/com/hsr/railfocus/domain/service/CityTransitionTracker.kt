@@ -1,7 +1,7 @@
 package com.hsr.railfocus.domain.service
 
-import com.hsr.railfocus.data.repository.WeatherRepository
 import com.hsr.railfocus.domain.model.WeatherInfo
+import com.hsr.railfocus.domain.repository.WeatherSource
 import com.hsr.railfocus.util.GeoGrid
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +30,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class CityTransitionTracker @Inject constructor(
-    private val weatherRepository: WeatherRepository,
+    private val weatherRepository: WeatherSource,
 ) {
     companion object {
         /** 前瞻探测距离（公里）：约合高铁 2 分钟车程，即减速入站/边界预警距离 */

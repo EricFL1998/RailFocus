@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#7B3E4F" role="img" aria-label="萨尔茨堡 · 乐声古堡">
+  <title>萨尔茨堡 · 乐声古堡 · Salzburg</title>
+  <g id="frame" stroke-linejoin="round">
+    <rect x="4" y="39" width="152" height="82" rx="0" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <rect x="4" y="39" width="57" height="61" rx="0" fill="currentColor"/>
+    <path d="M65 69H147" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M5 100H155" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M61 100V121" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <circle cx="72" cy="111" r="1.5" fill="currentColor"/>
+    <circle cx="148" cy="111" r="1.5" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="9.5" y="45.5" width="47" height="47" viewBox="0 0 48 48" color="#FAF4E6" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M4 36L10 30L15 31L24 25L37 28L44 36Z M9 30V18H16V13H27V18H36V28L24 25L15 31Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M4 41H27 M20 18V21 M24 18V21 M13 22V25 M32 22V25 M13 36L22 32 M41 11V4L45 6" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M5 18L12 11L18 18Z M14 14L19 8H25L30 14Z M27 18L32 11L38 18Z M35 11Q35 8 42 8Q43 14 37 14Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="107" y="55" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · AT</text>
+    <text x="107" y="81" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">萨尔茨堡</text>
+    <text x="35" y="111" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">乐声古堡</text>
+    <text x="110" y="111" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Salzburg</text>
+  </g>
+</svg>

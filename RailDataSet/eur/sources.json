@@ -1,0 +1,2814 @@
+{
+  "snapshot": "261225",
+  "attribution": "© OpenStreetMap contributors, Geofabrik",
+  "license": "https://www.openstreetmap.org/copyright",
+  "regions": [
+    {
+      "id": "albania",
+      "country": "AL",
+      "countries": [
+        "AL"
+      ],
+      "url": "https://download.geofabrik.de/europe/albania/albania-261225-free.shp.zip",
+      "file": "albania.zip",
+      "sha256": "05ef82602c64a701840aafad2bdcd46a0dc2287c6ad49b232911dfa42c2af878",
+      "bytes": 164848,
+      "counts": {
+        "railways": 673,
+        "transport": 1366,
+        "transport_a": 129
+      }
+    },
+    {
+      "id": "alsace",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/alsace/alsace-261225-free.shp.zip",
+      "file": "alsace.zip",
+      "sha256": "e82bcc0906ac0982900f7c7b9e8c6fe5c71416eb30616e154341e52ad8cbe211",
+      "bytes": 1439036,
+      "counts": {
+        "railways": 7543,
+        "transport": 6129,
+        "transport_a": 153
+      }
+    },
+    {
+      "id": "andalucia",
+      "country": "ES",
+      "countries": [
+        "ES",
+        "GI"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/andalucia/andalucia-261225-free.shp.zip",
+      "file": "andalucia.zip",
+      "sha256": "040133ef52b804cf12c48f72d8233a33ebb8175c03cd720c5865373e6985ed01",
+      "bytes": 1284929,
+      "counts": {
+        "railways": 4231,
+        "transport": 12614,
+        "transport_a": 771
+      }
+    },
+    {
+      "id": "andorra",
+      "country": "AD",
+      "countries": [
+        "AD"
+      ],
+      "url": "https://download.geofabrik.de/europe/andorra/andorra-261225-free.shp.zip",
+      "file": "andorra.zip",
+      "sha256": "b3cbf1c7e1bd00b78af5da8bef50d00b22c2f4edaf524a2d3d00c2f7497e907c",
+      "bytes": 16083,
+      "counts": {
+        "railways": 0,
+        "transport": 327,
+        "transport_a": 11
+      }
+    },
+    {
+      "id": "aquitaine",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/aquitaine/aquitaine-261225-free.shp.zip",
+      "file": "aquitaine.zip",
+      "sha256": "a575c6d33220c5e52f3871e46ec976116fcfd6770dd08535f2ec4a83fe455a4f",
+      "bytes": 1614842,
+      "counts": {
+        "railways": 5353,
+        "transport": 13783,
+        "transport_a": 477
+      }
+    },
+    {
+      "id": "aragon",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/aragon/aragon-261225-free.shp.zip",
+      "file": "aragon.zip",
+      "sha256": "4794f80470c6b987b1575ddd8d31d3a0a9a771495a1eb300ce65c85db4ef9f0a",
+      "bytes": 473973,
+      "counts": {
+        "railways": 2624,
+        "transport": 2173,
+        "transport_a": 163
+      }
+    },
+    {
+      "id": "armenia",
+      "country": "AM",
+      "countries": [
+        "AM"
+      ],
+      "url": "https://download.geofabrik.de/asia/armenia/armenia-261225-free.shp.zip",
+      "file": "armenia.zip",
+      "sha256": "6c8fd59439cb8ae04097c82ce843f6018ad38d722c70a2d27737246e2d075cc0",
+      "bytes": 291847,
+      "counts": {
+        "railways": 1340,
+        "transport": 1801,
+        "transport_a": 116
+      }
+    },
+    {
+      "id": "arnsberg-regbez",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/nordrhein-westfalen/arnsberg-regbez/arnsberg-regbez-261225-free.shp.zip",
+      "file": "arnsberg-regbez.zip",
+      "sha256": "6f7ed85242b06671996175f953c93999f7bebe79d731157e18e5e6b2cd42f0c5",
+      "bytes": 2573960,
+      "counts": {
+        "railways": 13655,
+        "transport": 21975,
+        "transport_a": 221
+      }
+    },
+    {
+      "id": "asturias",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/asturias/asturias-261225-free.shp.zip",
+      "file": "asturias.zip",
+      "sha256": "8d9fca3473ec13219cb479797de00e7ff8987e6203946c7ab345bd5d55e4b0d6",
+      "bytes": 477017,
+      "counts": {
+        "railways": 2744,
+        "transport": 2286,
+        "transport_a": 89
+      }
+    },
+    {
+      "id": "austria",
+      "country": "AT",
+      "countries": [
+        "AT"
+      ],
+      "url": "https://download.geofabrik.de/europe/austria/austria-261225-free.shp.zip",
+      "file": "austria.zip",
+      "sha256": "6ae8374d0ae6424406776d929a35df8eb25a46d15567655ede090d68042db5d8",
+      "bytes": 10297456,
+      "counts": {
+        "railways": 62924,
+        "transport": 64041,
+        "transport_a": 780
+      }
+    },
+    {
+      "id": "auvergne",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/auvergne/auvergne-261225-free.shp.zip",
+      "file": "auvergne.zip",
+      "sha256": "f7618177271f4907e7597bab3c6c24c2caa4e74db54374761ebb85267d442b9a",
+      "bytes": 924987,
+      "counts": {
+        "railways": 4132,
+        "transport": 4568,
+        "transport_a": 111
+      }
+    },
+    {
+      "id": "azerbaijan",
+      "country": "AZ",
+      "countries": [
+        "AZ"
+      ],
+      "url": "https://download.geofabrik.de/asia/azerbaijan/azerbaijan-261225-free.shp.zip",
+      "file": "azerbaijan.zip",
+      "sha256": "91c23f00330a80533329a10ed06c6d465f6f40026c1ef19549b51abe5b9d99dc",
+      "bytes": 670354,
+      "counts": {
+        "railways": 3546,
+        "transport": 3081,
+        "transport_a": 270
+      }
+    },
+    {
+      "id": "azores",
+      "country": "PT",
+      "countries": [
+        "PT"
+      ],
+      "url": "https://download.geofabrik.de/europe/azores/azores-261225-free.shp.zip",
+      "file": "azores.zip",
+      "sha256": "d5acc0460000e66a3b789d981536d31dac0c78387e74a705be2466739a944f42",
+      "bytes": 62851,
+      "counts": {
+        "railways": 0,
+        "transport": 1161,
+        "transport_a": 50
+      }
+    },
+    {
+      "id": "basse-normandie",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/basse-normandie/basse-normandie-261225-free.shp.zip",
+      "file": "basse-normandie.zip",
+      "sha256": "a0d73ea17b968ac2500225ee6b650f7bc4b8ad5f594762396e4afb65ffee5402",
+      "bytes": 672323,
+      "counts": {
+        "railways": 2361,
+        "transport": 5619,
+        "transport_a": 152
+      }
+    },
+    {
+      "id": "belarus",
+      "country": "BY",
+      "countries": [
+        "BY"
+      ],
+      "url": "https://download.geofabrik.de/europe/belarus/belarus-261225-free.shp.zip",
+      "file": "belarus.zip",
+      "sha256": "903c5b2a24fde43ea3ff6b74315513839d1019368e754f9e4298ab910cabc2f5",
+      "bytes": 3802383,
+      "counts": {
+        "railways": 17163,
+        "transport": 32527,
+        "transport_a": 461
+      }
+    },
+    {
+      "id": "belgium",
+      "country": "BE",
+      "countries": [
+        "BE"
+      ],
+      "url": "https://download.geofabrik.de/europe/belgium/belgium-261225-free.shp.zip",
+      "file": "belgium.zip",
+      "sha256": "02c227839c2a58272905d793217306043af0ebe021145cb5f25ad8d0b1039f39",
+      "bytes": 6987910,
+      "counts": {
+        "railways": 29909,
+        "transport": 62335,
+        "transport_a": 672
+      }
+    },
+    {
+      "id": "berlin",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/berlin/berlin-261225-free.shp.zip",
+      "file": "berlin.zip",
+      "sha256": "506984f19521d18000c86087662728d39d24767f20f8f57948b5159fb273085d",
+      "bytes": 1673718,
+      "counts": {
+        "railways": 11111,
+        "transport": 8215,
+        "transport_a": 63
+      }
+    },
+    {
+      "id": "bosnia-herzegovina",
+      "country": "BA",
+      "countries": [
+        "BA"
+      ],
+      "url": "https://download.geofabrik.de/europe/bosnia-herzegovina/bosnia-herzegovina-261225-free.shp.zip",
+      "file": "bosnia-herzegovina.zip",
+      "sha256": "a45dbd4c4d2eef9155585b12b0138eda9a5bfb46d238109b2c9e8e75dcf17e74",
+      "bytes": 576255,
+      "counts": {
+        "railways": 2541,
+        "transport": 4349,
+        "transport_a": 215
+      }
+    },
+    {
+      "id": "bourgogne",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/bourgogne/bourgogne-261225-free.shp.zip",
+      "file": "bourgogne.zip",
+      "sha256": "35f96176f0bd91db5f812b41f43fa27d1dd4c186fcaeed9953cfb8af3d358d25",
+      "bytes": 1526184,
+      "counts": {
+        "railways": 7927,
+        "transport": 6935,
+        "transport_a": 246
+      }
+    },
+    {
+      "id": "brandenburg",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/brandenburg/brandenburg-261225-free.shp.zip",
+      "file": "brandenburg.zip",
+      "sha256": "0e38874c20ad898fcb6be37dbf5e0ffd72ee052810015cbbdc29c97358c6078d",
+      "bytes": 4108310,
+      "counts": {
+        "railways": 23620,
+        "transport": 24031,
+        "transport_a": 320
+      }
+    },
+    {
+      "id": "bremen",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/bremen/bremen-261225-free.shp.zip",
+      "file": "bremen.zip",
+      "sha256": "dcf9f3a11a443c825abdaf260ed5da9b00ff650808430fa5afa11d913e83b087",
+      "bytes": 574905,
+      "counts": {
+        "railways": 3660,
+        "transport": 1965,
+        "transport_a": 55
+      }
+    },
+    {
+      "id": "bretagne",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/bretagne/bretagne-261225-free.shp.zip",
+      "file": "bretagne.zip",
+      "sha256": "a599986220cebfe13242624de86af97beedcaff986e64a2dc332446a26b096e2",
+      "bytes": 1653263,
+      "counts": {
+        "railways": 4475,
+        "transport": 21537,
+        "transport_a": 311
+      }
+    },
+    {
+      "id": "bulgaria",
+      "country": "BG",
+      "countries": [
+        "BG"
+      ],
+      "url": "https://download.geofabrik.de/europe/bulgaria/bulgaria-261225-free.shp.zip",
+      "file": "bulgaria.zip",
+      "sha256": "78fd04095fe5589d9b83e5178ef8579ba4aaa5e4889b38ac0fb1b68b8e485135",
+      "bytes": 2115803,
+      "counts": {
+        "railways": 11011,
+        "transport": 9620,
+        "transport_a": 610
+      }
+    },
+    {
+      "id": "cantabria",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/cantabria/cantabria-261225-free.shp.zip",
+      "file": "cantabria.zip",
+      "sha256": "ec261bdf334c0751a18278db2a4bb7339efbd3c047e790d0ad213699417fd314",
+      "bytes": 284254,
+      "counts": {
+        "railways": 1334,
+        "transport": 1650,
+        "transport_a": 74
+      }
+    },
+    {
+      "id": "castilla-la-mancha",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/castilla-la-mancha/castilla-la-mancha-261225-free.shp.zip",
+      "file": "castilla-la-mancha.zip",
+      "sha256": "5c4631730415af3d41322ff7b548c2123cce2b8de7e7418b3dad9312c07684b4",
+      "bytes": 541544,
+      "counts": {
+        "railways": 2162,
+        "transport": 2123,
+        "transport_a": 373
+      }
+    },
+    {
+      "id": "castilla-y-leon",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/castilla-y-leon/castilla-y-leon-261225-free.shp.zip",
+      "file": "castilla-y-leon.zip",
+      "sha256": "84e020b63226a8ee5e10336501c0a4513c955113bbd414b126bcac518f98a628",
+      "bytes": 961915,
+      "counts": {
+        "railways": 4460,
+        "transport": 4658,
+        "transport_a": 311
+      }
+    },
+    {
+      "id": "cataluna",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/cataluna/cataluna-261225-free.shp.zip",
+      "file": "cataluna.zip",
+      "sha256": "b0e00a28e67b48dfdf5f3707edcd19aed1532da23695562548f255a821da0a87",
+      "bytes": 1934030,
+      "counts": {
+        "railways": 10002,
+        "transport": 16831,
+        "transport_a": 395
+      }
+    },
+    {
+      "id": "central-fed-district",
+      "country": "RU",
+      "countries": [
+        "RU"
+      ],
+      "url": "https://download.geofabrik.de/russia/central-fed-district/central-fed-district-261225-free.shp.zip",
+      "file": "central-fed-district.zip",
+      "sha256": "b607a649ae793d5f6569f7c2dc0af25f77a163afe173f2f3986b5ad7fa7d5a8f",
+      "bytes": 11271774,
+      "counts": {
+        "railways": 59712,
+        "transport": 73010,
+        "transport_a": 2112
+      }
+    },
+    {
+      "id": "centre",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/centre/centre-261225-free.shp.zip",
+      "file": "centre.zip",
+      "sha256": "4970c0f5a96ca0c0a4ee2060622a51b97a4abc40ff0285ea6eb25c3d97f7b401",
+      "bytes": 1719517,
+      "counts": {
+        "railways": 7699,
+        "transport": 8942,
+        "transport_a": 407
+      }
+    },
+    {
+      "id": "centro",
+      "country": "IT",
+      "countries": [
+        "IT",
+        "VA"
+      ],
+      "url": "https://download.geofabrik.de/europe/italy/centro/centro-261225-free.shp.zip",
+      "file": "centro.zip",
+      "sha256": "ffd824562b429517fa4f9be15d220b0e9d21d9b00b5b411b1c181d062ed39a69",
+      "bytes": 3428312,
+      "counts": {
+        "railways": 18223,
+        "transport": 31103,
+        "transport_a": 846
+      }
+    },
+    {
+      "id": "champagne-ardenne",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/champagne-ardenne/champagne-ardenne-261225-free.shp.zip",
+      "file": "champagne-ardenne.zip",
+      "sha256": "ccc2edfdc2c1a5032afc16861b5ebf64f4d5b514a1fccbae8cc4e1c393934bb5",
+      "bytes": 1353170,
+      "counts": {
+        "railways": 5753,
+        "transport": 3589,
+        "transport_a": 251
+      }
+    },
+    {
+      "id": "corse",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/corse/corse-261225-free.shp.zip",
+      "file": "corse.zip",
+      "sha256": "3352a636911065a93d890a21bb04e06bdbbf5cbcd69fb32d01dc99856fda39a7",
+      "bytes": 208327,
+      "counts": {
+        "railways": 649,
+        "transport": 898,
+        "transport_a": 126
+      }
+    },
+    {
+      "id": "crimean-fed-district",
+      "country": "UA",
+      "countries": [
+        "UA"
+      ],
+      "url": "https://download.geofabrik.de/russia/crimean-fed-district/crimean-fed-district-261225-free.shp.zip",
+      "file": "crimean-fed-district.zip",
+      "sha256": "fec9654952797d7e049ba7fd67676987c108e0cb8557d121ffdd2833f4476039",
+      "bytes": 539425,
+      "counts": {
+        "railways": 2452,
+        "transport": 3512,
+        "transport_a": 618
+      }
+    },
+    {
+      "id": "croatia",
+      "country": "HR",
+      "countries": [
+        "HR"
+      ],
+      "url": "https://download.geofabrik.de/europe/croatia/croatia-261225-free.shp.zip",
+      "file": "croatia.zip",
+      "sha256": "1edc4db601af9e99779ee8ee04440f9b38973de468d346e3c000674449477f77",
+      "bytes": 1543115,
+      "counts": {
+        "railways": 6460,
+        "transport": 11877,
+        "transport_a": 365
+      }
+    },
+    {
+      "id": "cyprus",
+      "country": "CY",
+      "countries": [
+        "CY"
+      ],
+      "url": "https://download.geofabrik.de/europe/cyprus/cyprus-261225-free.shp.zip",
+      "file": "cyprus.zip",
+      "sha256": "10b818fb4bb247e49b8990ded79464987f8768338ce0dbc692642b6d6b0b6bff",
+      "bytes": 274845,
+      "counts": {
+        "railways": 2,
+        "transport": 5830,
+        "transport_a": 275
+      }
+    },
+    {
+      "id": "denmark",
+      "country": "DK",
+      "countries": [
+        "DK"
+      ],
+      "url": "https://download.geofabrik.de/europe/denmark/denmark-261225-free.shp.zip",
+      "file": "denmark.zip",
+      "sha256": "1e32502301d49065c203fc56bb3d7552cc54dc19ba9ae21ecbd2763fe18d9f38",
+      "bytes": 2149618,
+      "counts": {
+        "railways": 9696,
+        "transport": 19780,
+        "transport_a": 576
+      }
+    },
+    {
+      "id": "detmold-regbez",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/nordrhein-westfalen/detmold-regbez/detmold-regbez-261225-free.shp.zip",
+      "file": "detmold-regbez.zip",
+      "sha256": "b926a60c74ce0609ef34a4efa571687eb4c4e0e5d8145dbf581a3a001970bf40",
+      "bytes": 1086167,
+      "counts": {
+        "railways": 4636,
+        "transport": 14007,
+        "transport_a": 141
+      }
+    },
+    {
+      "id": "dolnoslaskie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/dolnoslaskie/dolnoslaskie-261225-free.shp.zip",
+      "file": "dolnoslaskie.zip",
+      "sha256": "d0c03975b8648524b7b4735419d73087929ac56c6db71eed612148de37a337bf",
+      "bytes": 1981407,
+      "counts": {
+        "railways": 9336,
+        "transport": 10828,
+        "transport_a": 165
+      }
+    },
+    {
+      "id": "drenthe",
+      "country": "NL",
+      "countries": [
+        "NL"
+      ],
+      "url": "https://download.geofabrik.de/europe/netherlands/drenthe/drenthe-261225-free.shp.zip",
+      "file": "drenthe.zip",
+      "sha256": "7cc84e5e987b7a33733f3431fbaec92ba3e7869712a3c0c63eb2184eee0ae859",
+      "bytes": 153683,
+      "counts": {
+        "railways": 538,
+        "transport": 1915,
+        "transport_a": 23
+      }
+    },
+    {
+      "id": "duesseldorf-regbez",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/nordrhein-westfalen/duesseldorf-regbez/duesseldorf-regbez-261225-free.shp.zip",
+      "file": "duesseldorf-regbez.zip",
+      "sha256": "3a40753f384c2467b4d63643b15ed1e7a36991e3ed5a114a9045479757f80dbe",
+      "bytes": 3180875,
+      "counts": {
+        "railways": 18943,
+        "transport": 20722,
+        "transport_a": 217
+      }
+    },
+    {
+      "id": "england",
+      "country": "GB",
+      "countries": [
+        "GB"
+      ],
+      "url": "https://download.geofabrik.de/europe/united-kingdom/england/england-261225-free.shp.zip",
+      "file": "england.zip",
+      "sha256": "f262af2b0494d1eff4cd8761eb5a3231e8c934e7ed2fc490af558a5ac7e1bf2f",
+      "bytes": 19923514,
+      "counts": {
+        "railways": 85352,
+        "transport": 252460,
+        "transport_a": 3061
+      }
+    },
+    {
+      "id": "estonia",
+      "country": "EE",
+      "countries": [
+        "EE"
+      ],
+      "url": "https://download.geofabrik.de/europe/estonia/estonia-261225-free.shp.zip",
+      "file": "estonia.zip",
+      "sha256": "b810a5548781b5e8941a5c887eb057f7eeb3fee85ba049319b5ef196fa4b91a3",
+      "bytes": 965485,
+      "counts": {
+        "railways": 2836,
+        "transport": 17901,
+        "transport_a": 140
+      }
+    },
+    {
+      "id": "extremadura",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/extremadura/extremadura-261225-free.shp.zip",
+      "file": "extremadura.zip",
+      "sha256": "4d5a0432fff3c72819749486846e7a91a6bc7039d200abcc1a00773438f5aa71",
+      "bytes": 224938,
+      "counts": {
+        "railways": 871,
+        "transport": 800,
+        "transport_a": 137
+      }
+    },
+    {
+      "id": "far-eastern-fed-district",
+      "country": "RU",
+      "countries": [
+        "RU"
+      ],
+      "url": "https://download.geofabrik.de/russia/far-eastern-fed-district/far-eastern-fed-district-261225-free.shp.zip",
+      "file": "far-eastern-fed-district.zip",
+      "sha256": "6ac1be4372c533981b99a7a4908aa87d3546d4d71783f34123d1ce7f90e34f2d",
+      "bytes": 4495120,
+      "counts": {
+        "railways": 21183,
+        "transport": 16623,
+        "transport_a": 1357
+      }
+    },
+    {
+      "id": "faroe-islands",
+      "country": "FO",
+      "countries": [
+        "FO"
+      ],
+      "url": "https://download.geofabrik.de/europe/faroe-islands/faroe-islands-261225-free.shp.zip",
+      "file": "faroe-islands.zip",
+      "sha256": "c01f3397aec6f9fa412b833c6ae347d799f30e122a16634bf27303d498936fb0",
+      "bytes": 24186,
+      "counts": {
+        "railways": 5,
+        "transport": 420,
+        "transport_a": 22
+      }
+    },
+    {
+      "id": "finland",
+      "country": "FI",
+      "countries": [
+        "FI"
+      ],
+      "url": "https://download.geofabrik.de/europe/finland/finland-261225-free.shp.zip",
+      "file": "finland.zip",
+      "sha256": "23e2648a4a40cf2f85cf437e83665cf831ffd675b4c51ed5a3286aa3f98b1b15",
+      "bytes": 5594284,
+      "counts": {
+        "railways": 22632,
+        "transport": 96394,
+        "transport_a": 530
+      }
+    },
+    {
+      "id": "flevoland",
+      "country": "NL",
+      "countries": [
+        "NL"
+      ],
+      "url": "https://download.geofabrik.de/europe/netherlands/flevoland/flevoland-261225-free.shp.zip",
+      "file": "flevoland.zip",
+      "sha256": "d519cd173ca9955320f0996edd29afde8f0bc5c716102c304b524ceef6a30659",
+      "bytes": 126446,
+      "counts": {
+        "railways": 715,
+        "transport": 877,
+        "transport_a": 27
+      }
+    },
+    {
+      "id": "franche-comte",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/franche-comte/franche-comte-261225-free.shp.zip",
+      "file": "franche-comte.zip",
+      "sha256": "b99e080cab08da3460aa60019af72609a71e884b878ac246176aba8ca999a0ec",
+      "bytes": 874086,
+      "counts": {
+        "railways": 3806,
+        "transport": 4455,
+        "transport_a": 154
+      }
+    },
+    {
+      "id": "freiburg-regbez",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/baden-wuerttemberg/freiburg-regbez/freiburg-regbez-261225-free.shp.zip",
+      "file": "freiburg-regbez.zip",
+      "sha256": "cd89274206ee4ccb0fe79264d5ce102fe2d10d2815954ae7c51553bfb89ea94e",
+      "bytes": 1412220,
+      "counts": {
+        "railways": 7826,
+        "transport": 11802,
+        "transport_a": 195
+      }
+    },
+    {
+      "id": "friesland",
+      "country": "NL",
+      "countries": [
+        "NL"
+      ],
+      "url": "https://download.geofabrik.de/europe/netherlands/friesland/friesland-261225-free.shp.zip",
+      "file": "friesland.zip",
+      "sha256": "7e131bea0577dd0a54d00e1a0719545aa578667f2591d2d7eb5dce0a495da81d",
+      "bytes": 200758,
+      "counts": {
+        "railways": 485,
+        "transport": 2743,
+        "transport_a": 79
+      }
+    },
+    {
+      "id": "galicia",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/galicia/galicia-261225-free.shp.zip",
+      "file": "galicia.zip",
+      "sha256": "81001cde1ecea6e4eb3603612a3922e847b3d4f164c872bbaf18d0f488ab158c",
+      "bytes": 738682,
+      "counts": {
+        "railways": 3362,
+        "transport": 6735,
+        "transport_a": 262
+      }
+    },
+    {
+      "id": "gelderland",
+      "country": "NL",
+      "countries": [
+        "NL"
+      ],
+      "url": "https://download.geofabrik.de/europe/netherlands/gelderland/gelderland-261225-free.shp.zip",
+      "file": "gelderland.zip",
+      "sha256": "e9bc904ddf78e6f81fff99bb549778b1967a27bc38990ed4da5a05082799fbe2",
+      "bytes": 715305,
+      "counts": {
+        "railways": 2474,
+        "transport": 5342,
+        "transport_a": 59
+      }
+    },
+    {
+      "id": "georgia",
+      "country": "GE",
+      "countries": [
+        "GE"
+      ],
+      "url": "https://download.geofabrik.de/europe/georgia/georgia-261225-free.shp.zip",
+      "file": "georgia.zip",
+      "sha256": "1020e157eed5f756f68e70928c7092ade6533209ccb4ac152c31e59c8c663243",
+      "bytes": 735979,
+      "counts": {
+        "railways": 3709,
+        "transport": 6044,
+        "transport_a": 213
+      }
+    },
+    {
+      "id": "greece",
+      "country": "GR",
+      "countries": [
+        "GR"
+      ],
+      "url": "https://download.geofabrik.de/europe/greece/greece-261225-free.shp.zip",
+      "file": "greece.zip",
+      "sha256": "6a489bdcde8f08db7ac73495c6ee8c142b1b5509b99c5da26674045ebd07b122",
+      "bytes": 1824844,
+      "counts": {
+        "railways": 6278,
+        "transport": 21224,
+        "transport_a": 988
+      }
+    },
+    {
+      "id": "groningen",
+      "country": "NL",
+      "countries": [
+        "NL"
+      ],
+      "url": "https://download.geofabrik.de/europe/netherlands/groningen/groningen-261225-free.shp.zip",
+      "file": "groningen.zip",
+      "sha256": "7df89c70806f95a854a03ebeb8ff4a7b061201cdba576c8348b3f2b957879fb9",
+      "bytes": 284837,
+      "counts": {
+        "railways": 1153,
+        "transport": 2323,
+        "transport_a": 38
+      }
+    },
+    {
+      "id": "guernsey-jersey",
+      "country": "GG",
+      "countries": [
+        "GG",
+        "JE"
+      ],
+      "url": "https://download.geofabrik.de/europe/guernsey-jersey/guernsey-jersey-261225-free.shp.zip",
+      "file": "guernsey-jersey.zip",
+      "sha256": "71af86f332040982f64e919db87e5343e52e6f21a2269b1ea4d7faf28985c91e",
+      "bytes": 63390,
+      "counts": {
+        "railways": 12,
+        "transport": 1483,
+        "transport_a": 23
+      }
+    },
+    {
+      "id": "hamburg",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/hamburg/hamburg-261225-free.shp.zip",
+      "file": "hamburg.zip",
+      "sha256": "b4a978d5680112c4753c9450d709366327c94247d2d561133e60827ef184c135",
+      "bytes": 907129,
+      "counts": {
+        "railways": 6627,
+        "transport": 4971,
+        "transport_a": 97
+      }
+    },
+    {
+      "id": "haute-normandie",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/haute-normandie/haute-normandie-261225-free.shp.zip",
+      "file": "haute-normandie.zip",
+      "sha256": "9764f957485bd81a9d6e5efd5b5ab6006711e536c9a8b5dfec360f406ec1ff0c",
+      "bytes": 1291688,
+      "counts": {
+        "railways": 4408,
+        "transport": 7563,
+        "transport_a": 227
+      }
+    },
+    {
+      "id": "hessen",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/hessen/hessen-261225-free.shp.zip",
+      "file": "hessen.zip",
+      "sha256": "c6c7c50962a53eb099492fe6e8250698450b5bf6cbd072f807218e28fea0471d",
+      "bytes": 3702715,
+      "counts": {
+        "railways": 19774,
+        "transport": 27256,
+        "transport_a": 462
+      }
+    },
+    {
+      "id": "hungary",
+      "country": "HU",
+      "countries": [
+        "HU"
+      ],
+      "url": "https://download.geofabrik.de/europe/hungary/hungary-261225-free.shp.zip",
+      "file": "hungary.zip",
+      "sha256": "2eb7c5cc4feb8a16e7e03d3ac8aa39a854a3024b1f1a10466dc0f1ad9c2855a8",
+      "bytes": 5319449,
+      "counts": {
+        "railways": 25159,
+        "transport": 46266,
+        "transport_a": 626
+      }
+    },
+    {
+      "id": "iceland",
+      "country": "IS",
+      "countries": [
+        "IS"
+      ],
+      "url": "https://download.geofabrik.de/europe/iceland/iceland-261225-free.shp.zip",
+      "file": "iceland.zip",
+      "sha256": "342427c065a5ac148debf2a35e7be6dd0ae22772cbefb834c4cf3dc28920f017",
+      "bytes": 105718,
+      "counts": {
+        "railways": 1,
+        "transport": 1554,
+        "transport_a": 183
+      }
+    },
+    {
+      "id": "ile-de-france",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/ile-de-france/ile-de-france-261225-free.shp.zip",
+      "file": "ile-de-france.zip",
+      "sha256": "0ab835924654de22fa5260f62f0d50e2981a2ec297c7460b7bfa926b70eaef82",
+      "bytes": 5275497,
+      "counts": {
+        "railways": 23345,
+        "transport": 37678,
+        "transport_a": 671
+      }
+    },
+    {
+      "id": "ireland-and-northern-ireland",
+      "country": "IE",
+      "countries": [
+        "IE",
+        "GB"
+      ],
+      "url": "https://download.geofabrik.de/europe/ireland-and-northern-ireland/ireland-and-northern-ireland-261225-free.shp.zip",
+      "file": "ireland-and-northern-ireland.zip",
+      "sha256": "a490d57ba1dd5f53047c4f52311a33b8f46c4a2172593ab5bb5d4dc9f22ef417",
+      "bytes": 1627313,
+      "counts": {
+        "railways": 6953,
+        "transport": 14151,
+        "transport_a": 605
+      }
+    },
+    {
+      "id": "islas-baleares",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/islas-baleares/islas-baleares-261225-free.shp.zip",
+      "file": "islas-baleares.zip",
+      "sha256": "cc1308b7a0fff28e960bbc6c100783b74c6a77e39c9bf9cb34984211a8426ee7",
+      "bytes": 211227,
+      "counts": {
+        "railways": 409,
+        "transport": 2891,
+        "transport_a": 138
+      }
+    },
+    {
+      "id": "isle-of-man",
+      "country": "IM",
+      "countries": [
+        "IM"
+      ],
+      "url": "https://download.geofabrik.de/europe/isle-of-man/isle-of-man-261225-free.shp.zip",
+      "file": "isle-of-man.zip",
+      "sha256": "219be5164ecea54d34247d50997231473f75309ef330ec6f9928cad8c4ae9d1b",
+      "bytes": 121273,
+      "counts": {
+        "railways": 284,
+        "transport": 1041,
+        "transport_a": 42
+      }
+    },
+    {
+      "id": "isole",
+      "country": "IT",
+      "countries": [
+        "IT"
+      ],
+      "url": "https://download.geofabrik.de/europe/italy/isole/isole-261225-free.shp.zip",
+      "file": "isole.zip",
+      "sha256": "425c41e2aec6921956b558a6ff6df8ffb3e9acec97fb22840124680bcd90a3bc",
+      "bytes": 1508762,
+      "counts": {
+        "railways": 7121,
+        "transport": 9087,
+        "transport_a": 561
+      }
+    },
+    {
+      "id": "jihocesky",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/jihocesky/jihocesky-261225-free.shp.zip",
+      "file": "jihocesky.zip",
+      "sha256": "324b55eb2532210463c79687a15da9f314e4f1fbf57db50e0ea542ab4e9935b6",
+      "bytes": 945790,
+      "counts": {
+        "railways": 4321,
+        "transport": 6768,
+        "transport_a": 120
+      }
+    },
+    {
+      "id": "jihomoravsky",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/jihomoravsky/jihomoravsky-261225-free.shp.zip",
+      "file": "jihomoravsky.zip",
+      "sha256": "ac3366b8ee0374617b47d07b528c7e1a8d4989f989d061765efe88b060536203",
+      "bytes": 1245448,
+      "counts": {
+        "railways": 7673,
+        "transport": 5520,
+        "transport_a": 104
+      }
+    },
+    {
+      "id": "karlovarsky",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/karlovarsky/karlovarsky-261225-free.shp.zip",
+      "file": "karlovarsky.zip",
+      "sha256": "31a0d434cc4cce310b7554a1d115941ef4bce490a3a5d08f484339a2ca9b8c2e",
+      "bytes": 546329,
+      "counts": {
+        "railways": 2739,
+        "transport": 1917,
+        "transport_a": 39
+      }
+    },
+    {
+      "id": "karlsruhe-regbez",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/baden-wuerttemberg/karlsruhe-regbez/karlsruhe-regbez-261225-free.shp.zip",
+      "file": "karlsruhe-regbez.zip",
+      "sha256": "c378e5eaff1db87edb1bceaef7b91fdd7448a5e6d910fe684b46ff2a7f3d091b",
+      "bytes": 2252242,
+      "counts": {
+        "railways": 13083,
+        "transport": 11457,
+        "transport_a": 276
+      }
+    },
+    {
+      "id": "kazakhstan",
+      "country": "KZ",
+      "countries": [
+        "KZ"
+      ],
+      "url": "https://download.geofabrik.de/asia/kazakhstan/kazakhstan-261225-free.shp.zip",
+      "file": "kazakhstan.zip",
+      "sha256": "66ade7d608278a86bede8d25d11395f9595e861dc37af714fa7460ef83f1ba48",
+      "bytes": 4183791,
+      "counts": {
+        "railways": 23586,
+        "transport": 11296,
+        "transport_a": 1055
+      }
+    },
+    {
+      "id": "koeln-regbez",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/nordrhein-westfalen/koeln-regbez/koeln-regbez-261225-free.shp.zip",
+      "file": "koeln-regbez.zip",
+      "sha256": "b0bbeb2a7ea40975b46d13f04f36eaa5ed101f532ce251efc47504bfab12bf80",
+      "bytes": 2377448,
+      "counts": {
+        "railways": 12639,
+        "transport": 19439,
+        "transport_a": 324
+      }
+    },
+    {
+      "id": "kosovo",
+      "country": "XK",
+      "countries": [
+        "XK"
+      ],
+      "url": "https://download.geofabrik.de/europe/kosovo/kosovo-261225-free.shp.zip",
+      "file": "kosovo.zip",
+      "sha256": "91210dd91612cc7db57231b237648b16fff325b74bef338a0f7aa5952ce0e7a1",
+      "bytes": 133834,
+      "counts": {
+        "railways": 473,
+        "transport": 797,
+        "transport_a": 166
+      }
+    },
+    {
+      "id": "kralovehradecky",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/kralovehradecky/kralovehradecky-261225-free.shp.zip",
+      "file": "kralovehradecky.zip",
+      "sha256": "971d7a51e40af103240e307ef042849dff812f7e0bc9f461ab83a0c85af52802",
+      "bytes": 622623,
+      "counts": {
+        "railways": 2811,
+        "transport": 5262,
+        "transport_a": 75
+      }
+    },
+    {
+      "id": "kujawsko-pomorskie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/kujawsko-pomorskie/kujawsko-pomorskie-261225-free.shp.zip",
+      "file": "kujawsko-pomorskie.zip",
+      "sha256": "445871ff17727d6299cddd3a9f5ef927380973127a17913fa08fe9f84256976e",
+      "bytes": 1076958,
+      "counts": {
+        "railways": 4821,
+        "transport": 6412,
+        "transport_a": 210
+      }
+    },
+    {
+      "id": "la-rioja",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/la-rioja/la-rioja-261225-free.shp.zip",
+      "file": "la-rioja.zip",
+      "sha256": "9322dc389c2b72c037ab84e05fa7bbd9af8eff852e953f864e411bfee0511d23",
+      "bytes": 57968,
+      "counts": {
+        "railways": 179,
+        "transport": 358,
+        "transport_a": 32
+      }
+    },
+    {
+      "id": "languedoc-roussillon",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/languedoc-roussillon/languedoc-roussillon-261225-free.shp.zip",
+      "file": "languedoc-roussillon.zip",
+      "sha256": "a26739a2e652819c488c915e4064bb7cf7ee240fc908fe1739e651ac329572b5",
+      "bytes": 1417815,
+      "counts": {
+        "railways": 6587,
+        "transport": 11665,
+        "transport_a": 280
+      }
+    },
+    {
+      "id": "latvia",
+      "country": "LV",
+      "countries": [
+        "LV"
+      ],
+      "url": "https://download.geofabrik.de/europe/latvia/latvia-261225-free.shp.zip",
+      "file": "latvia.zip",
+      "sha256": "5a67aa965f19e04403bf50b1cfa5af8b8ad66e4804f798ca6fc7afd34c62f503",
+      "bytes": 1592736,
+      "counts": {
+        "railways": 7038,
+        "transport": 14187,
+        "transport_a": 246
+      }
+    },
+    {
+      "id": "liberecky",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/liberecky/liberecky-261225-free.shp.zip",
+      "file": "liberecky.zip",
+      "sha256": "7d6eb273b1ac06985b973b74b4ad03f51313bdb8b5e910bd3ade1609a396af4b",
+      "bytes": 536276,
+      "counts": {
+        "railways": 2524,
+        "transport": 3961,
+        "transport_a": 42
+      }
+    },
+    {
+      "id": "liechtenstein",
+      "country": "LI",
+      "countries": [
+        "LI"
+      ],
+      "url": "https://download.geofabrik.de/europe/liechtenstein/liechtenstein-261225-free.shp.zip",
+      "file": "liechtenstein.zip",
+      "sha256": "5910a5577b999c68048b396f8ebad464991fcf1f4069930f4923f4916548ad1a",
+      "bytes": 23609,
+      "counts": {
+        "railways": 53,
+        "transport": 424,
+        "transport_a": 6
+      }
+    },
+    {
+      "id": "limburg",
+      "country": "NL",
+      "countries": [
+        "NL"
+      ],
+      "url": "https://download.geofabrik.de/europe/netherlands/limburg/limburg-261225-free.shp.zip",
+      "file": "limburg.zip",
+      "sha256": "fcdceaaac32e13d3427454c49d5ee52362376f3e432591c1c96579605d7ec08c",
+      "bytes": 347959,
+      "counts": {
+        "railways": 2186,
+        "transport": 3111,
+        "transport_a": 25
+      }
+    },
+    {
+      "id": "limousin",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/limousin/limousin-261225-free.shp.zip",
+      "file": "limousin.zip",
+      "sha256": "8861d8a7e3f9298d2e11506fb76223951ec29a6637f07a6e0c901ad2b37db9fb",
+      "bytes": 632412,
+      "counts": {
+        "railways": 2196,
+        "transport": 3478,
+        "transport_a": 65
+      }
+    },
+    {
+      "id": "lithuania",
+      "country": "LT",
+      "countries": [
+        "LT"
+      ],
+      "url": "https://download.geofabrik.de/europe/lithuania/lithuania-261225-free.shp.zip",
+      "file": "lithuania.zip",
+      "sha256": "bbc652b93e451922af48d49e3d92f40241b9bd67b812cdb2a404059fdaa8a489",
+      "bytes": 1303683,
+      "counts": {
+        "railways": 4692,
+        "transport": 17471,
+        "transport_a": 194
+      }
+    },
+    {
+      "id": "lodzkie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/lodzkie/lodzkie-261225-free.shp.zip",
+      "file": "lodzkie.zip",
+      "sha256": "04d555f67c27304ab154450983e0470b301f99adb30f73e837a2d67046b66b0f",
+      "bytes": 1380062,
+      "counts": {
+        "railways": 5286,
+        "transport": 10179,
+        "transport_a": 179
+      }
+    },
+    {
+      "id": "lorraine",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/lorraine/lorraine-261225-free.shp.zip",
+      "file": "lorraine.zip",
+      "sha256": "66f6c7c85156210712ad4b5d04f8d51944b9b0c4082c6fbdf4cf2ecae61f04c5",
+      "bytes": 2458844,
+      "counts": {
+        "railways": 10738,
+        "transport": 6502,
+        "transport_a": 732
+      }
+    },
+    {
+      "id": "lubelskie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/lubelskie/lubelskie-261225-free.shp.zip",
+      "file": "lubelskie.zip",
+      "sha256": "0a4145d176097812588fd6e99493a2c66f91617cb0932f61b08e687d06eef8e7",
+      "bytes": 1087915,
+      "counts": {
+        "railways": 4030,
+        "transport": 8976,
+        "transport_a": 159
+      }
+    },
+    {
+      "id": "lubuskie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/lubuskie/lubuskie-261225-free.shp.zip",
+      "file": "lubuskie.zip",
+      "sha256": "504fb42d660182bfa0042deed975f2304d8375cd3d85616d84985434087652d0",
+      "bytes": 700996,
+      "counts": {
+        "railways": 3418,
+        "transport": 3686,
+        "transport_a": 115
+      }
+    },
+    {
+      "id": "luxembourg",
+      "country": "LU",
+      "countries": [
+        "LU"
+      ],
+      "url": "https://download.geofabrik.de/europe/luxembourg/luxembourg-261225-free.shp.zip",
+      "file": "luxembourg.zip",
+      "sha256": "50484d9bde68d47d53b14e2f8765ee2f58b9a85e77a2d04f15509eca45c5587f",
+      "bytes": 653929,
+      "counts": {
+        "railways": 2923,
+        "transport": 5068,
+        "transport_a": 116
+      }
+    },
+    {
+      "id": "macedonia",
+      "country": "MK",
+      "countries": [
+        "MK"
+      ],
+      "url": "https://download.geofabrik.de/europe/macedonia/macedonia-261225-free.shp.zip",
+      "file": "macedonia.zip",
+      "sha256": "3e51caea09204a9e0e07afb5ebfb5d80defc6fde5b8ae4b1bdb7b63169b10683",
+      "bytes": 263185,
+      "counts": {
+        "railways": 1495,
+        "transport": 991,
+        "transport_a": 81
+      }
+    },
+    {
+      "id": "madrid",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/madrid/madrid-261225-free.shp.zip",
+      "file": "madrid.zip",
+      "sha256": "56f87088141c4fcf50ab899d245d8e70a366f90ffff3c8f4d749a199c38de8ce",
+      "bytes": 1311520,
+      "counts": {
+        "railways": 4775,
+        "transport": 14117,
+        "transport_a": 328
+      }
+    },
+    {
+      "id": "malopolskie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/malopolskie/malopolskie-261225-free.shp.zip",
+      "file": "malopolskie.zip",
+      "sha256": "2c3d5e44feee692959402771d26467b28afabbd2681185b7eb8d95a4183fd215",
+      "bytes": 2185761,
+      "counts": {
+        "railways": 8057,
+        "transport": 16168,
+        "transport_a": 232
+      }
+    },
+    {
+      "id": "malta",
+      "country": "MT",
+      "countries": [
+        "MT"
+      ],
+      "url": "https://download.geofabrik.de/europe/malta/malta-261225-free.shp.zip",
+      "file": "malta.zip",
+      "sha256": "44dfa30bf8392bd4672f1cf8ae1d96edbc22b1f8d1c3eb8a7e3b615dedc03e23",
+      "bytes": 90858,
+      "counts": {
+        "railways": 0,
+        "transport": 2202,
+        "transport_a": 34
+      }
+    },
+    {
+      "id": "mazowieckie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/mazowieckie/mazowieckie-261225-free.shp.zip",
+      "file": "mazowieckie.zip",
+      "sha256": "ac87fbdb5eb4e355924359ea70262229337dddfd33778add12a49eaabe281349",
+      "bytes": 2754676,
+      "counts": {
+        "railways": 10029,
+        "transport": 21535,
+        "transport_a": 351
+      }
+    },
+    {
+      "id": "mecklenburg-vorpommern",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/mecklenburg-vorpommern/mecklenburg-vorpommern-261225-free.shp.zip",
+      "file": "mecklenburg-vorpommern.zip",
+      "sha256": "8aaf50a837a8557260fb7749f80c5b28a47fa4a009e9fac01b2f5f19ac34278b",
+      "bytes": 1316395,
+      "counts": {
+        "railways": 5068,
+        "transport": 12689,
+        "transport_a": 647
+      }
+    },
+    {
+      "id": "midi-pyrenees",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/midi-pyrenees/midi-pyrenees-261225-free.shp.zip",
+      "file": "midi-pyrenees.zip",
+      "sha256": "acbd2400e64d789a2b5a00ab468773151a5d239b671da717d6307a074d76cbe9",
+      "bytes": 1371610,
+      "counts": {
+        "railways": 4793,
+        "transport": 11753,
+        "transport_a": 328
+      }
+    },
+    {
+      "id": "mittelfranken",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/bayern/mittelfranken/mittelfranken-261225-free.shp.zip",
+      "file": "mittelfranken.zip",
+      "sha256": "f7467e1ed0187060d89a468d92bfd2d3065d8a6dfbfdd8ff2f376acc4f935799",
+      "bytes": 1256443,
+      "counts": {
+        "railways": 7535,
+        "transport": 8681,
+        "transport_a": 222
+      }
+    },
+    {
+      "id": "moldova",
+      "country": "MD",
+      "countries": [
+        "MD"
+      ],
+      "url": "https://download.geofabrik.de/europe/moldova/moldova-261225-free.shp.zip",
+      "file": "moldova.zip",
+      "sha256": "c5bfed71360c0f3e174a44ce5102bc1619fed1b1b77eba46482f5ab23c0493df",
+      "bytes": 1343135,
+      "counts": {
+        "railways": 3909,
+        "transport": 3182,
+        "transport_a": 115
+      }
+    },
+    {
+      "id": "monaco",
+      "country": "MC",
+      "countries": [
+        "MC"
+      ],
+      "url": "https://download.geofabrik.de/europe/monaco/monaco-261225-free.shp.zip",
+      "file": "monaco.zip",
+      "sha256": "8a7b63c11b4526d1500fc8812f291c8a17638cdd609b981f21b29b662ffc08fb",
+      "bytes": 12311,
+      "counts": {
+        "railways": 11,
+        "transport": 125,
+        "transport_a": 13
+      }
+    },
+    {
+      "id": "montenegro",
+      "country": "ME",
+      "countries": [
+        "ME"
+      ],
+      "url": "https://download.geofabrik.de/europe/montenegro/montenegro-261225-free.shp.zip",
+      "file": "montenegro.zip",
+      "sha256": "74da65d4b1a5303b218beaba9202377e9bcea7cb91c25f7e356bf9d6e1645793",
+      "bytes": 154439,
+      "counts": {
+        "railways": 951,
+        "transport": 918,
+        "transport_a": 48
+      }
+    },
+    {
+      "id": "moravskoslezky",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/moravskoslezky/moravskoslezky-261225-free.shp.zip",
+      "file": "moravskoslezky.zip",
+      "sha256": "641ecfcc3240dc0620d991ee687ab24bec16b91744a5ca19f3ffe028e348d95a",
+      "bytes": 1336440,
+      "counts": {
+        "railways": 7757,
+        "transport": 4784,
+        "transport_a": 78
+      }
+    },
+    {
+      "id": "muenster-regbez",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/nordrhein-westfalen/muenster-regbez/muenster-regbez-261225-free.shp.zip",
+      "file": "muenster-regbez.zip",
+      "sha256": "c0095b6b0b3d6254d29ef0ac01567f89c084f7d3ff3824365bd390dbcfeda464",
+      "bytes": 1303420,
+      "counts": {
+        "railways": 6601,
+        "transport": 15114,
+        "transport_a": 113
+      }
+    },
+    {
+      "id": "murcia",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/murcia/murcia-261225-free.shp.zip",
+      "file": "murcia.zip",
+      "sha256": "4a56fd3e1db491f5412c7bed88bbcf49cc2007ac3faafa2f44e052a33e767713",
+      "bytes": 209377,
+      "counts": {
+        "railways": 552,
+        "transport": 3220,
+        "transport_a": 84
+      }
+    },
+    {
+      "id": "navarra",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/navarra/navarra-261225-free.shp.zip",
+      "file": "navarra.zip",
+      "sha256": "52fdb679fc53501b919ebefb73dc40266f4b9a227d66f13f7390a5429b51d837",
+      "bytes": 125601,
+      "counts": {
+        "railways": 440,
+        "transport": 1227,
+        "transport_a": 85
+      }
+    },
+    {
+      "id": "niederbayern",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/bayern/niederbayern/niederbayern-261225-free.shp.zip",
+      "file": "niederbayern.zip",
+      "sha256": "d86a079147a3738596a02a046e53eae5c2ba2bdeda50cd2327cce2a97d82d9d0",
+      "bytes": 869835,
+      "counts": {
+        "railways": 2625,
+        "transport": 13815,
+        "transport_a": 119
+      }
+    },
+    {
+      "id": "niedersachsen",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/niedersachsen/niedersachsen-261225-free.shp.zip",
+      "file": "niedersachsen.zip",
+      "sha256": "a3fa7a94316cb56f710deeb59c2d0656f9348dd78ae893c4b6eb112d29bdbcf4",
+      "bytes": 5628081,
+      "counts": {
+        "railways": 27699,
+        "transport": 50360,
+        "transport_a": 901
+      }
+    },
+    {
+      "id": "noord-brabant",
+      "country": "NL",
+      "countries": [
+        "NL"
+      ],
+      "url": "https://download.geofabrik.de/europe/netherlands/noord-brabant/noord-brabant-261225-free.shp.zip",
+      "file": "noord-brabant.zip",
+      "sha256": "36c40fc29035966a3223167625153ca40ae89a0b1d817ab0b07d4f1f847f0e22",
+      "bytes": 505944,
+      "counts": {
+        "railways": 2726,
+        "transport": 5880,
+        "transport_a": 125
+      }
+    },
+    {
+      "id": "noord-holland",
+      "country": "NL",
+      "countries": [
+        "NL"
+      ],
+      "url": "https://download.geofabrik.de/europe/netherlands/noord-holland/noord-holland-261225-free.shp.zip",
+      "file": "noord-holland.zip",
+      "sha256": "db8624082dc456a223f743645094a4383c23060545f434d5b5216e46af1d642c",
+      "bytes": 1270093,
+      "counts": {
+        "railways": 7867,
+        "transport": 6997,
+        "transport_a": 166
+      }
+    },
+    {
+      "id": "nord-est",
+      "country": "IT",
+      "countries": [
+        "IT",
+        "SM"
+      ],
+      "url": "https://download.geofabrik.de/europe/italy/nord-est/nord-est-261225-free.shp.zip",
+      "file": "nord-est.zip",
+      "sha256": "5617acaa74d851a7efb00cb9de78d0379cc6ef1c03bff31e56b09ba9c834ddcb",
+      "bytes": 4061208,
+      "counts": {
+        "railways": 19994,
+        "transport": 41427,
+        "transport_a": 1228
+      }
+    },
+    {
+      "id": "nord-norge",
+      "country": "NO",
+      "countries": [
+        "NO"
+      ],
+      "url": "https://download.geofabrik.de/europe/norway/nord-norge/nord-norge-261225-free.shp.zip",
+      "file": "nord-norge.zip",
+      "sha256": "35592c67b4549be1454a8391f1e70d2c8d94788e83f14ee6ac1a06d3dd600951",
+      "bytes": 793986,
+      "counts": {
+        "railways": 1191,
+        "transport": 15183,
+        "transport_a": 355
+      }
+    },
+    {
+      "id": "nord-ovest",
+      "country": "IT",
+      "countries": [
+        "IT"
+      ],
+      "url": "https://download.geofabrik.de/europe/italy/nord-ovest/nord-ovest-261225-free.shp.zip",
+      "file": "nord-ovest.zip",
+      "sha256": "d95f34ac26580d43d1d4dbba6018b50db869b5da0f4a299f6d7c62fa46e0128a",
+      "bytes": 5410883,
+      "counts": {
+        "railways": 32015,
+        "transport": 42799,
+        "transport_a": 1184
+      }
+    },
+    {
+      "id": "nord-pas-de-calais",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/nord-pas-de-calais/nord-pas-de-calais-261225-free.shp.zip",
+      "file": "nord-pas-de-calais.zip",
+      "sha256": "85a9029136fc10a6434320ef5e975730185b6a56a0b1739ead3f0768fa874aa2",
+      "bytes": 2658520,
+      "counts": {
+        "railways": 8398,
+        "transport": 17912,
+        "transport_a": 239
+      }
+    },
+    {
+      "id": "north-caucasus-fed-district",
+      "country": "RU",
+      "countries": [
+        "RU"
+      ],
+      "url": "https://download.geofabrik.de/russia/north-caucasus-fed-district/north-caucasus-fed-district-261225-free.shp.zip",
+      "file": "north-caucasus-fed-district.zip",
+      "sha256": "c2f072e47a9335b9f1cf3ff52b9459da6bff2f4f66f2ebeba722407f85e01d6a",
+      "bytes": 1034503,
+      "counts": {
+        "railways": 6397,
+        "transport": 5158,
+        "transport_a": 340
+      }
+    },
+    {
+      "id": "northwestern-fed-district",
+      "country": "RU",
+      "countries": [
+        "RU"
+      ],
+      "url": "https://download.geofabrik.de/russia/northwestern-fed-district/northwestern-fed-district-261225-free.shp.zip",
+      "file": "northwestern-fed-district.zip",
+      "sha256": "1f558219b490a2551d0cd14880c29e2303ab9a635ecb4eaba1f6058111d90ee5",
+      "bytes": 7388552,
+      "counts": {
+        "railways": 35055,
+        "transport": 31719,
+        "transport_a": 1745
+      }
+    },
+    {
+      "id": "oberbayern",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/bayern/oberbayern/oberbayern-261225-free.shp.zip",
+      "file": "oberbayern.zip",
+      "sha256": "5bee8c172959c708cecf5c9f0f4cc4bab09b97beb719746daa5b6b7f3c29d598",
+      "bytes": 2643664,
+      "counts": {
+        "railways": 12237,
+        "transport": 20364,
+        "transport_a": 2476
+      }
+    },
+    {
+      "id": "oberfranken",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/bayern/oberfranken/oberfranken-261225-free.shp.zip",
+      "file": "oberfranken.zip",
+      "sha256": "01c66c6cf54080e081da779c56d1bf54d4340bf15b59c92c0bfd12eb98af6830",
+      "bytes": 740725,
+      "counts": {
+        "railways": 3122,
+        "transport": 7760,
+        "transport_a": 118
+      }
+    },
+    {
+      "id": "oberpfalz",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/bayern/oberpfalz/oberpfalz-261225-free.shp.zip",
+      "file": "oberpfalz.zip",
+      "sha256": "45ca918ff11518c2072d98584aa6b40c23af2d2bd832957026ba9a3cc548bd23",
+      "bytes": 769692,
+      "counts": {
+        "railways": 3383,
+        "transport": 9363,
+        "transport_a": 157
+      }
+    },
+    {
+      "id": "olomoucky",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/olomoucky/olomoucky-261225-free.shp.zip",
+      "file": "olomoucky.zip",
+      "sha256": "1f3b7d771c914a079280f3fa313570ec734a4547abf455cccb50044b8bd5fa15",
+      "bytes": 780043,
+      "counts": {
+        "railways": 4655,
+        "transport": 3140,
+        "transport_a": 191
+      }
+    },
+    {
+      "id": "opolskie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/opolskie/opolskie-261225-free.shp.zip",
+      "file": "opolskie.zip",
+      "sha256": "633d832b6f83fb16fe9f5a001b6d100bb9781960d89150eab9b7b188a662f12b",
+      "bytes": 673864,
+      "counts": {
+        "railways": 3242,
+        "transport": 3950,
+        "transport_a": 39
+      }
+    },
+    {
+      "id": "ostlandet",
+      "country": "NO",
+      "countries": [
+        "NO"
+      ],
+      "url": "https://download.geofabrik.de/europe/norway/ostlandet/ostlandet-261225-free.shp.zip",
+      "file": "ostlandet.zip",
+      "sha256": "96f7a2779e609fdb5a2f295b5d025b190ab523947e9aa12d4a88d72ea45e258e",
+      "bytes": 2913227,
+      "counts": {
+        "railways": 8808,
+        "transport": 35451,
+        "transport_a": 238
+      }
+    },
+    {
+      "id": "overijssel",
+      "country": "NL",
+      "countries": [
+        "NL"
+      ],
+      "url": "https://download.geofabrik.de/europe/netherlands/overijssel/overijssel-261225-free.shp.zip",
+      "file": "overijssel.zip",
+      "sha256": "72af049fb5f110a5f1099cb5cc33782928976272bbf0a4d8f5d033debd259036",
+      "bytes": 409680,
+      "counts": {
+        "railways": 1763,
+        "transport": 3601,
+        "transport_a": 21
+      }
+    },
+    {
+      "id": "pais-vasco",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/pais-vasco/pais-vasco-261225-free.shp.zip",
+      "file": "pais-vasco.zip",
+      "sha256": "39d05c6477a4c8c2fbb41b3b74b90efdd60b28f770f252e98fdef9274f33f757",
+      "bytes": 943952,
+      "counts": {
+        "railways": 4144,
+        "transport": 5385,
+        "transport_a": 113
+      }
+    },
+    {
+      "id": "pardubicky",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/pardubicky/pardubicky-261225-free.shp.zip",
+      "file": "pardubicky.zip",
+      "sha256": "dc768999551b79b5a165d76f198bd80fb96ca1ec60c868958736e90c6a0a4ef9",
+      "bytes": 653538,
+      "counts": {
+        "railways": 3921,
+        "transport": 2990,
+        "transport_a": 58
+      }
+    },
+    {
+      "id": "pays-de-la-loire",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/pays-de-la-loire/pays-de-la-loire-261225-free.shp.zip",
+      "file": "pays-de-la-loire.zip",
+      "sha256": "f3ed249b84f0a52ea41fd73f36b1928d4a805e0b00e45d3e2c2306fd33a3aaba",
+      "bytes": 1672059,
+      "counts": {
+        "railways": 6412,
+        "transport": 15985,
+        "transport_a": 260
+      }
+    },
+    {
+      "id": "picardie",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/picardie/picardie-261225-free.shp.zip",
+      "file": "picardie.zip",
+      "sha256": "d2a3e459ecb394c4f806ab8b033839d07372a0589dd28d706112715c19e55019",
+      "bytes": 1565057,
+      "counts": {
+        "railways": 5375,
+        "transport": 6977,
+        "transport_a": 163
+      }
+    },
+    {
+      "id": "plzensky",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/plzensky/plzensky-261225-free.shp.zip",
+      "file": "plzensky.zip",
+      "sha256": "39350c70283b97a5110d74604473d38389bb21cc7ce079de2d8d037da46100b6",
+      "bytes": 923680,
+      "counts": {
+        "railways": 4866,
+        "transport": 4441,
+        "transport_a": 96
+      }
+    },
+    {
+      "id": "podkarpackie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/podkarpackie/podkarpackie-261225-free.shp.zip",
+      "file": "podkarpackie.zip",
+      "sha256": "fd6ea7dc06619776a852cb5dcc33c850770314fb6fb48e909bfdf3c845bcf78e",
+      "bytes": 1138167,
+      "counts": {
+        "railways": 3673,
+        "transport": 10361,
+        "transport_a": 893
+      }
+    },
+    {
+      "id": "podlaskie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/podlaskie/podlaskie-261225-free.shp.zip",
+      "file": "podlaskie.zip",
+      "sha256": "de15fff2f4f3d1d3c4fcd6d002631f0da28434165df24a351d152e90fc04f330",
+      "bytes": 528015,
+      "counts": {
+        "railways": 1866,
+        "transport": 3214,
+        "transport_a": 106
+      }
+    },
+    {
+      "id": "poitou-charentes",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/poitou-charentes/poitou-charentes-261225-free.shp.zip",
+      "file": "poitou-charentes.zip",
+      "sha256": "0bbd48f54ced2a420eec59094d8fab44181f4d3c9c2016c2793f9cf8d9e6e524",
+      "bytes": 1063162,
+      "counts": {
+        "railways": 3501,
+        "transport": 7528,
+        "transport_a": 146
+      }
+    },
+    {
+      "id": "pomorskie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/pomorskie/pomorskie-261225-free.shp.zip",
+      "file": "pomorskie.zip",
+      "sha256": "bf426a1e9309e30e712066520013893e9918d13678478a6785cc4e93f11b1a0d",
+      "bytes": 1611230,
+      "counts": {
+        "railways": 5869,
+        "transport": 9636,
+        "transport_a": 845
+      }
+    },
+    {
+      "id": "portugal",
+      "country": "PT",
+      "countries": [
+        "PT"
+      ],
+      "url": "https://download.geofabrik.de/europe/portugal/portugal-261225-free.shp.zip",
+      "file": "portugal.zip",
+      "sha256": "c6ed4d2dd8de81f06d45fd9afe00cddc1c1343628989ad2e94c521a834955368",
+      "bytes": 3530441,
+      "counts": {
+        "railways": 10889,
+        "transport": 54009,
+        "transport_a": 1186
+      }
+    },
+    {
+      "id": "praha",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/praha/praha-261225-free.shp.zip",
+      "file": "praha.zip",
+      "sha256": "9505fcc857f564a1fbcd37a7b6ce4d1d71434bfd35ba2ab21d5fd62eda8ce20f",
+      "bytes": 1059120,
+      "counts": {
+        "railways": 6845,
+        "transport": 3784,
+        "transport_a": 114
+      }
+    },
+    {
+      "id": "provence-alpes-cote-d-azur",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/provence-alpes-cote-d-azur/provence-alpes-cote-d-azur-261225-free.shp.zip",
+      "file": "provence-alpes-cote-d-azur.zip",
+      "sha256": "544dafd1a60fe70100d11e281e3cf509d4f02955e9ee7cace0e6b4b5d9df49b7",
+      "bytes": 2462284,
+      "counts": {
+        "railways": 10334,
+        "transport": 25423,
+        "transport_a": 817
+      }
+    },
+    {
+      "id": "rheinland-pfalz",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/rheinland-pfalz/rheinland-pfalz-261225-free.shp.zip",
+      "file": "rheinland-pfalz.zip",
+      "sha256": "7af9f49f3b4bed43785a4ad9af1e6c9ad9a2eef22ffcb2d292085e4269889618",
+      "bytes": 2632661,
+      "counts": {
+        "railways": 13351,
+        "transport": 21347,
+        "transport_a": 397
+      }
+    },
+    {
+      "id": "rhone-alpes",
+      "country": "FR",
+      "countries": [
+        "FR"
+      ],
+      "url": "https://download.geofabrik.de/europe/france/rhone-alpes/rhone-alpes-261225-free.shp.zip",
+      "file": "rhone-alpes.zip",
+      "sha256": "8886d3fe87b486f73b9db8ae0bf937ae6c465150b79000a33f3ffbb64c121ef2",
+      "bytes": 3705541,
+      "counts": {
+        "railways": 15607,
+        "transport": 34440,
+        "transport_a": 610
+      }
+    },
+    {
+      "id": "romania",
+      "country": "RO",
+      "countries": [
+        "RO"
+      ],
+      "url": "https://download.geofabrik.de/europe/romania/romania-261225-free.shp.zip",
+      "file": "romania.zip",
+      "sha256": "8e4d4fc90ce1352787079ce57afee76e8a07e44a76c191223fa938b9e8526879",
+      "bytes": 4943601,
+      "counts": {
+        "railways": 27160,
+        "transport": 17148,
+        "transport_a": 992
+      }
+    },
+    {
+      "id": "saarland",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/saarland/saarland-261225-free.shp.zip",
+      "file": "saarland.zip",
+      "sha256": "8c81e83908db17dec72c460bcd8915d593a6b4eba6db7c974b2476492883a35b",
+      "bytes": 829661,
+      "counts": {
+        "railways": 3469,
+        "transport": 6783,
+        "transport_a": 65
+      }
+    },
+    {
+      "id": "sachsen",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/sachsen/sachsen-261225-free.shp.zip",
+      "file": "sachsen.zip",
+      "sha256": "b0a2051fa767cd7a778e3f2923eee65bde1903ee3e857d966a1a756819eb2745",
+      "bytes": 4072984,
+      "counts": {
+        "railways": 23007,
+        "transport": 26380,
+        "transport_a": 320
+      }
+    },
+    {
+      "id": "sachsen-anhalt",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/sachsen-anhalt/sachsen-anhalt-261225-free.shp.zip",
+      "file": "sachsen-anhalt.zip",
+      "sha256": "8dac0fc0b8482c57b3df5d5222b5cd9d8bfae5595f8ee4283b720471a9de098f",
+      "bytes": 2756047,
+      "counts": {
+        "railways": 13689,
+        "transport": 13847,
+        "transport_a": 295
+      }
+    },
+    {
+      "id": "schleswig-holstein",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/schleswig-holstein/schleswig-holstein-261225-free.shp.zip",
+      "file": "schleswig-holstein.zip",
+      "sha256": "ff44e33543753513580b8e42fa44d62f8db5738e146417e7e093d86973a4a8f9",
+      "bytes": 1434338,
+      "counts": {
+        "railways": 4904,
+        "transport": 18723,
+        "transport_a": 361
+      }
+    },
+    {
+      "id": "schwaben",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/bayern/schwaben/schwaben-261225-free.shp.zip",
+      "file": "schwaben.zip",
+      "sha256": "0e219a2dd5f54ed5fcf0434e569c31a4ebbcfb2a11d164b5f76a707aca39bdec",
+      "bytes": 1062696,
+      "counts": {
+        "railways": 5302,
+        "transport": 10192,
+        "transport_a": 177
+      }
+    },
+    {
+      "id": "scotland",
+      "country": "GB",
+      "countries": [
+        "GB"
+      ],
+      "url": "https://download.geofabrik.de/europe/united-kingdom/scotland/scotland-261225-free.shp.zip",
+      "file": "scotland.zip",
+      "sha256": "f3afc28fd45418fb4e5b42b332c37934055451153d29359b377db117160a40ff",
+      "bytes": 2661855,
+      "counts": {
+        "railways": 11452,
+        "transport": 30875,
+        "transport_a": 538
+      }
+    },
+    {
+      "id": "serbia",
+      "country": "RS",
+      "countries": [
+        "RS"
+      ],
+      "url": "https://download.geofabrik.de/europe/serbia/serbia-261225-free.shp.zip",
+      "file": "serbia.zip",
+      "sha256": "0458fbb593142e08fff3d4ed9d3f036ed30b8e4075679a4de11f000d9f2f3081",
+      "bytes": 1441095,
+      "counts": {
+        "railways": 7006,
+        "transport": 11835,
+        "transport_a": 350
+      }
+    },
+    {
+      "id": "siberian-fed-district",
+      "country": "RU",
+      "countries": [
+        "RU"
+      ],
+      "url": "https://download.geofabrik.de/russia/siberian-fed-district/siberian-fed-district-261225-free.shp.zip",
+      "file": "siberian-fed-district.zip",
+      "sha256": "f9ffa8e1d5644747dbf1502e9177f1c543382b9a05305f004ed4432c1bbb6a5e",
+      "bytes": 8854005,
+      "counts": {
+        "railways": 47663,
+        "transport": 28970,
+        "transport_a": 1510
+      }
+    },
+    {
+      "id": "slaskie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/slaskie/slaskie-261225-free.shp.zip",
+      "file": "slaskie.zip",
+      "sha256": "c58a14151eb7575b4d094d97cc8a17d588b176a7338df7b68accb2a555935185",
+      "bytes": 3206564,
+      "counts": {
+        "railways": 16182,
+        "transport": 15284,
+        "transport_a": 269
+      }
+    },
+    {
+      "id": "slovakia",
+      "country": "SK",
+      "countries": [
+        "SK"
+      ],
+      "url": "https://download.geofabrik.de/europe/slovakia/slovakia-261225-free.shp.zip",
+      "file": "slovakia.zip",
+      "sha256": "ca2ea51cc64c92f827911fcbf1b6cebde3ab1494d950131c1378b047a7ed0bcb",
+      "bytes": 5469169,
+      "counts": {
+        "railways": 23053,
+        "transport": 24110,
+        "transport_a": 474
+      }
+    },
+    {
+      "id": "slovenia",
+      "country": "SI",
+      "countries": [
+        "SI"
+      ],
+      "url": "https://download.geofabrik.de/europe/slovenia/slovenia-261225-free.shp.zip",
+      "file": "slovenia.zip",
+      "sha256": "c29ac1fb5c5081d82e109b7ca168ea0417b8ed1a64a3f6eb694db1de1786284e",
+      "bytes": 1217068,
+      "counts": {
+        "railways": 6754,
+        "transport": 7675,
+        "transport_a": 242
+      }
+    },
+    {
+      "id": "sorlandet",
+      "country": "NO",
+      "countries": [
+        "NO"
+      ],
+      "url": "https://download.geofabrik.de/europe/norway/sorlandet/sorlandet-261225-free.shp.zip",
+      "file": "sorlandet.zip",
+      "sha256": "f124652de4244ed70c9a5bd6ee4cb2488e8454d85e7b23db917b2fb5b416c734",
+      "bytes": 379392,
+      "counts": {
+        "railways": 1027,
+        "transport": 6439,
+        "transport_a": 35
+      }
+    },
+    {
+      "id": "south-fed-district",
+      "country": "RU",
+      "countries": [
+        "RU"
+      ],
+      "url": "https://download.geofabrik.de/russia/south-fed-district/south-fed-district-261225-free.shp.zip",
+      "file": "south-fed-district.zip",
+      "sha256": "a5d398189d1a675b460733459e6dd008d31c35b932820c58fcf3850a27f6efe7",
+      "bytes": 3776314,
+      "counts": {
+        "railways": 21064,
+        "transport": 18039,
+        "transport_a": 1257
+      }
+    },
+    {
+      "id": "stredocesky",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/stredocesky/stredocesky-261225-free.shp.zip",
+      "file": "stredocesky.zip",
+      "sha256": "9ecbd0a5313020452dd405e93dca7250a133b32a6e1850f6c60d8c7e60d415da",
+      "bytes": 2810847,
+      "counts": {
+        "railways": 15566,
+        "transport": 15013,
+        "transport_a": 232
+      }
+    },
+    {
+      "id": "stuttgart-regbez",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/baden-wuerttemberg/stuttgart-regbez/stuttgart-regbez-261225-free.shp.zip",
+      "file": "stuttgart-regbez.zip",
+      "sha256": "2dcbf6576437b7ca35c9c575095958cc6477cbb930f399e98725e648607cd288",
+      "bytes": 2094535,
+      "counts": {
+        "railways": 10939,
+        "transport": 16796,
+        "transport_a": 295
+      }
+    },
+    {
+      "id": "sud",
+      "country": "IT",
+      "countries": [
+        "IT"
+      ],
+      "url": "https://download.geofabrik.de/europe/italy/sud/sud-261225-free.shp.zip",
+      "file": "sud.zip",
+      "sha256": "7052af617109e2d796d1a92cf58fad215a415b602c06700dc5eb8351ff7e0451",
+      "bytes": 3270696,
+      "counts": {
+        "railways": 20626,
+        "transport": 15307,
+        "transport_a": 694
+      }
+    },
+    {
+      "id": "svalbard-janmayen",
+      "country": "NO",
+      "countries": [
+        "NO"
+      ],
+      "url": "https://download.geofabrik.de/europe/norway/svalbard-janmayen/svalbard-janmayen-261225-free.shp.zip",
+      "file": "svalbard-janmayen.zip",
+      "sha256": "919239ba64ded256bf05418b95833851fb2f019493ef9bfe0d171f2cd6598486",
+      "bytes": 8183,
+      "counts": {
+        "railways": 8,
+        "transport": 15,
+        "transport_a": 13
+      }
+    },
+    {
+      "id": "sweden",
+      "country": "SE",
+      "countries": [
+        "SE"
+      ],
+      "url": "https://download.geofabrik.de/europe/sweden/sweden-261225-free.shp.zip",
+      "file": "sweden.zip",
+      "sha256": "4a4460188170e4c4475017e489aab04a12a04acf9c2c736dc094b116ac7b5657",
+      "bytes": 7465405,
+      "counts": {
+        "railways": 27833,
+        "transport": 62410,
+        "transport_a": 1007
+      }
+    },
+    {
+      "id": "swietokrzyskie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/swietokrzyskie/swietokrzyskie-261225-free.shp.zip",
+      "file": "swietokrzyskie.zip",
+      "sha256": "2dbcd9153c2f5748a052bc9884726b388bd23b9244039afedcee7754d06c1517",
+      "bytes": 703674,
+      "counts": {
+        "railways": 2841,
+        "transport": 5482,
+        "transport_a": 75
+      }
+    },
+    {
+      "id": "switzerland",
+      "country": "CH",
+      "countries": [
+        "CH"
+      ],
+      "url": "https://download.geofabrik.de/europe/switzerland/switzerland-261225-free.shp.zip",
+      "file": "switzerland.zip",
+      "sha256": "0473845ef311283608fb4466d57bb0a12064b4419220d4240a62d5cb6acce793",
+      "bytes": 9333985,
+      "counts": {
+        "railways": 55450,
+        "transport": 42067,
+        "transport_a": 982
+      }
+    },
+    {
+      "id": "thueringen",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/thueringen/thueringen-261225-free.shp.zip",
+      "file": "thueringen.zip",
+      "sha256": "0757103ca6a9eeecf1c5c59d6b5e57704eabf9b50a5877ba0fb909d40d8a06c4",
+      "bytes": 1947530,
+      "counts": {
+        "railways": 10197,
+        "transport": 12619,
+        "transport_a": 190
+      }
+    },
+    {
+      "id": "trondelag",
+      "country": "NO",
+      "countries": [
+        "NO"
+      ],
+      "url": "https://download.geofabrik.de/europe/norway/trondelag/trondelag-261225-free.shp.zip",
+      "file": "trondelag.zip",
+      "sha256": "93e4c1e8cda1c82adb4b434da372874ce4cf31ae8a0b24d2613929b3c05bfd3c",
+      "bytes": 651133,
+      "counts": {
+        "railways": 1950,
+        "transport": 9015,
+        "transport_a": 136
+      }
+    },
+    {
+      "id": "tuebingen-regbez",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/baden-wuerttemberg/tuebingen-regbez/tuebingen-regbez-261225-free.shp.zip",
+      "file": "tuebingen-regbez.zip",
+      "sha256": "9911eb7bb3b5a173ab309256b5850fdf63cdc1e4a402e6d429afb5f6fb64f391",
+      "bytes": 1017680,
+      "counts": {
+        "railways": 4061,
+        "transport": 10424,
+        "transport_a": 165
+      }
+    },
+    {
+      "id": "turkey",
+      "country": "TR",
+      "countries": [
+        "TR"
+      ],
+      "url": "https://download.geofabrik.de/europe/turkey/turkey-261225-free.shp.zip",
+      "file": "turkey.zip",
+      "sha256": "0bd4cae37628909b441c979027e961e4512a9c1644946a025434c39f85db733c",
+      "bytes": 4702129,
+      "counts": {
+        "railways": 17362,
+        "transport": 51010,
+        "transport_a": 3834
+      }
+    },
+    {
+      "id": "ukraine",
+      "country": "UA",
+      "countries": [
+        "UA"
+      ],
+      "url": "https://download.geofabrik.de/europe/ukraine/ukraine-261225-free.shp.zip",
+      "file": "ukraine.zip",
+      "sha256": "e85322e9d26b2cb9c3d992ecb9776bf8e56330ee1ab4d3c183ce1741f0371e97",
+      "bytes": 12580988,
+      "counts": {
+        "railways": 65094,
+        "transport": 47869,
+        "transport_a": 4258
+      }
+    },
+    {
+      "id": "unterfranken",
+      "country": "DE",
+      "countries": [
+        "DE"
+      ],
+      "url": "https://download.geofabrik.de/europe/germany/bayern/unterfranken/unterfranken-261225-free.shp.zip",
+      "file": "unterfranken.zip",
+      "sha256": "4f2a8608f316937c843626fb1f66a1a190bd2511861f77b5f15f3eeca9a493cc",
+      "bytes": 784131,
+      "counts": {
+        "railways": 3999,
+        "transport": 7368,
+        "transport_a": 120
+      }
+    },
+    {
+      "id": "ural-fed-district",
+      "country": "RU",
+      "countries": [
+        "RU"
+      ],
+      "url": "https://download.geofabrik.de/russia/ural-fed-district/ural-fed-district-261225-free.shp.zip",
+      "file": "ural-fed-district.zip",
+      "sha256": "cd997af4bb9bd0c9968840dccfa8ac548b53f07611507a5d3a5c7c04783e507d",
+      "bytes": 7254205,
+      "counts": {
+        "railways": 34293,
+        "transport": 18492,
+        "transport_a": 1883
+      }
+    },
+    {
+      "id": "ustecky",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/ustecky/ustecky-261225-free.shp.zip",
+      "file": "ustecky.zip",
+      "sha256": "e5f66ac4f246952b4ae235763dcd806dfd07b1d82d4bdb4dd97bede84aed2894",
+      "bytes": 1903730,
+      "counts": {
+        "railways": 10898,
+        "transport": 8595,
+        "transport_a": 97
+      }
+    },
+    {
+      "id": "utrecht",
+      "country": "NL",
+      "countries": [
+        "NL"
+      ],
+      "url": "https://download.geofabrik.de/europe/netherlands/utrecht/utrecht-261225-free.shp.zip",
+      "file": "utrecht.zip",
+      "sha256": "d52d39f33d33fd0aecb4f7b3860013ba7da975c1bf78f74e24c754e64fdf4758",
+      "bytes": 539242,
+      "counts": {
+        "railways": 2959,
+        "transport": 3391,
+        "transport_a": 19
+      }
+    },
+    {
+      "id": "valencia",
+      "country": "ES",
+      "countries": [
+        "ES"
+      ],
+      "url": "https://download.geofabrik.de/europe/spain/valencia/valencia-261225-free.shp.zip",
+      "file": "valencia.zip",
+      "sha256": "f1ba17b44c0a5b9abbf925dd6d9c717370d63eac9b44e31f144e578b9b9b0ce1",
+      "bytes": 979292,
+      "counts": {
+        "railways": 4467,
+        "transport": 7926,
+        "transport_a": 262
+      }
+    },
+    {
+      "id": "vestlandet",
+      "country": "NO",
+      "countries": [
+        "NO"
+      ],
+      "url": "https://download.geofabrik.de/europe/norway/vestlandet/vestlandet-261225-free.shp.zip",
+      "file": "vestlandet.zip",
+      "sha256": "ebe412d3e65a1fec166a785560853eb238acf82d67b9841b115401b207715eb2",
+      "bytes": 1158854,
+      "counts": {
+        "railways": 2012,
+        "transport": 26020,
+        "transport_a": 192
+      }
+    },
+    {
+      "id": "volga-fed-district",
+      "country": "RU",
+      "countries": [
+        "RU"
+      ],
+      "url": "https://download.geofabrik.de/russia/volga-fed-district/volga-fed-district-261225-free.shp.zip",
+      "file": "volga-fed-district.zip",
+      "sha256": "6de47282ab27e1a7abd4fbe2e3fb9f8e989333d61d47fe28e8c9298e9b77a123",
+      "bytes": 10491142,
+      "counts": {
+        "railways": 46651,
+        "transport": 38398,
+        "transport_a": 1976
+      }
+    },
+    {
+      "id": "vysocina",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/vysocina/vysocina-261225-free.shp.zip",
+      "file": "vysocina.zip",
+      "sha256": "a034bc8fc6b7fe8daa2cf8aef7975883563565e7434ca39169d16d6066f9cb86",
+      "bytes": 625105,
+      "counts": {
+        "railways": 2382,
+        "transport": 3416,
+        "transport_a": 84
+      }
+    },
+    {
+      "id": "wales",
+      "country": "GB",
+      "countries": [
+        "GB"
+      ],
+      "url": "https://download.geofabrik.de/europe/united-kingdom/wales/wales-261225-free.shp.zip",
+      "file": "wales.zip",
+      "sha256": "662977631d30b142d0cdaf5ccb4e8767f91032d28413d9f25e4096ce1d446224",
+      "bytes": 1367886,
+      "counts": {
+        "railways": 6067,
+        "transport": 12284,
+        "transport_a": 290
+      }
+    },
+    {
+      "id": "warminsko-mazurskie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/warminsko-mazurskie/warminsko-mazurskie-261225-free.shp.zip",
+      "file": "warminsko-mazurskie.zip",
+      "sha256": "d1c4e1c7012dcc7b08f989f1c16da9b136709a415a4f23022039299482e325a4",
+      "bytes": 995972,
+      "counts": {
+        "railways": 3314,
+        "transport": 4866,
+        "transport_a": 128
+      }
+    },
+    {
+      "id": "wielkopolskie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/wielkopolskie/wielkopolskie-261225-free.shp.zip",
+      "file": "wielkopolskie.zip",
+      "sha256": "f3b203860277be73f47a18a19a958f7c1daae00ff772853d29af3f103024bf51",
+      "bytes": 1918274,
+      "counts": {
+        "railways": 7615,
+        "transport": 12484,
+        "transport_a": 310
+      }
+    },
+    {
+      "id": "zachodniopomorskie",
+      "country": "PL",
+      "countries": [
+        "PL"
+      ],
+      "url": "https://download.geofabrik.de/europe/poland/zachodniopomorskie/zachodniopomorskie-261225-free.shp.zip",
+      "file": "zachodniopomorskie.zip",
+      "sha256": "2876e6fb303c43528b8e23070d8edc6cdaad19720d9aa9d595a088e1f48a86b6",
+      "bytes": 1393871,
+      "counts": {
+        "railways": 4632,
+        "transport": 7447,
+        "transport_a": 141
+      }
+    },
+    {
+      "id": "zeeland",
+      "country": "NL",
+      "countries": [
+        "NL"
+      ],
+      "url": "https://download.geofabrik.de/europe/netherlands/zeeland/zeeland-261225-free.shp.zip",
+      "file": "zeeland.zip",
+      "sha256": "00514a830607ec135e83e05d1520f4a1f7d103e7c4e24e58241e259e628dc184",
+      "bytes": 189632,
+      "counts": {
+        "railways": 921,
+        "transport": 1656,
+        "transport_a": 11
+      }
+    },
+    {
+      "id": "zlinsky",
+      "country": "CZ",
+      "countries": [
+        "CZ"
+      ],
+      "url": "https://download.geofabrik.de/europe/czech-republic/zlinsky/zlinsky-261225-free.shp.zip",
+      "file": "zlinsky.zip",
+      "sha256": "8a9118de7cf72d7a1ec34bdc02dd6fb48ff830bfdffc96e49a572b6b94709df7",
+      "bytes": 497845,
+      "counts": {
+        "railways": 2457,
+        "transport": 3330,
+        "transport_a": 54
+      }
+    },
+    {
+      "id": "zuid-holland",
+      "country": "NL",
+      "countries": [
+        "NL"
+      ],
+      "url": "https://download.geofabrik.de/europe/netherlands/zuid-holland/zuid-holland-261225-free.shp.zip",
+      "file": "zuid-holland.zip",
+      "sha256": "6ed2e91ee78071a534600b0466db2fadc31bfaebea4adaa566532e3fb217fd21",
+      "bytes": 1808013,
+      "counts": {
+        "railways": 9401,
+        "transport": 7644,
+        "transport_a": 69
+      }
+    }
+  ],
+  "missing": [],
+  "errors": {}
+}

@@ -7,12 +7,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hsr.railfocus.domain.model.MembershipTier
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +29,7 @@ class FocusTypeSelectionPopupTest {
     private fun showPicker(
         tier: MembershipTier,
         dark: Boolean = false,
+        onDismiss: () -> Unit = {},
         onSelected: (FocusType, String, String) -> Unit = { _, _, _ -> },
     ) {
         val start = Station(id = "泉州南", name = "泉州南")
@@ -37,7 +42,7 @@ class FocusTypeSelectionPopupTest {
                     destination = route,
                     membershipTier = tier,
                     onFocusTypeSelected = onSelected,
-                    onDismiss = {},
+                    onDismiss = onDismiss,
                 )
             }
         }
@@ -50,6 +55,9 @@ class FocusTypeSelectionPopupTest {
             selection = Triple(type, seat, carriage)
         }
         compose.onNodeWithText("泉州南 → 厦门北").assertIsDisplayed()
+        val first = compose.onNodeWithContentDescription("座位 01A 靠窗").fetchSemanticsNode().boundsInRoot
+        val second = compose.onNodeWithContentDescription("座位 02A 靠窗").fetchSemanticsNode().boundsInRoot
+        assertTrue(first.center.y < second.center.y)
         compose.onNodeWithText("车厢", substring = true).assertIsDisplayed()
         compose.onNodeWithText("二等座", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("座位 06F 靠窗").assertDoesNotExist()
@@ -62,6 +70,7 @@ class FocusTypeSelectionPopupTest {
         assertEquals(leftBounds.center.y, rightBounds.center.y, 1f)
 
         window.performClick().assertIsSelected()
+        compose.onNodeWithText("同车旅客只看到专注类别，原名仅自己可见").assertIsDisplayed()
         compose.onNodeWithText("二等座").assertIsDisplayed()
         compose.onNodeWithText("阅读").performClick()
         compose.waitForIdle()
@@ -69,6 +78,20 @@ class FocusTypeSelectionPopupTest {
         assertEquals("阅读", type.displayName)
         assertEquals("05F", seat)
         compose.onNodeWithText("${carriage.padStart(2, '0')}车厢", substring = true).assertExists()
+    }
+
+    @Test
+    fun aShortDragSettlesBackAndADeliberatePullDismissesOnce() {
+        var dismissals = 0
+        showPicker(MembershipTier.CLASSIC, onDismiss = { dismissals++ })
+        val header = compose.onNodeWithText("泉州南 → 厦门北")
+        val start = header.fetchSemanticsNode().boundsInRoot.top
+        header.performTouchInput { swipe(center, center.copy(y = center.y + 90f), 500) }
+        assertEquals(start, header.fetchSemanticsNode().boundsInRoot.top, 1f)
+        compose.runOnIdle { assertEquals(0, dismissals) }
+        val distance = with(compose.density) { 320.dp.toPx() }
+        header.performTouchInput { swipe(center, center.copy(y = center.y + distance), 350) }
+        compose.runOnIdle { assertEquals(1, dismissals) }
     }
 
     @Test

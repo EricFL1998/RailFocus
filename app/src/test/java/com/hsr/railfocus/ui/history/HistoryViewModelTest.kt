@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -47,7 +48,7 @@ class HistoryViewModelTest {
         getJourneyHistoryUseCase = mockk()
         every { getJourneyHistoryUseCase.invoke() } returns flowOf(emptyList())
 
-        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
+        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true), mockk(relaxed = true))
         val state = viewModel.uiState.first { !it.isLoading }
         assertFalse(state.isLoading)
         assertTrue(state.isEmpty)
@@ -60,7 +61,7 @@ class HistoryViewModelTest {
         getJourneyHistoryUseCase = mockk()
         every { getJourneyHistoryUseCase.invoke() } returns flowOf(listOf(record))
 
-        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
+        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true), mockk(relaxed = true))
         val state = viewModel.uiState.first { !it.isLoading }
         assertFalse(state.isLoading)
         assertFalse(state.isEmpty)
@@ -87,13 +88,15 @@ class HistoryViewModelTest {
         getJourneyHistoryUseCase = mockk()
         every { getJourneyHistoryUseCase.invoke() } returns flowOf(listOf(cancelled))
 
-        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
+        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true), mockk(relaxed = true))
         val state = viewModel.uiState.first { !it.isLoading }
         assertFalse(state.isLoading)
         assertFalse(state.isEmpty)
         assertEquals(1, state.tickets.size)
         assertTrue(state.litProvinces.isEmpty())
         assertTrue(state.visitedCityStamps.isEmpty())
+        assertEquals(0, state.dataStats.totalJourneys)
+        assertTrue(state.dataStats.monthlyHeatmap.isEmpty())
 
         val ticket = state.tickets.first()
         assertFalse(ticket.isCompleted)
@@ -110,7 +113,7 @@ class HistoryViewModelTest {
         getJourneyHistoryUseCase = mockk()
         every { getJourneyHistoryUseCase.invoke() } returns flowOf(listOf(active))
 
-        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
+        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true), mockk(relaxed = true))
         val state = viewModel.uiState.first { !it.isLoading }
         assertFalse(state.isLoading)
         assertTrue(state.isEmpty)
@@ -123,7 +126,7 @@ class HistoryViewModelTest {
         getJourneyHistoryUseCase = mockk()
         every { getJourneyHistoryUseCase.invoke() } returns flow.take(2)
 
-        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true))
+        val viewModel = HistoryViewModel(createContext(), getJourneyHistoryUseCase, mockk(relaxed = true), mockk(relaxed = true))
         assertTrue(viewModel.uiState.first { !it.isLoading }.isEmpty)
         viewModel.setStatusFilter(JourneyStatus.COMPLETED)
         viewModel.setFocusTypeFilter("阅读")
@@ -143,6 +146,15 @@ class HistoryViewModelTest {
         assertEquals(listOf("earlier", record.id), state.filteredTickets.map { it.record.id })
         assertEquals(3, state.visitedCityStamps.single().visitCount)
         assertEquals(firstArrival, state.visitedCityStamps.single().firstArrivalTimeMillis)
+        val stats = state.dataStats
+        assertEquals(3, stats.totalJourneys)
+        assertEquals(360, stats.totalFocusMinutes)
+        assertEquals(3000.0, stats.totalDistanceKm, 0.0)
+        assertEquals(listOf("北京" to 3), stats.topDestinations)
+        assertEquals(3, stats.monthlyHeatmap.values.sumOf { it.totalJourneys })
+        viewModel.setStatusFilter(JourneyStatus.CANCELLED)
+        viewModel.setSortOrder(descending = true)
+        assertSame(stats, viewModel.uiState.value.dataStats)
     }
 
     private fun createContext(): Context {

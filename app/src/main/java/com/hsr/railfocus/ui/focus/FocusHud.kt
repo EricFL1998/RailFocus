@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -16,19 +17,25 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -36,12 +43,16 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,12 +69,20 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -71,11 +90,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.BulletTrainIcon
+import com.hsr.railfocus.ui.components.CompanionAvatars
 import com.hsr.railfocus.ui.theme.ContextLine
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailColors
+import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.TimerDisplay
+import com.hsr.railfocus.ui.theme.railNumberMotion
+import com.hsr.railfocus.ui.theme.railPress
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -85,21 +108,22 @@ import kotlin.math.sin
 
 private val CLOCK_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
-/**
- * 专注页顶部 Material 3 Expressive 语境胶囊
- *
- * 承载专注场景徽章 / 实时行驶状态（停靠、暂停、即将抵达）以及可折叠的站序条开关，
- * 使用实色色调表面（surfaceContainerHigh）取代低对比度玻璃，保证在地图与天气之上清晰可读。
- */
+// 短区间发车时也可能已在下一站十公里内。站牌出现时按本区间的前后半程区分进出站。
+private val FocusSessionUiState.approachingPlatform: Boolean
+    get() = !isPaused && !isDwelling && legProgress >= 0.5f
+
+/** 顶部胶囊的状态区和选项区独立响应点击。没有可展开的面板时，状态区只展示信息。 */
 @Composable
 fun FocusTopStatusPill(
     state: FocusSessionUiState,
-    showRouteToggle: Boolean,
-    isRouteExpanded: Boolean,
-    onToggleRouteExpanded: () -> Unit,
+    panelTitle: String?,
+    isPanelExpanded: Boolean,
+    onTogglePanel: () -> Unit,
+    companionAvatarSeeds: List<Int> = emptyList(),
     modifier: Modifier = Modifier,
+    platformSignVisible: Boolean = false,
+    options: @Composable () -> Unit,
 ) {
-    val isApproaching = !state.isJustGo && state.overallProgress > 0.9f && !state.isPaused && !state.isDwelling
     val pillContainerColor by animateColorAsState(
         targetValue = when {
             state.isPaused -> MaterialTheme.colorScheme.tertiaryContainer
@@ -119,95 +143,145 @@ fun FocusTopStatusPill(
         label = "top_pill_fg",
     )
 
+    val panelModifier = if (panelTitle != null) {
+        val panelSource = remember { MutableInteractionSource() }
+        val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 8.dp, bottomEnd = 8.dp, bottomStart = 24.dp)
+        Modifier
+            .railPress(panelSource, shape, pressedScale = 0.98f)
+            .clip(shape)
+            .clickable(
+                interactionSource = panelSource,
+                role = Role.Button,
+                onClickLabel = stringResource(
+                    if (isPanelExpanded) R.string.focus_collapse_panel else R.string.focus_expand_panel,
+                    panelTitle,
+                ),
+                onClick = onTogglePanel,
+            )
+    } else {
+        Modifier
+    }
     Surface(
-        modifier = modifier
-            .clip(CircleShape)
-            .then(
-                if (showRouteToggle) {
-                    Modifier.clickable(onClick = onToggleRouteExpanded)
-                } else {
-                    Modifier
-                }
-            ),
-        shape = CircleShape,
+        modifier = modifier,
+        shape = RailSmoothShape(24.dp),
         color = pillContainerColor,
         contentColor = pillContentColor,
         shadowElevation = 3.dp,
         tonalElevation = 2.dp,
     ) {
+        // 站名换行时让选项的点击区和菜单锚点一并延伸到胶囊底部。
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.heightIn(min = 48.dp).height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            val focusType = state.focusType
-            if (focusType != null) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(focusType.containerColor),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = focusType.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(13.dp),
-                        tint = focusType.color,
+            Row(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxHeight()
+                    .then(panelModifier)
+                    .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val focusType = state.focusType
+                if (focusType != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(focusType.containerColor),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = focusType.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = focusType.color,
+                        )
+                    }
+                } else {
+                    BulletTrainIcon(
+                        size = 18.dp,
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
-            } else {
-                BulletTrainIcon(
-                    size = 18.dp,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
 
-            val unknownMark = stringResource(R.string.just_go_unknown_mark)
-            val statusText = when {
-                state.isPaused -> stringResource(R.string.focus_paused_badge)
-                state.isDwelling && state.canAlightAtStation -> stringResource(
-                    R.string.just_go_dwelling_can_alight,
-                    state.currentStation?.displayName ?: state.startStation.displayName,
+                FocusTopStatusText(
+                    state = state,
+                    platformSignVisible = platformSignVisible,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                state.isDwelling -> stringResource(
-                    R.string.focus_dwelling_context,
-                    state.currentStation?.displayName ?: state.startStation.displayName,
-                )
-                state.isJustGo -> {
-                    if (focusType != null) "${focusType.displayName} · $unknownMark"
-                    else "${state.startStation.displayName} → $unknownMark"
+
+                CompanionAvatars(companionAvatarSeeds, size = 20.dp)
+
+                if (panelTitle != null) {
+                    Icon(
+                        imageVector = if (isPanelExpanded) {
+                            Icons.Default.KeyboardArrowUp
+                        } else {
+                            Icons.Default.KeyboardArrowDown
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = pillContentColor.copy(alpha = 0.78f),
+                    )
                 }
-                isApproaching -> stringResource(R.string.focus_approaching, state.endStation.displayName)
-                focusType != null -> "${focusType.displayName} · ${state.endStation.displayName}"
-                else -> "${state.startStation.displayName} → ${state.endStation.displayName}"
             }
-
-            Text(
-                text = statusText,
-                modifier = Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.labelLarge.copy(lineBreak = LineBreak.Heading),
-                fontWeight = FontWeight.Bold,
-                color = if (isApproaching) RailColors.SignalYellow else pillContentColor,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            if (showRouteToggle) {
-                Icon(
-                    imageVector = if (isRouteExpanded) {
-                        Icons.Default.KeyboardArrowUp
-                    } else {
-                        Icons.Default.KeyboardArrowDown
-                    },
-                    contentDescription = stringResource(R.string.focus_route_progress_title),
-                    modifier = Modifier.size(18.dp),
-                    tint = pillContentColor.copy(alpha = 0.78f),
-                )
-            }
+            VerticalDivider(Modifier.height(18.dp), color = pillContentColor.copy(alpha = 0.18f))
+            options()
         }
     }
+}
+
+@Composable
+private fun FocusTopStatusText(
+    state: FocusSessionUiState,
+    platformSignVisible: Boolean,
+    modifier: Modifier,
+) {
+    val isApproaching = if (platformSignVisible) {
+        state.approachingPlatform
+    } else {
+        !state.isJustGo && state.overallProgress > 0.9f && !state.isPaused && !state.isDwelling
+    }
+    val focusType = state.focusType
+    val unknownMark = stringResource(R.string.just_go_unknown_mark)
+    val statusText = when {
+        state.isPaused -> stringResource(R.string.focus_paused_badge)
+        platformSignVisible -> when {
+            state.canAlightAtStation -> stringResource(R.string.just_go_platform_can_alight)
+            state.isDwelling -> stringResource(R.string.focus_dwelling_label)
+            isApproaching -> stringResource(R.string.focus_approaching_label)
+            else -> focusType?.displayName ?: stringResource(R.string.focus_departing_label)
+        }
+        state.isDwelling && state.canAlightAtStation -> stringResource(
+            R.string.just_go_dwelling_can_alight,
+            state.currentStation?.displayName ?: state.startStation.displayName,
+        )
+        state.isDwelling -> stringResource(
+            R.string.focus_dwelling_context,
+            state.currentStation?.displayName ?: state.startStation.displayName,
+        )
+        state.isJustGo -> {
+            if (focusType != null) "${focusType.displayName} · $unknownMark"
+            else "${state.startStation.displayName} → $unknownMark"
+        }
+        isApproaching -> stringResource(R.string.focus_approaching, state.endStation.displayName)
+        focusType != null -> "${focusType.displayName} · ${state.endStation.displayName}"
+        else -> "${state.startStation.displayName} → ${state.endStation.displayName}"
+    }
+
+    Text(
+        text = statusText,
+        modifier = modifier,
+        style = MaterialTheme.typography.labelLarge.copy(lineBreak = LineBreak.Heading),
+        fontWeight = FontWeight.Bold,
+        color = if (isApproaching) RailColors.SignalYellow else LocalContentColor.current,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        autoSize = TextAutoSize.StepBased(11.sp, 14.sp, 0.5.sp),
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /**
@@ -222,13 +296,17 @@ fun FocusHud(
     state: FocusSessionUiState,
     showFullMetrics: Boolean = false,
     modifier: Modifier = Modifier,
-    controls: @Composable () -> Unit,
+    compact: Boolean = false,
+    platformSignVisible: Boolean = false,
+    controls: @Composable () -> Unit = {},
 ) {
     val reduceMotion = LocalReduceMotion.current
-    val isApproaching = if (state.isJustGo) {
+    val isApproaching = if (platformSignVisible) {
+        state.approachingPlatform
+    } else if (state.isJustGo) {
         state.isApproachingStation && !state.isPaused && !state.isDwelling
     } else {
-        state.overallProgress > 0.9f && !state.isPaused
+        state.overallProgress > 0.9f && !state.isPaused && !state.isDwelling
     }
 
     val cardColor by animateColorAsState(
@@ -247,66 +325,80 @@ fun FocusHud(
         label = "timer_alpha",
     )
 
+    val showSpeed = showFullMetrics && !state.isDwelling && !state.isPaused
+    val seconds = if (state.isJustGo) state.elapsedSeconds else state.remainingSeconds
+    val compactTimer: @Composable () -> Unit = {
+        ExpressiveCountdownText(
+            remainingSeconds = seconds,
+            countingUp = state.isJustGo,
+            reduceMotion = reduceMotion,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSizeSp = 32f,
+            modifier = Modifier.graphicsLayer { alpha = timerAlpha },
+        )
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
+        shape = RailSmoothShape(if (compact) 22.dp else 32.dp),
         color = cardColor,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 6.dp,
-        tonalElevation = 2.dp,
+        shadowElevation = if (compact) 0.dp else 4.dp,
+        tonalElevation = if (compact) 0.dp else 2.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(
+                    horizontal = if (compact) 16.dp else 20.dp,
+                    vertical = if (compact) 8.dp else 16.dp,
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // 1. 顶部起终点与发到时刻语境行
+            // 横屏将计时器放在站名之间，保留同一套发到时刻、进度和停靠状态。
             ContextLineRow(
                 state = state,
-                showSpeedChip = showFullMetrics && !state.isDwelling && !state.isPaused,
+                showSpeedChip = showSpeed,
+                platformSignVisible = platformSignVisible,
+                centerTimer = if (compact) compactTimer else null,
             )
 
-            Spacer(Modifier.height(8.dp))
+            if (!compact) {
+                Spacer(Modifier.height(8.dp))
 
-            // 2. 主控与计时器共用一行，窄屏大字号下才分行。
-            val seconds = if (state.isJustGo) state.elapsedSeconds else state.remainingSeconds
-            val countdown: @Composable (Modifier) -> Unit = { timerModifier ->
-                BoxWithConstraints(timerModifier.graphicsLayer { alpha = timerAlpha }) {
-                    // 为等宽数字、冒号和额外的分钟位预留空间，避免末位被按钮挤掉。
-                    val digits = (seconds / 60).toString().length.coerceAtLeast(2) + 2
-                    val fittedSize = with(LocalDensity.current) { (maxWidth / (digits * 0.6f + 0.32f)).toSp() }
+                // 2. 主控与计时器共用一行，窄屏大字号下才分行。
+                val countdown: @Composable (Modifier) -> Unit = { timerModifier ->
                     ExpressiveCountdownText(
                         remainingSeconds = seconds,
+                        countingUp = state.isJustGo,
                         reduceMotion = reduceMotion,
                         color = MaterialTheme.colorScheme.onSurface,
-                        fontSizeSp = minOf(66f, fittedSize.value),
+                        modifier = timerModifier.graphicsLayer { alpha = timerAlpha },
                     )
                 }
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val minRowWidth = 176.dp + with(LocalDensity.current) { 72.sp.toDp() }
-                if (maxWidth < minRowWidth) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        countdown(Modifier)
-                        controls()
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        countdown(Modifier.weight(1f))
-                        controls()
+                BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val minRowWidth = 176.dp + with(LocalDensity.current) { 72.sp.toDp() }
+                    if (maxWidth < minRowWidth) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            countdown(Modifier)
+                            controls()
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            countdown(Modifier.weight(1f))
+                            controls()
+                        }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(8.dp))
+            }
 
             // 3. Material 3 Expressive 动态波浪铁轨进度条（Just Go 按当前区间推进）
             ExpressiveWavyRailProgress(
@@ -316,27 +408,31 @@ fun FocusHud(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // 4. 暂停由顶部状态和继续按钮表示，只有里程或到站信息需要额外一行。
+            // 横屏车厢没有顶部状态和继续按钮，仅在这里保留暂停提示。
+            val showPausedBadge = compact && state.isPaused
             val totalKm = state.path?.totalDistanceKm?.roundToInt() ?: 0
             val showSubRow = if (state.isJustGo) {
                 state.canAlightAtStation || showFullMetrics || isApproaching
             } else {
                 (showFullMetrics && totalKm > 0) || isApproaching
             }
+            val showDwelling = platformSignVisible && state.isDwelling
             AnimatedVisibility(
-                visible = showSubRow,
+                visible = showSubRow || (compact && showSpeed) || showPausedBadge || showDwelling,
                 enter = fadeIn(tween(Motion.Fast)) + expandVertically(tween(Motion.Base)),
                 exit = fadeOut(tween(Motion.Fast)) + shrinkVertically(tween(Motion.Base)),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp),
+                        .padding(top = if (compact) 2.dp else 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (state.isJustGo) {
                         val leftLabel = when {
+                            showDwelling && state.canAlightAtStation -> stringResource(R.string.just_go_alight_action)
+                            showDwelling -> stringResource(R.string.focus_dwelling_label)
                             state.canAlightAtStation -> stringResource(
                                 R.string.just_go_dwelling_cta,
                                 state.currentStation?.displayName ?: "",
@@ -347,6 +443,7 @@ fun FocusHud(
                         if (leftLabel.isNotEmpty()) {
                             Text(
                                 text = leftLabel,
+                                modifier = Modifier.railNumberMotion(leftLabel.takeIf { !showDwelling && !state.canAlightAtStation }),
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = if (state.canAlightAtStation) FontWeight.Bold else FontWeight.Normal,
                                 color = if (state.canAlightAtStation) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -355,10 +452,16 @@ fun FocusHud(
                             Spacer(Modifier.width(1.dp))
                         }
 
+                        if (compact && showSpeed) SpeedChip(state.currentSpeed)
                         when {
+                            showPausedBadge -> CompactPauseBadge()
                             isApproaching && state.nextStation != null -> {
                                 Text(
-                                    text = stringResource(R.string.focus_approaching, state.nextStation.displayName),
+                                    text = if (platformSignVisible) {
+                                        stringResource(R.string.focus_approaching_label)
+                                    } else {
+                                        stringResource(R.string.focus_approaching, state.nextStation.displayName)
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = RailColors.SignalYellow,
                                     fontWeight = FontWeight.Bold,
@@ -367,12 +470,13 @@ fun FocusHud(
                             state.reachedStations.isNotEmpty() -> {
                                 Text(
                                     text = stringResource(R.string.just_go_reached_count, state.reachedStations.size),
+                                    modifier = Modifier.railNumberMotion(state.reachedStations.size),
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
-                            showFullMetrics && state.nextStation != null -> {
+                            showFullMetrics && !platformSignVisible && state.nextStation != null -> {
                                 Text(
                                     text = stringResource(R.string.just_go_next_station, state.nextStation.displayName),
                                     style = MaterialTheme.typography.labelMedium,
@@ -385,6 +489,7 @@ fun FocusHud(
                             val doneKm = (totalKm * state.overallProgress.coerceIn(0f, 1f)).roundToInt()
                             Text(
                                 text = stringResource(R.string.focus_km_done, doneKm, totalKm),
+                                modifier = Modifier.railNumberMotion(doneKm),
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -392,10 +497,24 @@ fun FocusHud(
                             Spacer(Modifier.width(1.dp))
                         }
 
+                        if (compact && showSpeed) SpeedChip(state.currentSpeed)
                         when {
+                            showPausedBadge -> CompactPauseBadge()
+                            showDwelling -> {
+                                Text(
+                                    text = stringResource(R.string.focus_dwelling_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                             isApproaching -> {
                                 Text(
-                                    text = stringResource(R.string.focus_approaching, state.endStation.displayName),
+                                    text = if (platformSignVisible) {
+                                        stringResource(R.string.focus_approaching_label)
+                                    } else {
+                                        stringResource(R.string.focus_approaching, state.endStation.displayName)
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = RailColors.SignalYellow,
                                     fontWeight = FontWeight.Bold,
@@ -405,6 +524,7 @@ fun FocusHud(
                                 val pct = (state.overallProgress.coerceIn(0f, 1f) * 100f).roundToInt()
                                 Text(
                                     text = "$pct%",
+                                    modifier = Modifier.railNumberMotion(pct),
                                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
@@ -421,83 +541,105 @@ fun FocusHud(
 @Composable
 private fun ExpressiveCountdownText(
     remainingSeconds: Int,
+    countingUp: Boolean,
     reduceMotion: Boolean,
     color: Color,
     fontSizeSp: Float = 66f,
     modifier: Modifier = Modifier,
 ) {
-    val safeSec = remainingSeconds.coerceAtLeast(0)
-    val minutes = safeSec / 60
-    val seconds = safeSec % 60
-    val style = remember(fontSizeSp) {
+    val label = remember(remainingSeconds) { AnnotatedString(formatMmSs(remainingSeconds.coerceAtLeast(0))) }
+    val baseStyle = remember(fontSizeSp) {
         TimerDisplay.copy(
             fontSize = fontSizeSp.sp,
             lineHeight = (fontSizeSp + 4f).sp,
-            letterSpacing = (-2f).sp,
+            letterSpacing = 0.sp,
         )
     }
-
-    if (reduceMotion) {
-        Text(
-            text = formatMmSs(safeSec),
-            style = style,
-            color = color,
-            modifier = modifier,
-        )
-        return
-    }
-
-    // 仅对个位/十位使用轻量垂直过渡，避免无谓的整体重排
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        if (minutes >= 100) {
-            AnimatedDigit(digit = minutes / 100, style = style, color = color)
+    // 系统回退字体未必支持 tnum。按最宽数字和冒号的实际字宽分配空间，换秒时不重测。
+    val measurer = rememberTextMeasurer(cacheSize = 11)
+    val widths by remember(measurer, baseStyle) {
+        derivedStateOf {
+            fun width(char: Char) = measurer.measure(char.toString(), baseStyle, maxLines = 1).size.width
+            (('0'..'9').maxOf { width(it) } + 1) to width(':')
         }
-        AnimatedDigit(digit = (minutes / 10) % 10, style = style, color = color)
-        AnimatedDigit(digit = minutes % 10, style = style, color = color)
-        Text(
-            text = ":",
-            style = style,
-            color = color.copy(alpha = 0.72f),
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
-        AnimatedDigit(digit = seconds / 10, style = style, color = color)
-        AnimatedDigit(digit = seconds % 10, style = style, color = color)
+    }
+
+    BoxWithConstraints(
+        modifier = modifier.railNumberMotion(tapFeedback = true).clearAndSetSemantics { text = label },
+    ) {
+        val (digitPx, colonPx) = widths
+        val density = LocalDensity.current
+        val gapPx = with(density) { 2.dp.roundToPx() }
+        val available = constraints.maxWidth - colonPx - 2 * gapPx
+        val slotPx = (available / (label.length - 1)).coerceIn(1, digitPx)
+        val slot = with(density) { slotPx.toDp() }
+        val style = if (slotPx == digitPx) baseStyle else with(density) {
+            val fitted = (baseStyle.fontSize.toPx() * slotPx / digitPx).toSp()
+            baseStyle.copy(fontSize = fitted, lineHeight = (fitted.value + 4f).sp)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            label.text.forEachIndexed { index, char ->
+                if (char == ':') {
+                    Text(
+                        text = ":",
+                        style = style,
+                        color = color.copy(alpha = 0.72f),
+                        modifier = Modifier.padding(horizontal = 2.dp),
+                    )
+                } else {
+                    // 分钟跨过 100 时从右侧对齐，秒位不会借用相邻数字的动画状态。
+                    key(label.length - index) {
+                        AnimatedDigit(char, slot, style, color, countingUp, reduceMotion)
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun AnimatedDigit(
-    digit: Int,
-    style: androidx.compose.ui.text.TextStyle,
+    digit: Char,
+    slot: Dp,
+    style: TextStyle,
     color: Color,
+    countingUp: Boolean,
+    reduceMotion: Boolean,
 ) {
-    AnimatedContent(
-        targetState = digit,
-        transitionSpec = {
-            (slideInVertically(tween(Motion.Fast, easing = FastOutSlowInEasing)) { -it / 3 } +
-                fadeIn(tween(Motion.Fast))) togetherWith
-                (slideOutVertically(tween(Motion.Fast, easing = FastOutSlowInEasing)) { it / 3 } +
-                    fadeOut(tween(Motion.Instant)))
-        },
-        label = "focus_digit",
-    ) { d ->
+    val drawDigit: @Composable (Char) -> Unit = { value ->
         Text(
-            text = d.toString(),
+            text = value.toString(),
+            modifier = Modifier.width(slot),
             style = style,
             color = color,
             textAlign = TextAlign.Center,
+            softWrap = false,
         )
     }
+    if (reduceMotion) {
+        drawDigit(digit)
+        return
+    }
+    val direction = if (countingUp) 1 else -1
+    AnimatedContent(
+        targetState = digit,
+        modifier = Modifier.railNumberMotion(digit),
+        transitionSpec = {
+            val settle = spring<IntOffset>(dampingRatio = 0.72f, stiffness = 780f)
+            val enter = slideInVertically(settle) { direction * it / 4 } + fadeIn(tween(Motion.Instant))
+            val exit = slideOutVertically(settle) { -direction * it / 4 } + fadeOut(tween(Motion.Instant))
+            (enter togetherWith exit).using(null)
+        },
+        label = "focus_digit",
+    ) { drawDigit(it) }
 }
 
 @Composable
 private fun ContextLineRow(
     state: FocusSessionUiState,
     showSpeedChip: Boolean,
+    platformSignVisible: Boolean,
+    centerTimer: (@Composable () -> Unit)? = null,
 ) {
     val unknownMark = stringResource(R.string.just_go_unknown_mark)
     val startTime = rememberClockLabel(
@@ -516,8 +658,26 @@ private fun ContextLineRow(
             fallbackOffsetSec = state.remainingSeconds,
         )
     }
-    val endStationDisplay = if (state.isJustGo) unknownMark else state.endStation.displayName
-    val longestName = maxOf(state.startStation.displayName.length, endStationDisplay.length)
+    val startLabel = if (platformSignVisible) stringResource(R.string.history_departure) else state.startStation.displayName
+    val endLabel = when {
+        platformSignVisible -> stringResource(R.string.history_arrival)
+        state.isJustGo -> unknownMark
+        else -> state.endStation.displayName
+    }
+    val longestName = maxOf(startLabel.length, endLabel.length)
+
+    if (centerTimer != null) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CompactStation(startLabel, startTime, Modifier.weight(1f), Alignment.Start)
+            centerTimer()
+            CompactStation(endLabel, endTime, Modifier.weight(1f), Alignment.End)
+        }
+        return
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -525,7 +685,7 @@ private fun ContextLineRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StationAndTime(
-            station = state.startStation.displayName,
+            station = startLabel,
             time = startTime,
             longestName = longestName,
             isStart = true,
@@ -533,19 +693,7 @@ private fun ContextLineRow(
         )
 
         if (showSpeedChip) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            ) {
-                Text(
-                    text = "${state.currentSpeed.roundToInt()} ${stringResource(R.string.focus_speed_unit)}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                )
-            }
+            SpeedChip(state.currentSpeed)
         } else {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -558,7 +706,7 @@ private fun ContextLineRow(
         }
 
         StationAndTime(
-            station = endStationDisplay,
+            station = endLabel,
             time = endTime,
             longestName = longestName,
             isStart = false,
@@ -609,6 +757,55 @@ private fun StationAndTime(
                 if (!isStart) clock()
             }
         }
+    }
+}
+
+@Composable
+private fun CompactPauseBadge() {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+    ) {
+        Text(
+            text = stringResource(R.string.focus_paused_badge),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun CompactStation(name: String, time: String, modifier: Modifier, alignment: Alignment.Horizontal) {
+    Column(modifier, horizontalAlignment = alignment) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            autoSize = TextAutoSize.StepBased(10.sp, 14.sp, 0.5.sp),
+            textAlign = if (alignment == Alignment.End) TextAlign.End else TextAlign.Start,
+        )
+        Text(text = time, style = ContextLine, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SpeedChip(speed: Float) {
+    val kmh = speed.roundToInt()
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.padding(horizontal = 8.dp),
+    ) {
+        Text(
+            text = "$kmh ${stringResource(R.string.focus_speed_unit)}",
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp).railNumberMotion(kmh),
+        )
     }
 }
 
@@ -766,11 +963,12 @@ fun PureFocusHud(
     isPaused: Boolean,
     onExitPureMode: () -> Unit,
     modifier: Modifier = Modifier,
+    countingUp: Boolean = false,
 ) {
     val reduceMotion = LocalReduceMotion.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(36.dp),
+        shape = RailSmoothShape(36.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 6.dp,
@@ -783,18 +981,23 @@ fun PureFocusHud(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
+                // 两侧对称预留退出键的空间，三位分钟数与放大字体也不会盖住按钮。
                 ExpressiveCountdownText(
                     remainingSeconds = remainingSeconds,
+                    countingUp = countingUp,
                     reduceMotion = reduceMotion,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSizeSp = 58f,
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 48.dp),
                 )
+                val exitSource = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = onExitPureMode,
+                    interactionSource = exitSource,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                        .size(48.dp),
+                        .size(48.dp)
+                        .railPress(exitSource, CircleShape, pressedScale = 0.97f),
                 ) {
                     Icon(
                         imageVector = Icons.Default.FullscreenExit,

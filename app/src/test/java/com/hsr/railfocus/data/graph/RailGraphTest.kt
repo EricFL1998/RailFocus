@@ -35,6 +35,83 @@ class RailGraphTest {
         railGraph = RailGraph(stationDataAccess, edgeDataAccess, edgeGeometryDataAccess)
     }
 
+    private fun network(vararg edges: EdgeEntity) {
+        coEvery { edgeDataAccess.getAllEdges() } returns edges.toList()
+        coEvery { stationDataAccess.getAll() } returns edges
+            .flatMap { listOf(it.fromStationId, it.toStationId) }
+            .distinct()
+            .map { id -> StationEntity(id, id, id, "", "", 0.0, 0.0, false, 3) }
+    }
+
+    private fun edge(from: String, to: String, km: Double, speed: Int = 30) = EdgeEntity(
+        fromStationId = from,
+        toStationId = to,
+        distanceKm = km,
+        lineName = "$from-$to",
+        maxSpeedKmh = speed,
+    )
+
+    @Test
+    fun `更快的绕行可替换较早发现的直达路径但按里程仍选直达`() = runTest {
+        network(edge("A", "C", 8.0, speed = 10), edge("A", "B", 5.0), edge("B", "C", 4.0))
+        val fastest = requireNotNull(railGraph.findFastestPath("A", "C"))
+        val shortest = requireNotNull(railGraph.findShortestPath("A", "C"))
+
+        assertEquals(listOf("A", "B", "C"), fastest.path.map { it.id })
+        assertEquals(listOf("A-B", "B-C"), fastest.edges.map { it.lineName })
+        assertEquals(listOf(10, 8), fastest.edges.map { it.durationMin })
+        assertEquals(18 + RailGraph.dwellMinutesFor("B"), fastest.totalDurationMin)
+        assertEquals(9.0, fastest.totalDistanceKm, 0.0)
+        assertEquals(listOf("A", "C"), shortest.path.map { it.id })
+        assertEquals(48, shortest.totalDurationMin)
+        assertEquals(8.0, shortest.totalDistanceKm, 0.0)
+        assertEquals(10, shortest.edges.single().maxSpeedKmh)
+
+        val paths = railGraph.findAllReachablePathsWithinDuration("A", 48, toleranceMin = 0)
+        assertEquals(fastest, paths["C"])
+        assertEquals(listOf("C", "B"), paths.keys.toList())
+        val times = railGraph.findStationsWithinDurationWithTime("A", 48)
+        assertEquals(listOf("B", "C"), times.keys.toList())
+        assertEquals(paths.mapValues { it.value.totalDurationMin }, times)
+    }
+
+    @Test
+    fun `时间窗包含两侧端点且允许通过时间窗之外的中间站`() = runTest {
+        network(edge("A", "E", 10.0), edge("A", "F", 10.5), edge("A", "B", 4.5), edge("B", "C", 0.5))
+        // A-B 9 分钟，中途停 1 分钟，B-C 1 分钟，A-E 20 分钟，A-F 21 分钟。
+        val paths = railGraph.findAllReachablePathsWithinDuration("A", 15, toleranceMin = 5, minDurationMin = 11)
+        assertEquals(mapOf("C" to 11, "E" to 20), paths.mapValues { it.value.totalDurationMin })
+        assertEquals(railGraph.findFastestPath("A", "C"), paths["C"])
+        assertEquals(listOf("C", "E"), railGraph.findStationsByDuration("A", 15, tolerance = 5).map { it.id })
+        assertEquals(listOf("C"), railGraph.findStationsByDuration("A", 11, tolerance = 0).map { it.id })
+        assertEquals(mapOf("B" to 9), railGraph.findStationsWithinDurationWithTime("A", 10))
+    }
+
+    @Test
+    fun `等时等距的两条路线保留先发现的前驱`() = runTest {
+        network(edge("A", "D", 3.0), edge("A", "B", 3.0), edge("D", "C", 3.0), edge("B", "C", 3.0))
+        val path = requireNotNull(railGraph.findFastestPath("A", "C"))
+        assertEquals(listOf("A", "D", "C"), path.path.map { it.id })
+        assertEquals(path, railGraph.findShortestPath("A", "C"))
+        assertEquals(path, railGraph.findAllReachablePathsWithinDuration("A", 13, toleranceMin = 0)["C"])
+    }
+
+    @Test
+    fun `同站路径为零且不可达和未知站不会出现在结果中`() = runTest {
+        network(edge("A", "B", 5.0), edge("C", "D", 5.0))
+        val same = requireNotNull(railGraph.findFastestPath("A", "A"))
+        assertEquals(listOf("A"), same.path.map { it.id })
+        assertEquals(0, same.totalDurationMin)
+        assertEquals(0.0, same.totalDistanceKm, 0.0)
+        assertTrue(same.edges.isEmpty())
+        assertEquals(same, railGraph.findShortestPath("A", "A"))
+        assertNull(railGraph.findFastestPath("A", "C"))
+        assertNull(railGraph.findShortestPath("A", "unknown"))
+        assertTrue(railGraph.findStationsWithinDurationWithTime("A", 0).isEmpty())
+        assertTrue(railGraph.findAllReachablePathsWithinDuration("unknown", 30).isEmpty())
+        assertEquals(setOf("B"), railGraph.findAllReachablePathsWithinDuration("A", 30).keys)
+    }
+
     @Test
     fun `说走就走 - 单向入库区间两端都能发车而孤立站不能`() = runTest {
         coEvery { edgeDataAccess.getAllEdges() } returns listOf(
@@ -136,6 +213,25 @@ class RailGraphTest {
         // 5 分钟时只有起点 A 自身在 [5,5] 范围内；B 需要约 22 分钟，不可达
         assertTrue("100km 在 5 分钟内不可达 B", reachable.none { it.id == "B" })
         assertTrue("起点 A 不应被作为目的地返回", reachable.none { it.id == "A" })
+    }
+
+    @Test
+    fun `低限速区间按原值计时并传递到双向路径`() = runTest {
+        coEvery { edgeDataAccess.getAllEdges() } returns listOf(
+            EdgeEntity(fromStationId = "A", toStationId = "B", distanceKm = 10.0, maxSpeedKmh = 30),
+            EdgeEntity(fromStationId = "B", toStationId = "C", distanceKm = 10.0, maxSpeedKmh = 0),
+        )
+        coEvery { stationDataAccess.getAll() } returns listOf("A", "B", "C").map { id ->
+            StationEntity(id = id, name = id, displayName = id, province = "", city = "",
+                lat = 0.0, lon = 0.0, isMajor = false, tier = 3)
+        }
+
+        val forward = requireNotNull(railGraph.findFastestPath("A", "C"))
+        assertEquals(listOf(30, 60), forward.edges.map { it.maxSpeedKmh })
+        assertEquals(20, forward.edges.first().durationMin)
+        val reverse = requireNotNull(railGraph.findFastestPath("C", "A"))
+        assertEquals(listOf(60, 30), reverse.edges.map { it.maxSpeedKmh })
+        assertEquals(forward.totalDurationMin, reverse.totalDurationMin)
     }
 
     @Test

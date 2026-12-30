@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
@@ -23,6 +24,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.hsr.railfocus.domain.model.WeatherCondition
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.isActive
+
+internal val LocalWeatherPaused = compositionLocalOf { false }
 
 private data class WeatherRenderKey(
     val condition: WeatherCondition,
@@ -83,6 +86,8 @@ fun WeatherAnimationOverlay(
 @Composable
 internal fun rememberAtmosphericTime(targetFps: Int = 24): State<Float> {
     val timeState = remember { mutableFloatStateOf(0f) }
+    // 子页面收起时会逐渐露出底下的卡面，保留原帧比重建一层天气更自然。
+    if (LocalWeatherPaused.current) return timeState
     val lifecycleOwner = LocalLifecycleOwner.current
     val frameIntervalNanos = remember(targetFps) { 1_000_000_000L / targetFps.coerceAtLeast(1) }
 

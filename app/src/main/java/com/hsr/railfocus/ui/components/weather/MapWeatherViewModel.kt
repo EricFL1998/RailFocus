@@ -1,12 +1,19 @@
 package com.hsr.railfocus.ui.components.weather
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -55,27 +62,44 @@ internal fun MapWeatherLayer(
 @Composable
 internal fun WeatherPanel(
     condition: WeatherCondition? = hiltViewModel<MapWeatherViewModel>().condition.collectAsStateWithLifecycle().value,
+    fillSheet: Boolean = false,
+    visible: Boolean = true,
+    paused: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Box {
         content()
-        WeatherAnimationOverlay(
-            // 光晕和星空只属于地图上方，避免在面板里再出现一次天空。
-            condition = when (condition) {
-                WeatherCondition.CLEAR, WeatherCondition.CLOUDY, WeatherCondition.OVERCAST -> null
-                else -> condition
-            },
-            isNight = false,
-            modifier = Modifier.matchParentSize().graphicsLayer {
-                alpha = 0.42f
-                clip = true
-            },
-        )
+        if (!visible) return@Box
+        // 地图上的日光、星空不重复绘制。没有面板天气时也不创建空的全屏透明层。
+        when (condition) {
+            null, WeatherCondition.UNKNOWN, WeatherCondition.CLEAR,
+            WeatherCondition.CLOUDY, WeatherCondition.OVERCAST -> return@Box
+            else -> Unit
+        }
+        // 首页抽屉按整窗高度布局，正文上方还有把手和动态状态栏留白。
+        // 天气与正文底部对齐，向上延伸到抽屉圆角内，不改变正文的测量或手势区。
+        val coverage = if (fillSheet) {
+            val height = LocalWindowInfo.current.containerSize.height
+            Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true)
+                .height(with(LocalDensity.current) { height.toDp() })
+        } else Modifier
+        CompositionLocalProvider(LocalWeatherPaused provides paused) {
+            WeatherAnimationOverlay(
+                condition = condition,
+                isNight = false,
+                modifier = Modifier.matchParentSize().then(coverage).graphicsLayer {
+                    // 抽屉变形已有合成层，天气按绘制指令衰减即可，避免再申请整窗离屏缓冲。
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                    alpha = 0.42f
+                    clip = true
+                },
+            )
+        }
     }
 }
 
 @Composable
-private fun rememberNightAt(coordinates: Pair<Double, Double>): Boolean {
+internal fun rememberNightAt(coordinates: Pair<Double, Double>): Boolean {
     val owner = LocalLifecycleOwner.current
     val initial = remember { isNightNow(coordinates.first, coordinates.second) }
     return produceState(initialValue = initial, key1 = owner, key2 = coordinates) {

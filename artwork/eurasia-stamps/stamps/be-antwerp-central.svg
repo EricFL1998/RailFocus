@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#244F7A" role="img" aria-label="安特卫普 · 穹顶车站">
+  <title>安特卫普 · 穹顶车站 · Antwerpen</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M7 152V78A73 73 0 0 1 153 78V152Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M7 152V78A73 73 0 0 1 153 78V152Z" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="translate(80 80) scale(0.91) translate(-80 -80)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-75 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-60 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-45 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-30 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(-15 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(0 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(15 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(30 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(45 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(60 80 78)"/>
+    <path d="M80 20V12" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" transform="rotate(75 80 78)"/>
+    <path d="M22 88H138" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <rect x="13" y="128" width="134" height="18" rx="0" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="58.5" y="43.5" width="43" height="43" viewBox="0 0 48 48" color="#244F7A" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M5 42V21H13Q13 8 24 8Q35 8 35 21H43V42Z M15 42V32a9 9 0 0 1 18 0V42Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M24 4V8 M4 42H44 M10 26V30 M10 35V38 M38 26V30 M38 35V38 M16 32H32 M24 24V37 M18 26L24 32L30 26" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M3 22L9 10L15 22Z M33 22L39 10L45 22Z M13 18Q15 8 24 8Q33 8 35 18Z M24 12a2 2 0 1 1 0 4a2 2 0 1 1 0-4Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="35" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · BE</text>
+    <text x="80" y="99" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">安特卫普</text>
+    <text x="80" y="117" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">穹顶车站</text>
+    <text x="80" y="138" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="#FAF4E6" opacity="1" id="local-name" font-family="Arial, sans-serif">Antwerpen</text>
+  </g>
+</svg>

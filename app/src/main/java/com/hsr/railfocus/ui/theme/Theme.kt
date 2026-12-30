@@ -57,7 +57,7 @@ private val RailLightColorScheme = lightColorScheme(
     inversePrimary = RailColors.InversePrimary,
 )
 
-private val RailDarkColorScheme = darkColorScheme(
+internal val RailDarkColorScheme = darkColorScheme(
     primary = RailColors.InversePrimary,
     onPrimary = RailColors.OnPrimaryContainer,
     primaryContainer = RailColors.DarkPrimaryContainer,

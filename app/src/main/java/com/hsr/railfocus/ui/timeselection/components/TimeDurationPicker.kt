@@ -1,20 +1,18 @@
 package com.hsr.railfocus.ui.timeselection.components
 
 import kotlinx.coroutines.launch
-import androidx.compose.animation.*
+import androidx.compose.animation.animateContentSize
 import kotlin.math.absoluteValue
 
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.DecayAnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.animateTo
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.rememberSplineBasedDecay
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.TargetedFlingBehavior
@@ -32,24 +30,34 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.res.stringResource
 import com.hsr.railfocus.R
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -58,7 +66,7 @@ import kotlin.math.roundToInt
  * 横向滚动数字刻度条时间选择器
  *
  * 每页对应 1 分钟；主刻度（每 5 分钟）标签显示在刻度下方。
- * 绿色药丸显示在顶部中央，并随滑动实时更新。
+ * 选中时长在刻度上方实时更新。
  */
 @Composable
 fun TimeDurationPicker(
@@ -70,9 +78,9 @@ fun TimeDurationPicker(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val reduceMotion = LocalReduceMotion.current
     val snapStep = 1
-    val tickSpacing = 20.dp // 增加间距 (从 14dp -> 20dp)，提供更大的精细调节空间
-    val tickSpacingPx = with(density) { tickSpacing.toPx() }
+    val tickSpacing = 20.dp
 
     fun indexToDuration(index: Int): Int = minDuration + (index * snapStep)
     fun durationToIndex(duration: Int): Int = (duration - minDuration) / snapStep
@@ -125,70 +133,92 @@ fun TimeDurationPicker(
         }
     }
 
+    val selectedMinutes = indexToDuration(pagerState.currentPage)
+    val durationText = formatDurationFull(selectedMinutes)
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics {
+                stateDescription = durationText
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = selectedMinutes.toFloat(),
+                    range = minDuration.toFloat()..maxDuration.toFloat(),
+                    steps = (totalSnapCount - 2).coerceAtLeast(0),
+                )
+                setProgress { value ->
+                    val target = durationToIndex(value.roundToInt().coerceIn(minDuration, maxDuration))
+                    if (target == pagerState.currentPage) return@setProgress false
+                    coroutineScope.launch { pagerState.scrollToPage(target) }
+                    true
+                }
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        val pillCornerRadius by animateDpAsState(
-            targetValue = if (pagerState.isScrollInProgress) 14.dp else 24.dp,
-            animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
-            label = "duration_pill_radius",
+        // 一次滑动只在起止时形变，经过每个分钟刻度时不重复回弹。
+        val scrolling = pagerState.isScrollInProgress && !reduceMotion
+        val stretch by animateFloatAsState(
+            targetValue = if (scrolling) 1f else 0f,
+            animationSpec = when {
+                reduceMotion -> snap()
+                scrolling -> Motion.expressiveEffect
+                else -> Motion.press
+            },
+            label = "duration_pill_stretch",
         )
 
-        // 当前选中时间药丸：独立置于上方，阴影完整不被裁切，滑动时圆角弹性形变
         Surface(
-            shape = RoundedCornerShape(pillCornerRadius),
+            shape = RailSmoothShape(24.dp - 8.dp * stretch),
             color = MaterialTheme.colorScheme.primary,
             tonalElevation = 3.dp,
             shadowElevation = 6.dp,
             modifier = Modifier
-                .pointerInput(totalSnapCount) {
+                .pointerInput(totalSnapCount, reduceMotion) {
                     detectTapGestures {
                         val page = pagerState.currentPage
                         if (page in 0 until totalSnapCount) {
                             coroutineScope.launch {
-                                pagerState.animateScrollToPage(
-                                    page,
-                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
-                                )
+                                if (reduceMotion) {
+                                    pagerState.scrollToPage(page)
+                                } else {
+                                    pagerState.animateScrollToPage(
+                                        page,
+                                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                                    )
+                                }
                             }
                         }
                     }
+                }
+                .graphicsLayer {
+                    scaleX = 1f + 0.018f * stretch
+                    scaleY = 1f - 0.035f * stretch
                 },
         ) {
-            AnimatedContent(
-                targetState = indexToDuration(pagerState.currentPage),
-                transitionSpec = {
-                    if (targetState > initialState) {
-                        (slideInVertically { it / 2 } + fadeIn(tween(140))).togetherWith(
-                            slideOutVertically { -it / 2 } + fadeOut(tween(140))
-                        )
-                    } else {
-                        (slideInVertically { -it / 2 } + fadeIn(tween(140))).togetherWith(
-                            slideOutVertically { it / 2 } + fadeOut(tween(140))
-                        )
-                    }
-                },
-                label = "duration_pill_anim"
-            ) { durationVal ->
-                Text(
-                    text = formatDurationFull(durationVal),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
+            // 滑动时直接显示当前刻度，只在落定时回弹，快速跨过多格也不会叠出旧数字。
+            Text(
+                text = durationText,
+                modifier = Modifier
+                    .animateContentSize(
+                        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.84f, stiffness = 820f),
+                        alignment = Alignment.Center,
+                    )
+                    .railNumberMotion(pagerState.settledPage, tapFeedback = true)
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.onPrimary,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.ExtraBold,
+            )
         }
 
         val snapFlingBehavior = rememberNearestTickFlingBehavior(pagerState)
 
-        // 刻度滚轮：无底框直融地图，两侧柔和渐变淡出，视觉通透不叠框
+        val lineHeight = MaterialTheme.typography.labelSmall.lineHeight
+        val labelHeight = with(density) { lineHeight.toDp() }
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .height(36.dp + labelHeight),
         ) {
             // 第一帧就按实际宽度居中，避免先铺满一屏刻度再重新测量。
             val centerPadding = ((maxWidth - tickSpacing) / 2).coerceAtLeast(0.dp)
@@ -215,17 +245,16 @@ fun TimeDurationPicker(
                     },
             ) { page ->
                 val duration = indexToDuration(page)
-                val isSelected = page == pagerState.currentPage
                 val isMajor = isMajorTick(duration)
                 val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
                 val proximity = (1f - (pageOffset / 2.5f)).coerceIn(0f, 1f)
 
                 ScaleTick(
                     duration = duration,
-                    isSelected = isSelected,
                     isMajor = isMajor,
                     proximity = proximity,
-                    tickSpacing = tickSpacingPx,
+                    tickSpacing = tickSpacing,
+                    labelHeight = labelHeight,
                 )
             }
 
@@ -325,10 +354,10 @@ private const val ConsumedTolerancePx = 0.5f
 @Composable
 private fun ScaleTick(
     duration: Int,
-    isSelected: Boolean,
     isMajor: Boolean,
     proximity: Float,
-    tickSpacing: Float,
+    tickSpacing: Dp,
+    labelHeight: Dp,
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
     val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f)
@@ -337,7 +366,7 @@ private fun ScaleTick(
         androidx.compose.ui.graphics.lerp(inactiveColor, activeColor, proximity)
     } else inactiveColor
 
-    // 刻度带 (22dp) + 间距 (2dp) + 标签带 (16dp) = 40dp，在 52dp 容器内上下各留 6dp 严格居中；
+    // 刻度带高 22dp，标签高度随字号变化，上下各留 6dp。
     // 所有主/次刻度围绕同一条水平中轴线对称伸展，呈精密表盘视觉平衡感。
     val baseHeight = if (isMajor) 13.dp else 7.dp
     val peakHeight = if (isMajor) 20.dp else 11.dp
@@ -345,7 +374,7 @@ private fun ScaleTick(
 
     Column(
         modifier = Modifier
-            .width(with(LocalDensity.current) { tickSpacing.toDp() })
+            .width(tickSpacing)
             .fillMaxHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -365,10 +394,9 @@ private fun ScaleTick(
 
         Spacer(modifier = Modifier.height(2.dp))
 
-        // 固定 16dp 高度的标签带（带浅底柔光晕，无底框直融地图依然清晰可读）
         Box(
             modifier = Modifier
-                .height(16.dp)
+                .height(labelHeight)
                 .wrapContentWidth(unbounded = true),
             contentAlignment = Alignment.Center,
         ) {

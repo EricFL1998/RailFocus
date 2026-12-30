@@ -4,15 +4,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hsr.railfocus.data.repository.AppUpdateRepository
 import com.hsr.railfocus.data.repository.AppUpdateInfo
+import com.hsr.railfocus.data.repository.AuthRepository
+import com.hsr.railfocus.data.repository.FactsSyncRepository
+import com.hsr.railfocus.data.repository.FactsSyncResult
 import com.hsr.railfocus.data.repository.UpdateCheckResult
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
 import com.hsr.railfocus.domain.service.DestinationCalculator
+import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.PermissionState
-import com.hsr.railfocus.domain.model.PermissionType
 import com.hsr.railfocus.domain.repository.PermissionRepository
 import com.hsr.railfocus.domain.usecase.ExportUserDataUseCase
 import com.hsr.railfocus.domain.usecase.ImportUserDataUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.content.Context
 import com.hsr.railfocus.R
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -37,29 +43,57 @@ class SettingsViewModel @Inject constructor(
     private val journeyRepository: com.hsr.railfocus.data.repository.JourneyRepository,
     private val destinationCalculator: DestinationCalculator,
     private val appUpdateRepository: AppUpdateRepository,
+    private val authRepository: AuthRepository,
     private val exportUserDataUseCase: ExportUserDataUseCase,
     private val importUserDataUseCase: ImportUserDataUseCase,
     private val permissionRepository: PermissionRepository,
+    private val factsSyncRepository: FactsSyncRepository,
 ) : ViewModel() {
+
+    val authState: StateFlow<AuthState> = authRepository.authState
+
+    fun refreshAccountIfLoggedIn() {
+        viewModelScope.launch(Dispatchers.IO) {
+            authRepository.ensureLoaded()
+            if (authRepository.authState.value is AuthState.LoggedIn) {
+                authRepository.refreshProfile()
+            }
+        }
+    }
 
     private val _permissionStates = MutableStateFlow<List<PermissionState>>(emptyList())
 
     /** 全部权限的最新状态（含可选权限）；进入设置页及请求返回后刷新 */
     val permissionStates: StateFlow<List<PermissionState>> = _permissionStates.asStateFlow()
 
+    private var permissionCheck: Job? = null
+
     /** 重新检查所有权限（普通 + 特殊权限） */
     fun refreshPermissions() {
-        viewModelScope.launch {
-            _permissionStates.value = permissionRepository.checkAllPermissions()
+        permissionCheck?.cancel()
+        permissionCheck = viewModelScope.launch {
+            _permissionStates.value = withContext(Dispatchers.IO) { permissionRepository.checkAllPermissions() }
         }
     }
 
-    fun requestPausePermission(type: PermissionType) {
+    val factsSyncStatus = factsSyncRepository.status
+    private val _factsSyncFeedback = MutableStateFlow(FactsSyncFeedback.Idle)
+    val factsSyncFeedback = _factsSyncFeedback.asStateFlow()
+
+    init {
+        viewModelScope.launch { factsSyncRepository.warmUpFromLocalCache() }
+    }
+
+    fun syncFacts() {
+        if (factsSyncStatus.value.syncing || _factsSyncFeedback.value == FactsSyncFeedback.Syncing) return
+        _factsSyncFeedback.value = FactsSyncFeedback.Syncing
         viewModelScope.launch {
-            try {
-                permissionRepository.requestSpecialPermission(type)
-            } catch (_: android.content.ActivityNotFoundException) {
-                android.widget.Toast.makeText(context, R.string.scene_pause_permission_error, android.widget.Toast.LENGTH_LONG).show()
+            _factsSyncFeedback.value = when (factsSyncRepository.syncIfNeeded(force = true)) {
+                is FactsSyncResult.Synced -> FactsSyncFeedback.Synced
+                FactsSyncResult.UpToDate -> FactsSyncFeedback.UpToDate
+                is FactsSyncResult.Failure -> FactsSyncFeedback.Failed
+                // 续传提示以已保存的 hasMore 为准，自动同步完成后也能及时消失。
+                FactsSyncResult.Partial, FactsSyncResult.SkippedThrottled -> FactsSyncFeedback.Idle
             }
         }
     }
@@ -143,6 +177,19 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    val passengerSyncEnabled = userPreferencesRepository.passengerSyncEnabled
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = true,
+        )
+
+    fun setPassengerSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setPassengerSyncEnabled(enabled)
+        }
+    }
+
     val focusDensity = userPreferencesRepository.focusDensity
         .stateIn(
             scope = viewModelScope,
@@ -161,13 +208,6 @@ class SettingsViewModel @Inject constructor(
     /** 已发现但尚未处理的新版本，用于设置页“检查更新”行的版本提示 */
     val pendingUpdate: StateFlow<AppUpdateInfo?> = _pendingUpdate.asStateFlow()
 
-    val focusTypes = focusTypeRepository.getFocusTypesFlow()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = emptyList(),
-        )
-
     fun setThemeMode(mode: String) {
         viewModelScope.launch {
             userPreferencesRepository.setThemeMode(mode)
@@ -183,18 +223,6 @@ class SettingsViewModel @Inject constructor(
     fun setStationAnnouncementEnabled(enabled: Boolean) {
         viewModelScope.launch {
             userPreferencesRepository.setStationAnnouncementEnabled(enabled)
-        }
-    }
-
-    fun addFocusType(focusType: com.hsr.railfocus.domain.model.FocusType) {
-        viewModelScope.launch {
-            focusTypeRepository.saveFocusType(focusType)
-        }
-    }
-
-    fun deleteFocusType(id: String) {
-        viewModelScope.launch {
-            focusTypeRepository.deleteFocusType(id)
         }
     }
 
@@ -254,6 +282,8 @@ class SettingsViewModel @Inject constructor(
 data class SettingsUiState(
     val themeMode: String = "auto",
 )
+
+enum class FactsSyncFeedback { Idle, Syncing, Synced, UpToDate, Failed }
 
 /**
  * 更新检查 UI 状态。

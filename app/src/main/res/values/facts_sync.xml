@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="facts_sync_title">趣味知识</string>
+    <string name="facts_sync_cached">已缓存 %1$d 条云端知识</string>
+    <string name="facts_sync_last_check">上次检查 %1$s</string>
+    <string name="facts_sync_never_checked">尚未完成首次检查</string>
+    <string name="facts_sync_now">立即同步</string>
+    <string name="facts_sync_in_progress">同步中</string>
+    <string name="facts_sync_continue">继续同步</string>
+    <string name="facts_sync_retry">重新同步</string>
+    <string name="facts_sync_success">同步成功</string>
+    <string name="facts_sync_up_to_date">已是最新</string>
+    <string name="facts_sync_partial">已保存本批内容，还有更新待同步</string>
+    <string name="facts_sync_failed">同步失败，本地知识仍可离线阅读</string>
+</resources>

@@ -74,9 +74,9 @@ ROUTES = (
 )
 
 
-def load_tracks():
+def load_tracks(routes=ROUTES, pins=PINS):
     members = {}
-    wanted = {rid for _, _, _, relations, _ in ROUTES for rid in relations}
+    wanted = {rid for _, _, _, relations, _ in routes for rid in relations}
     stream = osmium.FileProcessor(rail.PBF_PATH, osmium.osm.RELATION)
     for rel in stream.with_filter(osmium.filter.IdFilter(sorted(wanted))):
         members[rel.id] = [member.ref for member in rel.members if member.type == "w"]
@@ -84,9 +84,9 @@ def load_tracks():
         raise ValueError(f"Missing OSM railway relations {wanted - members.keys()}")
 
     wanted = {wid for ids in members.values() for wid in ids}
-    wanted.update(wid for _, _, _, _, extra in ROUTES for wid in extra)
+    wanted.update(wid for _, _, _, _, extra in routes for wid in extra)
     ways = {}
-    points = {node for _, _, _, node in PINS.values()}
+    points = {node for _, _, _, node in pins.values()}
     stream = osmium.FileProcessor(rail.PBF_PATH, osmium.osm.WAY)
     for way in stream.with_filter(osmium.filter.IdFilter(sorted(wanted))):
         if way.tags.get("railway") not in {"rail", "construction"}:
@@ -107,9 +107,10 @@ def load_tracks():
     # At Lanling the two directions overlap for 2 km but OSM uses separate
     # node IDs for the same end of the yard. Use one centreline vertex at the
     # surveyed cross-section, not a distance-based join of unrelated tracks.
-    if km(coords[13307832977], coords[12149493786]) > 0.008:
-        raise ValueError("Recheck the Lanling station geometry")
-    ways[1451026313] = [12149493786 if n == 13307832977 else n for n in ways[1451026313]]
+    if 1451026313 in ways:
+        if km(coords[13307832977], coords[12149493786]) > 0.008:
+            raise ValueError("Recheck the Lanling station geometry")
+        ways[1451026313] = [12149493786 if n == 13307832977 else n for n in ways[1451026313]]
     return members, ways, coords
 
 

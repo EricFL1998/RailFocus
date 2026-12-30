@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="480" height="480" color="#265C45" role="img" aria-label="奥斯陆 · 峡湾长船">
+  <title>奥斯陆 · 峡湾长船 · Oslo</title>
+  <g id="frame" stroke-linejoin="round">
+    <path d="M13 20H147Q156 20 156 29V102A8 8 0 0 0 156 118V131Q156 140 147 140H13Q4 140 4 131V118A8 8 0 0 0 4 102V29Q4 20 13 20Z" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M4 47H156" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M68 53V104" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none"/>
+    <path d="M15 110H145" stroke="currentColor" stroke-opacity=".66" stroke-width="1.65" fill="none" stroke-dasharray="3.2 2"/>
+    <circle cx="25" cy="125" r="3" fill="currentColor"/>
+    <circle cx="135" cy="125" r="3" fill="currentColor"/>
+  </g>
+  <svg id="emblem" x="14.5" y="51.5" width="51" height="51" viewBox="0 0 48 48" color="#265C45" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round">
+    <path id="outline" d="M14 10H34Q29 19 35 26H15Q9 19 14 10Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="2.2"/>
+    <path id="lines" d="M24 4V10 M24 26V33 M10 33Q3 32 4 24Q5 20 8 23 M37 33Q45 30 44 20Q42 14 39 20 M4 42Q9 39 14 42T24 42T34 42T44 42" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path id="solid" d="M24 3L36 6L24 8Z M16 10H20Q16 18 21 26H17Q12 18 16 10Z M25 10H29Q25 18 30 26H26Q21 18 25 10Z M4 27Q24 35 44 27L35 38H13Z M16 32H19V35H16Z M23 32H26V35H23Z M30 32H33V35H30Z" fill="currentColor"/>
+  </svg>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="80" y="34" font-size="9" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1">铁道纪念 · NO</text>
+    <text x="107" y="66" font-size="18" font-weight="900" letter-spacing="0.5" fill="currentColor" opacity="1">奥斯陆</text>
+    <text x="107" y="90" font-size="10" font-weight="600" letter-spacing="1.2" fill="currentColor" opacity="0.84">峡湾长船</text>
+    <text x="80" y="125" font-size="10.5" font-weight="700" letter-spacing="0.55" fill="currentColor" opacity="1" id="local-name" font-family="Arial, sans-serif">Oslo</text>
+  </g>
+</svg>

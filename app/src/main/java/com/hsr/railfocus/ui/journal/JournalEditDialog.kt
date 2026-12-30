@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
@@ -35,7 +36,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -47,12 +50,24 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.hsr.railfocus.ui.components.RailIconButton
+import com.hsr.railfocus.ui.components.RailTextButton
+import com.hsr.railfocus.ui.theme.railNumberMotion
 
 private const val MaxPhotos = 3
 private const val MaxCharacters = 100
 private const val MaxSeconds = 60
-private val Pencil = Color(0xFF716856)
-private val LineSpacing = 31.sp
+internal val Pencil = Color(0xFF716856)
+private val NoteFontSize = 16.sp
+private const val LineHeightRatio = 31f / 16f
+
+// 大字体的 sp 缩放并非线性，纸线和录音按正文实际字号取相同的行距。
+internal val Density.journalLineHeight
+    get() = (NoteFontSize.toPx() * LineHeightRatio).toDp()
+
+internal fun JourneyJournal.photoUris() = imagePaths.filter { it.isNotBlank() }.map {
+    if (it.startsWith('/')) Uri.fromFile(File(it)) else Uri.parse(it)
+}
 
 @Composable
 internal fun JournalEditDialog(
@@ -61,6 +76,7 @@ internal fun JournalEditDialog(
     seatNumber: String?,
     carriageNumber: String?,
     journal: JourneyJournal?,
+    previousJournals: List<JourneyJournal>,
     hasJournalEntries: Boolean,
     isSaving: Boolean,
     tabBounds: Rect,
@@ -72,10 +88,10 @@ internal fun JournalEditDialog(
     val focus = LocalFocusManager.current
     val originalVersion = rememberSaveable { journal?.updatedAt ?: 0L }
     // 打开时确定左页，第一次保存成功时不在合盖途中切换材质。
-    val showLeftPage = rememberSaveable { hasJournalEntries || journal != null }
+    val showLeftPage = rememberSaveable { hasJournalEntries || journal != null } || previousJournals.isNotEmpty()
     var text by rememberSaveable { mutableStateOf(journal?.content.orEmpty()) }
     val originalImages = remember(journal?.imagePaths) {
-        ArrayList(journal?.imagePaths.orEmpty().map { Uri.fromFile(File(it)) })
+        ArrayList(journal?.photoUris().orEmpty())
     }
     var images by rememberSaveable { mutableStateOf(originalImages) }
     var audio by rememberSaveable { mutableStateOf(journal?.audioPath) }
@@ -193,7 +209,10 @@ internal fun JournalEditDialog(
             onDismiss()
         },
     ) {
-        Column(Modifier.fillMaxSize().padding(start = 25.dp, end = 12.dp, top = 10.dp, bottom = 8.dp)) {
+        JournalPages(
+            previousJournals = previousJournals,
+            canTurn = editable && !recording,
+        ) { active, showHistory ->
             Column(Modifier.weight(1f).verticalScroll(scroll)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -204,7 +223,7 @@ internal fun JournalEditDialog(
                     Text(
                         "${text.length}/$MaxCharacters", color = Pencil, style = MaterialTheme.typography.labelSmall,
                     )
-                    IconButton(onClick = { close() }, enabled = editable) {
+                    RailIconButton(onClick = { close() }, enabled = editable) {
                         Icon(Icons.Default.Close, stringResource(R.string.action_close), tint = Pencil)
                     }
                 }
@@ -230,10 +249,10 @@ internal fun JournalEditDialog(
                 }
                 val path = audio
                 if (path != null && !recording) {
-                    val lineHeight = with(LocalDensity.current) { LineSpacing.toDp() }
+                    val lineHeight = LocalDensity.current.journalLineHeight
                     Row(Modifier.fillMaxWidth().height(lineHeight), verticalAlignment = Alignment.CenterVertically) {
-                        VoicePlayPill(audioPath = path, durationSec = duration, compact = true)
-                        IconButton(
+                        VoicePlayPill(audioPath = path, durationSec = duration, compact = true, enabled = active)
+                        RailIconButton(
                             enabled = editable,
                             onClick = {
                                 discardTempAudio()
@@ -254,7 +273,7 @@ internal fun JournalEditDialog(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (!recording) {
-                    IconButton(
+                    RailIconButton(
                         enabled = editable && images.size < MaxPhotos,
                         onClick = {
                             focus.clearFocus()
@@ -269,7 +288,7 @@ internal fun JournalEditDialog(
                         Icon(Icons.Default.AddPhotoAlternate, label)
                     }
                 }
-                TextButton(
+                RailTextButton(
                     enabled = editable,
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = if (recording) Color(0xFF9F3629) else JournalInk,
@@ -289,11 +308,24 @@ internal fun JournalEditDialog(
                     Text(
                         if (recording) stringResource(R.string.voice_stop_recording, seconds)
                         else stringResource(R.string.voice_record),
+                        modifier = Modifier.railNumberMotion(if (recording) seconds else null),
                     )
                 }
                 if (isSaving) {
                     Spacer(Modifier.weight(1f))
                     CircularProgressIndicator(Modifier.size(18.dp), color = JournalInk, strokeWidth = 2.dp)
+                } else if (previousJournals.isNotEmpty() && !recording) {
+                    Spacer(Modifier.weight(1f))
+                    RailTextButton(
+                        onClick = showHistory,
+                        enabled = editable,
+                        colors = ButtonDefaults.textButtonColors(contentColor = JournalInk),
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                    ) {
+                        Icon(Icons.Default.History, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.journal_view_older), style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }
@@ -301,39 +333,46 @@ internal fun JournalEditDialog(
 }
 
 // 文字和相片一共占整数行，下一行的语音始终在两条纸线正中。
-private fun Modifier.wholeLines() = layout { measurable, constraints ->
+internal fun Modifier.wholeLines() = layout { measurable, constraints ->
     val body = measurable.measure(constraints)
-    val pitch = LineSpacing.toPx()
+    val pitch = journalLineHeight.toPx()
     val rows = kotlin.math.ceil((body.height - 0.5f) / pitch).toInt()
     val height = (rows * pitch + 0.5f).toInt().coerceIn(body.height, constraints.maxHeight)
     layout(body.width, height) { body.placeRelative(0, 0) }
 }
 
 @Composable
-private fun RuledNote(
+internal fun RuledNote(
     text: String,
     enabled: Boolean,
     viewportHeight: Int,
     hasAttachments: Boolean,
-    onChange: (String) -> Unit,
+    onChange: ((String) -> Unit)? = null,
 ) {
-    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = LineSpacing)
+    val style = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = NoteFontSize, lineHeight = LineHeightRatio.em, color = Color(0xFF353832),
+    )
+    val rules = Modifier.fillMaxWidth().drawBehind {
+        val step = journalLineHeight.toPx()
+        var y = step
+        // 横线延伸至可滚动纸页的下沿，照片和录音自然叠在线上。
+        while (y <= size.height + viewportHeight) {
+            drawLine(Color(0x443C766E), Offset(0f, y), Offset(size.width, y), 0.65.dp.toPx())
+            y += step
+        }
+    }
+    if (onChange == null) {
+        Text(text, modifier = rules, style = style, minLines = if (hasAttachments) 1 else 5)
+        return
+    }
     BasicTextField(
         value = text,
         onValueChange = onChange,
         enabled = enabled,
         minLines = if (hasAttachments) 3 else 5,
-        textStyle = style.copy(color = Color(0xFF353832)),
+        textStyle = style,
         cursorBrush = SolidColor(JournalInk),
-        modifier = Modifier.fillMaxWidth().drawBehind {
-            val step = LineSpacing.toPx()
-            var y = step
-            // 横线延伸至可滚动纸页的下沿，照片和录音自然叠在线上。
-            while (y <= size.height + viewportHeight) {
-                drawLine(Color(0x443C766E), Offset(0f, y), Offset(size.width, y), 0.65.dp.toPx())
-                y += step
-            }
-        },
+        modifier = rules,
         decorationBox = { field ->
             Box {
                 if (text.isEmpty()) Text(stringResource(R.string.journal_hint), style = style, color = Pencil)

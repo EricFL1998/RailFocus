@@ -1,12 +1,11 @@
 package com.hsr.railfocus.ui.theme
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -82,20 +81,22 @@ private fun shouldReduceMotion(context: Context): Boolean {
     return powerManager?.isPowerSaveMode == true
 }
 
-/**
- * 统一按压反馈：0.965 缩放 + 过冲回弹。
- * 替换各组件散落的 scale 逻辑。
- */
+// 短点补足还没来得及发生的形变。按住后自然释放，连续点击也不叠加速度。
+internal suspend fun Animatable<Float, AnimationVector1D>.rebound() {
+    val remaining = 1f - value.coerceIn(0f, 1f)
+    animateTo(0f, Motion.press, initialVelocity = 42f * remaining)
+}
+
+/** 轻量按压反馈。保留控件自身的状态提示，减弱动效时关闭位移与缩放。 */
 fun Modifier.pressScale(
     source: MutableInteractionSource,
     pressedScale: Float = 0.965f,
 ): Modifier = composed {
-    val pressed by source.collectIsPressedAsState()
-    val reduceMotion = LocalReduceMotion.current
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = if (reduceMotion) tween(Motion.Instant) else Motion.press,
-        label = "press_scale",
-    )
-    graphicsLayer { scaleX = scale; scaleY = scale }
+    if (LocalReduceMotion.current || pressedScale == 1f) return@composed Modifier
+    val pressure by rememberRailPressure(source)
+    Modifier.graphicsLayer {
+        val compression = (1f - pressedScale) * pressure
+        scaleX = 1f - compression * 0.8f
+        scaleY = 1f - compression * 1.2f
+    }
 }

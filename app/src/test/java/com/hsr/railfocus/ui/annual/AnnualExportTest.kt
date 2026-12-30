@@ -22,7 +22,6 @@ class AnnualExportTest {
             totalDistanceKm = 390.5,
             visitedCitiesCount = 4,
             activeDaysCount = 6,
-            longestStreakDays = 3,
             topDestinationCity = "杭州",
             topDestinationStation = "杭州东",
             topFocusType = "准备面试",
@@ -37,7 +36,7 @@ class AnnualExportTest {
         assertTrue(text.contains(annualDistance(390.5)))
         assertTrue(text.contains("4 座城市"))
         assertTrue(text.contains("6 天"))
-        assertTrue(text.contains("连续 3 天"))
+        assertFalse(text.contains("连续"))
         assertFalse(text.contains("杭州"))
         assertFalse(text.contains("准备面试"))
         assertFalse(text.contains("手账"))

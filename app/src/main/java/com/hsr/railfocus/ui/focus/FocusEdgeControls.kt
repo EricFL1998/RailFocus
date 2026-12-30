@@ -3,6 +3,7 @@ package com.hsr.railfocus.ui.focus
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,13 +29,14 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -52,7 +55,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -67,14 +69,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railPress
 import kotlinx.coroutines.delay
-import kotlin.math.PI
-import kotlin.math.sin
 
 /**
  * 全屏手势与 30 秒静默柔和监听层。
@@ -135,7 +137,7 @@ fun FocusInteractionObserver(
     )
 }
 
-/** 次要操作收进右上角菜单，弹出时不挤压站序条或地图。 */
+/** 菜单锚定在状态胶囊末端，展开时不改变站序条和地图的布局。 */
 @Composable
 internal fun FocusOptionsMenu(
     ambientEnabled: Boolean,
@@ -145,22 +147,27 @@ internal fun FocusOptionsMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    val menuSource = remember { MutableInteractionSource() }
     Box(modifier) {
-        Surface(
+        IconButton(
             onClick = { expanded = true },
-            modifier = Modifier.size(48.dp),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = 3.dp,
+            interactionSource = menuSource,
+            modifier = Modifier
+                .width(48.dp)
+                .fillMaxHeight()
+                .railPress(menuSource, CircleShape, pressedScale = 0.97f),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.MoreHoriz, contentDescription = stringResource(R.string.focus_more))
-            }
+            Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = stringResource(R.string.focus_options),
+                modifier = Modifier.size(20.dp),
+            )
         }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = RoundedCornerShape(24.dp),
+            offset = DpOffset(0.dp, 6.dp),
+            shape = RailSmoothShape(24.dp),
         ) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.focus_ambient_playing)) },
@@ -206,6 +213,8 @@ internal fun FocusJourneyControls(
     val haptic = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
     val pauseSource = remember { MutableInteractionSource() }
+    val pausePressed by pauseSource.collectIsPressedAsState()
+    val pauseShape = focusActionShape(pausePressed, atStart = true)
     val pauseColor by animateColorAsState(
         if (isPaused) colors.primary else colors.primaryContainer,
         label = "pause_color",
@@ -224,10 +233,13 @@ internal fun FocusJourneyControls(
                 onPauseToggle()
             },
             interactionSource = pauseSource,
-            shape = RoundedCornerShape(26.dp, 10.dp, 10.dp, 26.dp),
+            shape = pauseShape,
             color = pauseColor,
             contentColor = pauseContent,
-            modifier = Modifier.fillMaxHeight().widthIn(min = 60.dp).pressScale(pauseSource),
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(min = 60.dp)
+                .railPress(pauseSource, pauseShape, pressedScale = 0.97f),
         ) {
             FocusActionLabel(
                 icon = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
@@ -236,12 +248,16 @@ internal fun FocusJourneyControls(
         }
 
         if (canAlightNow) {
+            val alightSource = remember { MutableInteractionSource() }
+            val alightPressed by alightSource.collectIsPressedAsState()
+            val alightShape = focusActionShape(alightPressed, atStart = false)
             Surface(
                 onClick = onAlight,
-                shape = EndActionShape,
+                interactionSource = alightSource,
+                shape = alightShape,
                 color = colors.primary,
                 contentColor = colors.onPrimary,
-                modifier = Modifier.fillMaxHeight(),
+                modifier = Modifier.fillMaxHeight().railPress(alightSource, alightShape, pressedScale = 0.97f),
             ) {
                 FocusActionLabel(
                     icon = Icons.AutoMirrored.Filled.ExitToApp,
@@ -254,46 +270,48 @@ internal fun FocusJourneyControls(
     }
 }
 
-private val EndActionShape = RoundedCornerShape(10.dp, 26.dp, 26.dp, 10.dp)
+/** 按下时内侧变圆、外侧轻收，松手时回到原有的成组轮廓。 */
+@Composable
+private fun focusActionShape(pressed: Boolean, atStart: Boolean): RoundedCornerShape {
+    val reduceMotion = LocalReduceMotion.current
+    val squeeze by animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) 1f else 0f,
+        animationSpec = when {
+            reduceMotion -> snap()
+            pressed -> Motion.expressiveEffect
+            else -> Motion.press
+        },
+        label = "focus_action_corners",
+    )
+    val outer = 26.dp - 4.dp * squeeze
+    val inner = 10.dp + 6.dp * squeeze
+    return if (atStart) {
+        RoundedCornerShape(outer, inner, inner, outer)
+    } else {
+        RoundedCornerShape(inner, outer, outer, inner)
+    }
+}
 
 @Composable
 private fun HoldToStopButton(onRequestStop: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val reduceMotion = LocalReduceMotion.current
+    val shape = focusActionShape(pressed, atStart = false)
     val haptic = LocalHapticFeedback.current
     val timeout = LocalViewConfiguration.current.longPressTimeoutMillis.toInt()
     // 手势识别交给系统，动画只做反馈，提前松手、移出按钮或中断都不会请求结束。
     val hold by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
-        animationSpec = if (pressed) tween(timeout, easing = LinearEasing) else Motion.press,
+        animationSpec = if (pressed) tween(timeout, easing = LinearEasing) else Motion.expressiveEffect,
         label = "stop_hold",
     )
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = EndActionShape,
+        shape = shape,
         color = Color.Transparent,
         contentColor = if (pressed) colors.onErrorContainer else colors.onSurfaceVariant,
         modifier = Modifier
             .fillMaxHeight()
-            .graphicsLayer {
-                if (!reduceMotion) {
-                    val progress = hold.coerceIn(0f, 1f)
-                    scaleX = 1f + 0.09f * progress
-                    scaleY = scaleX
-                    translationX = if (pressed) {
-                        1.6.dp.toPx() * sin(progress * 8f * PI).toFloat()
-                    } else 0f
-                }
-            }
-            .clip(EndActionShape)
-            .drawBehind {
-                drawRect(colors.surfaceContainerHigh)
-                drawRect(
-                    color = colors.errorContainer,
-                    size = Size(size.width * hold.coerceIn(0f, 1f), size.height),
-                )
-            }
             .combinedClickable(
                 interactionSource = source,
                 indication = null,
@@ -301,7 +319,16 @@ private fun HoldToStopButton(onRequestStop: () -> Unit) {
                 onLongClickLabel = stringResource(R.string.focus_stop),
                 onLongClick = onRequestStop,
                 onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
-            ),
+            )
+            .railPress(source, shape, pressedScale = 0.97f)
+            .clip(shape)
+            .drawBehind {
+                drawRect(colors.surfaceContainerHigh)
+                drawRect(
+                    color = colors.errorContainer,
+                    size = Size(size.width * hold.coerceIn(0f, 1f), size.height),
+                )
+            },
     ) {
         FocusActionLabel(Icons.Default.Stop, stringResource(R.string.focus_hold_to_stop))
     }

@@ -83,4 +83,10 @@ data class JourneyProgress(
      * 停靠在 currentSegmentStartStation，停靠结束后发车
      */
     val isDwelling: Boolean = false,
+
+    /** Just Go 行驶区间在累计专注时间轴上的起点和时长。停靠中或尚未规划时，时长为 0。 */
+    val legStartElapsedSec: Int = 0,
+    val legDurationSec: Int = 0,
+    /** 已排定的发车时刻，无法继续延伸线路时保持停靠。 */
+    val dwellUntilElapsedSec: Int? = null,
 )

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_consent_prefix">我已阅读并同意</string>
+    <string name="account_consent_and">和</string>
+    <string name="account_consent_offline_hint">无需登录也能使用本地功能。</string>
+    <string name="account_consent_otp_hint">勾选后可获取验证码，本地功能无需登录。</string>
+</resources>

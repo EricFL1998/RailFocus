@@ -2,6 +2,7 @@ package com.hsr.railfocus.data.repository
 
 import com.hsr.railfocus.data.local.dataaccess.FocusTypeDataAccess
 import com.hsr.railfocus.data.preferences.UserPreferencesRepository
+import com.hsr.railfocus.domain.model.FocusName
 import com.hsr.railfocus.domain.model.FocusType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -26,13 +27,7 @@ class FocusTypeRepository @Inject constructor(
                 initializeDefaults()
                 FocusType.DEFAULT_LIST
             } else {
-                val dbList = entities.map { FocusType.fromEntity(it) }
-                // 强制同步 DEFAULT_LIST 的中文显示名称（通过 ID 匹配）
-                dbList.map { dbType ->
-                    FocusType.DEFAULT_LIST.find { it.id == dbType.id }?.let { defType ->
-                        dbType.copy(displayName = defType.displayName)
-                    } ?: dbType
-                }
+                entities.map { FocusType.fromEntity(it) }
             }
         }.combine(preferences.pausedAppsByScene) { types, apps ->
             types.map { type -> type.copy(pausedAppPackages = apps[type.id].orEmpty()) }
@@ -55,8 +50,14 @@ class FocusTypeRepository @Inject constructor(
      * 添加或更新专注类型
      */
     suspend fun saveFocusType(focusType: FocusType, order: Int? = null) {
-        val targetOrder = order ?: (focusTypeDataAccess.getById(focusType.id)?.order ?: focusTypeDataAccess.getCount())
-        focusTypeDataAccess.insert(focusType.toEntity(targetOrder))
+        val previous = focusTypeDataAccess.getById(focusType.id)
+        // 旧版长名称只改颜色、通知等设置时保留原文。
+        val updated = if (previous?.displayName == focusType.displayName) focusType else {
+            require(FocusName.isValid(focusType.displayName))
+            focusType.copy(displayName = FocusName.clean(focusType.displayName))
+        }
+        val targetOrder = order ?: previous?.order ?: focusTypeDataAccess.getCount()
+        focusTypeDataAccess.insert(updated.toEntity(targetOrder))
         preferences.setPausedApps(focusType.id, focusType.pausedAppPackages)
     }
 

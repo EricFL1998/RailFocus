@@ -27,19 +27,23 @@ class LiveJourneyNotificationTest {
     }
 
     private fun notification(remaining: Int, useTitle: Boolean): Notification =
-        Notification.Builder(context, FocusTimerService.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notif_bullet_train)
+        ongoingJourneyNotification(
+            context,
+            JourneyNotificationClock.from(remaining, countUp = false, paused = false, nowMillis = 1_000L),
+        )
             .setContentTitle("前方到站：乐清")
             .setSubText("乐清东 → 福鼎")
             .setContentText(liveJourneyDetails("福鼎", "乐清", 199, null, null, false))
             .setStyle(route.toProgressStyle(context, segment = 1, fraction = 0f))
-            .setLiveCountdown(remaining, System.currentTimeMillis() + remaining * 1000L, useTitle)
+            .apply { if (useTitle) setTitleClock(remaining) }
             .build()
 
     @Test
     fun titleAndCriticalTextStayInSyncWithoutDuplicateChronometer() {
         for ((seconds, clock) in listOf(3798 to "1:03:18", 3797 to "1:03:17", 59 to "00:59")) {
             val notification = notification(seconds, true)
+            assertEquals(Notification.VISIBILITY_PUBLIC, notification.visibility)
+            assertTrue(notification.publicVersion.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
             assertEquals(clock, notification.shortCriticalText)
             assertEquals(clock, notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
             assertEquals("乐清东 → 福鼎", notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
@@ -52,6 +56,8 @@ class LiveJourneyNotificationTest {
     @Test
     fun nativeTimerCanCountDownWithoutRepeatedNotificationPosts() {
         val notification = notification(3798, false)
+        assertEquals(Notification.VISIBILITY_PUBLIC, notification.visibility)
+        assertEquals(3_799_000L, notification.`when`)
         assertNull(notification.shortCriticalText)
         assertTrue(notification.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertTrue(notification.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))

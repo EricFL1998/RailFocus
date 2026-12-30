@@ -1,9 +1,11 @@
 package com.hsr.railfocus.domain.usecase
 
-import com.hsr.railfocus.data.repository.JourneyRepository
 import com.hsr.railfocus.domain.model.JourneyRecord
 import com.hsr.railfocus.domain.model.PathResult
 import com.hsr.railfocus.domain.model.Station
+import com.hsr.railfocus.domain.repository.JourneyStore
+import com.hsr.railfocus.domain.service.DestinationCalculator
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 /**
@@ -12,7 +14,8 @@ import javax.inject.Inject
  * 记录旅程完成时间和实际时长，更新访问记录。原子排他，防止前后台同时结算导致时长翻倍。
  */
 class CompleteJourneyUseCase @Inject constructor(
-    private val journeyRepository: JourneyRepository,
+    private val journeyRepository: JourneyStore,
+    private val destinations: DestinationCalculator,
 ) {
     /**
      * 完成旅程
@@ -26,22 +29,8 @@ class CompleteJourneyUseCase @Inject constructor(
         actualDurationMin: Int,
         delayMinutes: Int = 0,
         earnedTier: String? = null,
-    ): JourneyRecord? {
-        return try {
-            val success = journeyRepository.completeJourney(
-                journeyId = journeyId,
-                actualDurationMin = actualDurationMin,
-                delayMinutes = delayMinutes,
-                earnedTier = earnedTier,
-            )
-            if (success) {
-                journeyRepository.getJourneyById(journeyId)
-            } else {
-                null
-            }
-        } catch (_: Exception) {
-            null
-        }
+    ): JourneyRecord? = finish(journeyId) {
+        journeyRepository.completeJourney(journeyId, actualDurationMin, delayMinutes, earnedTier)
     }
 
     /**
@@ -55,22 +44,26 @@ class CompleteJourneyUseCase @Inject constructor(
         completedAt: Long,
         delayMinutes: Int = 0,
         earnedTier: String? = null,
-    ): JourneyRecord? {
+    ): JourneyRecord? = finish(journeyId) {
+        journeyRepository.completeJustGoJourney(
+            journeyId = journeyId,
+            endStation = endStation,
+            completedPath = completedPath,
+            actualDurationMin = actualDurationMin,
+            completedAt = completedAt,
+            delayMinutes = delayMinutes,
+            earnedTier = earnedTier,
+        )
+    }
+
+    private suspend fun finish(journeyId: String, complete: suspend () -> Boolean): JourneyRecord? {
         return try {
-            val success = journeyRepository.completeJustGoJourney(
-                journeyId = journeyId,
-                endStation = endStation,
-                completedPath = completedPath,
-                actualDurationMin = actualDurationMin,
-                completedAt = completedAt,
-                delayMinutes = delayMinutes,
-                earnedTier = earnedTier,
-            )
-            if (success) {
-                journeyRepository.getJourneyById(journeyId)
-            } else {
-                null
-            }
+            if (!complete()) return null
+            // 打卡已提交。即使后台结算或读回车票失败，下次推荐也必须使用新记录。
+            destinations.clearCache()
+            journeyRepository.getJourneyById(journeyId)
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             null
         }

@@ -19,10 +19,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -31,25 +32,32 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Spring
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.withContext
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
@@ -59,19 +67,25 @@ import com.hsr.railfocus.ui.components.BulletTrainIcon
 import com.hsr.railfocus.ui.components.MapLibreView
 import com.hsr.railfocus.ui.components.MapViewport
 import com.hsr.railfocus.ui.components.UpdateAvailableDialog
-import com.hsr.railfocus.ui.components.preloadLeatherNormalBitmap
 import com.hsr.railfocus.ui.components.weather.MapWeatherLayer
+import com.hsr.railfocus.ui.focus.CarriageMode
 import com.hsr.railfocus.ui.focus.FocusMapInsets
 import com.hsr.railfocus.ui.focus.FocusSessionScreen
 import com.hsr.railfocus.ui.focus.FocusSessionViewModel
 import com.hsr.railfocus.ui.focus.FocusTypeSelectionPopup
 import com.hsr.railfocus.ui.focus.TicketCheckInScreen
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.focus.rememberCarriageMode
+import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railPress
 import com.hsr.railfocus.util.TicketFeedbackHelper
+import com.hsr.railfocus.ui.history.HistoryViewModel
 import com.hsr.railfocus.ui.home.components.DataBottomSheet
+import com.hsr.railfocus.ui.home.components.HomePanel
+import com.hsr.railfocus.ui.home.components.HomePanelSlot
 import com.hsr.railfocus.ui.home.components.LocationHeader
 import com.hsr.railfocus.ui.home.components.MyJourneysBottomSheet
-import com.hsr.railfocus.ui.home.components.preloadBrushedMetal
+import com.hsr.railfocus.ui.home.components.WithShelfSurfaces
 import com.hsr.railfocus.ui.journeys.AllJourneysOverlay
 import com.hsr.railfocus.ui.journeys.AllJourneysViewModel
 import com.hsr.railfocus.ui.journeys.JourneyOverviewCenter
@@ -88,9 +102,8 @@ import org.maplibre.android.geometry.LatLng
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun HomeScreen(
-    onSettingsClick: () -> Unit,
-    onFocusTypeSettingsClick: () -> Unit = {},
     onAnnualSummaryClick: () -> Unit = {},
+    onNavigateToAuth: () -> Unit,
     offerWelcome: Boolean = false,
     onShowWelcome: () -> Unit = {},
     initialSavedLocation: com.hsr.railfocus.data.preferences.SavedLocation? = null,
@@ -105,19 +118,11 @@ fun HomeScreen(
     val focusUiState by focusSessionViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.syncCloudFactsOnStart() }
+
     LaunchedEffect(uiState.isWeatherSettled) {
         if (uiState.isWeatherSettled) {
             onWeatherSettled()
-        }
-    }
-
-    // 首屏就绪后在后台准备「我的」卡面，避免开面板时生成拉丝纹理和解码皮革贴图。
-    LaunchedEffect(isSplashReady) {
-        if (isSplashReady) {
-            withContext(Dispatchers.Default) {
-                preloadBrushedMetal()
-                preloadLeatherNormalBitmap(context)
-            }
         }
     }
 
@@ -133,10 +138,13 @@ fun HomeScreen(
     }
     // 抽屉收起时地图已在运动，等抽屉自身的退场结束再移除它。
     var closingData by remember { mutableStateOf(false) }
+    var myOrigin by remember { mutableStateOf(Rect.Zero) }
+    var dataOrigin by remember { mutableStateOf(Rect.Zero) }
     val overviewVisible = phase == HomePhase.Overview
     val overviewActive = overviewVisible || phase == HomePhase.ReturningFromOverview
-    // 在数据抽屉打开时预取线路，进入、返回全程保持同一个订阅。
-    val overviewState = if (phase == HomePhase.Data || overviewActive) {
+    // 让出数据面板的入场帧，停稳后再预取全量线路。直接点总旅程仍会立即订阅。
+    var dataSettled by remember(phase) { mutableStateOf(false) }
+    val overviewState = if (overviewActive || (phase == HomePhase.Data && dataSettled)) {
         hiltViewModel<AllJourneysViewModel>().uiState.collectAsStateWithLifecycle().value
     } else null
     val reduceMotion = LocalReduceMotion.current
@@ -270,12 +278,24 @@ fun HomeScreen(
     // 首次进入用实测高度一次框选，后续进入复用上次的测量值。
     var bottomPanelHeightWithMargin by remember { mutableIntStateOf(0) }
     var focusMapInsets by remember { mutableStateOf(FocusMapInsets()) }
+    val touchingMap = remember { mutableStateOf(false) }
+    val panelActions = remember { HomePanelActions() }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val inFocus = phase == HomePhase.FocusSession
+        val isPanelActive = phase == HomePhase.MyJourneys || phase == HomePhase.Data
+        val homeLayer = if (isPanelActive || closingData) {
+            Modifier.fillMaxSize().clearAndSetSemantics {}
+        } else Modifier.fillMaxSize()
+        val carriageMode = if (inFocus) rememberCarriageMode(focusUiState) else CarriageMode()
+        // 两个抽屉在首页窗口内自行展开，下面的空白占位无需再交叉淡入淡出。
+        val phaseTransition = updateTransition(if (isPanelActive) HomePhase.None else phase, label = "home_phase_content")
+        // 全屏车厢用自己的窗景，跳过背后的地图取景和天气动画。
+        if (!carriageMode.landscape) {
             val cameraState = computeCameraState(
                 isExiting = viewport == MapViewport.LeavingRoute,
                 homeTarget = homeTarget,
@@ -292,7 +312,20 @@ fun HomeScreen(
             )
 
             MapLibreView(
-                modifier = Modifier.fillMaxSize(),
+                // 只观察触点，拖动、缩放仍完全由地图处理。手指离开后再安排面板的预排版。
+                modifier = homeLayer.pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        touchingMap.value = true
+                        try {
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            touchingMap.value = false
+                        }
+                    }
+                },
                 initialPosition = homeTarget,
                 // 路线选择中手动搜索换了起点时，“我的位置”标记临时放到起点站；
                 // 返回后传回 null，标记恢复到家基地（首次为真实定位，之后为最近到达的站点）。
@@ -344,10 +377,6 @@ fun HomeScreen(
                 )
             }
 
-            val isPanelActive = phase == HomePhase.MyJourneys || phase == HomePhase.Data
-            // 天气随同一张地图持续播放，位置卡、路线选择和专注控件始终在前景。
-            val phaseTransition = updateTransition(phase, label = "home_phase_content")
-            val inFocus = phase == HomePhase.FocusSession
             // 返回首页时会先重置旅程状态，待车票退出动画结束再恢复天气。
             val leavingFocus = phaseTransition.currentState == HomePhase.FocusSession && !inFocus
             MapWeatherLayer(
@@ -357,6 +386,8 @@ fun HomeScreen(
                     !(inFocus && (focusUiState.isCompleted || focusUiState.isStopped)),
                 boundedToMap = inFocus,
             )
+        }
+
             // 首页层不能一离开 HomePhase.None 就退出组合：那样 location-header /
             // start-journey-button / menu-panel 的 sharedBounds 会瞬间失去形变起点，
             // 只剩一张空地图，路线面板随后才淡入，观感上就是闪现。
@@ -372,7 +403,7 @@ fun HomeScreen(
                     reduceMotion -> ExitTransition.None
                     else -> fadeOut(tween(160))
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = homeLayer,
             ) {
                 HomeState(
                     sharedTransitionScope = sharedTransitionScope,
@@ -383,13 +414,16 @@ fun HomeScreen(
                     uiState = effectiveUiState,
                     showAnnualBanner = phase == HomePhase.None,
                     showMenu = !overviewVisible,
+                    panelActions = panelActions,
                     onAnnualSummaryClick = onAnnualSummaryClick,
                     onStartJourney = { phase = HomePhase.JourneySelection },
-                    onMyJourneysClick = { phase = HomePhase.MyJourneys },
-                    onDataClick = { phase = HomePhase.Data },
-                    onSettingsClick = {
-                        phase = HomePhase.None
-                        onSettingsClick()
+                    onMyJourneysClick = { bounds ->
+                        myOrigin = bounds
+                        phase = HomePhase.MyJourneys
+                    },
+                    onDataClick = { bounds ->
+                        dataOrigin = bounds
+                        phase = HomePhase.Data
                     },
                 )
             }
@@ -486,7 +520,9 @@ fun HomeScreen(
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = this@AnimatedContent,
                             showMap = false,
+                            onNavigateToAuth = onNavigateToAuth,
                             viewModel = focusSessionViewModel,
+                            carriageMode = carriageMode,
                             onMapInsetsChanged = { focusMapInsets = it },
                         )
                     }
@@ -518,20 +554,31 @@ fun HomeScreen(
                 }
             }
 
-            if (phase == HomePhase.MyJourneys) {
-                MyJourneysBottomSheet(
-                    onDismiss = { phase = HomePhase.None },
-                    onSettingsClick = {
-                        phase = HomePhase.None
-                        onSettingsClick()
-                    },
-                    onFocusTypeSettingsClick = {
-                        phase = HomePhase.None
-                        onFocusTypeSettingsClick()
-                    }
-                )
+            // 抽屉和选座复用同一次订阅，避免刚打开时先显示一帧默认会员卡。
+            val frequentFlyer by viewModel.frequentFlyerState.collectAsStateWithLifecycle()
+            // 首页就绪即在后台制票，点击「我的」时直接读取同一份历史，首页无需订阅整张列表。
+            val preparePanels = {
+                isSplashReady && homeResumed && phase == HomePhase.None && !uiState.isLoading && !touchingMap.value
             }
-            if (overviewState != null) {
+            if (isSplashReady || isPanelActive) {
+                val history = hiltViewModel<HistoryViewModel>()
+                WithShelfSurfaces(frequentFlyer.tier) {
+                    if (!phase.showsRoute && !overviewActive) HomePanelSlot(
+                        open = phase == HomePhase.MyJourneys,
+                        prepareWhen = preparePanels,
+                        delayMillis = 500,
+                        trigger = panelActions.myJourneys,
+                    ) {
+                        MyJourneysBottomSheet(
+                            viewModel = history,
+                            frequentFlyer = frequentFlyer,
+                            origin = myOrigin,
+                            onDismiss = { phase = HomePhase.None },
+                        )
+                    }
+                }
+            }
+            if (overviewActive && overviewState != null) {
                 AllJourneysOverlay(
                     uiState = overviewState,
                     visible = overviewVisible,
@@ -540,8 +587,15 @@ fun HomeScreen(
                     },
                 )
             }
-            if (phase == HomePhase.Data || closingData) {
+            if (!phase.showsRoute && (!overviewActive || closingData)) HomePanelSlot(
+                open = phase == HomePhase.Data || closingData,
+                prepareWhen = preparePanels,
+                delayMillis = 1_000,
+                trigger = panelActions.data,
+            ) {
                 DataBottomSheet(
+                    origin = dataOrigin,
+                    onOpened = { dataSettled = true },
                     onDismiss = {
                         closingData = false
                         if (phase == HomePhase.Data) phase = HomePhase.None
@@ -557,7 +611,6 @@ fun HomeScreen(
             }
 
             val focusTypes by viewModel.focusTypes.collectAsStateWithLifecycle()
-            val membershipTier by viewModel.membershipTier.collectAsStateWithLifecycle()
 
             LaunchedEffect(showFocusTypePopup) {
                 if (showFocusTypePopup) {
@@ -569,7 +622,7 @@ fun HomeScreen(
                 FocusTypeSelectionPopup(
                     focusTypes = focusTypes,
                     destination = pendingDestination,
-                    membershipTier = membershipTier,
+                    membershipTier = frequentFlyer.tier,
                     onFocusTypeSelected = { focusType, seatNumber, carriageNumber ->
                         pendingDestination?.let {
                             pendingFocusType = focusType
@@ -678,11 +731,11 @@ private fun HomeState(
     uiState: HomeUiState,
     showAnnualBanner: Boolean,
     showMenu: Boolean,
+    panelActions: HomePanelActions,
     onAnnualSummaryClick: () -> Unit,
     onStartJourney: () -> Unit,
-    onMyJourneysClick: () -> Unit,
-    onDataClick: () -> Unit,
-    onSettingsClick: () -> Unit,
+    onMyJourneysClick: (Rect) -> Unit,
+    onDataClick: (Rect) -> Unit,
 ) {
     // 按当前所在站点经纬度每分钟实时刷新当地天文日出日落，保证跨日落瞬间“下午好+太阳”同步变为“晚上好+月亮”
     val headerLifecycleOwner = LocalLifecycleOwner.current
@@ -741,10 +794,10 @@ private fun HomeState(
         // 抽屉后面的菜单原本就不可见，收起时直接移除，避免它在淡出途中露出一帧。
         if (showMenu) {
             HomeMenuContent(
+                panelActions = panelActions,
                 onStartJourney = onStartJourney,
                 onMyJourneysClick = onMyJourneysClick,
                 onDataClick = onDataClick,
-                onSettingsClick = onSettingsClick,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope
             )
@@ -752,40 +805,44 @@ private fun HomeState(
     }
 }
 
+internal class HomePanelActions {
+    val myJourneys = MutableInteractionSource()
+    val data = MutableInteractionSource()
+}
+
 @Composable
-private fun HomeMenuContent(
+internal fun HomeMenuContent(
     onStartJourney: () -> Unit,
-    onMyJourneysClick: () -> Unit,
-    onDataClick: () -> Unit,
-    onSettingsClick: () -> Unit,
+    onMyJourneysClick: (Rect) -> Unit,
+    onDataClick: (Rect) -> Unit,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope?,
+    panelActions: HomePanelActions = remember { HomePanelActions() },
 ) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val startInteractionSource = remember { MutableInteractionSource() }
-    val myJourneysInteractionSource = remember { MutableInteractionSource() }
-    val dataInteractionSource = remember { MutableInteractionSource() }
 
     val startPressed by startInteractionSource.collectIsPressedAsState()
-    val myPressed by myJourneysInteractionSource.collectIsPressedAsState()
-    val dataPressed by dataInteractionSource.collectIsPressedAsState()
+    val myPressed by panelActions.myJourneys.collectIsPressedAsState()
+    val dataPressed by panelActions.data.collectIsPressedAsState()
 
+    val reduceMotion = LocalReduceMotion.current
     val startRadius by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (startPressed) 20.dp else 32.dp,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+        targetValue = if (startPressed && !reduceMotion) 20.dp else 32.dp,
+        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.74f, stiffness = 560f),
         label = "home_start_radius",
     )
-    val myRadius by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (myPressed) 16.dp else 28.dp,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
-        label = "home_my_radius",
+    val startShape = RailSmoothShape(startRadius)
+    // 两个次入口共用一行宽度，按住时只调整内侧边界，外沿始终与主操作对齐。
+    val balance by animateFloatAsState(
+        targetValue = when {
+            reduceMotion || myPressed == dataPressed -> 0f
+            myPressed -> 0.055f
+            else -> -0.055f
+        },
+        animationSpec = if (reduceMotion) snap() else Motion.settle,
+        label = "home_action_balance",
     )
-    val dataRadius by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (dataPressed) 16.dp else 28.dp,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
-        label = "home_data_radius",
-    )
-
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -793,6 +850,7 @@ private fun HomeMenuContent(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, bottom = 18.dp)
+                .widthIn(max = 520.dp)
                 .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -805,28 +863,27 @@ private fun HomeMenuContent(
                         onStartJourney()
                     },
                     interactionSource = startInteractionSource,
-                    modifier = (if (animatedVisibilityScope != null) {
-                        Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                            .sharedBounds(
-                                rememberSharedContentState(key = "start-journey-button"),
-                                animatedVisibilityScope = animatedVisibilityScope,
-                                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-                                boundsTransform = { _, _ -> spring(stiffness = 300f, dampingRatio = 0.8f) }
-                            )
-                    } else {
-                        Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                    }).pressScale(startInteractionSource),
-                    shape = RoundedCornerShape(startRadius),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .then(
+                            if (animatedVisibilityScope != null && !reduceMotion) {
+                                Modifier.sharedBounds(
+                                    rememberSharedContentState(key = "start-journey-button"),
+                                    animatedVisibilityScope = animatedVisibilityScope,
+                                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+                                    boundsTransform = { _, _ -> spring(stiffness = 300f, dampingRatio = 0.8f) },
+                                )
+                            } else Modifier
+                        )
+                        .railPress(startInteractionSource, startShape),
+                    shape = startShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary
                     ),
                     elevation = ButtonDefaults.buttonElevation(
-                        defaultElevation = 6.dp,
-                        pressedElevation = 2.dp
+                        defaultElevation = 4.dp,
+                        pressedElevation = 1.dp
                     )
                 ) {
                     Row(
@@ -848,76 +905,57 @@ private fun HomeMenuContent(
                 }
             }
 
-            // 下方：双子并排入口卡片（轻量优雅，去列表分割线）
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                // 左侧：“我的”色调胶囊按钮（与主按钮完全同构的次级填充样式，去边框）
-                FilledTonalButton(
-                    onClick = {
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                        onMyJourneysClick()
-                    },
-                    interactionSource = myJourneysInteractionSource,
-                    shape = RoundedCornerShape(myRadius),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                        .pressScale(myJourneysInteractionSource)
-                ) {
-                    BulletTrainIcon(
-                        contentDescription = null,
-                        size = 22.dp,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.home_my_journeys),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                // 右侧：“数据”色调胶囊按钮（与主按钮完全同构的次级填充样式，去边框）
-                FilledTonalButton(
-                    onClick = {
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                        onDataClick()
-                    },
-                    interactionSource = dataInteractionSource,
-                    shape = RoundedCornerShape(dataRadius),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                        .pressScale(dataInteractionSource)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Public,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.home_data),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                HomeSecondaryAction(
+                    label = stringResource(R.string.home_my_journeys),
+                    icon = Icons.Default.ConfirmationNumber,
+                    source = panelActions.myJourneys,
+                    shape = HomePanel.MyJourneys.buttonShape,
+                    modifier = Modifier.weight(1f + balance),
+                    onClick = onMyJourneysClick,
+                )
+                HomeSecondaryAction(
+                    label = stringResource(R.string.home_data),
+                    icon = Icons.Default.QueryStats,
+                    source = panelActions.data,
+                    shape = HomePanel.Data.buttonShape,
+                    modifier = Modifier.weight(1f - balance),
+                    onClick = onDataClick,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun HomeSecondaryAction(
+    label: String,
+    icon: ImageVector,
+    source: MutableInteractionSource,
+    shape: Shape,
+    modifier: Modifier,
+    onClick: (Rect) -> Unit,
+) {
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    FilledTonalButton(
+        onClick = {
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            onClick(bounds)
+        },
+        interactionSource = source,
+        shape = shape,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = modifier.heightIn(min = 54.dp).fillMaxHeight()
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .railPress(source, shape),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
 }
 

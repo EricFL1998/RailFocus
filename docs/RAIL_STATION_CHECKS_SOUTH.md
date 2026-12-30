@@ -10,7 +10,7 @@
 
 | 原库站名 | 线路与证据 | 规划处理 |
 | --- | --- | --- |
-| 江苏江浦 | [沪蓉线车站更名报道](https://cbgc.scol.com.cn/news/7495247)说明原江浦站先改名浦口，2026 年 5 月再改为浦口南，报道时尚未启用。 | 不作客运站，也不合并到林浦线恢复旧名的浦口站。 |
+| 江苏江浦 | [沪蓉线车站更名报道](https://cbgc.scol.com.cn/news/7495247)说明原江浦站先改名浦口，2026 年 5 月再改为浦口南，报道时尚未启用。 | 4.0 依据客站设施与既有线路接入浦口南，不合并到林浦线浦口站。 |
 | 安徽八斗 | [合新铁路工程资料](https://m.thepaper.cn/baijiahao_9653136)列为越行站。[国家铁路局合泗段通车公告](https://www.nra.gov.cn/xwzx/tpsp/tpxx/202512/t20251230_350326.shtml)列出的五站中没有八斗。 | 不作客运站。 |
 | 湖南麻元 | [站名核定报道](https://www.longhuinews.cn/content/2018/11/08/6919341.html)将麻元对应到咸塘。[湖南省政府怀邵衡铁路开通公告](https://www.hunan.gov.cn/hnszf/szf/zfld/cxq/hd_97829/201812/t20181226_5247676.html)未将咸塘列入客运站。 | 未查到后续开办客运的依据，不作客运站。 |
 | 广东珠三角枢纽机场 | [南方日报关于佛肇站名称的报道](https://static.nfnews.com/content/202505/28/c11340887.html?enterColumnId=87)及[湛江市政府通车资料](https://www.zhanjiang.gov.cn/hygq/content/post_2131769.html)对应广湛高铁佛肇站。[广州日报开通前报道](https://gzdaily.dayoo.com/pc/html/2025-12/18/content_875_901230.htm)明确该站暂不开通。 | 未确认后续开办客运。与已经开通的[佛山站](https://wap.sasac.gov.cn/n2588025/n2588129/c35560089/content.html)分开处理。 |
@@ -36,7 +36,9 @@
 | 广东高明 | [佛山新闻传媒中心珠肇高铁建设进度](https://www.fsonline.com.cn/FS_PLUS/1062356.html)确认高明站在建。 |
 | 湖北红安东、麻城西、新洲东 | [武汉市交通运输局公布阜黄高铁环评调整](https://jtj.wuhan.gov.cn/jtzx/zwdt/202605/t20260528_2770533.shtml)。新洲东在公示中调整为武汉新洲，运营时的站名待核实。 |
 
-## 站点身份待核实
+## 首轮待核查记录（已复核）
+
+以下为早期调查，现行结论见 [4.0 中国路网](../RailDataSet/cn/README.md)。
 
 | 原库站名 | 证据边界 |
 | --- | --- |

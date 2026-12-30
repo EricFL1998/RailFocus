@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>铁道专注 4.0 · 这一程，有人同行</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#103f3d;background:linear-gradient(180deg,#c3e9de,#fff3d4 1120px,#faf5e6);font:16px/1.5 "Noto Sans SC","Microsoft YaHei",sans-serif}
+main{max-width:1060px;padding:60px 28px 80px;margin:auto}
+header{display:grid;grid-template-columns:1fr minmax(300px,36%);align-items:center;gap:5vw}
+h1{font-size:clamp(50px,7.4vw,90px);line-height:1.13;letter-spacing:-.045em;margin:.45em 0;font-weight:900}
+h2{font-size:30px;letter-spacing:-.025em;margin:0}
+strong{font:900 17px "Segoe UI",sans-serif;letter-spacing:.15em}
+b{background:#103f3d;color:#c3e9de;border-radius:24px;letter-spacing:.02em;margin-left:8px;padding:3px 12px;font-size:15px}
+em{color:#da572d;font-style:normal}
+video{border-radius:32px;display:block;width:100%;aspect-ratio:9/16;background:#103f3d;box-shadow:0 22px 66px #153f371e}
+nav,section{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav{margin-bottom:24px}
+section{justify-content:space-between;margin:60px 0 24px}
+section nav{margin:0}
+button,a{font:inherit;color:inherit;font-weight:650;border:0;cursor:pointer}
+button{border-radius:80px;padding:11px 20px;background:#ffffff87}
+button[aria-pressed=true]{color:#fff;background:#103f3d}
+a{text-underline-offset:5px}
+.links{display:flex;flex-wrap:wrap;gap:22px;font-size:15px}
+#photos{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+#photos a{transition:transform .25s ease}
+#photos a:hover{transform:translateY(-5px)}
+img{display:block;width:100%;height:auto;border-radius:18px}
+footer{margin-top:32px;font-size:15px}
+@media(max-width:700px){
+ main{padding:32px 18px 44px}header{grid-template-columns:1fr;justify-items:center;gap:27px}
+ h1{font-size:57px}video{max-width:330px}
+ #photos{grid-template-columns:repeat(2,1fr);gap:10px}img{border-radius:12px}
+ section{margin:42px 0 18px}button{padding:10px 17px}
+}
+@media(prefers-reduced-motion:reduce){#photos a{transition:none}}
+</style>
+<main>
+  <header>
+    <div>
+      <strong>RAIL FOCUS<b>4.0</b></strong>
+      <h1>这一程<em>，</em><br>有人同行</h1>
+      <nav aria-label="视频版本" id="versions">
+        <button aria-pressed="true" data-length="54">54 秒主片</button>
+        <button aria-pressed="false" data-length="30">30 秒短片</button>
+      </nav>
+      <div class="links">
+        <a id="save" download href="RailFocus-4.0-54s.mp4">保存主片</a>
+        <a download href="RailFocus-4.0-Cover.png">保存封面</a>
+      </div>
+    </div>
+    <video controls playsinline preload="metadata" poster="RailFocus-4.0-Cover.png" src="RailFocus-4.0-54s.mp4" aria-label="铁道专注 4.0 宣传片"></video>
+  </header>
+  <section>
+    <h2>宣传图</h2>
+    <nav aria-label="宣传图画幅" id="formats">
+      <button aria-pressed="true" data-ratio="3x4">3∶4</button>
+      <button aria-pressed="false" data-ratio="9x16">9∶16</button>
+      <a id="zip" download href="RailFocus-4.0-3x4.zip">打包下载 14 张</a>
+    </nav>
+  </section>
+  <div id="photos"></div>
+  <footer>铁道专注　·　下一站见</footer>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const album=['cover','companion','window-seat','departure','together','neighbours','panorama','tunnel','weather','carriage','solo','wear','ticket','next-stop'];
+const captions=['这一程，有人同行','你的小机宝','挑个靠窗位','从南京南出发','同车同步','邻座在忙什么？','横屏看窗外','穿过隧道','车窗也有天气','换个角度','一个人也好','抬腕看下一站','读了 8 分钟','下一站见'];
+function select(group,change){
+  const buttons=document.querySelectorAll(group+' button');
+  for(const btn of buttons)btn.onclick=()=>{
+    if(btn.getAttribute('aria-pressed')==='true')return;
+    for(const item of buttons)item.setAttribute('aria-pressed',item===btn);
+    change(btn.dataset);
+  }
+}
+function show({ratio}){
+  const wide=ratio==='3x4';
+  $('#zip').href='RailFocus-4.0-'+ratio+'.zip';
+  $('#photos').replaceChildren(...album.map((name,i)=>{
+    const a=document.createElement('a'),im=new Image();
+    im.src=(wide?'social/':'vertical/')+String(i+1).padStart(2,'0')+'-'+name+'.png';
+    im.alt=captions[i];im.width=wide?1086:1080;im.height=wide?1448:1920;
+    a.href=im.src;a.target='_blank';a.rel='noopener';a.append(im);
+    return a;
+  }));
+}
+select('#versions',({length})=>{
+  const v=$('video');v.pause();v.src='RailFocus-4.0-'+length+'s.mp4';v.load();
+  $('#save').href=v.src;$('#save').textContent=length==='54'?'保存主片':'保存短片';
+});
+select('#formats',show);
+show({ratio:'3x4'});
+</script>
+</html>

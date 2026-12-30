@@ -27,10 +27,14 @@ interface JourneyDataAccess {
     @Query("UPDATE journey_records SET status = :status, actualDurationMin = :actualDurationMin, completedAt = :completedAt, delayMinutes = :delayMinutes, earnedTier = :earnedTier, remainingSec = 0 WHERE id = :id AND status = 'ACTIVE'")
     suspend fun markCompletedIfActive(id: String, actualDurationMin: Int, completedAt: Long, delayMinutes: Int = 0, earnedTier: String? = null, status: String = "COMPLETED"): Int
 
-    @Query("UPDATE journey_records SET status = 'CANCELLED', actualDurationMin = :actualDurationMin, completedAt = :completedAt, delayMinutes = :delayMinutes, remainingSec = 0 WHERE id = :id AND status = 'ACTIVE'")
+    @Query(
+        "UPDATE journey_records SET status = 'CANCELLED', actualDurationMin = :actualDurationMin, " +
+            "completedAt = :completedAt, delayMinutes = :delayMinutes, remainingSec = 0 " +
+            "WHERE id = :id AND status = 'ACTIVE' AND completedAt IS NULL"
+    )
     suspend fun markCancelledIfActive(id: String, actualDurationMin: Int, completedAt: Long, delayMinutes: Int = 0): Int
 
-    @Query("UPDATE journey_records SET remainingSec = :remainingSec WHERE id = :id")
+    @Query("UPDATE journey_records SET remainingSec = :remainingSec WHERE id = :id AND status = 'ACTIVE'")
     suspend fun updateRemaining(id: String, remainingSec: Int)
 
     @Query("UPDATE journey_records SET endStationId = :endStationId, pathJson = :pathJson, remainingSec = :elapsedSec WHERE id = :id AND status = 'ACTIVE'")

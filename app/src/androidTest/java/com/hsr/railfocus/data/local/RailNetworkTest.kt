@@ -63,6 +63,16 @@ class RailNetworkTest {
     @Test
     fun throughServicesFollowPublishedStationOrder() = runBlocking(Dispatchers.IO) {
         val routes = listOf(
+            "德惠西" to listOf("德惠西", "扶余北", "双城北", "哈尔滨西"),
+            "沈阳北" to listOf("沈阳北", "伯官", "抚顺", "新宾", "通化", "白山东", "江源东", "长白山西", "长白山"),
+            "东丰" to listOf("东丰", "梅河口", "柳河", "三源浦", "通化"),
+            "合肥西" to listOf("合肥西", "定远东", "明光西"),
+            "蚌埠南" to listOf("蚌埠南", "定远", "滁州"),
+            "惠山" to listOf("惠山", "太湖西", "宜兴"),
+            "南京" to listOf("南京", "禄口机场", "溧水西", "高淳", "宣州", "宣城"),
+            "全椒" to listOf("全椒", "浦口南", "南京南"),
+            "兰州西" to listOf("兰州西", "民和南", "海东", "海东西"),
+            "龙山北" to listOf("龙山北", "桑植", "张家界西"),
             "重庆" to listOf("重庆", "重庆东"),
             "延安" to listOf("延安", "延安新区", "延川", "清涧北", "绥德西", "米脂北", "榆林南"),
             "黄骅新" to listOf("黄骅南", "黄骅东", "黄骅港"),
@@ -94,7 +104,8 @@ class RailNetworkTest {
     fun searchOnlyOffersActualDepartureStations() = runBlocking(Dispatchers.IO) {
         val results = stations.searchDepartures("").associateBy { it.id }
         for (station in stations.getAllStations()) {
-            assertEquals(station.id, graph.canDepart(station.id), station.id in results)
+            assertTrue(station.name, graph.canDepart(station.id))
+            assertTrue(station.id, station.id in results)
             assertEquals(station, stations.getStationById(station.id))
         }
     }
@@ -104,7 +115,12 @@ class RailNetworkTest {
         for (old in listOf("书院", "上杭北", "肃宁东", "松江南", "泰康", "麻元", "江浦", "黄骅新", "珠三角枢纽机场")) {
             assertTrue("搜索仍出现旧名 $old", stations.searchDepartures(old).isEmpty())
         }
+        for (old in listOf("潢川西", "巴东北", "鳌江", "绅坊", "阿房宫", "乐都南", "民和东")) {
+            assertTrue(old, stations.searchDepartures(old).isEmpty())
+        }
         val names = mapOf(
+            "潢川西" to "潢川南", "巴东北" to "巴东", "鳌江" to "平阳", "绅坊" to "乐清东",
+            "阿房宫" to "西安西", "乐都南" to "海东", "民和东" to "民和南", "江浦" to "浦口南",
             "书院" to "杨桥", "上杭北" to "上杭", "肃宁东" to "肃宁河间",
             "文庙" to "泊头东", "黄骅新" to "黄骅南", "珠三角枢纽机场" to "佛肇",
             "松江南" to "上海松江", "泰康" to "杜尔伯特", "松山湖北" to "松山湖北", "西九龙" to "香港西九龙",

@@ -1,21 +1,29 @@
 package com.hsr.railfocus.ui
 
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
@@ -48,6 +56,7 @@ import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.TrainSeries
 import com.hsr.railfocus.ui.history.TrainTicketModel
+import com.hsr.railfocus.ui.home.components.HomePanelSheet
 import com.hsr.railfocus.ui.home.components.MyJourneysContent
 import com.hsr.railfocus.ui.passport.PassportPageTurn
 import com.hsr.railfocus.ui.passport.passportSheet
@@ -120,20 +129,14 @@ class JourneyPocketTest {
         assertTrue(sample(1f, 275).red > 0.9f)
     }
 
-    private fun showJourneys(
-        count: Int,
-        dark: Boolean,
-        reduceMotion: Boolean = false,
-        filteredOut: Int = 0,
-        destinations: List<Station> = emptyList(),
-        isSheetOpening: () -> Boolean = { false },
-        collectionSize: () -> Int = { count },
-    ) {
+    private lateinit var backDispatcher: OnBackPressedDispatcher
+
+    private fun sampleTickets(count: Int, destinations: List<Station> = emptyList()): List<TrainTicketModel> {
         val start = Station(id = "台州西", name = "台州西", province = "浙江省", city = "台州")
         val end = Station(id = "乐清东", name = "乐清东", province = "浙江省", city = "温州")
         val date = LocalDate.of(2026, 12, 22)
         val dateFormat = DateTimeFormatter.ofPattern("yyyy年MM月dd日")
-        val tickets = List(count) { index ->
+        return List(count) { index ->
             val from = if (index == 1) end else start
             val to = destinations.getOrNull(index) ?: if (index == 1) start else end
             val completed = destinations.isNotEmpty() || index != 2
@@ -162,9 +165,57 @@ class JourneyPocketTest {
                 focusState = "专注达成",
             )
         }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun firstDrawerFrameIncludesTheLatestTicket() {
+        val tickets = sampleTickets(12)
+        val history = HistoryUiState(isLoading = false, tickets = tickets, filteredTickets = tickets)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            RailFocusTheme {
+                CompositionLocalProvider(LocalReduceMotion provides false) {
+                    val sheet = rememberModalBottomSheetState()
+                    HomePanelSheet(sheet, onDismiss = {}, origin = Rect(20f, 120f, 180f, 240f)) {
+                        MyJourneysContent(
+                            uiState = history,
+                            onSettingsClick = {},
+                            onFocusTypeSettingsClick = {},
+                            onStatusFilter = {},
+                            onFocusTypeFilter = {},
+                            onSortOrder = {},
+                            isSheetOpening = sheet.currentValue == SheetValue.Hidden,
+                        )
+                    }
+                }
+            }
+        }
+        val settings = compose.onNodeWithContentDescription("设置")
+        for (frame in 1..30) {
+            compose.mainClock.advanceTimeByFrame()
+            if (settings.isDisplayed()) break
+        }
+        settings.assertIsDisplayed()
+        // 半屏时袋口可能在屏幕下方，但车票和入口必须已与顶栏一起排好。
+        compose.onNodeWithText("车票夹").assertHasClickAction()
+        compose.onNodeWithText("D266").assertExists()
+    }
+
+    private fun showJourneys(
+        count: Int,
+        dark: Boolean,
+        reduceMotion: Boolean = false,
+        filteredOut: Int = 0,
+        destinations: List<Station> = emptyList(),
+        isSheetOpening: () -> Boolean = { false },
+        collectionSize: () -> Int = { count },
+    ) {
+        val tickets = sampleTickets(count, destinations)
         compose.setContent {
             RailFocusTheme(darkTheme = dark) {
                 CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+                    backDispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
                     val collection = tickets.take(collectionSize())
                     MyJourneysContent(
                         uiState = HistoryUiState(
@@ -191,15 +242,22 @@ class JourneyPocketTest {
     }
 
     @Test
-    fun openingShowsTheHeaderBeforePreparingTheTicketAndPassportPockets() {
+    fun openingShowsTheTicketPocketWithTheHeaderBeforePreparingThePassport() {
         val opening = mutableStateOf(true)
         showJourneys(count = 3, dark = false, isSheetOpening = { opening.value })
-        compose.onNodeWithContentDescription("设置").assertIsDisplayed()
-        compose.onNodeWithText("专注场景管理").assertIsDisplayed()
-        compose.onNodeWithText("车票夹").assertDoesNotExist()
+        compose.onNodeWithText("我的").assertDoesNotExist()
+        val settings = compose.onNodeWithContentDescription("设置").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val scenes = compose.onNodeWithText("专注场景管理").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(scenes.right < settings.left)
+        assertEquals(settings.center.y, scenes.center.y, 1f)
+        val pocket = compose.onNodeWithText("车票夹")
+        val openingBounds = pocket.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("D266").assertIsDisplayed()
+        compose.onNodeWithText("收起").assertDoesNotExist()
         compose.onNodeWithText("枚城市印章", substring = true).assertDoesNotExist()
 
         compose.runOnIdle { opening.value = false }
+        assertEquals(openingBounds, pocket.fetchSemanticsNode().boundsInRoot)
         compose.onNodeWithText("枚城市印章", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("车票夹").performScrollTo().performClick()
         compose.onNodeWithText("D267").assertIsDisplayed()
@@ -308,6 +366,26 @@ class JourneyPocketTest {
         cover.performTouchInput { up() }
         compose.onNodeWithText("中国铁路足迹").assertIsDisplayed()
         assertEquals(before, held)
+    }
+
+    @Test
+    fun cancellingPredictiveBackRestoresTheLiftedTicket() {
+        showJourneys(count = 4, dark = false)
+        compose.onNodeWithText("车票夹").performClick()
+        val ticket = compose.onNodeWithText("D266").performClick()
+        val lifted = ticket.fetchSemanticsNode().boundsInRoot
+        fun event(progress: Float) = BackEventCompat(0f, 0f, progress, BackEventCompat.EDGE_LEFT)
+        compose.runOnIdle {
+            backDispatcher.dispatchOnBackStarted(event(0f))
+            backDispatcher.dispatchOnBackProgressed(event(0.65f))
+        }
+        compose.waitForIdle()
+        assertTrue(ticket.fetchSemanticsNode().boundsInRoot.top > lifted.top)
+        compose.runOnIdle { backDispatcher.dispatchOnBackCancelled() }
+        compose.onNodeWithText("收起").assertIsDisplayed()
+        assertEquals(lifted.top, ticket.fetchSemanticsNode().boundsInRoot.top, 1f)
+        compose.runOnIdle { backDispatcher.onBackPressed() }
+        compose.onNodeWithText("收起").assertDoesNotExist()
     }
 
     @Test
@@ -443,8 +521,8 @@ class JourneyPocketTest {
         compose.onRoot().performTouchInput { click(Offset(width * 0.5f, height * 0.77f)) }
         compose.onNodeWithText("收起").assertDoesNotExist()
         pocket.performClick()
-        val header = compose.onNodeWithText("我的").fetchSemanticsNode().boundsInRoot
-        compose.onRoot().performTouchInput { click(Offset(width * 0.5f, header.center.y)) }
+        val button = compose.onNodeWithText("专注场景管理").fetchSemanticsNode().boundsInRoot
+        compose.onRoot().performTouchInput { click(Offset(button.left / 2, button.center.y)) }
         compose.onNodeWithText("收起").assertDoesNotExist()
     }
 

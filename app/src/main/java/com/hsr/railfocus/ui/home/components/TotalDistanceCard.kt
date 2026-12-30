@@ -5,8 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Route
@@ -34,7 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.theme.railNumberMotion
+import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.railPressShape
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -43,6 +45,7 @@ internal fun TotalDistanceCard(
     totalDistanceKm: Double,
     onAllJourneysClick: () -> Unit,
     modifier: Modifier = Modifier,
+    mapButtonModifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val distance = totalDistanceKm.takeIf { it.isFinite() && it > 0 } ?: 0.0
@@ -50,7 +53,7 @@ internal fun TotalDistanceCard(
     // 顶部留给车头，插画与圆角底板分层，避免上沿将列车裁掉。
     Box(modifier.fillMaxWidth()) {
         Column(
-            Modifier.fillMaxWidth().padding(top = 20.dp).clip(RoundedCornerShape(28.dp))
+            Modifier.fillMaxWidth().padding(top = 20.dp).clip(RailSmoothShape(28.dp))
                 .background(
                     Brush.horizontalGradient(
                         listOf(
@@ -72,15 +75,15 @@ internal fun TotalDistanceCard(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicText(
+                DataNumber(
                     text = number,
                     modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                    delayMillis = 80,
                     style = MaterialTheme.typography.displaySmall.copy(
                         color = colors.onSurface,
                         fontWeight = FontWeight.Black, fontFeatureSettings = "tnum",
                         lineHeight = 1.15.em, letterSpacing = (-.03).em,
                     ),
-                    maxLines = 1,
                     autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 38.sp),
                 )
                 Text(
@@ -98,7 +101,7 @@ internal fun TotalDistanceCard(
                 Box(Modifier.weight(1f)) {
                     if (distance > 0) DistanceScaleEquivalence(distance)
                 }
-                JourneyMapButton(onAllJourneysClick)
+                JourneyMapButton(onAllJourneysClick, mapButtonModifier)
             }
         }
 
@@ -124,14 +127,16 @@ internal fun TotalDistanceCard(
 }
 
 @Composable
-private fun JourneyMapButton(onClick: () -> Unit) {
+private fun JourneyMapButton(onClick: () -> Unit, modifier: Modifier) {
     val source = remember { MutableInteractionSource() }
+    val shape = railPressShape(source, 24.dp)
     val label = stringResource(R.string.data_all_journeys_entry)
     val compact = LocalDensity.current.fontScale > 1.3f
     Button(
         onClick = onClick,
         interactionSource = source,
-        modifier = Modifier.pressScale(source).semantics { contentDescription = label },
+        modifier = modifier.railPress(source, shape, pressedScale = 0.97f).semantics { contentDescription = label },
+        shape = shape,
         contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 16.dp, vertical = 9.dp),
     ) {
         Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -178,12 +183,13 @@ private fun DistanceScaleEquivalence(totalDistanceKm: Double) {
     Text(
         text = comparison,
         modifier = if (canSwitch) {
-            Modifier.heightIn(min = 48.dp).pressScale(source)
+            Modifier.heightIn(min = 48.dp).railPress(source, CircleShape, pressedScale = 0.965f)
                 .clickable(interactionSource = source, indication = null, role = Role.Button) {
                     selected = (selected + 1) % unlocked
                 }
                 .semantics { contentDescription = switchLabel }
                 .wrapContentHeight()
+                .railNumberMotion(comparison)
         } else Modifier,
         style = if (comparison.length > 14) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

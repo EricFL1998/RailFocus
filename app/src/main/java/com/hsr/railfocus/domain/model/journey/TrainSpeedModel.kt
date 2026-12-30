@@ -23,8 +23,12 @@ class TrainSpeedModel {
     
     companion object {
         // ===== 速度参数 =====
-        /** 最高巡航速度 (km/h) */
+        /** 默认巡航限速 (km/h) */
         const val MAX_SPEED = 300f
+
+        /** 寻路与旅程模拟共用区间限速。旧数据的无效值延续 60 km/h 的回退值。 */
+        internal fun effectiveSpeedLimit(maxSpeedKmh: Float): Float =
+            if (maxSpeedKmh.isFinite() && maxSpeedKmh > 0f) maxSpeedKmh.coerceIn(1f, 380f) else 60f
 
         /** 加速度 (m/s²) */
         const val ACCELERATION = 0.5f
@@ -32,8 +36,8 @@ class TrainSpeedModel {
         /** 减速度 (m/s²) - 通常略大于加速度 */
         const val DECELERATION = 0.6f
         
-        /** 巡航速度波动范围（百分比） */
-        const val CRUISE_SPEED_VARIATION = 0.05f  // ±5%
+        /** 巡航速度最多低于区间限速 5% */
+        const val CRUISE_SPEED_VARIATION = 0.05f
         
         // ===== 距离参数 =====
         /** 加速阶段距离 (km) */
@@ -92,11 +96,12 @@ class TrainSpeedModel {
         elapsedSeconds: Int,
         maxSpeedKmh: Float = MAX_SPEED,
     ): Float {
+        val vMax = effectiveSpeedLimit(maxSpeedKmh)
         // 1. 鲁棒性检查：如果计时已开始，根据时间计算起步速度，避免 UI 显示 0
         // 防止因距离计算精度、NaN 或极小值导致速度卡在 0
         if (elapsedSeconds > 0 && (distanceInSegment <= 0.0001f || distanceInSegment.isNaN())) {
             val speedFromTime = (ACCELERATION * elapsedSeconds) * 3.6f // m/s -> km/h
-            return min(speedFromTime, 20f) // 起步补偿上限设为 20km/h
+            return minOf(speedFromTime, 20f, vMax)
         }
 
         // 2. 边界检查
@@ -108,7 +113,6 @@ class TrainSpeedModel {
         val remainingDistance = segmentTotalDistance - distanceInSegment
         if (remainingDistance <= 0f || remainingDistance.isNaN()) return 0f
 
-        val vMax = maxSpeedKmh.coerceIn(60f, 380f)
         val speedRatioSq = (vMax / MAX_SPEED) * (vMax / MAX_SPEED)
         val accDistance = ACCELERATION_DISTANCE * speedRatioSq
         val decDistance = DECELERATION_DISTANCE * speedRatioSq
@@ -190,10 +194,9 @@ class TrainSpeedModel {
      * - 弯道限速
      */
     private fun calculateCruiseSpeed(elapsedSeconds: Int, maxSpeedKmh: Float = MAX_SPEED): Float {
-        val variation = generateSpeedVariation(elapsedSeconds)
-        
-        // 基础速度 + 波动
-        return maxSpeedKmh * (1f + variation)
+        // 将正弦波平滑映射到限速的 95% ~ 100%。
+        val reduction = (CRUISE_SPEED_VARIATION - generateSpeedVariation(elapsedSeconds)) * 0.5f
+        return maxSpeedKmh * (1f - reduction.coerceAtLeast(0f))
     }
     
     /**
@@ -261,8 +264,7 @@ class TrainSpeedModel {
      * - 巡航阶段：v(s) = MAX_SPEED
      * - 减速阶段：v(s) = sqrt(2 * dec * remaining)
      *
-     * 不考虑速度波动（正弦叠加），因为波动平均值 ≈ 0，
-     * 且计算时间时不需要随机性。
+     * 显示速度的小幅波动不参与寻路和耗时计算。
      *
      * @param distanceKm 段距离 (km)
      * @return 旅行时间（秒），至少为 1 秒
@@ -273,7 +275,7 @@ class TrainSpeedModel {
     ): Int {
         if (distanceKm <= 0f) return 0
 
-        val vMax = maxSpeedKmh.coerceIn(60f, 380f)
+        val vMax = effectiveSpeedLimit(maxSpeedKmh)
         // 解析闭式解 (O(1))：直接计算加减速与巡航耗时，替代数百万次耗时的数值积分循环，极大提升冷启动性能
         val aKmH = ACCELERATION * 12960f
         val decKmH = DECELERATION * 12960f

@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
 /**
@@ -31,7 +30,6 @@ data class RailWidgetSnapshot(
     val totalTrips: Int,
     val visitedCities: Int,
     val visitedProvinces: Int,
-    val streakDays: Int,
     val memberRank: String,
 )
 
@@ -73,12 +71,10 @@ object WidgetSnapshotLoader {
         var totalKm = 0.0
         val cities = LinkedHashSet<String>()
         val provinces = LinkedHashSet<String>()
-        val activeDates = LinkedHashSet<LocalDate>()
 
         for (rec in completed) {
             val ts = rec.completedAt ?: rec.createdAt
             val date = Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
-            activeDates.add(date)
             if (date == today) {
                 todayMin += rec.actualDurationMin.coerceAtLeast(1)
                 todayCount++
@@ -93,7 +89,6 @@ object WidgetSnapshotLoader {
             }
         }
 
-        val streak = computeCurrentStreak(activeDates, today)
         val rank = when {
             totalKm >= 10_000.0 -> "万里领航"
             totalKm >= 3_000.0 -> "白金常客"
@@ -112,24 +107,8 @@ object WidgetSnapshotLoader {
             totalTrips = completed.size,
             visitedCities = cities.size,
             visitedProvinces = provinces.size,
-            streakDays = streak,
             memberRank = rank,
         )
-    }
-
-    private fun computeCurrentStreak(dates: Set<LocalDate>, today: LocalDate): Int {
-        if (dates.isEmpty()) return 0
-        var cursor = when {
-            dates.contains(today) -> today
-            dates.contains(today.minusDays(1)) -> today.minusDays(1)
-            else -> return 0
-        }
-        var count = 0
-        while (dates.contains(cursor)) {
-            count++
-            cursor = cursor.minusDays(1)
-        }
-        return count
     }
 
     fun formatKmCompact(km: Double): String {

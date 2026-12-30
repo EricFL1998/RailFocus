@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
  * - 全部旅程记录与打卡车站明细
  * - 全部专注模式（含通知/勿扰/来电/常亮/放行应用/暂停应用策略）
  * - 全部旅行手账与图片/语音媒体
- * - 常客统计、已解锁城市图鉴知识、每日目标、主题/声音/信息密度/定位等偏好设置
+ * - 常客统计、已解锁城市图鉴知识、主题/声音/信息密度/定位等偏好设置
  *
  * 新增字段均提供默认值，向下兼容旧版 v1 / v2 JSON 与 ZIP 备份。
  */
@@ -101,7 +101,6 @@ data class BackupMediaFile(
 @Serializable
 data class BackupStatistics(
     val lifetimeFocusMin: Int = 0,
-    val focusStreak: Int = 0,
     val membershipTier: String = "SILVER",
     val lastFocusTimestamp: Long = 0L,
 )
@@ -119,9 +118,6 @@ data class BackupSavedLocation(
 data class BackupPreferences(
     val themeMode: String = "auto",
     val preferredLocationProvider: String = "auto",
-    val dailyGoalMin: Int = 45,
-    val todayFocusMin: Int = 0,
-    val todayFocusDate: String? = null,
     val ambientSoundEnabled: Boolean = true,
     val ambientSoundVolume: Int = 30,
     val stationAnnouncementEnabled: Boolean = true,

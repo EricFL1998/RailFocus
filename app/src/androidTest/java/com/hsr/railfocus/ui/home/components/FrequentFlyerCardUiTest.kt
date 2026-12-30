@@ -285,7 +285,7 @@ class FrequentFlyerCardUiTest {
                         onStatusFilter = {},
                         onFocusTypeFilter = {},
                         onSortOrder = {},
-                        isFullyExpanded = true,
+                        isFullyExpanded = { true },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
