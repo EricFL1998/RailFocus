@@ -7,6 +7,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -29,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -44,29 +47,37 @@ import java.util.Locale
 
 @Composable
 internal fun DataStatsPanels(stats: DataStats, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        DataPanel(
-            title = stringResource(R.string.data_stats_grid),
-            summary = stringResource(R.string.data_stats_cities_summary, stats.uniqueCities),
-        ) {
-            JourneyStatistics(stats)
+    val format = remember { NumberFormat.getIntegerInstance(Locale.CHINA) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text(stringResource(R.string.data_stats_grid), style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold)
+        MetricGrid(listOf(
+            Metric(R.string.data_fact_avg_focus, format.format(stats.averageFocusMinutes), R.string.data_unit_minutes),
+            Metric(R.string.data_stat_cities, format.format(stats.uniqueCities), R.string.data_unit_cities),
+        ))
+        MetricGrid(listOf(
+            Metric(R.string.data_stat_max_dist, format.format(stats.longestJourneyKm.toInt()), R.string.history_unit_km),
+            Metric(R.string.data_stat_min_dist, format.format(stats.shortestJourneyKm.toInt()), R.string.history_unit_km),
+        ))
+        if (stats.focusDurationGroups.any { it.count > 0 }) {
+            FocusDurationDistribution(stats.focusDurationGroups)
         }
-
-        val destinations = stats.topDestinations
+        Text(stringResource(R.string.data_top_destinations), style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold)
+        if (stats.topDestinations.isEmpty()) {
+            Text(stringResource(R.string.data_top_destinations_empty),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            DestinationRanking(stats.topDestinations, stats.destinationTotals)
+        }
+        // Both legacy mileage equivalents remain accessible, but neither crowds the summary.
         DataPanel(
-            title = stringResource(R.string.data_top_destinations),
-            summary = if (destinations.isEmpty()) stringResource(R.string.data_no_data)
-                else stringResource(R.string.data_top_destinations_summary, destinations.first().first, destinations.first().second),
+            title = stringResource(R.string.data_more_distance_comparisons),
         ) {
-            if (destinations.isEmpty()) {
-                Text(
-                    stringResource(R.string.data_top_destinations_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                DestinationRanking(destinations)
-            }
+            MetricGrid(listOf(
+                Metric(R.string.data_fact_equator, String.format(Locale.CHINA, "%.2f", stats.equatorLoops), R.string.data_unit_loops),
+                Metric(R.string.data_fact_china, String.format(Locale.CHINA, "%.2f", stats.chinaCrossings), R.string.data_unit_times),
+            ))
         }
     }
 }
@@ -74,7 +85,6 @@ internal fun DataStatsPanels(stats: DataStats, modifier: Modifier = Modifier) {
 @Composable
 private fun DataPanel(
     title: String,
-    summary: String,
     content: @Composable () -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -97,17 +107,8 @@ private fun DataPanel(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                    RailExpand(visible = !expanded) {
-                        Text(
-                            summary,
-                            modifier = Modifier.railNumberMotion(summary),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                }
+                Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold)
                 Icon(
                     Icons.Default.ExpandMore, null, tint = colors.onSurfaceVariant,
                     modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
@@ -124,29 +125,17 @@ private fun DataPanel(
 private data class Metric(val label: Int, val value: String, val unit: Int)
 
 @Composable
-private fun JourneyStatistics(stats: DataStats) {
-    val format = remember { NumberFormat.getIntegerInstance(Locale.CHINA) }
-    val metrics = remember(stats) {
-        listOf(
-            Metric(R.string.data_fact_avg_focus, format.format(stats.averageFocusMinutes), R.string.data_unit_minutes),
-            Metric(R.string.data_stat_max_dist, format.format(stats.longestJourneyKm.toInt()), R.string.history_unit_km),
-            Metric(R.string.data_stat_min_dist, format.format(stats.shortestJourneyKm.toInt()), R.string.history_unit_km),
-            Metric(R.string.data_stat_cities, format.format(stats.uniqueCities), R.string.data_unit_cities),
-            Metric(R.string.data_fact_equator, String.format(Locale.CHINA, "%.2f", stats.equatorLoops), R.string.data_unit_loops),
-            Metric(R.string.data_fact_china, String.format(Locale.CHINA, "%.2f", stats.chinaCrossings), R.string.data_unit_times),
-        )
-    }
+private fun MetricGrid(metrics: List<Metric>) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val available = maxWidth / LocalDensity.current.fontScale
         val columns = when {
-            available >= 280.dp -> 3
-            available >= 170.dp -> 2
+            available >= 180.dp -> 2
             else -> 1
         }
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             for (row in metrics.chunked(columns)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     row.forEach { MetricValue(it, Modifier.weight(1f)) }
@@ -185,77 +174,129 @@ private fun MetricValue(metric: Metric, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DestinationRanking(destinations: List<Pair<String, Int>>) {
+private fun FocusDurationDistribution(groups: List<FocusDurationGroup>) {
     val colors = MaterialTheme.colorScheme
-    val maximum = destinations.maxOf { it.second }.coerceAtLeast(1)
-    val rail = colors.outlineVariant
-    var shown by remember { mutableStateOf(false) }
     val reduced = LocalReduceMotion.current
-    Column(
-        Modifier
-            .onVisibilityChanged(minFractionVisible = 0.15f) { if (it) shown = true }
-            .animateContentSize(if (reduced) snap() else spring(dampingRatio = 0.84f, stiffness = 540f)),
-    ) {
-        destinations.forEachIndexed { index, (city, count) ->
-            val first = index == 0
-            val last = index == destinations.lastIndex
-            val fraction = count.toFloat() / maximum
-            val progress by animateFloatAsState(
-                targetValue = if (shown || reduced) fraction else 0f,
-                animationSpec = if (reduced) snap() else tween(420, delayMillis = index * 55),
-                label = "destination share",
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
-                    .drawBehind {
-                        val x = 17.dp.toPx()
-                        drawLine(
-                            rail, Offset(x, if (first) center.y else 0f),
-                            Offset(x, if (last) center.y else size.height), strokeWidth = 2.dp.toPx(),
-                        )
-                    }.padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(34.dp).background(if (first) colors.primary else colors.surfaceContainerHighest, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        (index + 1).toString(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                        color = if (first) colors.onPrimary else colors.onSurfaceVariant,
+    val maximum = groups.maxOf { it.count }.coerceAtLeast(1)
+    var visible by remember { mutableStateOf(false) }
+    var selected by rememberSaveable { mutableIntStateOf(-1) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.data_duration_distribution), style = MaterialTheme.typography.labelLarge,
+            color = colors.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().selectableGroup()
+            .onVisibilityChanged(minFractionVisible = 0.35f) { if (it) visible = true },
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+            groups.forEach { group ->
+                key(group.range) {
+                    val chosen = selected == group.range
+                    val fraction by animateFloatAsState(
+                        targetValue = if (visible || reduced) group.count.toFloat() / maximum else 0f,
+                        animationSpec = if (reduced) snap() else tween(360),
+                        label = "real duration frequency",
                     )
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            city, modifier = Modifier.weight(1f).padding(end = 8.dp),
-                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            stringResource(R.string.data_arrival_count, count),
-                            modifier = Modifier.railNumberMotion(count, tapFeedback = true),
-                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                            color = if (first) colors.primary else colors.onSurfaceVariant,
-                        )
+                    val label = stringResource(when(group.range) {
+                        0 -> R.string.data_duration_under_30
+                        1 -> R.string.data_duration_30_59
+                        else -> R.string.data_duration_over_60
+                    })
+                    Column(Modifier.weight(1f).heightIn(min = 48.dp)
+                        .testTag("duration-bucket-${group.range}")
+                        .selectable(selected = chosen, role = Role.Tab,
+                            interactionSource = remember { MutableInteractionSource() }, indication = null,
+                            onClick = { selected = if (chosen) -1 else group.range })
+                        .semantics(mergeDescendants = true) {},
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(stringResource(R.string.data_trip_count, group.count),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (chosen) colors.primary else colors.onSurfaceVariant)
+                        Box(Modifier.fillMaxWidth().height(68.dp), contentAlignment = Alignment.BottomCenter) {
+                            if (group.count > 0) {
+                                Spacer(Modifier.fillMaxWidth(0.62f).fillMaxHeight(fraction)
+                                    .background(if (chosen) colors.primary else colors.secondaryContainer,
+                                        RailSmoothShape(8.dp)))
+                            }
+                        }
+                        Text(label, style = MaterialTheme.typography.labelMedium,
+                            color = if (chosen) colors.primary else colors.onSurfaceVariant)
                     }
-                    // 排行条只更新绘制宽度，动画期间不需要重新测量城市名称。
-                    Spacer(
-                        Modifier.fillMaxWidth().height(6.dp)
-                            .background(colors.surfaceContainerHighest, CircleShape)
-                            .drawBehind {
-                                val width = size.width * progress.coerceIn(0f, 1f)
-                                val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
-                                drawRoundRect(
-                                    color = if (first) colors.primary else colors.secondary,
-                                    topLeft = Offset(x, 0f),
-                                    size = Size(width, size.height),
-                                    cornerRadius = CornerRadius(minOf(width, size.height) / 2f),
-                                )
-                            },
+                }
+            }
+        }
+        RailExpand(visible = selected >= 0) {
+            val active = groups.find { it.range == selected }
+            if (active != null) Text(
+                stringResource(R.string.data_aggregate_focus_minutes, active.minutes),
+                modifier = Modifier.testTag("selected-duration-minutes"),
+                style = MaterialTheme.typography.bodyMedium, color = colors.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DestinationRanking(destinations: List<Pair<String, Int>>, totals: Map<String, DestinationTotals>) {
+    val maximum = destinations.maxOf { it.second }.coerceAtLeast(1)
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val format = remember { NumberFormat.getIntegerInstance(Locale.CHINA) }
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        destinations.forEach { (city, count) ->
+            key(city) {
+                val detail = totals[city]
+                val chosen = selected == city
+                ComparisonRow(
+                    city, stringResource(R.string.data_arrival_count, count),
+                    count.toFloat() / maximum,
+                    chosen = chosen,
+                    select = if (detail != null) ({ selected = if (chosen) null else city }) else null,
+                )
+                RailExpand(visible = chosen && detail != null) {
+                    if (detail != null) Text(
+                        stringResource(R.string.data_aggregate_destination, detail.minutes,
+                            format.format(detail.km.toInt())),
+                        modifier = Modifier.testTag("selected-destination-total"),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
+        }
+    }
+}
+
+/** A common zero baseline, with an explicitly labeled real value beside every bar.
+ * No decorative tracks, rank medals, or connecting rails. */
+@Composable
+private fun ComparisonRow(label: String, value: String, fraction: Float, chosen: Boolean = false, select: (() -> Unit)? = null) {
+    val colors = MaterialTheme.colorScheme
+    val reduced = LocalReduceMotion.current
+    var visible by remember { mutableStateOf(false) }
+    val progress by animateFloatAsState(
+        targetValue = if (visible || reduced) fraction.coerceIn(0f, 1f) else 0f,
+        animationSpec = if (reduced) snap() else tween(320),
+        label = "actual comparison",
+    )
+    Column(Modifier.fillMaxWidth()
+        .then(if (select != null) Modifier.heightIn(min = 48.dp).selectable(selected = chosen, role = Role.Tab,
+            interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = select) else Modifier)
+        .semantics(mergeDescendants = true) {}
+        .onVisibilityChanged(minFractionVisible = 0.35f) { if (it) visible = true },
+        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f).padding(end = 12.dp),
+                style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+                color = if (chosen) colors.primary else colors.onSurface)
+            Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = colors.onSurfaceVariant)
+        }
+        if (fraction > 0f) {
+            Spacer(Modifier.fillMaxWidth().height(7.dp).drawBehind {
+                val width = size.width * progress.coerceIn(0f, 1f)
+                if (width > 0f) {
+                    val left = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
+                    drawRoundRect(if (select == null || chosen) colors.primary else colors.secondary, Offset(left, 0f), Size(width, size.height),
+                        CornerRadius(minOf(width, size.height) / 2f))
+                }
+            })
         }
     }
 }

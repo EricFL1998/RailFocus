@@ -167,7 +167,15 @@
     <string name="data_unit_times">次</string>
     <string name="data_unit_minutes">分钟</string>
     <string name="data_top_destinations">热门目的地</string>
-    <string name="data_stats_grid">统计数据</string>
+    <string name="data_stats_grid">旅行习惯</string>
+    <string name="data_more_distance_comparisons">里程参照</string>
+    <string name="data_duration_distribution">每趟专注时长（分钟）</string>
+    <string name="data_duration_under_30">少于30</string>
+    <string name="data_duration_30_59">30–59</string>
+    <string name="data_duration_over_60">60及以上</string>
+    <string name="data_trip_count">%1$d 趟</string>
+    <string name="data_aggregate_focus_minutes">累计专注 %1$d 分钟</string>
+    <string name="data_aggregate_destination">专注 %1$d 分钟 · %2$s km</string>
     <string name="data_stats_cities_summary">探索 %1$d 座城市</string>
     <string name="data_stat_total_time">总时长</string>
     <string name="data_stat_cities">探索城市</string>

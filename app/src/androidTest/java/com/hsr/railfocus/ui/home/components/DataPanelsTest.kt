@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -48,59 +50,66 @@ class DataPanelsTest {
         equatorLoops = 0.56, chinaCrossings = 4.07, averageFocusMinutes = 49,
         monthlyHeatmap = emptyMap(),
         topDestinations = listOf("杭州" to 28, "上海" to 17, "南京" to 9),
+        focusDurationGroups = listOf(FocusDurationGroup(0, 30, 625), FocusDurationGroup(1, 80, 3910), FocusDurationGroup(2, 28, 2305)),
+        destinationTotals = mapOf("杭州" to DestinationTotals(28, 1450, 5518.0), "上海" to DestinationTotals(17, 860, 3217.0), "南京" to DestinationTotals(9, 422, 2119.0)),
     )
 
     @Test
-    fun bothPanelsStartCollapsedAndToggleIndependently() {
+    fun meaningfulComparisonsVisibleAndSecondaryEquivalentsOnDemand() {
         show(sample)
-        val stats = compose.onNodeWithText(context.getString(R.string.data_stats_grid))
-        val ranking = compose.onNodeWithText(context.getString(R.string.data_top_destinations))
         val shortest = compose.onNodeWithText(context.getString(R.string.data_stat_min_dist))
         val arrivals = compose.onNodeWithText(context.getString(R.string.data_arrival_count, 17))
-        val labels = listOf(
-            R.string.data_fact_avg_focus, R.string.data_stat_cities,
-            R.string.data_stat_max_dist, R.string.data_stat_min_dist,
-            R.string.data_fact_equator, R.string.data_fact_china,
-        )
-        shortest.assertDoesNotExist()
-        arrivals.assertDoesNotExist()
-        capture("collapsed")
-        stats.performClick()
-        labels.forEach { compose.onNodeWithText(context.getString(it)).assertExists() }
-        ranking.performScrollTo().performClick()
-        // These two actual values now live once in the mileage overview, not twice.
+        val details = compose.onNodeWithText(context.getString(R.string.data_more_distance_comparisons))
+        val equator = compose.onNodeWithText(context.getString(R.string.data_fact_equator))
+        shortest.performScrollTo().assertIsDisplayed()
+        arrivals.performScrollTo().assertIsDisplayed()
+        equator.assertDoesNotExist()
+        capture("light")
+        details.performScrollTo().performClick()
+        equator.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.data_fact_china)).assertExists()
         compose.onNodeWithText(context.getString(R.string.data_stat_total_time)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.data_fact_completed)).assertDoesNotExist()
-        compose.onNodeWithText("连续专注").assertDoesNotExist()
         for ((city, count) in sample.topDestinations) {
             compose.onNodeWithText(city).assertExists()
             compose.onNodeWithText(context.getString(R.string.data_arrival_count, count)).assertExists()
         }
-        capture("light")
-        stats.performClick()
-        shortest.assertDoesNotExist()
-        arrivals.assertIsDisplayed()
-        ranking.performClick()
-        arrivals.assertDoesNotExist()
-        capture("collapsed")
-        stats.performClick()
-        shortest.assertExists()
-        arrivals.assertDoesNotExist()
-        ranking.performScrollTo().performClick()
+        capture("details")
+        details.performScrollTo().performClick()
+        equator.assertDoesNotExist()
         arrivals.performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun selectedDurationAndDestinationShowOnlyTheirOwnAggregatesAndCanDeselect() {
+        show(sample)
+        val first = compose.onNodeWithTag("duration-bucket-0")
+        val second = compose.onNodeWithTag("duration-bucket-1")
+        first.performScrollTo().performClick()
+        compose.onNodeWithTag("selected-duration-minutes")
+            .assert(hasText(context.getString(R.string.data_aggregate_focus_minutes, 625)))
+        second.performScrollTo().performClick()
+        compose.onNodeWithTag("selected-duration-minutes")
+            .assert(hasText(context.getString(R.string.data_aggregate_focus_minutes, 3910)))
+        second.performClick()
+        compose.onNodeWithTag("selected-duration-minutes").assertDoesNotExist()
+        compose.onNodeWithText("杭州").performScrollTo().performClick()
+        compose.onNodeWithTag("selected-destination-total").assert(hasText("专注 1450 分钟 · 5,518 km"))
+        compose.onNodeWithText("上海").performScrollTo().performClick()
+        compose.onNodeWithTag("selected-destination-total").assert(hasText("专注 860 分钟 · 3,217 km"))
+        compose.onNodeWithText("上海").performClick()
+        compose.onNodeWithTag("selected-destination-total").assertDoesNotExist()
     }
 
     @Test
     fun emptyRankingShowsHintInsteadOfDestinations() {
         show(DataStats(0, 0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, 0, emptyMap(), emptyList()))
-        val hint = compose.onNodeWithText(context.getString(R.string.data_top_destinations_empty))
-        hint.assertDoesNotExist()
-        val ranking = compose.onNodeWithText(context.getString(R.string.data_top_destinations))
-        ranking.performScrollTo().performClick()
-        hint.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.data_top_destinations_empty)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.data_arrival_count, 1)).assertDoesNotExist()
         capture("empty")
-        ranking.performClick()
-        hint.assertDoesNotExist()
+        val details = compose.onNodeWithText(context.getString(R.string.data_more_distance_comparisons))
+        details.performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.data_fact_equator)).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -112,12 +121,11 @@ class DataPanelsTest {
             topDestinations = listOf(city to 12_345, "广州" to 4_102, "北京" to 813),
         )
         show(stats, 320.dp, dark = true)
-        compose.onNodeWithText(context.getString(R.string.data_stats_grid)).performScrollTo().performClick()
-        compose.onNodeWithText(context.getString(R.string.data_top_destinations)).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.data_more_distance_comparisons)).performScrollTo().performClick()
         capture("dark")
         val minutes = compose.onAllNodesWithText(context.getString(R.string.data_unit_minutes), useUnmergedTree = true)
         minutes.assertCountEquals(1)
-        minutes[0].assertIsDisplayed()
+        minutes[0].performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.data_fact_avg_focus)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(city).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.data_arrival_count, 12_345)).assertIsDisplayed()

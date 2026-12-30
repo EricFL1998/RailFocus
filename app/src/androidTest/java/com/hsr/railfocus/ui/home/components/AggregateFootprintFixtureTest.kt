@@ -40,6 +40,13 @@ class AggregateFootprintFixtureTest {
         assertTrue(overview.routes.isNotEmpty())
         assertEquals(state.dataStats.totalDistanceKm, overview.totalDistanceKm, 0.01)
         assertEquals(state.dataStats.totalFocusMinutes, overview.totalFocusMinutes)
+        val stats = state.dataStats
+        assertEquals(4, stats.focusDurationGroups.sumOf { it.count })
+        assertEquals(stats.totalFocusMinutes, stats.focusDurationGroups.sumOf { it.minutes })
+        assertEquals(4, stats.destinationTotals.values.sumOf { it.count })
+        assertEquals(stats.totalFocusMinutes, stats.destinationTotals.values.sumOf { it.minutes })
+        assertEquals(stats.totalDistanceKm, stats.destinationTotals.values.sumOf { it.km }, 0.01)
+
         var opened = 0
         compose.setContent {
             RailFocusTheme(darkTheme = false) {
@@ -52,7 +59,9 @@ class AggregateFootprintFixtureTest {
         compose.onNodeWithTag("data-total-mileage").assert(hasText(format.format(overview.totalDistanceKm.toLong())))
         compose.onNodeWithTag("data-total-focus").assert(hasText(format.format(overview.totalFocusMinutes)))
         compose.onNodeWithTag("data-completed-trips").assert(hasText("4"))
+        capture("graph_summary_first")
         val geometry = compose.onNodeWithTag("aggregate-footprint-geometry", useUnmergedTree = true)
+        compose.onNodeWithContentDescription(context.getString(R.string.data_all_journeys_entry)).performScrollTo()
         geometry.assertIsDisplayed()
         val bitmap = geometry.captureToImage().asAndroidBitmap()
         val pixels = IntArray(bitmap.width * bitmap.height)
@@ -63,11 +72,26 @@ class AggregateFootprintFixtureTest {
             android.graphics.Color.blue(it) + 10 })
         capture("graph_overview")
         compose.onAllNodesWithContentDescription(context.getString(R.string.data_all_journeys_entry)).assertCountEquals(1)
-        compose.onNodeWithContentDescription(context.getString(R.string.data_all_journeys_entry)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.data_all_journeys_entry)).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, opened) }
-        compose.onNodeWithText(context.getString(R.string.data_stat_max_dist)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.data_stats_grid)).performScrollTo().performClick()
         compose.onNodeWithText(context.getString(R.string.data_stat_max_dist)).performScrollTo().assertIsDisplayed()
+        val bucket = stats.focusDurationGroups.first { it.count > 0 }
+        compose.onNodeWithTag("duration-bucket-${bucket.range}").performScrollTo().performClick()
+        compose.onNodeWithTag("selected-duration-minutes")
+            .assert(hasText(context.getString(R.string.data_aggregate_focus_minutes, bucket.minutes)))
+            .performScrollTo().assertIsDisplayed()
+        capture("graph_duration_selected")
+        compose.onNodeWithText(context.getString(R.string.data_top_destinations)).performScrollTo().assertIsDisplayed()
+        val city = stats.topDestinations.first().first
+        val cityTotal = stats.destinationTotals.getValue(city)
+        compose.onNodeWithText(city).performScrollTo().performClick()
+        compose.onNodeWithTag("selected-destination-total")
+            .assert(hasText(context.getString(R.string.data_aggregate_destination, cityTotal.minutes, format.format(cityTotal.km.toInt()))))
+            .performScrollTo().assertIsDisplayed()
+
+        capture("graph_ranking")
+        compose.onNodeWithText(context.getString(R.string.data_more_distance_comparisons)).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.data_fact_equator)).performScrollTo().assertIsDisplayed()
         capture("graph_disclosure")
     }
 
@@ -82,12 +106,34 @@ class AggregateFootprintFixtureTest {
         }
         compose.onNodeWithTag("aggregate-footprint-geometry", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("data-total-mileage").assert(hasText("0"))
-        compose.onNodeWithContentDescription(context.getString(R.string.data_all_journeys_entry)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.data_all_journeys_entry)).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, opened) }
         capture("empty_dark")
     }
 
-    private fun graphFixture(): Pair<HistoryUiState, AllJourneysUiState> = runBlocking(Dispatchers.IO) {
+    @Test fun mixedDurationRecordsAreDirectlyExplorableWithoutInventedValues() {
+        val (state, overview) = graphFixture(mixedDurations = true)
+        val stats = state.dataStats
+        assertEquals(listOf(1, 1, 2), stats.focusDurationGroups.map { it.count })
+        assertEquals(listOf(20, 45, 175), stats.focusDurationGroups.map { it.minutes })
+        compose.setContent {
+            RailFocusTheme(darkTheme = false) {
+                DataContent(state, overview = overview, onAllJourneysClick = {})
+            }
+        }
+        compose.onNodeWithTag("duration-bucket-1").performScrollTo().performClick()
+        compose.onNodeWithTag("selected-duration-minutes").assert(hasText("累计专注 45 分钟")).performScrollTo().assertIsDisplayed()
+        capture("mixed_duration_selected")
+        compose.onNodeWithTag("duration-bucket-2").performScrollTo().performClick()
+        compose.onNodeWithTag("selected-duration-minutes").assert(hasText("累计专注 175 分钟")).performScrollTo().assertIsDisplayed()
+        capture("mixed_duration_second")
+        val city = stats.topDestinations.first().first
+        compose.onNodeWithText(city).performScrollTo().performClick()
+        compose.onNodeWithTag("selected-destination-total").assert(hasText("专注 145 分钟", substring = true)).performScrollTo().assertIsDisplayed()
+        capture("mixed_city_selected")
+    }
+
+    private fun graphFixture(mixedDurations: Boolean = false): Pair<HistoryUiState, AllJourneysUiState> = runBlocking(Dispatchers.IO) {
         val db = RailDatabase.getInstance(context)
         val graph = RailGraph(db.stationDataAccess(), db.edgeDataAccess(), db.edgeGeometryDataAccess())
         // Synthetic completed trips on real bundled railway graph, no user history written.
@@ -100,7 +146,8 @@ class AggregateFootprintFixtureTest {
                 (index + 8L) * 3_600_000L
             val record = JourneyRecord(
                 id = "data-fixture-$index", startStation = path.path.first(), endStation = path.path.last(),
-                plannedDurationMin = path.totalDurationMin, actualDurationMin = path.totalDurationMin,
+                plannedDurationMin = path.totalDurationMin,
+                actualDurationMin = if (mixedDurations) listOf(20, 45, 80, 95)[index] else path.totalDurationMin,
                 path = path, createdAt = time, completedAt = time + path.totalDurationMin * 60_000L,
             )
             TrainTicketModel(record, date.toString(), "08:00", "09:00", "G100",

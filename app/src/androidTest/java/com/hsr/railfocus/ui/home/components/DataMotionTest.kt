@@ -185,7 +185,7 @@ class DataMotionTest {
         }
         compose.mainClock.autoAdvance = true
         openData()
-        mapEntry.assertIsDisplayed()
+        mapEntry.assertExists()
         compose.runOnIdle {
             assertEquals(1, contentMounts)
             assertEquals(1, panelOpens)
@@ -215,7 +215,7 @@ class DataMotionTest {
         assertEquals(1, panelOpens)
         assertEquals(0, mapOpens)
         openData()
-        mapEntry.assertIsDisplayed()
+        mapEntry.assertExists()
         compose.runOnIdle { assertEquals(2, panelOpens) }
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand)).assertExists()
     }
@@ -224,7 +224,10 @@ class DataMotionTest {
     fun journeyMapOpensImmediatelyAndPanelLeavesAfterReveal() {
         show()
         openData()
-        mapEntry.assertIsDisplayed()
+        mapEntry.assertExists()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
+            .performSemanticsAction(SemanticsActions.Expand)
+        mapEntry.performScrollTo().assertIsDisplayed()
         compose.mainClock.autoAdvance = false
         mapEntry.performTouchInput { click() }
         compose.mainClock.advanceTimeBy(96)
@@ -238,7 +241,7 @@ class DataMotionTest {
     }
 
     @Test
-    fun scrollingToTheEndKeepsRankingHeaderUsable() {
+    fun scrollingToTheEndKeepsSecondaryComparisonDisclosureUsable() {
         show()
         openData()
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
@@ -246,14 +249,14 @@ class DataMotionTest {
         compose.onRoot().performTouchInput { swipeUp() }
         compose.waitForIdle()
         val empty = compose.onNodeWithText(context.getString(R.string.data_top_destinations_empty))
-        val header = compose.onNodeWithText(context.getString(R.string.data_top_destinations))
-        empty.assertDoesNotExist()
-        header.performScrollTo().performTouchInput { click() }
+        val details = compose.onNodeWithText(context.getString(R.string.data_more_distance_comparisons))
+        val equator = compose.onNodeWithText(context.getString(R.string.data_fact_equator))
         empty.performScrollTo().assertIsDisplayed()
-        header.performScrollTo().performTouchInput { click() }
-        empty.assertDoesNotExist()
-        header.performScrollTo().performTouchInput { click() }
-        empty.assertExists()
+        equator.assertDoesNotExist()
+        details.performScrollTo().performTouchInput { click() }
+        equator.performScrollTo().assertIsDisplayed()
+        details.performScrollTo().performTouchInput { click() }
+        equator.assertDoesNotExist()
         assertEquals(0, dismissals)
     }
 
@@ -261,7 +264,10 @@ class DataMotionTest {
     fun reducedMotionSkipsMapReveal() {
         show(reduced = true)
         openData()
-        mapEntry.assertIsDisplayed()
+        mapEntry.assertExists()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
+            .performSemanticsAction(SemanticsActions.Expand)
+        mapEntry.performScrollTo().assertIsDisplayed()
         compose.mainClock.autoAdvance = false
         mapEntry.performClick()
         compose.mainClock.advanceTimeBy(64)

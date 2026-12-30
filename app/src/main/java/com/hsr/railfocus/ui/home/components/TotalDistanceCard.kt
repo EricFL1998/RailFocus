@@ -36,6 +36,7 @@ internal fun TotalDistanceCard(
     modifier: Modifier = Modifier,
     mapButtonModifier: Modifier = Modifier,
     overview: AllJourneysUiState? = null,
+    includeMapEntry: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     val distance = totalDistanceKm.takeIf { it.isFinite() && it > 0 } ?: 0.0
@@ -73,6 +74,10 @@ internal fun TotalDistanceCard(
             )
         }
         MileageSummaryReads(totalFocusMinutes, totalJourneys)
+        if (!includeMapEntry) {
+            if (distance > 0) DistanceScaleEquivalence(distance)
+            return@Column
+        }
         val hasFootprint = remember(overview?.routes) {
             overview?.routes?.let { projectFootprint(it, 100f, 100f, 1f).isNotEmpty() } == true
         } && totalJourneys > 0

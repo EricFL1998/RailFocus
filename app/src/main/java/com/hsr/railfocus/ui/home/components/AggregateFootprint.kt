@@ -6,14 +6,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -21,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -28,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.WeightedRouteSegment
@@ -113,6 +121,7 @@ internal fun AggregateFootprintEntry(
     totalJourneys: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    diagramHeight: Dp = 132.dp,
 ) {
     val routes = overview?.routes.orEmpty()
     // Graph geometry can be unavailable for legacy records. Do not draw placeholders
@@ -123,6 +132,12 @@ internal fun AggregateFootprintEntry(
     val populated = hasGeometry && totalJourneys > 0
     val reduced = LocalReduceMotion.current
     val lineColor = colors.primary
+    var visible by remember { mutableStateOf(false) }
+    val reveal by animateFloatAsState(
+        targetValue = if (visible || reduced) 1f else 0f,
+        animationSpec = if (reduced) snap() else tween(480),
+        label = "actual route reveal",
+    )
     Column(
         modifier = modifier.fillMaxWidth().semantics { contentDescription = label }
             .clickable(role = Role.Button, onClick = onClick).testTag("aggregate-footprint")
@@ -147,16 +162,21 @@ internal fun AggregateFootprintEntry(
         // Geometry is cached at the actual viewport size; independent polylines remain
         // independent. Same material ink throughout, no unexplained heat/score colors.
         Box(
-            Modifier.fillMaxWidth().height(132.dp).testTag("aggregate-footprint-geometry")
+            Modifier.fillMaxWidth().height(diagramHeight).testTag("aggregate-footprint-geometry")
+                .onVisibilityChanged(minFractionVisible = 0.3f) { if (it) visible = true }
                 .drawWithCache {
                     val layout = footprintLayout(routes, overview?.footprintStations.orEmpty(),
-                        size.width, size.height, 24.dp.toPx())
+                        size.width, size.height, 18.dp.toPx())
                     val paths = layout.paths.map { points ->
                         Path().apply {
                             moveTo(points.first().x, points.first().y)
                             points.drop(1).forEach { lineTo(it.x, it.y) }
                         }
                     }
+                    val measures = paths.map { path ->
+                        PathMeasure().apply { setPath(path, false) }
+                    }
+                    val segment = Path()
                     val stroke = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                         textSize = 11.sp.toPx()
@@ -195,8 +215,19 @@ internal fun AggregateFootprintEntry(
                         labelBoxes.add(rect)
                     }
                     onDrawBehind {
-                        paths.forEach { drawPath(it, lineColor, style = stroke) }
-                        labels.forEach { (anchor, rect) ->
+                        val t = reveal.coerceIn(0f, 1f)
+                        paths.forEachIndexed { index, path ->
+                            if (t >= 0.999f) drawPath(path, lineColor, style = stroke)
+                            else if (t > 0f) {
+                                segment.reset()
+                                val measure = measures[index]
+                                if (measure.getSegment(0f, measure.length * t, segment, true))
+                                    drawPath(segment, lineColor, style = stroke)
+                            }
+                        }
+                        // Labels describe the same recorded geometry, never a synthetic journey.
+                        // Wait for the actual routes to finish revealing before showing labels.
+                        if (t >= 0.999f) labels.forEach { (anchor, rect) ->
                             drawCircle(lineColor, radius = 2.8.dp.toPx(),
                                 center = Offset(anchor.point.x, anchor.point.y))
                             drawIntoCanvas { canvas ->

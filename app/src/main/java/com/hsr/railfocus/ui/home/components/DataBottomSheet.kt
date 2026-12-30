@@ -133,6 +133,7 @@ fun DataContent(
             onAllJourneysClick = onAllJourneysClick,
             mapButtonModifier = mapButtonModifier,
             overview = overview,
+            includeMapEntry = false,
         )
 
         // 2. 月度旅程热力图（GitHub 风格，按月展示、颜色深浅随旅行时长变化，新到省份在方块内标简称）
@@ -141,6 +142,11 @@ fun DataContent(
             onShowDay = onShowDay,
             modifier = Modifier.fillMaxWidth(),
         )
+
+        // The monthly travel rhythm is the primary time summary. The genuine
+        // route diagram remains a compact, secondary way into the same map.
+        AggregateFootprintEntry(overview, stats.totalJourneys, onAllJourneysClick, mapButtonModifier,
+            diagramHeight = 94.dp)
 
         DataStatsPanels(stats = stats, modifier = Modifier.fillMaxWidth())
 
