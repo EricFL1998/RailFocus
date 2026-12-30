@@ -1,6 +1,5 @@
 package com.hsr.railfocus.ui.passport
 
-import android.graphics.Matrix
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -13,11 +12,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
+import com.hsr.railfocus.ui.components.PageProjection
+import com.hsr.railfocus.ui.components.drawPageShadow
+import com.hsr.railfocus.ui.components.drawPaperSheen
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -50,25 +58,43 @@ internal class PassportPageTurn(val from: Int, val to: Int) {
 }
 
 // 静止和翻动的纸背共用同一束光，停在左侧时暗部就在装订线上。
-internal fun paperBackBrush(edge: Float, spine: Float) = Brush.horizontalGradient(
+private fun paperBackBrush(edge: Float, spine: Float) = Brush.horizontalGradient(
     0f to Color(0xFFD6C6AB), 0.04f to Color(0xFFF9F1DF),
     0.55f to Color(0xFFF6EDDA), 0.84f to Color(0xFFFDF8EB),
     0.97f to Color(0xFFF2E9D6), 1f to Color(0xFFB6A280),
     startX = edge, endX = spine,
 )
 
+// 静止的左页和正在翻过书脊的纸背共用印版，翻完时不切换底纹。
+private class PageBack(size: Size) {
+    private val stock = paperBackBrush(size.width, 0f)
+    private val watermark = securityRosette(size)
+    private val line = Stroke(size.minDimension * 0.0018f)
+
+    fun draw(scope: DrawScope, outline: Outline) = with(scope) {
+        drawOutline(outline, stock)
+        drawPath(watermark, PassportPalette.PaperWatermark, alpha = 0.16f, style = line)
+    }
+}
+
+internal fun Modifier.passportPageBack() = drawWithCache {
+    val back = PageBack(size)
+    val outline = BookShape.createOutline(size, layoutDirection, this)
+    onDrawBehind { back.draw(this, outline) }
+}
+
 /** 以装订线为轴投影整张硬纸。正反两面沿用同一组顶点，过中线时只露出纸的厚度。 */
 internal fun Modifier.passportSheet(turn: PassportPageTurn?, firstPage: Boolean = false): Modifier = drawWithCache {
     val w = size.width
     val h = size.height
     val outline = BookShape.createOutline(size, layoutDirection, this)
-    val corners = floatArrayOf(0f, 0f, w, 0f, w, h, 0f, h)
-    val projected = corners.copyOf()
-    val matrix = Matrix()
+    val projection = PageProjection(size)
+    val paper = Path().apply { addOutline(outline) }
     val paperThickness = 1.4.dp.toPx()
-    val back = paperBackBrush(w, 0f)
+    val back = if (turn == null) null else PageBack(size)
     val lighting = Brush.horizontalGradient(
-        0f to Color(0x4D664727), 0.32f to Color(0x20664727), 1f to Color(0x18FFFCED),
+        0f to Color(0x50664727), 0.32f to Color(0x20664727), 0.8f to Color(0x18FFFCED),
+        0.973f to Color(0x62FFFCEE), 1f to Color(0x3B71492A),
     )
     val spineWidth = 7.dp.toPx()
     val spine = Brush.horizontalGradient(
@@ -93,37 +119,28 @@ internal fun Modifier.passportSheet(turn: PassportPageTurn?, firstPage: Boolean 
         val extension = h * 0.5f * (1f / (1f - 0.10f * lift) - 1f)
         val thickness = paperThickness * lift
         val shadowStart = edge.coerceAtLeast(0f)
-        drawOutline(
-            outline,
-            Brush.horizontalGradient(
-                0f to Color(0x84513A23), 0.32f to Color(0x3E513A23), 1f to Color.Transparent,
-                startX = shadowStart, endX = shadowStart + w * (0.03f + 0.17f * lift),
-            ),
-            alpha = lift,
-        )
+        clipPath(paper) {
+            drawPageShadow(shadowStart, w * (0.03f + 0.17f * lift), lift)
+        }
 
         val edgeColor = Color(0xFFC6B18C)
         if (abs(edge) <= thickness) {
             drawRect(edgeColor, Offset(edge, -extension), Size(thickness, h + 2f * extension))
             return@onDrawWithContent
         }
-        projected[2] = edge
-        projected[3] = -extension
-        projected[4] = edge
-        projected[5] = h + extension
-        if (!matrix.setPolyToPoly(corners, 0, projected, 0, 4)) return@onDrawWithContent
+        if (!projection.update(edge, extension)) return@onDrawWithContent
 
         val canvas = drawContext.canvas
         canvas.save()
         canvas.translate(thickness, 0f)
-        canvas.nativeCanvas.concat(matrix)
+        canvas.nativeCanvas.concat(projection.matrix)
         drawOutline(outline, edgeColor)
         canvas.restore()
 
         canvas.save()
-        canvas.nativeCanvas.concat(matrix)
+        canvas.nativeCanvas.concat(projection.matrix)
         if (width < 0f) {
-            drawOutline(outline, back)
+            back?.draw(this, outline)
         } else {
             drawContent()
             if (firstPage) clipRect(right = spineWidth) { drawOutline(outline, spine) }
@@ -133,6 +150,7 @@ internal fun Modifier.passportSheet(turn: PassportPageTurn?, firstPage: Boolean 
             }
         }
         drawOutline(outline, lighting, alpha = lift)
+        clipPath(paper) { drawPaperSheen(abs(width), lift) }
         canvas.restore()
     }
 }.graphicsLayer {

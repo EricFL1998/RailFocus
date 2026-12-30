@@ -1,6 +1,7 @@
 package com.hsr.railfocus.ui.journal
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.ui.components.drawLeather
@@ -36,6 +38,7 @@ internal fun Modifier.journalPageBlock(
     shape: Shape,
     leather: ImageBitmap,
     ribbonDrop: Dp,
+    progress: State<Float>?,
 ) = drawWithCache {
     val board = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
     val u = unit.toPx()
@@ -125,7 +128,13 @@ internal fun Modifier.journalPageBlock(
                 for (i in 0 until leaves.size - 3) drawPath(leaves[i].first, leaves[i].second)
                 drawPath(leaves.first().first, bindingShade)
             }
-            translate(origin.x, origin.y) {
+            // 根部夹在书页中。向左展开时丝带稍慢半拍，落定前轻轻摆回。
+            val t = progress?.value ?: 0f
+            val swing = 86f * t * (1f - t) * (t - 0.62f)
+            withTransform({
+                translate(origin.x, origin.y)
+                rotate(swing, Offset(width / 2f, 0f))
+            }) {
                 for (i in 1..4) {
                     translate(width * 0.034f * i, width * 0.025f * i) {
                         drawPath(ribbon, Color(0x210D0805))

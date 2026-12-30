@@ -1,13 +1,24 @@
 package com.hsr.railfocus.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -20,6 +31,8 @@ import com.hsr.railfocus.domain.model.JourneyJournal
 import com.hsr.railfocus.domain.model.StationFact
 import com.hsr.railfocus.domain.model.StationMemories
 import com.hsr.railfocus.ui.components.CompletionOverlay
+import com.hsr.railfocus.ui.journal.JourneyLetterhead
+import com.hsr.railfocus.ui.journal.journalLeaf
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
 import org.junit.Assert.assertEquals
@@ -103,17 +116,19 @@ class JournalNotebookTest {
         )
         show(previous = mutableStateOf(entries))
         compose.onNodeWithContentDescription("记录旅行手账").performClick()
-        compose.onNodeWithText("左滑看旧页").assertIsDisplayed()
+        compose.onNodeWithText("左滑看旧页").assertDoesNotExist()
         compose.onNode(hasSetTextAction()).performTextInput("今天看到了海")
         val book = compose.onNodeWithTag("journal-pages")
         book.performTouchInput { swipeLeft() }
         compose.onNodeWithText("海边的晚霞").assertIsDisplayed()
-        compose.onNodeWithText("旧页 1 / 2").assertIsDisplayed()
+        compose.onNodeWithText("旧页 1 / 2").assertDoesNotExist()
+        compose.onNodeWithText("回到本趟").assertDoesNotExist()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
         compose.onNodeWithText("录音").assertDoesNotExist()
         book.performTouchInput { swipeLeft() }
         compose.onNodeWithText("第一次来").assertIsDisplayed()
-        compose.onNodeWithContentDescription("更早一页").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("更早一页").assertDoesNotExist()
+        compose.onNodeWithContentDescription("较新一页").assertDoesNotExist()
         book.performTouchInput { swipeRight() }
         compose.onNodeWithText("海边的晚霞").assertIsDisplayed()
         book.performTouchInput { swipeRight() }
@@ -122,13 +137,185 @@ class JournalNotebookTest {
         tapOutside()
         compose.onNodeWithContentDescription("已封存旅行手账").performClick()
         compose.onNode(hasSetTextAction()).assertTextContains("今天看到了海")
-        compose.onNodeWithText("左滑看旧页").performClick()
-        compose.onNodeWithText("旧页 1 / 2").assertIsDisplayed()
-        compose.onNodeWithContentDescription("更早一页").performClick()
+        book.performTouchInput { swipeLeft() }
+        compose.onNodeWithText("海边的晚霞").assertIsDisplayed()
+        book.performTouchInput { swipeLeft() }
         compose.onNodeWithText("第一次来").assertIsDisplayed()
-        compose.onNodeWithText("回到本趟").performClick()
+        book.performTouchInput { swipeRight() }
+        compose.onNodeWithText("海边的晚霞").assertIsDisplayed()
+        book.performTouchInput { swipeRight() }
         compose.onNode(hasSetTextAction()).assertTextContains("今天看到了海")
         assertEquals("今天看到了海", written?.content)
+    }
+
+    @Test
+    fun opensThroughStationMemoriesOnceAndStopsOnAnEmptyPage() {
+        val entries = (1..5).map { oldPage("$it", "旧手账$it", 1797955200000L - it * 86400000L) }
+        show(previous = mutableStateOf(entries))
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithContentDescription("记录旅行手账").performClick()
+            compose.mainClock.advanceTimeBy(550)
+            compose.onNodeWithTag("journal-opening").assertIsDisplayed()
+            compose.onNodeWithText("旧手账3", useUnmergedTree = true).assertExists()
+            compose.onNodeWithText("旧手账4", useUnmergedTree = true).assertDoesNotExist()
+            compose.mainClock.advanceTimeBy(440)
+            compose.onNodeWithText("旧手账1", useUnmergedTree = true).assertExists()
+            compose.mainClock.advanceTimeBy(650)
+            compose.onNodeWithTag("journal-opening").assertDoesNotExist()
+            compose.onNode(hasSetTextAction()).assertTextContains("")
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        assertNull(written)
+        val book = compose.onNodeWithTag("journal-pages")
+        entries.forEach { entry ->
+            book.performTouchInput { swipeLeft() }
+            compose.onNodeWithText(entry.content).assertIsDisplayed()
+        }
+        Espresso.pressBack()
+        compose.onNode(hasSetTextAction()).assertTextContains("")
+        assertNull(written)
+    }
+
+    @Test
+    fun oneEntryArrivingUnderTheCoverCanBeSkippedWithoutOpeningItsPhoto() {
+        val previous = mutableStateOf(emptyList<JourneyJournal>())
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val photo = "android.resource://${context.packageName}/${R.drawable.journal_paper}"
+        show(previous = previous)
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithContentDescription("记录旅行手账").performClick()
+            compose.mainClock.advanceTimeBy(96)
+            compose.runOnIdle {
+                previous.value = listOf(oldPage("photo", "", 1797955200000L).copy(imagePaths = listOf(photo)))
+            }
+            compose.mainClock.advanceTimeBy(500)
+            val previewPhoto = compose.onNode(
+                hasContentDescription("手账相片") and hasAnyAncestor(hasTestTag("journal-opening")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            previewPhoto.performTouchInput { click(center) }
+            compose.mainClock.advanceTimeBy(48)
+            compose.onNodeWithTag("journal-opening").assertDoesNotExist()
+            compose.onNode(isDialog()).assertDoesNotExist()
+            compose.onNodeWithContentDescription("已选图片").assertDoesNotExist()
+            compose.onNode(hasSetTextAction()).assertTextContains("")
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.onNodeWithTag("journal-pages").performTouchInput { swipeLeft() }
+        compose.onNodeWithContentDescription("手账相片").assertIsDisplayed()
+        assertNull(written)
+    }
+
+    @Test
+    fun openingASavedTripNeverFlashesOlderPages() {
+        val today = oldPage("today", "今天的海是蓝色的", 1797955200000L)
+        show(initial = today, previous = mutableStateOf(listOf(oldPage("older", "昨天", 1797019200000L))))
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithContentDescription("已封存旅行手账").performClick()
+            repeat(4) {
+                compose.mainClock.advanceTimeBy(180)
+                compose.onNodeWithTag("journal-opening").assertDoesNotExist()
+                compose.onNode(hasSetTextAction()).assertTextContains(today.content)
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.onNodeWithTag("journal-pages").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("昨天").assertIsDisplayed()
+        compose.onNodeWithTag("journal-pages").performTouchInput { swipeRight() }
+        compose.onNode(hasSetTextAction()).assertTextContains(today.content)
+        assertNull(written)
+    }
+
+    @Test
+    fun postmarkOnlyUsesTheFreeSpaceBesideTheRoute() {
+        val wide = mutableStateOf(false)
+        compose.setContent {
+            Box(Modifier.size(264.dp, 60.dp).background(Color.White).testTag("letterhead")) {
+                JourneyLetterhead {
+                    Box(Modifier.size(if (wide.value) 264.dp else 105.dp, 60.dp).background(Color.Green))
+                }
+            }
+        }
+        val header = compose.onNodeWithTag("letterhead")
+        val compact = header.captureToImage().toPixelMap()
+        val x = compact.width * 2 / 3
+        fun hasRedInk(color: Color) = color.red > color.green + 0.15f
+        assertTrue((x until compact.width).any { i ->
+            (0 until compact.height).any { j -> hasRedInk(compact[i, j]) }
+        })
+        compose.runOnIdle { wide.value = true }
+        val full = header.captureToImage().toPixelMap()
+        for (i in x until full.width - 1 step 2) {
+            for (j in 1 until full.height - 1 step 2) {
+                assertTrue(full[i, j].green > 0.99f)
+            }
+        }
+    }
+
+    @Test
+    fun partialTurnKeepsTheSpineAndUnderlyingPageStationary() {
+        compose.setContent {
+            val pager = rememberPagerState(initialPageOffsetFraction = 0.375f) { 2 }
+            HorizontalPager(pager, Modifier.size(240.dp, 180.dp).testTag("spread")) { page ->
+                Box(
+                    Modifier.fillMaxSize().journalLeaf(pager, page)
+                        .background(if (page == 0) Color.Red else Color.Blue)
+                        .drawBehind {
+                            val x = if (page == 0) 0f else size.width * 0.8f
+                            drawRect(Color.Green, Offset(x, 0f), Size(size.width * 0.12f, size.height))
+                        },
+                )
+            }
+        }
+        val pixels = compose.onNodeWithTag("spread").captureToImage().toPixelMap()
+        fun sample(x: Float) = pixels[(pixels.width * x).toInt(), pixels.height / 2]
+        assertTrue(sample(0.03f).green > 0.7f)
+        assertTrue(sample(0.57f).red > 0.7f)
+        assertTrue(sample(0.72f).blue > 0.6f)
+        assertTrue(sample(0.86f).green > 0.7f)
+    }
+
+    @Test
+    fun reversingAPartialTurnKeepsTheDraftAndTheSameEditor() {
+        val entry = oldPage("old", "上次来时", 1797955200000L)
+        show(previous = mutableStateOf(listOf(entry)))
+        compose.onNodeWithContentDescription("记录旅行手账").performClick()
+        val editor = compose.onNode(hasSetTextAction())
+        editor.performTextInput("今天的旅程")
+        val original = editor.fetchSemanticsNode().id
+        val book = compose.onNodeWithTag("journal-pages")
+        book.performTouchInput {
+            down(Offset(width * 0.85f, height * 0.35f))
+            moveTo(Offset(width * 0.43f, height * 0.35f), 160)
+        }
+        compose.mainClock.advanceTimeBy(80)
+        book.performTouchInput {
+            moveTo(Offset(width * 0.79f, height * 0.35f), 180)
+            up()
+        }
+        assertEquals(original, editor.assertTextContains("今天的旅程").fetchSemanticsNode().id)
+        compose.onNodeWithText("上次来时").assertDoesNotExist()
+        assertNull(written)
+    }
+
+    @Test
+    fun reducedMotionSkipsThePreviewAndKeepsSwipingAvailable() {
+        val entry = oldPage("old", "海边", 1797955200000L)
+        show(reduceMotion = true, previous = mutableStateOf(listOf(entry)))
+        compose.onNodeWithContentDescription("记录旅行手账").performClick()
+        compose.onNodeWithTag("journal-opening").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).assertTextContains("")
+        compose.onNodeWithTag("journal-pages").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("海边").assertIsDisplayed()
+        compose.onNodeWithTag("journal-pages").performTouchInput { swipeRight() }
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+        assertNull(written)
     }
 
     @Test
@@ -144,7 +331,7 @@ class JournalNotebookTest {
         show(initial = current, reduceMotion = true, previous = mutableStateOf(listOf(old)))
         compose.onNodeWithContentDescription("已封存旅行手账").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("夕阳西下")
-        compose.onNodeWithText("左滑看旧页").performClick()
+        compose.onNodeWithTag("journal-pages").performTouchInput { swipeLeft() }
         compose.onNodeWithContentDescription("移除第 1 张照片").assertDoesNotExist()
         compose.onNodeWithContentDescription("移除录音").assertDoesNotExist()
         compose.onNodeWithContentDescription("播放").performScrollTo().assertIsDisplayed()
@@ -157,9 +344,9 @@ class JournalNotebookTest {
         compose.waitUntil(5_000) {
             compose.onAllNodesWithContentDescription("暂停").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("回到本趟").performClick()
+        compose.onNodeWithTag("journal-pages").performTouchInput { swipeRight() }
         compose.onNode(hasSetTextAction()).assertTextContains("夕阳西下")
-        compose.onNodeWithText("左滑看旧页").performClick()
+        compose.onNodeWithTag("journal-pages").performTouchInput { swipeLeft() }
         compose.onNodeWithContentDescription("播放").assertIsDisplayed()
         tapOutside()
         compose.onNodeWithTag("journal-pages").assertDoesNotExist()
@@ -188,9 +375,9 @@ class JournalNotebookTest {
                 oldPage("yesterday", "黄昏时分，列车穿过雁荡山。出隧道的一刻，海面刚好亮了起来。", 1797955200000L),
             )
         }
-        compose.onNodeWithText("左滑看旧页").assertIsDisplayed()
+        compose.onNodeWithTag("journal-opening").assertDoesNotExist()
         compose.onNode(hasSetTextAction()).performTouchInput { swipeLeft() }
-        compose.onNodeWithText("旧页 1 / 1").assertIsDisplayed()
+        compose.onNodeWithText("黄昏时分", substring = true).assertIsDisplayed()
         Espresso.pressBack()
         compose.onNode(hasSetTextAction()).assertTextContains("沿途有海")
         assertNull(written)

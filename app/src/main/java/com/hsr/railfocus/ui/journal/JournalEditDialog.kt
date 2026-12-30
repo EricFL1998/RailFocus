@@ -13,11 +13,9 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
@@ -36,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -57,7 +56,7 @@ import com.hsr.railfocus.ui.theme.railNumberMotion
 private const val MaxPhotos = 3
 private const val MaxCharacters = 100
 private const val MaxSeconds = 60
-internal val Pencil = Color(0xFF716856)
+internal val Pencil = Color(0xFF685F50)
 private val NoteFontSize = 16.sp
 private const val LineHeightRatio = 31f / 16f
 
@@ -201,6 +200,7 @@ internal fun JournalEditDialog(
         tabBounds = tabBounds,
         progress = progress,
         saved = journal != null,
+        previousJournals = previousJournals,
         showLeftPage = showLeftPage,
         closing = closing,
         onOutsideTap = { saveAndClose() },
@@ -212,8 +212,8 @@ internal fun JournalEditDialog(
         JournalPages(
             previousJournals = previousJournals,
             canTurn = editable && !recording,
-        ) { active, showHistory ->
-            Column(Modifier.weight(1f).verticalScroll(scroll)) {
+        ) { active ->
+            JournalWritingArea(scroll) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.journal_card_label), color = JournalInk,
@@ -221,23 +221,34 @@ internal fun JournalEditDialog(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        "${text.length}/$MaxCharacters", color = Pencil, style = MaterialTheme.typography.labelSmall,
+                        "${text.length}/$MaxCharacters",
+                        color = Pencil,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        modifier = Modifier.railNumberMotion(text.length),
                     )
                     RailIconButton(onClick = { close() }, enabled = editable) {
                         Icon(Icons.Default.Close, stringResource(R.string.action_close), tint = Pencil)
                     }
                 }
-                Text(
-                    "$startStation  →  $endStation", color = JournalInk,
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                )
-                val seat = if (!seatNumber.isNullOrBlank() && !carriageNumber.isNullOrBlank()) {
-                    "   ·   " + stringResource(R.string.ticket_seat_format, carriageNumber, seatNumber)
-                } else ""
-                Text(
-                    date + seat, color = Pencil, style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
-                )
+                JourneyLetterhead {
+                    Text(
+                        "$startStation  →  $endStation", color = JournalInk,
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    )
+                    FlowRow(
+                        modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        val meta = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+                        Text(date, modifier = Modifier.alignByBaseline(), color = Pencil, style = meta)
+                        if (!seatNumber.isNullOrBlank() && !carriageNumber.isNullOrBlank()) {
+                            Text(
+                                stringResource(R.string.ticket_seat_format, carriageNumber, seatNumber),
+                                modifier = Modifier.alignByBaseline(), color = Pencil, style = meta,
+                            )
+                        }
+                    }
+                }
                 HorizontalDivider(color = JournalInk.copy(alpha = 0.42f))
                 Column(Modifier.padding(top = 6.dp).wholeLines()) {
                     RuledNote(text, editable, scroll.viewportSize, images.isNotEmpty() || audio != null) {
@@ -266,66 +277,69 @@ internal fun JournalEditDialog(
                 }
             }
 
-            HorizontalDivider(color = JournalInk.copy(alpha = 0.25f))
-            Row(
+            // 合盖后不再接收操作，已印在纸上的图标仍保持原来的墨色。
+            val disabledInk = if (closing) JournalInk else Pencil.copy(alpha = 0.45f)
+            JournalPerforation()
+            val largeText = LocalDensity.current.fontScale > 1.4f
+            // 大字体下让出装饰图标，保留完整标签和触摸区域。
+            FlowRow(
                 Modifier.fillMaxWidth().padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                if (!recording) {
-                    RailIconButton(
-                        enabled = editable && images.size < MaxPhotos,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (!recording) {
+                        RailIconButton(
+                            enabled = editable && images.size < MaxPhotos,
+                            onClick = {
+                                focus.clearFocus()
+                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                            colors = IconButtonDefaults.iconButtonColors(
+                                containerColor = JournalAccent, contentColor = JournalInk,
+                                disabledContainerColor = JournalAccent,
+                                disabledContentColor = if (images.size < MaxPhotos) disabledInk else Pencil.copy(alpha = 0.45f),
+                            ),
+                        ) {
+                            val label = if (images.isEmpty()) stringResource(R.string.journal_image_label)
+                            else stringResource(R.string.journal_image_count, images.size)
+                            Icon(Icons.Default.AddPhotoAlternate, label)
+                        }
+                    }
+                    RailTextButton(
+                        enabled = editable,
+                        colors = ButtonDefaults.textButtonColors(
+                            containerColor = if (recording) Color(0x1F9F3629) else JournalAccent,
+                            disabledContainerColor = JournalAccent,
+                            contentColor = if (recording) Color(0xFF9F3629) else JournalInk,
+                            disabledContentColor = disabledInk,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 9.dp),
                         onClick = {
                             focus.clearFocus()
-                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            when {
+                                recording -> stopRecording()
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                                    PackageManager.PERMISSION_GRANTED -> startRecording()
+                                else -> microphone.launch(Manifest.permission.RECORD_AUDIO)
+                            }
                         },
-                        colors = IconButtonDefaults.iconButtonColors(
-                            contentColor = JournalInk, disabledContentColor = Pencil.copy(alpha = 0.35f),
-                        ),
                     ) {
-                        val label = if (images.isEmpty()) stringResource(R.string.journal_image_label)
-                        else stringResource(R.string.journal_image_count, images.size)
-                        Icon(Icons.Default.AddPhotoAlternate, label)
-                    }
-                }
-                RailTextButton(
-                    enabled = editable,
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = if (recording) Color(0xFF9F3629) else JournalInk,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                    onClick = {
-                        focus.clearFocus()
-                        when {
-                            recording -> stopRecording()
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                                PackageManager.PERMISSION_GRANTED -> startRecording()
-                            else -> microphone.launch(Manifest.permission.RECORD_AUDIO)
+                        if (!largeText || recording) {
+                            Icon(if (recording) Icons.Default.Stop else Icons.Default.Mic, null, Modifier.size(22.dp))
                         }
-                    },
-                ) {
-                    Icon(if (recording) Icons.Default.Stop else Icons.Default.Mic, null, Modifier.size(22.dp))
-                    Text(
-                        if (recording) stringResource(R.string.voice_stop_recording, seconds)
-                        else stringResource(R.string.voice_record),
-                        modifier = Modifier.railNumberMotion(if (recording) seconds else null),
-                    )
+                        Text(
+                            if (recording) stringResource(R.string.voice_stop_recording, seconds)
+                            else stringResource(R.string.voice_record),
+                            modifier = Modifier.railNumberMotion(if (recording) seconds else null),
+                        )
+                    }
                 }
                 if (isSaving) {
-                    Spacer(Modifier.weight(1f))
                     CircularProgressIndicator(Modifier.size(18.dp), color = JournalInk, strokeWidth = 2.dp)
-                } else if (previousJournals.isNotEmpty() && !recording) {
-                    Spacer(Modifier.weight(1f))
-                    RailTextButton(
-                        onClick = showHistory,
-                        enabled = editable,
-                        colors = ButtonDefaults.textButtonColors(contentColor = JournalInk),
-                        contentPadding = PaddingValues(horizontal = 6.dp),
-                    ) {
-                        Icon(Icons.Default.History, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.journal_view_older), style = MaterialTheme.typography.labelMedium)
-                    }
                 }
             }
         }
@@ -375,7 +389,12 @@ internal fun RuledNote(
         modifier = rules,
         decorationBox = { field ->
             Box {
-                if (text.isEmpty()) Text(stringResource(R.string.journal_hint), style = style, color = Pencil)
+                if (text.isEmpty()) {
+                    Text(
+                        stringResource(R.string.journal_hint), color = Pencil,
+                        style = style.copy(lineBreak = LineBreak.Heading),
+                    )
+                }
                 field()
             }
         },

@@ -443,6 +443,8 @@ fun MyJourneysContent(
                             onClick = { anchor ->
                                 if (!showPassport) {
                                     passportAnchor = anchor
+                                    // 减少动态效果时直接显示悬浮封面，同一帧收起袋中的封面。
+                                    hideEmbeddedPassport = reduceMotion
                                     showPassport = true
                                 }
                             },

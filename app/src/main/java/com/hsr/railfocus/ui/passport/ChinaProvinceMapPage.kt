@@ -1,31 +1,43 @@
 package com.hsr.railfocus.ui.passport
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,12 +46,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -47,15 +59,25 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
+import com.hsr.railfocus.ui.components.RailIconButton
+import com.hsr.railfocus.ui.components.RailTextButton
+import com.hsr.railfocus.ui.components.bookPaper
+import com.hsr.railfocus.ui.components.rememberBookPaper
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.railNumberMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -143,6 +165,10 @@ fun ChinaProvinceMapPage(
     }
     val progress = if (totalProvinces > 0) (litCount.toFloat() / totalProvinces).coerceIn(0f, 1f) else 0f
 
+    val reduced = LocalReduceMotion.current
+    val litShapes = remember(mapAsset, litProvinces) {
+        mapAsset?.provinces?.filter { it.name in litProvinces }.orEmpty()
+    }
     val citiesByProvince = remember(cityStamps) {
         cityStamps.groupBy { it.province }.mapValues { (_, list) -> list.map { it.city } }
     }
@@ -153,35 +179,49 @@ fun ChinaProvinceMapPage(
         headerLabel = stringResource(R.string.passport_map_header),
         modifier = modifier,
     ) {
+        // 矮页把摘要和操作分别排成一行。详情沿用操作区的高度，选中省份时地图不挪动。
+        val compact = maxHeight < 300.dp && maxWidth >= 260.dp && LocalDensity.current.fontScale <= 1.25f
+        val footerHeight = with(LocalDensity.current) {
+            if (compact) maxOf(48.dp, 20.sp.toDp() + 16.sp.toDp() + 10.dp)
+            else 20.sp.toDp() + 16.sp.toDp() * 2 + 20.dp
+        }
+        val minHeight = footerHeight * 2 + 76.dp
         Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .heightIn(min = minHeight),
         ) {
             // 1. 顶部打卡统计摘要
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom,
+                    verticalAlignment = if (compact) Alignment.CenterVertically else Alignment.Bottom,
                 ) {
-                    Column {
+                    FlowRow(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        maxItemsInEachRow = if (compact) 2 else 1,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             text = stringResource(R.string.passport_map_title),
-                            style = MaterialTheme.typography.titleLarge,
+                            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Black,
                             color = PassportPalette.InkPrimary,
                             letterSpacing = 1.sp,
                         )
                         Text(
                             text = stringResource(R.string.passport_map_subtitle, litCount, totalProvinces),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFeatureSettings = "tnum", lineBreak = LineBreak.Heading,
+                            ),
                             color = PassportPalette.InkSecondary,
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = PassportPalette.MapLitFill.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, PassportPalette.MapLitFill.copy(alpha = 0.42f)),
+                        shape = RoundedCornerShape(14.dp),
+                        color = PassportPalette.MapLitFill.copy(alpha = 0.09f),
+                        modifier = Modifier.railNumberMotion(progress, tapFeedback = true),
                     ) {
                         Text(
                             text = "${(progress * 100f).roundToInt()}%",
@@ -193,22 +233,7 @@ fun ChinaProvinceMapPage(
                     }
                 }
 
-                // 复古铁道风进度条
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(CircleShape)
-                        .background(PassportPalette.MapUnlitFill),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(PassportPalette.MapLitFill),
-                    )
-                }
+                Spacer(Modifier.fillMaxWidth().height(9.dp).railProgress(progress))
             }
 
             // 2. 核心：中国矢量省份打卡地图（支持点击任意省份查看足迹）
@@ -216,7 +241,7 @@ fun ChinaProvinceMapPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = if (compact) 3.dp else 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 val asset = mapAsset
@@ -228,50 +253,51 @@ fun ChinaProvinceMapPage(
                         onSelectProvince = { clicked ->
                             selectedProvince = if (selectedProvince?.name == clicked?.name) null else clicked
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(asset.aspectRatio.coerceIn(1.25f, 1.55f)),
+                        // 保留宽高两个约束。横屏时用可用高度反算宽度，避免地图盖住页眉。
+                        modifier = Modifier.aspectRatio(asset.aspectRatio.coerceIn(1.25f, 1.55f)),
                     )
                 }
             }
 
-            // 3. 底部：选中省份详情卡 OR 已点亮省份足迹条 + 翻页引导
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val sel = selectedProvince
+            AnimatedContent(
+                targetState = selectedProvince,
+                modifier = Modifier.fillMaxWidth().height(footerHeight),
+                contentAlignment = Alignment.CenterStart,
+                transitionSpec = {
+                    if (reduced) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(tween(Motion.Fast)) + slideInVertically(Motion.enter()) { it / 6 }) togetherWith
+                            fadeOut(tween(Motion.Instant))
+                    }
+                },
+                label = "passport_province",
+            ) { sel ->
                 if (sel != null) {
                     val isLit = sel.name in litProvinces
                     val visitedInProv = citiesByProvince[sel.name].orEmpty()
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = PassportPalette.PaperEdge.copy(alpha = 0.72f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isLit) PassportPalette.MapLitFill.copy(alpha = 0.45f)
-                            else PassportPalette.MapUnlitBorder,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
+                    Row(
+                        Modifier.fillMaxWidth().background(PassportPalette.PaperEdge.copy(alpha = 0.76f), RoundedCornerShape(18.dp)),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            Modifier.weight(1f).verticalScroll(rememberScrollState())
+                                .padding(start = 14.dp).padding(vertical = if (compact) 4.dp else 8.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = sel.name,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = PassportPalette.InkPrimary,
+                                    modifier = Modifier.weight(1f, fill = false).padding(end = 10.dp),
                                 )
                                 Text(
-                                    text = if (isLit) stringResource(R.string.passport_province_lit)
-                                    else stringResource(R.string.passport_province_unlit),
+                                    text = stringResource(if (isLit) R.string.passport_province_lit else R.string.passport_province_unlit),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isLit) PassportPalette.MapLitFill else PassportPalette.InkMuted,
+                                    color = if (isLit) PassportPalette.MapLitFill else PassportPalette.InkSecondary,
                                 )
                             }
                             Text(
@@ -283,48 +309,50 @@ fun ChinaProvinceMapPage(
                                     isLit -> stringResource(R.string.passport_province_passed_through)
                                     else -> stringResource(R.string.passport_province_explore_hint)
                                 },
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(lineBreak = LineBreak.Heading),
                                 color = PassportPalette.InkSecondary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    }
-                } else {
-                    val litShapes = remember(mapAsset, litProvinces) {
-                        mapAsset?.provinces?.filter { it.name in litProvinces }.orEmpty()
-                    }
-                    if (litShapes.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            litShapes.forEach { prov ->
-                                Surface(
-                                    onClick = { selectedProvince = prov },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = PassportPalette.MapLitFill.copy(alpha = 0.12f),
-                                    border = BorderStroke(0.8.dp, PassportPalette.MapLitFill.copy(alpha = 0.35f)),
-                                ) {
-                                    Text(
-                                        text = prov.shortName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = PassportPalette.MapLitFill,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    )
-                                }
-                            }
+                        RailIconButton(onClick = { selectedProvince = null }) {
+                            Icon(Icons.Default.Close, stringResource(R.string.action_close), tint = PassportPalette.InkSecondary)
                         }
-                    } else {
+                    }
+                } else if (litShapes.isNotEmpty()) {
+                    val hint = @Composable {
                         Text(
-                            text = stringResource(R.string.passport_map_empty_hint),
-                            style = MaterialTheme.typography.labelSmall,
+                            stringResource(R.string.passport_map_tap_hint),
+                            style = MaterialTheme.typography.labelMedium,
                             color = PassportPalette.InkSecondary,
                         )
                     }
+                    Column {
+                        if (!compact) hint()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (compact) hint()
+                            litShapes.forEach { prov ->
+                                RailTextButton(
+                                    onClick = { selectedProvince = prov },
+                                    colors = ButtonDefaults.textButtonColors(
+                                        containerColor = PassportPalette.MapLitFill.copy(alpha = 0.09f),
+                                        contentColor = PassportPalette.CoverMid,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 14.dp),
+                                ) {
+                                    Text(prov.shortName, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = stringResource(R.string.passport_map_empty_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PassportPalette.InkSecondary,
+                    )
                 }
             }
         }
@@ -340,9 +368,10 @@ private fun ChinaProvinceVectorMap(
     modifier: Modifier = Modifier,
 ) {
     val paddingFrac = 0.03f
+    val selection by rememberUpdatedState(selectedProvince)
 
-    Canvas(
-        modifier = modifier.pointerInput(asset, selectedProvince) {
+    Box(
+        modifier = modifier.testTag("passport-map").pointerInput(asset, selectedProvince) {
             detectTapGestures { offset ->
                 val padX = size.width * paddingFrac
                 val padY = size.height * paddingFrac
@@ -354,100 +383,103 @@ private fun ChinaProvinceVectorMap(
             }
         },
     ) {
-        val padX = size.width * paddingFrac
-        val padY = size.height * paddingFrac
-        val mapW = size.width - padX * 2f
-        val mapH = size.height - padY * 2f
+        Box(Modifier.matchParentSize().graphicsLayer().drawWithCache {
+            val padX = size.width * paddingFrac
+            val padY = size.height * paddingFrac
+            val mapW = size.width - padX * 2f
+            val mapH = size.height - padY * 2f
 
-        // 护照页背景经纬虚线网
-        val gridStroke = Stroke(
-            width = 0.7.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 8f)),
-        )
-        val gridColor = PassportPalette.PaperWatermark.copy(alpha = 0.18f)
-        for (i in 1..3) {
-            val gx = padX + mapW * (i / 4f)
-            drawLine(gridColor, Offset(gx, padY), Offset(gx, padY + mapH), strokeWidth = gridStroke.width, pathEffect = gridStroke.pathEffect)
-            val gy = padY + mapH * (i / 4f)
-            drawLine(gridColor, Offset(padX, gy), Offset(padX + mapW, gy), strokeWidth = gridStroke.width, pathEffect = gridStroke.pathEffect)
-        }
+            // 先画未点亮省份，再画已点亮省份，最后画选中省份高亮边框
+            val unlitBorder = Stroke(width = 0.85.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round)
+            val litBorder = Stroke(width = 1.05.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round)
+            val selectedBorder = Stroke(width = 2.0.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round)
 
-        // 先画未点亮省份，再画已点亮省份，最后画选中省份高亮边框
-        val unlitBorder = Stroke(width = 0.85.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round)
-        val litBorder = Stroke(width = 1.05.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round)
-        val selectedBorder = Stroke(width = 2.0.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round)
-
-        fun buildProvincePaths(shape: ProvinceMapShape): List<Path> = shape.polygons.map { coords ->
-            Path().apply {
-                if (coords.size >= 4) {
-                    moveTo(padX + coords[0] * mapW, padY + coords[1] * mapH)
-                    var idx = 2
-                    while (idx + 1 < coords.size) {
-                        lineTo(padX + coords[idx] * mapW, padY + coords[idx + 1] * mapH)
-                        idx += 2
+            fun buildProvincePaths(shape: ProvinceMapShape): List<Path> = shape.polygons.map { coords ->
+                Path().apply {
+                    if (coords.size >= 4) {
+                        moveTo(padX + coords[0] * mapW, padY + coords[1] * mapH)
+                        var idx = 2
+                        while (idx + 1 < coords.size) {
+                            lineTo(padX + coords[idx] * mapW, padY + coords[idx + 1] * mapH)
+                            idx += 2
+                        }
+                        close()
                     }
-                    close()
                 }
             }
-        }
 
-        // Layer 1: 未点亮省份
-        asset.provinces.forEach { prov ->
-            if (prov.name !in litProvinces) {
-                val paths = buildProvincePaths(prov)
-                paths.forEach { path ->
-                    drawPath(path, PassportPalette.MapUnlitFill)
-                    drawPath(path, PassportPalette.MapUnlitBorder, style = unlitBorder)
+            val polygons = asset.provinces.associate { it.name to buildProvincePaths(it) }
+            val atlas = Brush.linearGradient(
+                listOf(Color(0xFFF2EAD6), Color(0xFFE9DEC3), Color(0xFFE1D3B3)),
+            )
+            val ink = Brush.verticalGradient(
+                colors = listOf(PassportPalette.MapLitFillHighlight, PassportPalette.MapLitFill),
+                startY = padY,
+                endY = padY + mapH,
+            )
+            val gridStroke = Stroke(
+                width = 0.7.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 8f)),
+            )
+            val gridColor = PassportPalette.PaperWatermark.copy(alpha = 0.18f)
+            onDrawBehind {
+                // 护照页背景经纬虚线网
+                for (i in 1..3) {
+                    val gx = padX + mapW * (i / 4f)
+                    drawLine(gridColor, Offset(gx, padY), Offset(gx, padY + mapH), strokeWidth = gridStroke.width, pathEffect = gridStroke.pathEffect)
+                    val gy = padY + mapH * (i / 4f)
+                    drawLine(gridColor, Offset(padX, gy), Offset(padX + mapW, gy), strokeWidth = gridStroke.width, pathEffect = gridStroke.pathEffect)
                 }
-            }
-        }
 
-        // Layer 2: 已点亮省份（朱砂红印泥填充 + 暖金边）
-        asset.provinces.forEach { prov ->
-            if (prov.name in litProvinces) {
-                val paths = buildProvincePaths(prov)
-                paths.forEach { path ->
-                    drawPath(
-                        path = path,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(PassportPalette.MapLitFillHighlight, PassportPalette.MapLitFill),
-                            startY = padY,
-                            endY = padY + mapH,
-                        ),
+                // Layer 1: 未点亮省份
+                asset.provinces.forEach { prov ->
+                    if (prov.name !in litProvinces) {
+                        polygons.getValue(prov.name).forEach { path ->
+                            drawPath(path, atlas)
+                            drawPath(path, Color(0xFFBFAC88), style = unlitBorder)
+                        }
+                    }
+                }
+
+                // Layer 2: 已点亮省份（朱砂红印泥填充 + 暖金边）
+                asset.provinces.forEach { prov ->
+                    if (prov.name in litProvinces) {
+                        polygons.getValue(prov.name).forEach { path ->
+                            drawPath(path, ink)
+                            drawPath(path, PassportPalette.MapLitBorder, style = litBorder)
+                        }
+                        // 极小行政区（京/津/沪/港/澳）补一个清晰小印点，确保一眼可见
+                        val cx = padX + prov.centerX * mapW
+                        val cy = padY + prov.centerY * mapH
+                        drawCircle(
+                            color = PassportPalette.GoldFoilHighlight.copy(alpha = 0.92f),
+                            radius = 2.4.dp.toPx(),
+                            center = Offset(cx, cy),
+                        )
+                    }
+                }
+
+                // Layer 3: 选中省份描边与坐标圈
+                selection?.let { sel ->
+                    polygons.getValue(sel.name).forEach { path ->
+                        drawPath(path, PassportPalette.MapSelectedStroke, style = selectedBorder)
+                    }
+                    val cx = padX + sel.centerX * mapW
+                    val cy = padY + sel.centerY * mapH
+                    drawCircle(
+                        color = PassportPalette.MapSelectedStroke,
+                        radius = 5.dp.toPx(),
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.4.dp.toPx()),
                     )
-                    drawPath(path, PassportPalette.MapLitBorder, style = litBorder)
+                    drawCircle(
+                        color = PassportPalette.PaperBase,
+                        radius = 2.2.dp.toPx(),
+                        center = Offset(cx, cy),
+                    )
                 }
-                // 极小行政区（京/津/沪/港/澳）补一个清晰小印点，确保一眼可见
-                val cx = padX + prov.centerX * mapW
-                val cy = padY + prov.centerY * mapH
-                drawCircle(
-                    color = PassportPalette.GoldFoilHighlight.copy(alpha = 0.92f),
-                    radius = 2.4.dp.toPx(),
-                    center = Offset(cx, cy),
-                )
             }
-        }
-
-        // Layer 3: 选中省份描边与坐标圈
-        selectedProvince?.let { sel ->
-            val paths = buildProvincePaths(sel)
-            paths.forEach { path ->
-                drawPath(path, PassportPalette.MapSelectedStroke, style = selectedBorder)
-            }
-            val cx = padX + sel.centerX * mapW
-            val cy = padY + sel.centerY * mapH
-            drawCircle(
-                color = PassportPalette.MapSelectedStroke,
-                radius = 5.dp.toPx(),
-                center = Offset(cx, cy),
-                style = Stroke(width = 1.4.dp.toPx()),
-            )
-            drawCircle(
-                color = PassportPalette.PaperBase,
-                radius = 2.2.dp.toPx(),
-                center = Offset(cx, cy),
-            )
-        }
+        })
     }
 }
 
@@ -496,96 +528,20 @@ private fun pointInPolygon(x: Float, y: Float, flatCoords: FloatArray): Boolean 
     return inside
 }
 
-/**
- * 统一的护照右页纸张容器：
- * - 泛黄象牙安全纸色 + 左侧装订中缝弧形阴影（明确体现「右半页铺开」的空间感）
- * - 双层复古安全花边框 + 微淡铁道暗纹
- * - 顶部页眉与页码
- */
 @Composable
 fun PassportPaperFrame(
     pageNumber: Int,
     totalPages: Int,
     headerLabel: String,
     modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit,
+    content: @Composable BoxWithConstraintsScope.() -> Unit,
 ) {
+    val paper = rememberBookPaper()
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PassportPalette.PaperBase),
+        modifier = modifier.fillMaxSize()
+            .bookPaper(paper, PassportPalette.PaperBase, page = pageNumber, strength = 0.43f)
+            .passportIntaglio(stamps = pageNumber > 1),
     ) {
-        // 1. 纸面底纹、中缝阴影与安全花边
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            // 左侧装订中缝阴影（向右渐变淡出）
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        PassportPalette.PaperGutterShadow.copy(alpha = 0.28f),
-                        PassportPalette.PaperGutterShadow.copy(alpha = 0.08f),
-                        Color.Transparent,
-                    ),
-                    startX = 0f,
-                    endX = 28.dp.toPx(),
-                ),
-                size = Size(28.dp.toPx(), size.height),
-            )
-            // 纸张右侧微暖边阴影
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        PassportPalette.PaperEdge.copy(alpha = 0.55f),
-                    ),
-                    startX = size.width - 14.dp.toPx(),
-                    endX = size.width,
-                ),
-                topLeft = Offset(size.width - 14.dp.toPx(), 0f),
-                size = Size(14.dp.toPx(), size.height),
-            )
-
-            // 复古安全内框
-            val padL = 16.dp.toPx()
-            val padR = 12.dp.toPx()
-            val padV = 12.dp.toPx()
-            val frameW = (size.width - padL - padR).coerceAtLeast(1f)
-            val frameH = (size.height - padV * 2f).coerceAtLeast(1f)
-            drawRect(
-                color = PassportPalette.PaperWatermark.copy(alpha = 0.28f),
-                topLeft = Offset(padL, padV),
-                size = Size(frameW, frameH),
-                style = Stroke(width = 0.9.dp.toPx()),
-            )
-            drawRect(
-                color = PassportPalette.PaperWatermark.copy(alpha = 0.16f),
-                topLeft = Offset(padL + 3.dp.toPx(), padV + 3.dp.toPx()),
-                size = Size((frameW - 6.dp.toPx()).coerceAtLeast(1f), (frameH - 6.dp.toPx()).coerceAtLeast(1f)),
-                style = Stroke(
-                    width = 0.6.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
-                ),
-            )
-
-            // 中央淡水印圆环（像真护照防伪底纹）
-            val wmR = size.minDimension * 0.28f
-            drawCircle(
-                color = PassportPalette.PaperWatermark.copy(alpha = 0.06f),
-                radius = wmR,
-                center = center,
-                style = Stroke(width = 1.2.dp.toPx()),
-            )
-            drawCircle(
-                color = PassportPalette.PaperWatermark.copy(alpha = 0.045f),
-                radius = wmR * 0.82f,
-                center = center,
-                style = Stroke(
-                    width = 0.9.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)),
-                ),
-            )
-        }
-
-        // 2. 页眉 + 内容区（左右留出边缘翻页热区余量，避免印章/地图与翻页误触冲突）
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -595,9 +551,10 @@ fun PassportPaperFrame(
                 val style = MaterialTheme.typography.labelSmall.copy(
                     letterSpacing = 1.sp,
                     fontWeight = FontWeight.Bold,
-                    color = PassportPalette.InkMuted,
+                    color = PassportPalette.InkSecondary,
                     fontFeatureSettings = "tnum",
                 )
+                val counterStyle = style.copy(color = PassportPalette.CoverMid, fontWeight = FontWeight.ExtraBold)
                 val counter = String.format("P.%02d / %02d", pageNumber, totalPages)
                 val fullWidth = rememberTextMeasurer().measure("$headerLabel  $counter", style).size.width
                 val label = if (fullWidth <= constraints.maxWidth) headerLabel else headerLabel.substringAfter(" · ")
@@ -618,7 +575,7 @@ fun PassportPaperFrame(
                     BasicText(
                         text = counter,
                         modifier = Modifier.widthIn(max = counterWidth),
-                        style = style,
+                        style = counterStyle,
                         maxLines = 1,
                         autoSize = fit,
                     )
@@ -634,7 +591,7 @@ fun PassportPaperFrame(
             )
             Spacer(modifier = Modifier.height(10.dp))
 
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),

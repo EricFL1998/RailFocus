@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -42,10 +41,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -54,69 +51,49 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.hsr.railfocus.R
+import com.hsr.railfocus.domain.model.JourneyJournal
 import com.hsr.railfocus.ui.components.BulletTrainIcon
+import com.hsr.railfocus.ui.components.MinSpreadWidth
+import com.hsr.railfocus.ui.components.PageProjection
 import com.hsr.railfocus.ui.components.RailIconButton
+import com.hsr.railfocus.ui.components.RailPrint
+import com.hsr.railfocus.ui.components.bookPaper
+import com.hsr.railfocus.ui.components.drawPageShadow
 import com.hsr.railfocus.ui.components.drawLeather
+import com.hsr.railfocus.ui.components.preloadBookPaper
 import com.hsr.railfocus.ui.components.preloadLeatherNormalBitmap
+import com.hsr.railfocus.ui.components.railEngraving
+import com.hsr.railfocus.ui.components.rememberBookPaper
 import com.hsr.railfocus.ui.components.rememberLeatherNormalBitmap
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.theme.Motion
+import com.hsr.railfocus.ui.theme.railPress
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-private object JournalPaperCache {
-    @Volatile
-    private var cached: ImageBitmap? = null
-
-    fun get(context: android.content.Context): ImageBitmap {
-        cached?.let { return it }
-        synchronized(this) {
-            cached?.let { return it }
-            return ImageBitmap.imageResource(context.resources, R.drawable.journal_paper).also {
-                cached = it
-            }
-        }
-    }
-}
-
 /** 在后台线程预热手账本纸纹与皮革贴图，消除完成旅程后首次点击手账本的主线程解码卡顿。 */
 internal fun preloadJournalTextures(context: android.content.Context) {
     val appContext = context.applicationContext
     preloadLeatherNormalBitmap(appContext)
-    JournalPaperCache.get(appContext)
-}
-
-@Composable
-private fun rememberJournalPaperBitmap(): ImageBitmap {
-    val context = LocalContext.current.applicationContext
-    return remember(context) { JournalPaperCache.get(context) }
+    preloadBookPaper(appContext)
 }
 
 internal val JournalInk = Color(0xFF204F45)
-private val Paper = Color(0xFFF9F2E2)
-// Paper 006 (ambientCG, CC0) https://ambientcg.com/view?id=Paper006
-// 用高度图调制纤维的深浅，保留暖白纸色。只处理纸面，不给文字或照片加滤镜。
-private val paperTint = ColorFilter.colorMatrix(
-    ColorMatrix(
-        floatArrayOf(
-            -0.67f, 0f, 0f, 0f, 352f,
-            -0.75f, 0f, 0f, 0f, 358f,
-            -0.88f, 0f, 0f, 0f, 364f,
-            0f, 0f, 0f, 1f, 0f,
-        ),
-    ),
-)
+internal val Paper = Color(0xFFF9F2E2)
 private const val RestAngle = 7f
-private val HingeEasing = CubicBezierEasing(0.28f, 0.10f, 0.58f, 0.98f)
+// 透视投影本身会在侧视时加速，给封面正面多留一点行程。
+private val HingeEasing = CubicBezierEasing(0.25f, 0.15f, 0.74f, 0.68f)
+private val CloseEasing = CubicBezierEasing(0.20f, 0.32f, 0.60f, 0.68f)
+private val TravelEasing = CubicBezierEasing(0.26f, 0f, 0.21f, 1f)
+private val UnfoldEasing = CubicBezierEasing(0.25f, 0f, 0.2f, 1.09f)
 
 @Composable
 internal fun JournalTab(
@@ -135,147 +112,128 @@ internal fun JournalTab(
                 rotationZ = RestAngle
                 alpha = if (progress.value == 0f) 1f else 0f
             }
-            .pressScale(tabSource)
+            .railPress(tabSource, RoundedCornerShape(5.dp), pressedScale = 0.945f)
             .clickable(interactionSource = tabSource, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = label },
     ) {
-        JournalBinding(saved, turn = 0f) { }
+        JournalBinding(saved) { }
     }
 }
 
 // 书芯、封底和书签始终留在桌面上。单独投影封面硬板，绕左侧装订线转动。
-private class CoverPose(turn: Float, val leftReach: Dp) {
+private class CoverPose(progress: Float) {
+    val turn = HingeEasing.transform(((progress - 0.16f) / 0.84f).coerceIn(0f, 1f))
     private val angle = turn * PI
     val lift = sin(angle).toFloat()
     val perspective = 1f / (1f - 0.205f * lift)
     val edge = cos(angle).toFloat() * perspective
 }
 
-private fun Modifier.journalPaper(grain: ImageBitmap) = drawWithCache {
-    // 纸纹按固定尺寸铺开，输入法改变可用高度时不会缩放。
-    val side = 460.dp.roundToPx()
-    val tile = IntSize(side, side)
-    val gutter = Brush.horizontalGradient(
-        0f to Color(0x8C4E351B), 0.08f to Color(0x534E351B), 0.28f to Color(0x244E351B),
-        0.46f to Color(0x06000000), 0.64f to Color(0x65FFFCF1), 1f to Color.Transparent,
-        endX = minOf(27.dp.toPx(), size.width * 0.17f),
-    )
-    val light = Brush.linearGradient(
-        0f to Color(0x35FFFFFC), 0.53f to Color.Transparent, 1f to Color(0x12A67437),
-        start = Offset(size.width * 0.2f, 0f), end = Offset(size.width, side * 1.45f),
-    )
-    val edge = Brush.horizontalGradient(
-        0f to Color.Transparent, 0.75f to Color(0x11945623),
-        0.91f to Color(0x68FFFCED), 1f to Color(0x597C5223),
-        startX = size.width - 8.dp.toPx(),
-    )
-    onDrawBehind {
-        for (y in 0 until size.height.toInt() step side) {
-            for (x in 0 until size.width.toInt() step side) {
-                drawImage(grain, dstOffset = IntOffset(x, y), dstSize = tile, colorFilter = paperTint)
-            }
-        }
-        drawRect(light)
-        drawRect(gutter)
-        drawRect(edge)
-    }
-}
-
-private fun Modifier.journalMargin() = drawWithCache {
-    val marginInk = Brush.verticalGradient(
-        0f to Color.Transparent, 0.025f to Color(0x67B96951),
-        0.975f to Color(0x67B96951), 1f to Color.Transparent,
-    )
-    onDrawBehind {
-        val margin = 17.dp.toPx()
-        drawLine(marginInk, Offset(margin, 0f), Offset(margin, size.height), 0.65.dp.toPx())
-    }
-}
-
 @Composable
 private fun JournalBinding(
     saved: Boolean,
-    turn: Float,
+    progress: State<Float>? = null,
     grain: ImageBitmap? = null,
     ribbonDrop: Dp = 5.dp,
-    leftReach: Dp = 0.dp,
+    spread: Boolean = false,
     showLeftPage: Boolean = false,
+    openingJournals: List<JourneyJournal>? = null,
     composeContent: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val pose = remember(turn, leftReach) { CoverPose(turn, leftReach) }
+    // 连续的投影数据只在绘制阶段读。只有穿过书脊时，才切换正反面和圆角。
+    val pose = remember(progress) { derivedStateOf { CoverPose(progress?.value ?: 0f) } }
+    val inside by remember(pose) { derivedStateOf { pose.value.edge <= 0f } }
     val leather = rememberLeatherNormalBitmap()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val unit = minOf(maxWidth, maxHeight * 0.76f)
         val radius = unit * 0.067f
         val hinge = unit * 0.02f
         val shape = RoundedCornerShape(hinge, radius, radius, hinge)
-        val inside = pose.edge <= 0f
         val board = if (inside) RoundedCornerShape(0.dp, radius, radius, 0.dp) else shape
         // 书芯固定在装订线右边，左侧随封面一起翻开。
         Box(
             Modifier.fillMaxSize()
                 .shadow(minOf(unit * 0.09f, 14.dp), board, clip = false)
-                .journalPageBlock(unit, board, leather, ribbonDrop)
+                .journalPageBlock(unit, board, leather, ribbonDrop, progress)
                 .padding(sheetInsets(unit))
                 .clip(shape)
-                .then(if (grain != null) Modifier.journalPaper(grain) else Modifier.background(Paper))
-                .then(if (grain != null) Modifier.journalMargin() else Modifier),
+                .background(Paper),
         ) {
             // 提前完成内页编辑器挂载，避免翻盖过半时突击组合导致动画掉帧。
             if (composeContent) content()
-            if (turn > 0f && turn < 0.7f) {
+            if (progress != null) {
                 Box(Modifier.matchParentSize().drawBehind {
-                    val edge = size.width * pose.edge.coerceIn(0f, 1f)
-                    val blur = size.width * (0.035f + pose.lift * 0.27f)
-                    drawRect(
-                        Brush.horizontalGradient(
-                            0f to Color(0xA53C260E), 0.4f to Color(0x503C260E), 1f to Color.Transparent,
-                            startX = edge - blur * 0.12f, endX = edge + blur,
-                        ),
-                        alpha = ((0.7f - turn) * 5f).coerceIn(0f, 1f),
-                    )
+                    val p = pose.value
+                    if (p.turn > 0f && p.turn < 0.7f) {
+                        val edge = size.width * p.edge.coerceIn(0f, 1f)
+                        val blur = size.width * (0.035f + p.lift * 0.27f)
+                        drawPageShadow(edge - blur * 0.12f, blur, (0.7f - p.turn) * 5f)
+                    }
                 })
             }
         }
+        val preview = if (openingJournals != null && progress != null) {
+            rememberJournalPreview(progress, openingJournals)
+        } else null
+        if (preview != null && progress != null && grain != null) {
+            // 封面越过书脊后，接下来的纸背要落在封面内衬上方。
+            JournalOpening(
+                progress, preview, grain, shape, spread,
+                Modifier.matchParentSize().zIndex(if (inside) 1f else 0f).padding(sheetInsets(unit)),
+            )
+        }
         JournalCover(
-            saved, pose, leather, Modifier.matchParentSize()
-                .padding(end = unit * 0.042f, bottom = unit * 0.055f * pose.edge.coerceIn(0f, 1f)),
+            saved, pose, inside, leather, unit * 0.055f,
+            Modifier.matchParentSize().padding(end = unit * 0.042f),
         ) {
             if (showLeftPage && grain != null) {
                 Box(
                     Modifier.fillMaxSize()
                         .padding(bottom = sheetInsets(unit).calculateBottomPadding())
                         .clip(shape)
-                        .journalPaper(grain),
+                        .bookPaper(grain, Paper, page = 1),
+                )
+            }
+            if (spread && preview == null) {
+                // 翻动时只在最后一张纸背印图，落定后由左页接住，避免书脊旁重影。
+                val inset = if (showLeftPage) sheetInsets(unit).calculateBottomPadding() else 0.dp
+                Spacer(
+                    Modifier.align(Alignment.Center).offset(y = -inset / 2)
+                        .fillMaxWidth(0.78f).aspectRatio(2.76f)
+                        .graphicsLayer { scaleX = -1f }
+                        .railEngraving(if (showLeftPage) RailPrint.Frontispiece else RailPrint.Blind),
                 )
             }
         }
     }
 }
 
-private fun Modifier.projectCover(pose: CoverPose, shape: RoundedCornerShape) = drawWithCache {
+private fun Modifier.projectCover(
+    pose: State<CoverPose>,
+    shape: RoundedCornerShape,
+    inset: Dp,
+) = drawWithCache {
     val w = size.width
     val h = size.height
-    // 横屏和平板上书芯有最大宽度，封面内侧仍须铺满书脊到屏幕左边的距离。
-    val freeEdge = pose.edge * if (pose.edge < 0f) maxOf(w, pose.leftReach.toPx()) else w
-    val extension = (pose.perspective - 1f) * h * 0.5f
-    val depth = minOf(6.dp.toPx(), w * 0.027f) * pose.lift
-    val matrix = android.graphics.Matrix()
-    val hasFace = abs(freeEdge) > 1f && matrix.setPolyToPoly(
-        floatArrayOf(0f, 0f, w, 0f, w, h, 0f, h), 0,
-        floatArrayOf(0f, 0f, freeEdge, -extension, freeEdge, h + extension, 0f, h), 0, 4,
-    )
+    val projection = PageProjection(size)
     val outline = shape.createOutline(size, layoutDirection, this)
     val edgeColors = listOf(Color(0xFF081F18), Color(0xFF336354), Color(0xFF8DA38A), Color(0xFF224C3D))
+    val depthLimit = minOf(6.dp.toPx(), w * 0.027f)
+    val edgeBrush = Brush.horizontalGradient(edgeColors, endX = depthLimit.coerceAtLeast(1f))
     onDrawWithContent {
+        val p = pose.value
+        val freeEdge = p.edge * w
+        val extension = (p.perspective - 1f) * h * 0.5f
+        val depth = depthLimit * p.lift
+        // 封面下沿的余量也在同一个透视面上收起，不逐帧修改 padding 或重排封面。
+        val bottomInset = inset.toPx() * p.edge.coerceIn(0f, 1f)
+        val hasFace = abs(freeEdge) > 1f && projection.update(freeEdge, extension, bottomInset)
         val canvas = drawContext.canvas
         if (abs(freeEdge) < depth) {
-            drawRoundRect(
-                Brush.horizontalGradient(edgeColors, startX = freeEdge, endX = freeEdge + depth),
-                topLeft = Offset(freeEdge, -extension), size = Size(depth, h + 2f * extension),
-                cornerRadius = CornerRadius(depth * 0.45f),
-            )
+            translate(freeEdge, -extension) {
+                drawRoundRect(edgeBrush, size = Size(depth, h + 2f * extension), cornerRadius = CornerRadius(depth * 0.45f))
+            }
         }
         if (!hasFace) return@onDrawWithContent
         // 在同一个透视面上叠出包边截面，最侧向时依然能看见板厚。
@@ -283,13 +241,13 @@ private fun Modifier.projectCover(pose: CoverPose, shape: RoundedCornerShape) = 
             edgeColors.forEachIndexed { index, color ->
                 canvas.save()
                 canvas.translate(depth * (1f - index * 0.25f), 0f)
-                canvas.nativeCanvas.concat(matrix)
+                canvas.nativeCanvas.concat(projection.matrix)
                 drawOutline(outline, color)
                 canvas.restore()
             }
         }
         canvas.save()
-        canvas.nativeCanvas.concat(matrix)
+        canvas.nativeCanvas.concat(projection.matrix)
         drawContent()
         canvas.restore()
     }
@@ -298,19 +256,20 @@ private fun Modifier.projectCover(pose: CoverPose, shape: RoundedCornerShape) = 
 @Composable
 private fun JournalCover(
     saved: Boolean,
-    pose: CoverPose,
+    pose: State<CoverPose>,
+    inside: Boolean,
     normal: ImageBitmap,
+    inset: Dp,
     modifier: Modifier,
-    insideCover: @Composable () -> Unit,
+    insideCover: @Composable BoxScope.() -> Unit,
 ) {
     val gold = Color(0xFFFFE4A5)
     BoxWithConstraints(modifier.clearAndSetSemantics {}) {
         val unit = minOf(maxWidth, maxHeight * 0.76f)
-        val hinge = if (pose.edge > 0f) unit * 0.035f else 0.dp
+        val hinge = if (!inside) unit * 0.035f else 0.dp
         val shape = RoundedCornerShape(hinge, unit * 0.085f, unit * 0.085f, hinge)
-        val latestPose by rememberUpdatedState(pose)
         Box(
-            Modifier.fillMaxSize().projectCover(pose, shape).clip(shape).drawWithCache {
+            Modifier.fillMaxSize().projectCover(pose, shape, inset).clip(shape).drawWithCache {
                 val w = size.width
                 val h = size.height
                 val backBase = Brush.linearGradient(listOf(Color(0xFF336453), Color(0xFF153E32), Color(0xFF0F2A21)))
@@ -354,9 +313,12 @@ private fun JournalCover(
                 val foilYs = listOf(h * 0.15f, h * 0.18f, h * 0.81f, h * 0.84f)
                 val foilEndX = w * 0.105f
                 val foilStroke = w * 0.014f
+                val reflection = Brush.radialGradient(
+                    listOf(Color(0x32FFEDBD), Color.Transparent),
+                    center = Offset(w * 0.36f, h * 0.2f), radius = w * 0.73f,
+                )
                 onDrawBehind {
-                    val p = latestPose
-                    if (p.edge <= 0f) {
+                    if (inside) {
                         // 背面按书脊镜像展开。皮面在装订处受压，越靠近书芯越暗。
                         drawRect(backBase)
                         drawRect(backSpine)
@@ -368,17 +330,14 @@ private fun JournalCover(
                     drawRect(frontSpine)
                     drawRect(frontVertical)
                     drawRect(frontEdge)
-                    val reflection = (0.36f + p.lift * 0.57f) * w
-                    drawRect(
-                        Brush.radialGradient(
-                            listOf(Color(0x32FFEDBD), Color.Transparent),
-                            center = Offset(reflection, h * 0.2f), radius = w * 0.73f,
-                        ),
-                        alpha = 0.18f + 0.82f * p.lift,
-                    )
+                    val p = pose.value
+                    val shift = p.lift * 0.57f * w
+                    translate(left = shift) {
+                        drawRect(reflection, topLeft = Offset(-shift, 0f), alpha = 0.18f + 0.82f * p.lift)
+                    }
                     // 先上色再压出皮纹，侧光下依然能看到细小的凹凸。
-                    drawLeather(normal, 1f)
-                    drawLeather(normal, 0.65f + p.lift * 0.3f)
+                    drawLeather(normal, 0.94f)
+                    if (p.lift > 0f) drawLeather(normal, p.lift * 0.24f)
                     drawPath(seam, Color(0x99061911), style = seamShadow)
                     translate(top = -w * 0.0014f) {
                         drawPath(seam, Color(0xB5B7AD7F), style = seamThread)
@@ -390,22 +349,34 @@ private fun JournalCover(
             },
             contentAlignment = Alignment.Center,
         ) {
-            if (pose.edge > 0f) {
+            if (!inside) {
+                Spacer(
+                    Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = unit * 0.16f)
+                        .offset(x = unit * 0.054f)
+                        .size(unit * 0.72f, unit * 0.27f)
+                        .railEngraving(RailPrint.Blind),
+                )
                 Column(
-                    Modifier.offset(x = unit * 0.06f)
+                    Modifier.offset(x = unit * 0.06f, y = -unit * 0.043f)
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            val glint = 0.25f + 0.42f * pose.lift
-                            drawRect(Brush.linearGradient(
-                                0f to Color(0xFFBC8846), glint - 0.18f to Color(0xFFE4BD78),
-                                glint to Color(0xFFFFE6A9), glint + 0.18f to Color(0xFFD0A257),
+                        .drawWithCache {
+                            val glint = Brush.linearGradient(
+                                0f to Color(0xFFBC8846), 0.25f to Color(0xFFE4BD78),
+                                0.43f to Color(0xFFFFE6A9), 0.61f to Color(0xFFD0A257),
                                 1f to Color(0xFFF6D999),
-                            ), blendMode = BlendMode.SrcIn)
+                            )
+                            onDrawWithContent {
+                                drawContent()
+                                val shift = (pose.value.lift * 0.42f - 0.18f) * size.width
+                                translate(left = shift) {
+                                    drawRect(glint, topLeft = Offset(-shift, 0f), blendMode = BlendMode.SrcIn)
+                                }
+                            }
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    BulletTrainIcon(tint = gold, size = unit * 0.26f)
+                    BulletTrainIcon(tint = gold, size = unit * 0.24f)
                     val font = with(LocalDensity.current) { (unit * if (saved) 0.16f else 0.198f).toSp() }
                     Text(
                         stringResource(if (saved) R.string.journal_saved_label else R.string.journal_cover),
@@ -425,6 +396,7 @@ internal fun NotebookSheet(
     tabBounds: Rect,
     progress: Animatable<Float, AnimationVector1D>,
     saved: Boolean,
+    previousJournals: List<JourneyJournal>,
     showLeftPage: Boolean,
     closing: Boolean,
     onOutsideTap: () -> Unit,
@@ -432,7 +404,7 @@ internal fun NotebookSheet(
     content: @Composable () -> Unit,
 ) {
     val reduceMotion = LocalReduceMotion.current
-    val grain = rememberJournalPaperBitmap()
+    val grain = rememberBookPaper()
     val focus = LocalFocusManager.current
     val outsideTap by rememberUpdatedState(onOutsideTap)
     val closeLabel = stringResource(R.string.journal_save_and_close)
@@ -447,7 +419,8 @@ internal fun NotebookSheet(
         } else {
             // 首次打开时先等首帧布局与材质提交落定，再启动翻盖动画，避免首帧吃掉前半段插值。
             if (!closing) withFrameNanos { }
-            progress.animateTo(target, tween(if (closing) 390 else 465, easing = LinearEasing))
+            val motion = if (closing) tween<Float>(380, easing = CloseEasing) else tween(Motion.Scene, easing = LinearEasing)
+            progress.animateTo(target, motion)
         }
         if (closing) onClosed()
     }
@@ -467,7 +440,7 @@ internal fun NotebookSheet(
                     detectTapGestures { tap ->
                         // 左侧的内衬或纸背也属于本子内部。
                         val point = tap + origin
-                        if (point.y in page.top..page.bottom && point.x <= page.right) {
+                        if (point.y in page.top..page.bottom && point.x in (page.left - page.width)..page.right) {
                             focus.clearFocus()
                         } else if (!page.isEmpty) {
                             outsideTap()
@@ -479,32 +452,38 @@ internal fun NotebookSheet(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 15.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val width = minOf(maxWidth, 440.dp)
+            val spread = maxWidth >= MinSpreadWidth
+            val width = minOf(if (spread) maxWidth / 2 else maxWidth, 440.dp)
             val height = minOf(maxHeight, maxOf(470.dp, width * 1.56f))
             val ribbonDrop = 8.dp + (maxHeight - height) / 2
-            val turn = HingeEasing.transform(((progress.value - 0.18f) / 0.82f).coerceIn(0f, 1f))
+            val travel = progress.asState()
             Box(
                 Modifier.size(width, height)
+                    .absoluteOffset(x = if (spread) width / 2 else 0.dp)
                     .onGloballyPositioned { page = it.boundsInRoot() }
                     .graphicsLayer {
-                        val rest = 1f - FastOutSlowInEasing.transform((progress.value / 0.84f).coerceIn(0f, 1f))
-                        translationX = (tabBounds.center.x - page.center.x) * rest
+                        val t = travel.value
+                        val rest = 1f - TravelEasing.transform(t)
+                        // 书芯先就位，纸张沿横、纵方向先后舒展。首尾严格对齐封面和编辑区。
+                        val widthRest = 1f - UnfoldEasing.transform((t / 0.9f).coerceAtMost(1f))
+                        val heightRest = 1f - UnfoldEasing.transform(t)
+                        // 从右上角抽出时，先向装订线收拢，给旋转中的书角留出屏幕边距。
+                        translationX = (tabBounds.center.x - page.center.x) * rest * rest
                         translationY = (tabBounds.center.y - page.center.y) * rest
-                        scaleX = 1f - (1f - tabBounds.width / size.width) * rest
-                        scaleY = 1f - (1f - tabBounds.height / size.height) * rest
+                        scaleX = 1f - (1f - tabBounds.width / size.width) * widthRest
+                        scaleY = 1f - (1f - tabBounds.height / size.height) * heightRest
                         rotationZ = RestAngle * rest
                         alpha = if (progress.value == 0f) 0f else 1f
                     },
             ) {
-                // 给远端圆角留出屏幕外的余量。
-                val leftReach = with(LocalDensity.current) { page.left.toDp() + width * 0.1f }
                 JournalBinding(
                     saved = saved,
-                    turn = turn,
+                    progress = travel,
                     grain = grain,
                     ribbonDrop = ribbonDrop,
-                    leftReach = leftReach,
+                    spread = spread,
                     showLeftPage = showLeftPage,
+                    openingJournals = if (saved || reduceMotion || closing) null else previousJournals,
                     composeContent = true,
                     content = content,
                 )
@@ -525,21 +504,31 @@ internal fun PinnedPhotos(images: List<Uri>, onRemove: ((Uri) -> Unit)? = null) 
     ) {
         images.forEachIndexed { index, uri ->
             key(uri) {
+                var missing by remember(uri) { mutableStateOf(false) }
                 val tilt = when (index) { 0 -> -4f; 1 -> 4f; else -> -2f }
                 Box(Modifier.weight(1f, fill = false).widthIn(max = 168.dp).aspectRatio(1.15f)) {
                     Box(
                         Modifier.matchParentSize().graphicsLayer { rotationZ = tilt }
                             .clickable(role = Role.Button) { preview = uri }
                             .paperClip()
-                            .shadow(5.dp, RoundedCornerShape(2.dp)).background(Color.White)
+                            .shadow(4.dp, RoundedCornerShape(2.dp))
+                            .background(Brush.linearGradient(listOf(Color.White, Color(0xFFFCF8F0), Color(0xFFEAE2D3))))
                             .padding(4.dp).padding(bottom = 6.dp),
                     ) {
                         AsyncImage(
                             model = uri,
                             contentDescription = description,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().background(Color(0x0F594939)),
+                            onError = { missing = true },
+                            onSuccess = { missing = false },
                         )
+                        if (missing) {
+                            Icon(
+                                Icons.Default.BrokenImage, stringResource(R.string.journal_photo_missing),
+                                tint = Pencil, modifier = Modifier.align(Alignment.Center).size(24.dp),
+                            )
+                        }
                     }
                     if (onRemove != null) {
                         RailIconButton(

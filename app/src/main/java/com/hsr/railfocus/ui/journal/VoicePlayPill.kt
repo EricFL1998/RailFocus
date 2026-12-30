@@ -22,8 +22,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import java.io.File
 
 /**
@@ -116,10 +118,11 @@ fun VoicePlayPill(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = if (compact) JournalInk.copy(alpha = 0.13f)
+            else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+        contentColor = if (compact) JournalInk else MaterialTheme.colorScheme.onPrimaryContainer,
         // 手账里的触控区域占整行，胶囊本身与上下横线留出相同间距。
-        modifier = modifier.clickable(enabled = enabled) { togglePlay() }
+        modifier = modifier.clickable(enabled = enabled, role = Role.Button) { togglePlay() }
             .then(if (compact) Modifier.fillMaxHeight().wrapContentHeight() else Modifier),
     ) {
         Row(
@@ -134,8 +137,8 @@ fun VoicePlayPill(
             )
 
             AudioWaveVisualizer(
-                isPlaying = isPlaying,
-                tint = MaterialTheme.colorScheme.primary,
+                isPlaying = isPlaying && !LocalReduceMotion.current,
+                tint = if (compact) JournalInk else MaterialTheme.colorScheme.primary,
             )
 
             val formattedDuration = "%02d:%02d".format(durationSec / 60, durationSec % 60)

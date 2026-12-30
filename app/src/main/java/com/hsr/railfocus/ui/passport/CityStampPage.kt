@@ -25,21 +25,30 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
-import com.hsr.railfocus.ui.theme.pressScale
+import com.hsr.railfocus.ui.components.rememberBookPaper
+import com.hsr.railfocus.ui.theme.rememberRailPressure
 
 /**
  * 护照内页：城市纪念印章页（第 2 页及之后）。
@@ -116,33 +125,69 @@ private fun CityPassportStampView(
     val width = with(LocalDensity.current) { position.width.toDp() }
     val height = with(LocalDensity.current) { position.height.toDp() }
     val interactionSource = remember { MutableInteractionSource() }
-    val ink = spec.inkColor.copy(alpha = 0.88f)
+    val pressure = rememberRailPressure(interactionSource)
+    val ink = spec.inkColor.copy(alpha = 0.94f)
+    val grain = rememberBookPaper()
 
     Box(
         modifier = Modifier
             .offset { IntOffset(position.x, position.y) }
             .size(width, height)
-            .graphicsLayer {
-                rotationZ = spec.tiltDegrees
-            }
-            .pressScale(interactionSource, pressedScale = 0.94f)
+            .graphicsLayer { rotationZ = spec.tiltDegrees }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
+                role = Role.Button,
                 onClick = onClick,
-            ),
+            )
+            .graphicsLayer {
+                // 章面按下时略压扁、摊宽，松开按原倾角回弹，外层命中区始终不动。
+                val amount = pressure.value
+                scaleX = 1f + 0.024f * amount
+                scaleY = 1f - 0.078f * amount
+                rotationZ = -spec.tiltDegrees * 0.16f * amount
+            },
         contentAlignment = Alignment.Center,
     ) {
         // 横章仅用印版的中央条带，触控区域和旋转中心仍按真实章面计算。
         val printDensity = remember(position.width) { Density(position.width / StampSide, fontScale = 1f) }
         Box(Modifier.requiredSize(width)) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawStampFrame(spec.shapeStyle, ink, stamp.city.hashCode())
+            Canvas(Modifier.fillMaxSize().inkTransfer(grain, stamp.city.hashCode())) {
+                drawStampFrame(spec.shapeStyle, ink)
             }
             CompositionLocalProvider(LocalDensity provides printDensity) {
                 StampImprint(stamp, spec, ink)
             }
         }
+    }
+}
+
+// 印版接触不到纸纤维的凹处。只从独立的章框层扣掉墨量，文字、反白日期和纸面不受蒙版影响。
+private val dryInkMask = ColorFilter.colorMatrix(
+    ColorMatrix(
+        floatArrayOf(
+            0f, 0f, 0f, 0f, 0f,
+            0f, 0f, 0f, 0f, 0f,
+            0f, 0f, 0f, 0f, 0f,
+            6f, 0f, 0f, 0f, -888f,
+        ),
+    ),
+)
+
+private fun Modifier.inkTransfer(paper: ImageBitmap, seed: Int) = graphicsLayer {
+    compositingStrategy = CompositingStrategy.Offscreen
+}.drawWithCache {
+    // 不同城市取样位置不同，同一枚印章在旋转、按压及翻页后保留原来的缺墨位置。
+    val side = minOf(paper.width, paper.height) / 3
+    val offset = IntOffset(seed.mod(paper.width - side), (seed * 31).mod(paper.height - side))
+    val area = IntSize(side, side)
+    val target = IntSize(size.width.toInt(), size.height.toInt())
+    onDrawWithContent {
+        drawContent()
+        drawImage(
+            paper, srcOffset = offset, srcSize = area, dstSize = target,
+            alpha = 0.84f, colorFilter = dryInkMask, blendMode = BlendMode.DstOut,
+        )
     }
 }
 

@@ -24,12 +24,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -41,7 +43,9 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.BulletTrainIcon
+import com.hsr.railfocus.ui.components.RailPrint
 import com.hsr.railfocus.ui.components.drawLeather
+import com.hsr.railfocus.ui.components.railEngraving
 import com.hsr.railfocus.ui.components.rememberLeatherNormalBitmap
 import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
 
@@ -100,12 +104,23 @@ internal fun PassportPageBlock(width: Dp, modifier: Modifier = Modifier) {
             .drawWithCache {
                 val step = Offset(size.width * 0.004f, size.width * 0.003f)
                 val corner = CornerRadius(size.width * 0.053f)
-                val paper = listOf(Color(0xFFC7A379), Color(0xFFF6E5BE), Color(0xFFE4C99A))
+                val leaves = listOf(
+                    1f to Color(0xFFB29A77), 0.89f to Color(0xFFF3E3BD), 0.74f to Color(0xFFD9BE97),
+                    0.64f to Color(0xFFFAEDCF), 0.51f to Color(0xFFCBB18C), 0.43f to Color(0xFFEEDDBB),
+                    0.25f to Color(0xFFF8ECCF), 0.16f to Color(0xFFD9BE95), 0.06f to Color(0xFFB39972),
+                ).map { (fraction, color) -> step * (9f * fraction) to color }
+                val bevel = Brush.verticalGradient(
+                    0f to Color(0x665F3015), 0.13f to Color.Transparent,
+                    0.56f to Color(0x5CFFF9CC), 0.93f to Color.Transparent, 1f to Color(0x40532F21),
+                )
+                val inset = size.width * 0.10f
                 onDrawBehind {
-                    drawRoundRect(PassportPalette.CoverDarkEdge, step * 11f, size, corner)
-                    drawRoundRect(PassportPalette.CoverMid, step * 10f, size, corner)
-                    for (i in 9 downTo 1) {
-                        drawRoundRect(paper[i % paper.size], step * i.toFloat(), size, corner)
+                    // 封面和内页都遮住了中心，仅绘制书口和封底露出的部分。
+                    clipRect(inset, inset, size.width - inset, size.height - inset, ClipOp.Difference) {
+                        drawRoundRect(PassportPalette.CoverDarkEdge, step * 11f, size, corner)
+                        drawRoundRect(PassportPalette.CoverMid, step * 10f, size, corner)
+                        for ((offset, color) in leaves) drawRoundRect(color, offset, size, corner)
+                        drawRoundRect(bevel, leaves.first().first, size, corner)
                     }
                 }
             },
@@ -147,22 +162,32 @@ private fun Modifier.coverLeather(normal: ImageBitmap, press: State<Float>): Mod
         listOf(Color.Transparent, Color(0x26FFE2B9), Color(0x18FFE2B9)),
         startX = w * 0.50f,
     )
+    val tooling = Stroke(w * 0.0046f)
+    val gilding = Stroke(w * 0.0034f)
+    val border = Size(w * 0.80f, h - w * 0.10f)
+    val corner = CornerRadius(w * 0.033f)
+    val bandsAt = floatArrayOf(0.088f, 0.102f, 0.88f, 0.894f)
+    val piping = Brush.horizontalGradient(
+        0f to Color.Transparent, 0.28f to Color(0x730F0205),
+        0.74f to Color(0x69FFAA8A), 1f to Color.Transparent,
+        startX = w * 0.105f, endX = w * 0.12f,
+    )
     onDrawBehind {
         drawRect(claret)
         drawRect(spine, size = Size(w * 0.147f, h))
-        for (y in listOf(0.088f, 0.102f, 0.88f, 0.894f)) {
+        drawRect(piping)
+        for (y in bandsAt) {
+            drawRect(Color(0x700F0105), Offset(0f, h * y), Size(w * 0.086f, w * 0.011f))
             drawRect(bands, Offset(0f, h * y), Size(w * 0.085f, w * 0.007f))
         }
         drawRect(edges)
         drawRect(fold)
-        drawLeather(normal, 0.58f, 0.37f)
+        drawLeather(normal, 0.79f, 0.37f)
         // 按下时仅改变皮面的反光，封板始终和书芯等大。
         val amount = press.value.coerceIn(0f, 1f)
         if (amount > 0f) drawRect(light, alpha = amount)
-        drawRoundRect(
-            foil, Offset(w * 0.15f, w * 0.05f), Size(w * 0.80f, h - w * 0.10f),
-            CornerRadius(w * 0.026f), style = Stroke(w * 0.003f),
-        )
+        drawRoundRect(Color(0x991C030C), Offset(w * 0.15f, w * 0.054f), border, corner, style = tooling)
+        drawRoundRect(foil, Offset(w * 0.15f, w * 0.05f), border, corner, style = gilding)
     }
 }
 
@@ -177,9 +202,10 @@ internal fun RailfanPassportCover(press: State<Float>, modifier: Modifier = Modi
             .clip(BookShape)
             .coverLeather(normal, press),
     ) {
-        // Treat the foil lettering as artwork so it scales with the book throughout the transition.
+        // 非线性字体缩放下先求刻字在封板上的实际尺寸，再逐项转为 sp，避免整行烫金断开。
         val unit = minOf(maxWidth, maxHeight / 1.48f)
-        val em = with(LocalDensity.current) { unit.toSp() }
+        val density = LocalDensity.current
+        fun typeSize(fraction: Float) = with(density) { (unit * fraction).toSp() }
         val gold = Brush.linearGradient(
             listOf(Color(0xFFF1BE70), Color(0xFFFFEDB7), Color(0xFFDFA353), Color(0xFFFFDF93)),
         )
@@ -198,16 +224,16 @@ internal fun RailfanPassportCover(press: State<Float>, modifier: Modifier = Modi
             Text(
                 text = stringResource(R.string.app_name),
                 style = lettering,
-                fontSize = em * 0.041f,
-                letterSpacing = em * 0.013f,
+                fontSize = typeSize(0.041f),
+                letterSpacing = typeSize(0.013f),
             )
             Spacer(Modifier.height(unit * 0.035f))
             Text(
                 text = stringResource(R.string.passport_cover_title),
                 style = lettering,
                 fontWeight = FontWeight.Black,
-                fontSize = em * 0.104f,
-                letterSpacing = em * 0.022f,
+                fontSize = typeSize(0.104f),
+                letterSpacing = typeSize(0.022f),
             )
             Spacer(Modifier.height(unit * 0.045f))
             Box(
@@ -231,57 +257,16 @@ internal fun RailfanPassportCover(press: State<Float>, modifier: Modifier = Modi
             }
             Spacer(Modifier.weight(0.65f))
             Spacer(
-                Modifier.fillMaxWidth().height(unit * 0.38f).viaductImprint(),
+                Modifier.fillMaxWidth().padding(horizontal = unit * 0.025f)
+                    .height(unit * 0.30f).railEngraving(RailPrint.Foil),
             )
             Spacer(Modifier.weight(0.35f))
             Text(
                 text = "CHINA RAILFAN PASSPORT",
                 style = lettering,
-                fontSize = em * 0.033f,
-                letterSpacing = em * 0.005f,
+                fontSize = typeSize(0.033f),
+                letterSpacing = typeSize(0.005f),
             )
         }
-    }
-}
-
-// Low relief on the part of the cover normally hidden inside the sleeve.
-private fun Modifier.viaductImprint(): Modifier = drawWithCache {
-    val w = size.width
-    val h = size.height
-    val ridgeline = Path().apply {
-        moveTo(0f, h * 0.54f)
-        cubicTo(w * 0.08f, h * 0.54f, w * 0.13f, h * 0.26f, w * 0.22f, h * 0.33f)
-        cubicTo(w * 0.31f, h * 0.39f, w * 0.34f, h * 0.54f, w * 0.46f, h * 0.51f)
-        cubicTo(w * 0.58f, h * 0.47f, w * 0.63f, h * 0.12f, w * 0.72f, h * 0.14f)
-        cubicTo(w * 0.80f, h * 0.15f, w * 0.88f, h * 0.46f, w, h * 0.46f)
-        moveTo(w * 0.29f, h * 0.41f)
-        quadraticTo(w * 0.44f, h * 0.10f, w * 0.56f, h * 0.40f)
-    }
-    val bridge = Path().apply {
-        moveTo(0f, h * 0.65f)
-        lineTo(w, h * 0.65f)
-        val span = w / 6
-        repeat(6) { i ->
-            val x = i * span
-            moveTo(x, h)
-            lineTo(x, h * 0.89f)
-            cubicTo(x, h * 0.63f, x + span, h * 0.63f, x + span, h * 0.89f)
-            lineTo(x + span, h)
-        }
-    }
-    val stroke = Stroke(0.005f * w)
-    val relief = Brush.verticalGradient(
-        0f to Color(0x8D2B0010), 0.86f to Color(0xBF2B0010), 1f to Color.Transparent,
-    )
-    val glint = Brush.verticalGradient(
-        0f to Color(0x68FFC69C), 0.86f to Color(0x88FFC69C), 1f to Color.Transparent,
-    )
-    onDrawBehind {
-        translate(top = w * 0.004f) {
-            drawPath(ridgeline, glint, style = stroke)
-            drawPath(bridge, glint, style = stroke)
-        }
-        drawPath(ridgeline, relief, style = stroke)
-        drawPath(bridge, relief, style = stroke)
     }
 }

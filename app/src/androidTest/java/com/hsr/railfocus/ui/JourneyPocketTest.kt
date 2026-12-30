@@ -35,6 +35,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -58,6 +59,7 @@ import com.hsr.railfocus.ui.history.TrainSeries
 import com.hsr.railfocus.ui.history.TrainTicketModel
 import com.hsr.railfocus.ui.home.components.HomePanelSheet
 import com.hsr.railfocus.ui.home.components.MyJourneysContent
+import com.hsr.railfocus.ui.passport.ChinaProvinceMapPage
 import com.hsr.railfocus.ui.passport.PassportPageTurn
 import com.hsr.railfocus.ui.passport.passportSheet
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
@@ -621,6 +623,83 @@ class JourneyPocketTest {
             click(Offset(width * 0.12f, height * 0.5f))
         }
         compose.onNodeWithText("温州 · 瓯江孤屿").assertIsDisplayed()
+    }
+
+    @Test
+    fun returningToTheSameSheetRestoresItsInkAndPaperPattern() {
+        val stops = listOf("台州", "温州", "宁波", "杭州", "绍兴", "金华").map { city ->
+            Station(id = city, name = city, city = city, province = "浙江省")
+        }
+        showJourneys(count = stops.size, dark = false, reduceMotion = true, destinations = stops)
+        compose.onNodeWithText("枚城市印章", substring = true).performClick()
+        compose.onNodeWithText(appName).performClick()
+        compose.onNodeWithContentDescription("下一页").performClick()
+        val sheet = compose.onNode(isDialog())
+        compose.onNodeWithText("P.02 / 03").assertIsDisplayed()
+        val before = sheet.captureToImage().toPixelMap()
+        compose.onNodeWithContentDescription("下一页").performClick()
+        compose.onNodeWithText("P.03 / 03").assertIsDisplayed()
+        val other = sheet.captureToImage().toPixelMap()
+        compose.onNodeWithContentDescription("上一页").performClick()
+        compose.onNodeWithText("P.02 / 03").assertIsDisplayed()
+        val after = sheet.captureToImage().toPixelMap()
+        var changed = 0
+        var restored = 0
+        var samples = 0
+        // 只比较书页中央的印章区域，避开状态栏和左右两侧的翻页按钮。
+        for (y in before.height / 3 until before.height * 2 / 3 step 5) {
+            for (x in before.width / 4 until before.width * 3 / 4 step 5) {
+                samples++
+                if (before[x, y] != other[x, y]) changed++
+                if (before[x, y] == after[x, y]) restored++
+            }
+        }
+        assertTrue("changed=$changed/$samples", changed > samples / 5)
+        assertTrue("restored=$restored/$samples", restored >= samples * 0.99f)
+    }
+
+    @Test
+    fun shortMapPageFitsBetweenSummaryAndProvinceButtons() {
+        compose.setContent {
+            RailFocusTheme {
+                ChinaProvinceMapPage(
+                    pageNumber = 1,
+                    totalPages = 2,
+                    litProvinces = setOf("浙江省"),
+                    cityStamps = emptyList(),
+                    modifier = Modifier.size(360.dp, 294.dp),
+                )
+            }
+        }
+        val map = compose.onNodeWithTag("passport-map")
+        compose.waitUntil(5_000) { map.isDisplayed() }
+        val bounds = map.fetchSemanticsNode().boundsInRoot
+        val title = compose.onNodeWithText("中国铁路足迹").fetchSemanticsNode().boundsInRoot
+        val hint = compose.onNodeWithText("点地图省份看明细").fetchSemanticsNode().boundsInRoot
+        assertTrue("title=$title map=$bounds hint=$hint", title.bottom <= bounds.top && bounds.bottom <= hint.top)
+        assertTrue("map=$bounds", bounds.height >= with(compose.density) { 96.dp.toPx() })
+        compose.onNodeWithText("浙江").performClick()
+        compose.onNodeWithText("浙江省").assertIsDisplayed()
+        assertEquals(bounds, map.fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test
+    fun provinceDetailsAndPageButtonsKeepTheMapInPlace() {
+        showJourneys(count = 3, dark = false)
+        compose.onNodeWithText("枚城市印章", substring = true).performClick()
+        compose.onNodeWithText(appName).performClick()
+        val map = compose.onNodeWithTag("passport-map")
+        val before = map.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("浙江").performClick()
+        compose.onNodeWithText("已盖章城市", substring = true).assertIsDisplayed()
+        assertEquals(before, map.fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithContentDescription("关闭").performClick()
+        compose.onNodeWithText("浙江").assertIsDisplayed()
+        assertEquals(before, map.fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithContentDescription("下一页").assertHasClickAction().performClick()
+        compose.onNodeWithText("城市纪念印章", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("上一页").assertHasClickAction().performClick()
+        assertEquals(before, map.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
     }
 
     @Test

@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.random.Random
 
 internal const val StampSide = 160f
 
@@ -88,7 +87,7 @@ private val perforation = Stroke(1.7f, pathEffect = PathEffect.dashPathEffect(fl
 private fun plate(left: Float, top: Float, right: Float, bottom: Float, radius: Float = 0f) =
     Path().apply { addRoundRect(RoundRect(Rect(left, top, right, bottom), CornerRadius(radius))) }
 
-internal fun DrawScope.drawStampFrame(style: StampShapeStyle, ink: Color, seed: Int) {
+internal fun DrawScope.drawStampFrame(style: StampShapeStyle, ink: Color) {
     scale(size.minDimension / StampSide, pivot = Offset.Zero) {
         val faded = ink.copy(alpha = 0.66f)
         val wash = ink.copy(alpha = 0.065f)
@@ -282,16 +281,6 @@ internal fun DrawScope.drawStampFrame(style: StampShapeStyle, ink: Color, seed: 
                 drawLine(faded, Offset(61f, 100f), Offset(61f, 121f), fine.width)
                 for (x in listOf(72f, 148f)) drawCircle(ink, 1.5f, Offset(x, 111f))
             }
-        }
-
-        // 固定的漏墨点在印版坐标中绘制，缩放、旋转时和印面一起移动。
-        val random = Random(seed)
-        repeat(12) {
-            val theta = random.nextDouble() * 2.0 * PI
-            val dir = Offset(cos(theta).toFloat(), sin(theta).toFloat())
-            val location = stampCenter + dir * (57f + random.nextFloat() * 19f)
-            if (style == StampShapeStyle.STATION_PLATE && location.y !in 40f..120f) return@repeat
-            drawCircle(PassportPalette.PaperBase.copy(alpha = 0.45f), 0.35f + random.nextFloat() * 0.5f, location)
         }
     }
 }

@@ -3,7 +3,8 @@ package com.hsr.railfocus.ui.passport
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -36,6 +37,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.LocalMall
@@ -72,12 +75,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -89,12 +92,14 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -110,17 +115,23 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.StationFact
 import com.hsr.railfocus.domain.model.StationFactsProvider
 import com.hsr.railfocus.ui.components.BulletTrainIcon
+import com.hsr.railfocus.ui.components.MinSpreadWidth
 import com.hsr.railfocus.ui.components.PocketFront
 import com.hsr.railfocus.ui.components.PocketLining
 import com.hsr.railfocus.ui.components.PocketLipShadow
 import com.hsr.railfocus.ui.components.PocketStyle
 import com.hsr.railfocus.ui.components.RailTextButton
 import com.hsr.railfocus.ui.components.drawLeather
+import com.hsr.railfocus.ui.components.drawPageShadow
 import com.hsr.railfocus.ui.components.pocketLip
+import com.hsr.railfocus.ui.components.preloadBookPaper
 import com.hsr.railfocus.ui.components.rememberPocketPress
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
+import com.hsr.railfocus.ui.theme.Motion
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.acos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -156,8 +167,9 @@ private const val PocketHandoff = 0.014f
 private const val PocketRelease = 0.82f
 private val PullEasing = CubicBezierEasing(0.34f, 0.02f, 0.32f, 1f)
 private val ReturnEasing = CubicBezierEasing(0.4f, 0f, 0.31f, 1f)
-private val CoverEasing = CubicBezierEasing(0.34f, 0f, 0.24f, 1f)
-private val FocusEasing = CubicBezierEasing(0.28f, 0f, 0.18f, 1f)
+private val CoverEasing = CubicBezierEasing(0.32f, 0f, 0.29f, 1f)
+private val ReleaseEasing = CubicBezierEasing(0.22f, 0.48f, 0.24f, 1f)
+private val FocusEasing = CubicBezierEasing(0.38f, 0f, 0.52f, 1f)
 
 // 沿袋口先向上发力，书底离开时重心才移到手里。进出共用同一条轨迹。
 private fun rise(t: Float) = t + 0.48f * t * (1f - t)
@@ -285,6 +297,7 @@ fun RailfanPassportOverlay(
 
     // 抽出期间在 IO 线程预加载中国地图数据，待悬浮就位后内页可瞬时呈现且不阻塞首帧动画
     LaunchedEffect(Unit) {
+        launch(Dispatchers.IO) { preloadBookPaper(context) }
         runCatching { ChinaProvinceMapLoader.load(context) }
     }
 
@@ -304,6 +317,12 @@ fun RailfanPassportOverlay(
     val travel = remember { Animatable(if (reduceMotion) 1f else 0f) }
     val opening = remember { Animatable(0f) }
     var coverDrag by remember { mutableStateOf<Float?>(null) }
+    // 手指和动画交接的是同一个投影进度。拖动不再重复套用点击动效的时间曲线。
+    val position by remember { derivedStateOf { coverDrag ?: opening.value } }
+    val flip by remember { derivedStateOf { (acos(1f - 2f * position) / PI).toFloat() } }
+    val zoom by remember { derivedStateOf { FocusEasing.transform(((position - 0.22f) / 0.78f).coerceIn(0f, 1f)) } }
+    val inside by remember { derivedStateOf { position >= 0.5f } }
+    val showEdges by remember { derivedStateOf { position >= 0.88f && pageTurn == null } }
 
     // 仅在覆盖层首次完成窗口定位（false -> true 触发一次）后启动抽出动画，
     // 绝不以坐标值本身作为 key，避免窗口微调取消正在执行的抽出协程。
@@ -329,9 +348,9 @@ fun RailfanPassportOverlay(
             if (!reduceMotion) {
                 travel.animateTo(0f, tween(180 + (310 * travel.value).toInt(), easing = ReturnEasing))
             }
-            // 即使系统关闭动画或末帧被跳过，也给底层窗口一次绘制机会。
             onPulledOutChange(false)
-            withFrameNanos { }
+            // 动画结束后等袋口绘制完再移走浮层。直接切换时两处封面同时交接。
+            if (!reduceMotion) withFrameNanos { }
             onDismiss()
         }
     }
@@ -352,10 +371,11 @@ fun RailfanPassportOverlay(
             } else {
                 val duration = when {
                     dragged != null -> 110 + (300 * kotlin.math.abs(target - dragged)).toInt()
-                    open -> 680
-                    else -> 540
+                    open -> 540
+                    else -> 460
                 }
-                opening.animateTo(target, tween(duration, easing = LinearEasing))
+                val easing = if (dragged == null) CoverEasing else ReleaseEasing
+                opening.animateTo(target, tween(duration, easing = easing))
             }
             // 封面完全遮住内页后才复位，避免合盖时闪回地图。
             if (!open) currentPage = 0
@@ -510,8 +530,12 @@ fun RailfanPassportOverlay(
             val screenHeightPx = with(density) { screenH.toPx() }
 
             // 右半页放大铺开后的目标尺寸（1:1 原生分辨率渲染，缩放只从 pocketScale -> closedScale -> 1.0）
-            val pageW = (screenW - 24.dp).coerceIn(1.dp, 420.dp)
             val safe = WindowInsets.safeDrawing.asPaddingValues()
+            val direction = LocalLayoutDirection.current
+            val side = maxOf(safe.calculateLeftPadding(direction), safe.calculateRightPadding(direction))
+            val availableW = (screenW - (side + 16.dp) * 2).coerceAtLeast(1.dp)
+            val spread = availableW >= MinSpreadWidth
+            val pageW = if (spread) minOf(availableW / 2, 420.dp) else (screenW - 24.dp).coerceIn(1.dp, 420.dp)
             // 窄屏侧边几乎没有留白，在上下两端都留出点按空间。
             val clearanceY = if (screenW - pageW < 120.dp) 28.dp else 4.dp
             val topSpace = safe.calculateTopPadding() + clearanceY
@@ -525,12 +549,9 @@ fun RailfanPassportOverlay(
             }
             val closedScale = ClosedScale
 
-            // 封板先绕书脊抬起，过半时镜头开始靠近右页。正放和倒放共用一条时间线。
-            val progress = coverDrag ?: opening.value
-            val flip = CoverEasing.transform((progress / 0.82f).coerceIn(0f, 1f))
-            val zoom = FocusEasing.transform(((progress - 0.26f) / 0.74f).coerceIn(0f, 1f))
             val pageWidthPx = with(density) { pageW.toPx() }
             val pageHeightPx = with(density) { pageH.toPx() }
+            val spreadShift = if (spread) pageWidthPx * 0.5f else 0f
 
             val closeLabel = stringResource(
                 if (stage == PassportStage.OPEN) R.string.passport_close_cover else R.string.passport_close,
@@ -542,13 +563,13 @@ fun RailfanPassportOverlay(
                         true
                     }
                 }
-                .pointerInput(stage, pageWidthPx, pageHeightPx, openOffsetY) {
-                    // 展开后左侧内衬一直延伸到屏幕边缘，纸上的留白也属于书本。
+                .pointerInput(stage, pageWidthPx, pageHeightPx, openOffsetY, spreadShift) {
+                    // 内衬和右页都属于书本，宽屏摊开后两侧的桌面可点按合盖。
                     val top = (size.height - pageHeightPx) / 2f + openOffsetY
-                    val right = (size.width + pageWidthPx) / 2f
+                    val spine = (size.width - pageWidthPx) / 2f + spreadShift
                     detectTapGestures { tap ->
                         val onBook = stage == PassportStage.OPEN &&
-                            tap.y in top..(top + pageHeightPx) && tap.x <= right
+                            tap.y in top..(top + pageHeightPx) && tap.x in (spine - pageWidthPx)..(spine + pageWidthPx)
                         if (!onBook) closeOneStep()
                     }
                 }
@@ -604,9 +625,6 @@ fun RailfanPassportOverlay(
             val clearance = with(density) { 26.dp.toPx() }
             val extraLift = (releaseTop + releaseHeight + clearance - pocketLipLeftY).coerceAtLeast(0f)
 
-            val spreadPeekX = pageWidthPx * 0.12f * sin(flip * PI).toFloat() * (1f - zoom)
-            val closed = 1f - flip
-
             val coverInteraction = remember { MutableInteractionSource() }
             val coverPress = rememberPocketPress(coverInteraction)
             // 仅在越过袋口临界点时翻转一次，避免抽出/放回期间每帧都使裁剪容器的绘制记录失效
@@ -643,13 +661,18 @@ fun RailfanPassportOverlay(
                 Box(
                     modifier = Modifier
                         .size(width = pageW, height = pageH)
+                        .then(
+                            if (spread) Modifier.graphicsLayer { translationX = spreadShift * zoom }
+                            else Modifier,
+                        )
                         .then(swipeBook)
                         .graphicsLayer {
                             val t = travel.value
                             val arc = extraLift * lift(t) / lift(PocketRelease)
                             val towardHand = approach(t)
                             // 抽出时只消去袋中的倾角，悬停时封面正对视线。
-                            val inPocket = (1f - rise(t)) * closed
+                            val inPocket = (1f - rise(t)) * (1f - flip)
+                            val spreadPeekX = pageWidthPx * 0.08f * sin(flip * PI).toFloat() * (1f - zoom)
                             val centeredY = pageHeightPx * (1f - closedScale) * (1f - zoom) * 0.5f
                             transformOrigin = TransformOrigin(0.5f, 0f)
                             scaleX = lerpFloat(lerpFloat(pocketScale, closedScale, towardHand), 1f, zoom)
@@ -660,7 +683,7 @@ fun RailfanPassportOverlay(
                             translationX = lerpFloat(startOffsetX, 0f, towardHand) + spreadPeekX
                             translationY = lerpFloat(startOffsetY, centeredY, rise(t)) - arc + openOffsetY * zoom
                             alpha = when {
-                                origin == null -> 0f
+                                origin == null && !reduceMotion -> 0f
                                 hasExactAnchor && !reduceMotion -> (t / (PocketHandoff * 0.5f)).coerceIn(0f, 1f)
                                 else -> 1f
                             }
@@ -678,12 +701,13 @@ fun RailfanPassportOverlay(
                 // 翻动时，纸背会从左侧封面内衬上方经过书脊。
                 // 抽出与放回期间封面完全闭合（flip == 0f），跳过底层地图/印章内页的组合与绘制，
                 // 等悬浮就位后再挂载内页，消除首帧卡顿与动画期冗余 GPU 渲染。
-                val mountInnerPages = stage != PassportStage.PULLING_OUT && !(isClosing && flip == 0f)
+                val mountInnerPages = stage != PassportStage.PULLING_OUT && !isClosing
                 if (mountInnerPages) {
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .zIndex(if (pageTurn != null && flip == 1f) 1f else 0f)
+                            .zIndex(if (pageTurn != null) 1f else 0f)
+                            .then(if (stage == PassportStage.FLOATING) Modifier.clearAndSetSemantics {} else Modifier)
                             .graphicsLayer {
                                 shape = BookShape
                                 // 闭合状态由 PassportPageBlock 承担静态投影；仅翻开时启用内页投影，避免逐帧重建 3D 阴影网格
@@ -692,18 +716,16 @@ fun RailfanPassportOverlay(
                             .background(PassportPalette.PaperBase, BookShape)
                             .drawWithCache {
                                 val outline = BookShape.createOutline(size, layoutDirection, this)
+                                val paper = Path().apply { addOutline(outline) }
                                 onDrawWithContent {
                                     drawContent()
-                                    if (flip > 0f && flip < 0.7f) {
-                                        val shade = 1f - flip / 0.7f
-                                        drawOutline(
-                                            outline,
-                                            Brush.horizontalGradient(
-                                                listOf(Color(0x80492C1B), Color.Transparent),
-                                                endX = size.width * (0.12f + shade),
-                                            ),
-                                            alpha = shade,
-                                        )
+                                    val turn = flip
+                                    if (turn > 0f && turn < 0.72f) {
+                                        val edge = size.width * (1f - 2f * position).coerceAtLeast(0f)
+                                        val blur = size.width * (0.055f + 0.32f * sin(turn * PI).toFloat())
+                                        clipPath(paper) {
+                                            drawPageShadow(edge - blur * 0.16f, blur, (0.72f - turn) * 3.5f)
+                                        }
                                     }
                                 }
                             },
@@ -719,30 +741,24 @@ fun RailfanPassportOverlay(
                             }
                         }
 
-                        // 印章页只在装订留白上翻页，避免盖住两侧印章的点击区。
-                        if (stage == PassportStage.OPEN && !isClosing) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .fillMaxHeight()
-                                    .width(if (currentPage == 0) 48.dp else 28.dp)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                        onClick = { turnByTap(-1) },
-                                    ),
+                        // 印章页只占用装订留白。提示跟随按压形变，实际命中区不移动。
+                        if (stage == PassportStage.OPEN || stage == PassportStage.OPENING) {
+                            PassportPageEdge(
+                                forward = false,
+                                onMap = currentPage == 0,
+                                visible = showEdges,
+                                enabled = stage == PassportStage.OPEN && pageTurn == null,
+                                onClick = { turnByTap(-1) },
+                                modifier = Modifier.align(Alignment.CenterStart),
                             )
                             if (currentPage < totalPages - 1) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .fillMaxHeight()
-                                        .width(if (currentPage == 0) 52.dp else 26.dp)
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = { turnByTap(1) },
-                                        ),
+                                PassportPageEdge(
+                                    forward = true,
+                                    onMap = currentPage == 0,
+                                    visible = showEdges,
+                                    enabled = stage == PassportStage.OPEN && pageTurn == null,
+                                    onClick = { turnByTap(1) },
+                                    modifier = Modifier.align(Alignment.CenterEnd),
                                 )
                             }
                         }
@@ -750,17 +766,37 @@ fun RailfanPassportOverlay(
                 }
 
                 // 封板绕书脊翻满半圈，内衬留在左侧，装订处不遮挡右页的手势区。
-                val inside = flip >= 0.5f
-                val coverWidth = if (inside) maxOf(pageW, (screenW - pageW) / 2 + 24.dp) else pageW
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .wrapContentSize(Alignment.CenterStart, unbounded = true)
-                        .size(coverWidth, pageH)
                         .graphicsLayer {
                             transformOrigin = TransformOrigin(0f, 0.5f)
                             rotationY = -180f * flip
                             cameraDistance = 18f * density.density
+                        }
+                        .drawWithCache {
+                            val outline = BookShape.createOutline(size, layoutDirection, this)
+                            val board = Path().apply { addOutline(outline) }
+                            val gleam = Brush.linearGradient(
+                                0f to Color.Transparent, 0.35f to Color(0x0CFFDA93),
+                                0.52f to Color(0x48FFF0C2), 0.68f to Color(0x19FFDC9F), 1f to Color.Transparent,
+                                end = Offset(size.width, size.height * 0.24f),
+                            )
+                            onDrawWithContent {
+                                drawContent()
+                                val arc = sin(flip * PI).toFloat()
+                                val pull = travel.value
+                                val lift = 4f * pull * (1f - pull)
+                                val strength = arc + 0.58f * lift
+                                if (strength > 0f) {
+                                    val shift = size.width * if (lift > 0f) pull - 0.35f else 0.85f - 1.4f * position
+                                    clipPath(board) {
+                                        translate(left = shift) {
+                                            drawRect(gleam, Offset(-shift, 0f), alpha = strength.coerceAtMost(1f))
+                                        }
+                                    }
+                                }
+                            }
                         }
                         .then(
                             if (stage == PassportStage.FLOATING && !inside) {
@@ -777,14 +813,13 @@ fun RailfanPassportOverlay(
                         RailfanPassportInsideCover(
                             litProvinceCount = litProvinces.size,
                             cityStampCount = cityStamps.size,
+                            showSummary = spread,
                             modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = -1f },
                         )
                         // 最上面一张由翻页动画接手，下方有已翻过的纸时才遮住红色内衬。
                         if ((pageTurn?.leaf ?: currentPage) > 0) {
                             Box(
-                                Modifier.size(pageW, pageH).background(
-                                    paperBackBrush(pageWidthPx, 0f), BookShape,
-                                ),
+                                Modifier.size(pageW, pageH).passportPageBack(),
                             )
                         }
                     } else {
@@ -826,6 +861,70 @@ fun RailfanPassportOverlay(
     }
 }
 
+@Composable
+private fun PassportPageEdge(
+    forward: Boolean,
+    onMap: Boolean,
+    visible: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val source = remember { MutableInteractionSource() }
+    val pressure = rememberPocketPress(source)
+    val reduced = LocalReduceMotion.current
+    val label = stringResource(when {
+        forward -> R.string.passport_next_page
+        onMap -> R.string.passport_close_cover
+        else -> R.string.passport_prev_page
+    })
+    val width = when {
+        onMap -> if (forward) 52.dp else 48.dp
+        forward -> 26.dp
+        else -> 28.dp
+    }
+    val tab = if (forward) RoundedCornerShape(12.dp, 0.dp, 0.dp, 12.dp)
+        else RoundedCornerShape(0.dp, 12.dp, 12.dp, 0.dp)
+    val reveal by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = if (reduced) snap() else Motion.expressiveSpatial,
+        label = "passport_page_edge",
+    )
+    Box(
+        // 地图页底部的省份和详情按钮延伸到两侧；翻页热区仅包围中线上的页签。
+        modifier.then(if (onMap) Modifier.height(92.dp) else Modifier.fillMaxHeight()).width(width)
+            .then(if (enabled) Modifier.semantics { contentDescription = label } else Modifier.clearAndSetSemantics {})
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                role = Role.Button,
+                enabled = enabled,
+                onClick = onClick,
+            ),
+        contentAlignment = if (forward) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier.size(18.dp, 40.dp)
+                .graphicsLayer {
+                    val press = pressure.value
+                    transformOrigin = TransformOrigin(if (forward) 1f else 0f, 0.5f)
+                    alpha = reveal.coerceIn(0f, 1f)
+                    scaleX = reveal.coerceAtLeast(0f) * (1f + press * 0.25f)
+                    scaleY = 1f - 0.13f * press
+                }
+                .background(PassportPalette.CoverMid.copy(alpha = 0.105f), tab),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (forward) Icons.Default.ChevronRight else Icons.Default.ChevronLeft,
+                contentDescription = null,
+                tint = PassportPalette.CoverMid,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
 /**
  * 封面翻开后的内衬页（勃艮第安全底纹 + 持证人铁道档案摘要）。
  */
@@ -833,6 +932,7 @@ fun RailfanPassportOverlay(
 private fun RailfanPassportInsideCover(
     litProvinceCount: Int,
     cityStampCount: Int,
+    showSummary: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val leather = com.hsr.railfocus.ui.components.rememberLeatherNormalBitmap()
@@ -862,6 +962,7 @@ private fun RailfanPassportInsideCover(
             },
         contentAlignment = Alignment.Center,
     ) {
+        if (!showSummary) return@Box
         Canvas(modifier = Modifier.fillMaxSize()) {
             val step = 20.dp.toPx()
             var y = step
