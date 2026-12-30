@@ -13,6 +13,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
 import com.hsr.railfocus.domain.model.AccountUser
 import com.hsr.railfocus.domain.model.AuthState
 import com.hsr.railfocus.domain.model.FocusType
@@ -33,6 +34,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
 class JourneyArrivalTest {
     @get:Rule
@@ -60,6 +62,19 @@ class JourneyArrivalTest {
         compose.onNodeWithText("上海小记").assertIsDisplayed().assertHasNoClickAction()
         compose.onNodeWithText("虹桥站的站台上", substring = true).assertIsDisplayed()
         compose.onNodeWithText("26 人与你同行").assertIsDisplayed()
+        // A completed journey is a compact result, not another ticket browsing screen.
+        // Historical ticket browsing is exercised by JourneyPocketTest.
+        compose.onNodeWithText("查看车票", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("查看车票", substring = true).assertDoesNotExist()
+        compose.onAllNodesWithText("完成旅程").assertCountEquals(1)
+        if (InstrumentationRegistry.getArguments().getString("captureShots") == "true") {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val directory = File(context.externalCacheDir, "arrival_review_shots").apply { mkdirs() }
+            File(directory, "arrival.png").outputStream().use { output ->
+                compose.onRoot().captureToImage().asAndroidBitmap()
+                    .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)
+            }
+        }
         compose.onNodeWithText("完成旅程").assertIsDisplayed().performClick()
         assertEquals(true, finished)
     }
