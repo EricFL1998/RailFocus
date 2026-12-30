@@ -71,6 +71,9 @@ android {
             )
         }
     }
+    // Package the original Ogg loops directly from the versioned user sound pack.
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("soundpacks/rail-ambience"))
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

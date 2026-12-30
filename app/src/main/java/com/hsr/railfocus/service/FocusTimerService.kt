@@ -29,6 +29,10 @@ import com.hsr.railfocus.ui.widget.RailWidgetsUpdater
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.domain.service.JourneyTimerService
+import com.hsr.railfocus.domain.service.WeatherManager
+import com.hsr.railfocus.data.repository.RouteSceneryRepository
+import com.hsr.railfocus.domain.model.WindowLandscape
+import com.hsr.railfocus.domain.model.isNightNow
 import com.hsr.railfocus.domain.usecase.CompleteJourneyUseCase
 import com.hsr.railfocus.data.repository.JourneyRepository
 import com.hsr.railfocus.data.repository.PassengerSyncCoordinator
@@ -47,6 +51,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -76,9 +83,6 @@ class FocusTimerService : Service() {
 
         const val EXTRA_DESTINATION_JSON = "destination_json"
         private const val EXTRA_SCENE_ID = "focus_scene_id"
-
-        private const val AMBIENT_NORMAL_VOLUME = 0.3f
-        private const val AMBIENT_DUCK_VOLUME = 0.1f
 
         internal fun isUserViewingApp(
             inForeground: Boolean,
@@ -151,6 +155,8 @@ class FocusTimerService : Service() {
     @Inject lateinit var permissionRepository: PermissionRepository
     @Inject lateinit var wearSync: WearJourneySync
     @Inject lateinit var passengerSync: PassengerSyncCoordinator
+    @Inject lateinit var weatherManager: WeatherManager
+    @Inject lateinit var routeSceneryRepository: RouteSceneryRepository
     private var pauseAppsJob: Job? = null
     private var sceneId: String? = null
 
@@ -178,16 +184,19 @@ class FocusTimerService : Service() {
     private var arrivalAnnouncement: String? = null
     private var announcementClearJob: Job? = null
 
-    // 车厢环境音播放器
-    private var ambientPlayer: MediaPlayer? = null
+    // The old static white-noise playback path is replaced by one weather-aware mix.
+    private val ambience by lazy {
+        RailAmbienceController(serviceScope, AndroidRailLoopVoiceFactory(applicationContext))
+    }
+    private var ambienceEnabled = false
+    private var ambienceSelectionReady = false
+    private var ambienceFocusBlocked = false
 
     // 站台播报播放器（进出站广播音）
     private var announcementPlayer: MediaPlayer? = null
 
     private var audioManager: android.media.AudioManager? = null
     private var audioFocusRequest: android.media.AudioFocusRequest? = null
-    @Volatile
-    private var currentAmbientVolumeFraction: Float = AMBIENT_NORMAL_VOLUME
     private var cachedActiveJourneyId: String? = null
     private var lastNotificationUpdateMs: Long = 0L
     private var lastNotifiedStationId: String? = null
@@ -208,16 +217,18 @@ class FocusTimerService : Service() {
             .setAcceptsDelayedFocusGain(false)
             .setOnAudioFocusChangeListener { focusChange ->
                 when (focusChange) {
-                    android.media.AudioManager.AUDIOFOCUS_LOSS -> pauseAmbience()
-                    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pauseAmbience()
+                    android.media.AudioManager.AUDIOFOCUS_LOSS,
+                    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                        ambienceFocusBlocked = true
+                        pauseAmbience()
+                    }
                     android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                        ambientPlayer?.setVolume(AMBIENT_DUCK_VOLUME, AMBIENT_DUCK_VOLUME)
+                        ambience.setDucked(true)
                     }
                     android.media.AudioManager.AUDIOFOCUS_GAIN -> {
-                        if (announcementPlayer == null) {
-                            ambientPlayer?.setVolume(currentAmbientVolumeFraction, currentAmbientVolumeFraction)
-                            resumeAmbience()
-                        }
+                        ambienceFocusBlocked = false
+                        ambience.setDucked(announcementPlayer != null)
+                        resumeAmbience()
                     }
                 }
             }
@@ -231,6 +242,7 @@ class FocusTimerService : Service() {
             audioManager?.abandonAudioFocusRequest(req)
             audioFocusRequest = null
         }
+        ambienceFocusBlocked = false
     }
 
     // 站台播报开关（由偏好流量持续同步，开关后无需重启旅程即生效）
@@ -252,6 +264,7 @@ class FocusTimerService : Service() {
             ACTION_PAUSE -> handlePause()
             ACTION_RESUME -> handleResume()
             ACTION_STOP -> {
+                pauseAmbience()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -293,12 +306,6 @@ class FocusTimerService : Service() {
                 timerService.bindScope(serviceScope)
             }
 
-            serviceScope.launch {
-                if (preferencesRepository.ambientSoundEnabled.first()) {
-                    startAmbience()
-                }
-            }
-
             observeStationAnnouncementPreference()
             observeTimer()
             observePausedApps(selectedScene)
@@ -333,12 +340,6 @@ class FocusTimerService : Service() {
             timerService.bindScope(serviceScope)
         }
         
-        serviceScope.launch {
-            if (preferencesRepository.ambientSoundEnabled.first()) {
-                startAmbience()
-            }
-        }
-
         observeStationAnnouncementPreference()
         observeTimer()
         observePausedApps(selectedScene)
@@ -375,9 +376,6 @@ class FocusTimerService : Service() {
                 acquireWakeLock(6 * 3600)
                 timerService.restoreOpenEnded(active.path, elapsed, serviceScope)
 
-                if (preferencesRepository.ambientSoundEnabled.first()) {
-                    startAmbience()
-                }
                 observeStationAnnouncementPreference()
                 observeTimer()
                 updateNotification(force = true)
@@ -410,9 +408,6 @@ class FocusTimerService : Service() {
 
             timerService.restoreProgress(active.path, total, remaining, serviceScope)
 
-            if (preferencesRepository.ambientSoundEnabled.first()) {
-                startAmbience()
-            }
             observeStationAnnouncementPreference()
             observeTimer()
             updateNotification(force = true)
@@ -458,19 +453,13 @@ class FocusTimerService : Service() {
             }
             launch {
                 preferencesRepository.ambientSoundVolume.collect { vol ->
-                    currentAmbientVolumeFraction = (vol / 100f).coerceIn(0f, 1f)
-                    if (announcementPlayer == null) {
-                        ambientPlayer?.setVolume(currentAmbientVolumeFraction, currentAmbientVolumeFraction)
-                    }
+                    ambience.setVolume(vol / 100f)
                 }
             }
             launch {
                 preferencesRepository.ambientSoundEnabled.collect { enabled ->
-                    if (!enabled) {
-                        pauseAmbience()
-                    } else if (timerService.state.value is JourneyTimerService.TimerState.Running) {
-                        resumeAmbience()
-                    }
+                    ambienceEnabled = enabled
+                    resumeAmbience()
                 }
             }
        }
@@ -488,61 +477,104 @@ class FocusTimerService : Service() {
         runCatching {
             announcementPlayer?.let { player ->
                 player.setOnCompletionListener(null)
+                player.setOnErrorListener(null)
                 runCatching { player.stop() }
                 runCatching { player.release() }
             }
-            ambientPlayer?.setVolume(AMBIENT_DUCK_VOLUME, AMBIENT_DUCK_VOLUME)
+            announcementPlayer = null
+            ambience.setDucked(true)
             val player = MediaPlayer.create(this, soundRes)
             if (player != null) {
                 player.setOnCompletionListener {
+                    if (announcementPlayer != it) return@setOnCompletionListener
                     announcementPlayer = null
                     runCatching { it.release() }
-                    ambientPlayer?.setVolume(currentAmbientVolumeFraction, currentAmbientVolumeFraction)
+                    ambience.setDucked(false)
                     abandonAudioFocus()
+                    resumeAmbience()
                     onComplete?.invoke()
                 }
                 player.setOnErrorListener { mp, _, _ ->
+                    if (announcementPlayer != mp) return@setOnErrorListener true
                     announcementPlayer = null
                     runCatching { mp.release() }
-                    ambientPlayer?.setVolume(currentAmbientVolumeFraction, currentAmbientVolumeFraction)
+                    ambience.setDucked(false)
                     abandonAudioFocus()
+                    resumeAmbience()
                     true
                 }
-                player.start()
                 announcementPlayer = player
+                player.start()
             } else {
-                ambientPlayer?.setVolume(currentAmbientVolumeFraction, currentAmbientVolumeFraction)
+                ambience.setDucked(false)
                 abandonAudioFocus()
+                resumeAmbience()
             }
+        }.onFailure {
+            announcementPlayer?.let { runCatching { it.release() } }
+            announcementPlayer = null
+            ambience.setDucked(false)
+            abandonAudioFocus()
+            resumeAmbience()
         }
     }
 
-   private fun startAmbience() {
-       if (ambientPlayer != null) return
-       runCatching {
-           ambientPlayer = MediaPlayer.create(this, R.raw.hsr_whitenoise)?.apply {
-               isLooping = true
-                setVolume(currentAmbientVolumeFraction, currentAmbientVolumeFraction)
-               start()
-           }
-       }
-   }
-
     private fun pauseAmbience() {
-        runCatching { ambientPlayer?.takeIf { it.isPlaying }?.pause() }
+        ambience.setPlaying(false)
     }
 
     private fun resumeAmbience() {
-        if (timerService.state.value !is JourneyTimerService.TimerState.Running) return
-        serviceScope.launch {
-            if (preferencesRepository.ambientSoundEnabled.first()) {
-                if (ambientPlayer == null) {
-                    startAmbience()
-                } else {
-                    runCatching { ambientPlayer?.takeIf { !it.isPlaying }?.start() }
-                }
+        ambience.setPlaying(
+            ambienceEnabled && ambienceSelectionReady && !ambienceFocusBlocked &&
+                timerService.state.value is JourneyTimerService.TimerState.Running,
+        )
+    }
+
+    private data class AmbienceLeg(val fromId: String, val toId: String)
+    private data class AmbienceSamples(val leg: AmbienceLeg, val samples: List<WindowLandscape>)
+    private data class AmbienceContext(val dwelling: Boolean, val tunnel: Boolean)
+
+    private fun ambienceLeg(progress: JourneyProgress?): AmbienceLeg? {
+        if (progress == null || progress.isDwelling) return null
+        val from = progress.currentSegmentStartStation ?: return null
+        val to = progress.nextStation ?: progress.currentSegmentEndStation ?: return null
+        return AmbienceLeg(from.id, to.id)
+    }
+
+    /** Reuse the actual weather and route scenery data, including in the foreground service. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun observeAmbienceSelection(): Job {
+        ambienceSelectionReady = false
+        resumeAmbience()
+        val samples = timerService.progress
+            .map(::ambienceLeg).distinctUntilChanged()
+            .mapLatest { leg ->
+                leg?.let { AmbienceSamples(it, routeSceneryRepository.leg(it.fromId, it.toId)) }
+            }
+            .onStart { emit(null) }
+        val context = combine(timerService.progress, samples) { progress, terrain ->
+            val dwelling = progress?.isDwelling == true
+            // A previous leg's samples are never interpreted on the following leg.
+            val tunnel = !dwelling && progress != null && terrain != null &&
+                terrain.leg == ambienceLeg(progress) &&
+                isTunnelAtRailFraction(terrain.samples, progress.progressInSegment)
+            AmbienceContext(dwelling, tunnel)
+        }.distinctUntilChanged()
+        val minute = flow {
+            while (true) {
+                emit(Unit)
+                delay(60_000L)
             }
         }
+        return combine(weatherManager.activeCondition, weatherManager.activeCoordinates, context, minute) {
+                weather, coordinates, location, _ ->
+            selectRailAmbience(weather, isNightNow(coordinates.first, coordinates.second),
+                dwelling = location.dwelling, tunnel = location.tunnel)
+        }.distinctUntilChanged().onEach { clip ->
+            ambience.select(clip)
+            ambienceSelectionReady = true
+            resumeAmbience()
+        }.launchIn(serviceScope)
     }
 
     private fun observeTimer() {
@@ -662,7 +694,8 @@ class FocusTimerService : Service() {
             }
             .launchIn(serviceScope)
 
-        observationJobs = listOf(stateJob, progressJob, pathJob, upcomingJob, arrivalJob, departureJob)
+        observationJobs = listOf(stateJob, progressJob, pathJob, upcomingJob, arrivalJob, departureJob,
+            observeAmbienceSelection())
     }
 
     private fun announce(text: String, vibrate: Boolean) {
@@ -1009,9 +1042,7 @@ class FocusTimerService : Service() {
             }
         }
         abandonAudioFocus()
-        runCatching { ambientPlayer?.stop() }
-        ambientPlayer?.release()
-        ambientPlayer = null
+        ambience.close()
         runCatching { announcementPlayer?.stop() }
         announcementPlayer?.release()
         announcementPlayer = null
