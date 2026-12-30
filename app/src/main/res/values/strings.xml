@@ -150,6 +150,8 @@
     <string name="data_title">数据</string>
     <string name="data_total_distance">总里程</string>
     <string name="data_journey_summary">共完成 %1$d 次旅程 · 平均专注 %2$d 分钟</string>
+    <string name="data_month_summary">月度汇总</string>
+    <string name="data_footprint_title">总足迹</string>
     <string name="data_all_journeys_entry">查看总旅程视图</string>
 
     <!-- All journeys map view -->
@@ -247,7 +249,7 @@
     <string name="data_no_data">暂无数据</string>
     <string name="data_recent_focus_empty">本月无旅程</string>
     <string name="data_top_destinations_empty">暂无到访</string>
-    <string name="data_top_destinations_summary">最常去 %1$s · %2$d 座城市</string>
+    <string name="data_top_destinations_summary">最常去 %1$s · %2$d次到达</string>
     <string name="data_arrival_count">%1$d次到达</string>
 
     <!-- Settings -->

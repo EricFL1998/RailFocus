@@ -52,9 +52,10 @@ internal fun allJourneysState(
         initialValue = AllJourneysUiState(),
     )
 
-private suspend fun buildOverview(records: List<JourneyRecord>, railGraph: RailGraph): AllJourneysUiState {
+internal suspend fun buildOverview(records: List<JourneyRecord>, railGraph: RailGraph): AllJourneysUiState {
     val context = currentCoroutineContext()
     val stationIds = mutableSetOf<String>()
+    val footprintStations = linkedMapOf<String, Station>()
     val provinces = linkedSetOf<String>()
     val paths = linkedMapOf<List<Station>, Int>()
     var trips = 0
@@ -67,6 +68,14 @@ private suspend fun buildOverview(records: List<JourneyRecord>, railGraph: RailG
         trips++
         distance += record.path.totalDistanceKm
         minutes += record.actualDurationMin
+        // Only real completed-trip endpoints, not generated labels or guessed geography.
+        for (station in listOf(record.startStation, record.endStation)) {
+            if (station.name.isNotBlank() && station.lat.isFinite() && station.lng.isFinite() &&
+                station.lat in -90.0..90.0 && station.lng in -180.0..180.0 &&
+                !(station.lat == 0.0 && station.lng == 0.0)) {
+                footprintStations.putIfAbsent(station.id.ifBlank { station.name }, station)
+            }
+        }
 
         // 打卡仍以原始站序为准。仅在解析旧票的线路时才用起终站补缺。
         for (station in record.path.path) {
@@ -107,6 +116,7 @@ private suspend fun buildOverview(records: List<JourneyRecord>, railGraph: RailG
         maxSegmentPassCount = busiest?.passCount ?: 0,
         highestTier = busiest?.tier,
         cameraCenter = bounds.center(),
+        footprintStations = footprintStations.values.toList(),
     )
 }
 

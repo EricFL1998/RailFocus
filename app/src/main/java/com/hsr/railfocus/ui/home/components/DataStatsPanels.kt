@@ -39,14 +39,12 @@ import com.hsr.railfocus.ui.theme.RailSmoothShape
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.railNumberMotion
-import com.hsr.railfocus.ui.theme.railPress
-import com.hsr.railfocus.ui.theme.railPressShape
 import java.text.NumberFormat
 import java.util.Locale
 
 @Composable
 internal fun DataStatsPanels(stats: DataStats, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DataPanel(
             title = stringResource(R.string.data_stats_grid),
             summary = stringResource(R.string.data_stats_cities_summary, stats.uniqueCities),
@@ -58,7 +56,7 @@ internal fun DataStatsPanels(stats: DataStats, modifier: Modifier = Modifier) {
         DataPanel(
             title = stringResource(R.string.data_top_destinations),
             summary = if (destinations.isEmpty()) stringResource(R.string.data_no_data)
-                else stringResource(R.string.data_top_destinations_summary, destinations.first().first, stats.uniqueCities),
+                else stringResource(R.string.data_top_destinations_summary, destinations.first().first, destinations.first().second),
         ) {
             if (destinations.isEmpty()) {
                 Text(
@@ -79,7 +77,7 @@ private fun DataPanel(
     summary: String,
     content: @Composable () -> Unit,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(true) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val reduced = LocalReduceMotion.current
     val colors = MaterialTheme.colorScheme
     val rotation = animateFloatAsState(
@@ -89,18 +87,13 @@ private fun DataPanel(
     )
     val state = stringResource(if (expanded) R.string.data_panel_open else R.string.data_panel_closed)
     val source = remember { MutableInteractionSource() }
-    val shape = railPressShape(source, if (expanded) 28.dp else 32.dp)
-    Surface(
-        modifier = Modifier.railPress(source, shape),
-        shape = shape,
-        color = colors.surfaceContainerLow,
-    ) {
-        Column {
+    // Sections share the native sheet surface; only the actual disclosure row is interactive.
+    Column {
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .semantics { stateDescription = state }
                     .clickable(interactionSource = source, role = Role.Button) { expanded = !expanded }
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                    .heightIn(min = 48.dp).padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -121,11 +114,10 @@ private fun DataPanel(
                 )
             }
             RailExpand(visible = expanded) {
-                Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 18.dp)) {
+                Box(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
                     content()
                 }
             }
-        }
     }
 }
 

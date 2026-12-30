@@ -44,10 +44,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -90,6 +87,7 @@ import com.hsr.railfocus.R
 import com.hsr.railfocus.ui.components.weather.WeatherPanel
 import com.hsr.railfocus.ui.history.HistoryUiState
 import com.hsr.railfocus.ui.history.HistoryViewModel
+import com.hsr.railfocus.ui.journeys.AllJourneysUiState
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.RailSmoothShape
@@ -112,6 +110,7 @@ fun DataContent(
     modifier: Modifier = Modifier,
     mapButtonModifier: Modifier = Modifier,
     onShowDay: () -> Unit = {},
+    overview: AllJourneysUiState? = null,
 ) {
     val stats = uiState.dataStats
     val panelName = stringResource(R.string.data_title)
@@ -124,7 +123,7 @@ fun DataContent(
             .verticalScroll(rememberScrollState())
             .padding(top = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         // 1. 总里程与总旅程地图主卡
         TotalDistanceCard(
@@ -133,6 +132,7 @@ fun DataContent(
             totalJourneys = stats.totalJourneys,
             onAllJourneysClick = onAllJourneysClick,
             mapButtonModifier = mapButtonModifier,
+            overview = overview,
         )
 
         // 2. 月度旅程热力图（GitHub 风格，按月展示、颜色深浅随旅行时长变化，新到省份在方块内标简称）
@@ -142,9 +142,7 @@ fun DataContent(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        HomePanelSection {
-            DataStatsPanels(stats = stats, modifier = Modifier.fillMaxWidth())
-        }
+        DataStatsPanels(stats = stats, modifier = Modifier.fillMaxWidth())
 
         Spacer(
             modifier = Modifier
@@ -165,6 +163,7 @@ fun DataBottomSheet(
     origin: Rect = Rect.Zero,
     viewModel: HistoryViewModel = hiltViewModel(),
     onOpened: () -> Unit = {},
+    overview: AllJourneysUiState? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     DataPanelSheet(origin, closing, onDismiss, onOpened) { mapButton, expand ->
@@ -174,6 +173,7 @@ fun DataBottomSheet(
                 onAllJourneysClick = onAllJourneysClick,
                 mapButtonModifier = mapButton,
                 onShowDay = expand,
+                overview = overview,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -220,16 +220,8 @@ private fun MonthlyJourneyHeatmapCard(
         )
     }
 
-    Card(
-        modifier = modifier,
-        shape = RailSmoothShape(28.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
-        val fontScale = LocalDensity.current.fontScale
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(modifier.fillMaxWidth()) {
         val showProvinceLabel = (maxWidth - 36.dp) / 7f >= 32.dp * fontScale
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -408,86 +400,58 @@ private fun MonthlyJourneyHeatmapCard(
                     }
                 }
 
-                if ((heatmapByMonth[selectedMonth]?.totalJourneys ?: 0) == 0 && selectedDate == null) {
-                    Text(stringResource(R.string.data_recent_focus_empty),
-                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center)
-                }
-
-                // 点选日期详情条（点击任意方块丝滑展开/收起）
                 val activeSelectedDate = selectedDate?.takeIf { YearMonth.from(it) == selectedMonth }
-                var displayedSelectedDate by remember { mutableStateOf<LocalDate?>(null) }
-                if (activeSelectedDate != null) {
-                    displayedSelectedDate = activeSelectedDate
-                }
                 val detail = remember { BringIntoViewRequester() }
-                val dayColumn = (displayedSelectedDate?.dayOfWeek?.value ?: 4) - 1
-                val center = (dayColumn + 0.5f) / 7f
-                val pivot = TransformOrigin(if (LocalLayoutDirection.current == LayoutDirection.Ltr) center else 1f - center, 0f)
-                AnimatedVisibility(
-                    visible = activeSelectedDate != null,
-                    enter = if (reduceMotion) EnterTransition.None else expandVertically(
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
-                        expandFrom = Alignment.Top,
-                    ) + scaleIn(Motion.expressiveSpatial, initialScale = 0.76f, transformOrigin = pivot) +
-                        fadeIn(tween(Motion.Fast)),
-                    exit = if (reduceMotion) ExitTransition.None else shrinkVertically(
-                        animationSpec = spring(dampingRatio = 1f, stiffness = 540f),
-                        shrinkTowards = Alignment.Top,
-                    ) + scaleOut(tween(Motion.Fast), targetScale = 0.84f, transformOrigin = pivot) +
-                        fadeOut(tween(Motion.Instant)),
+                // One summary area follows the selected timescale. Replacing local
+                // values rather than adding another panel keeps the month a summary.
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 8.dp)
+                        .bringIntoViewRequester(detail)
+                        .animateContentSize(if (reduceMotion) snap() else spring(dampingRatio = 0.86f, stiffness = 540f)),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    LaunchedEffect(activeSelectedDate, transition.currentState) {
-                        if (!reduceMotion && activeSelectedDate != null && transition.currentState == EnterExitState.Visible) {
-                            withFrameNanos { }
-                            detail.bringIntoView()
+                    val date = activeSelectedDate
+                    if (date == null) {
+                        val month = heatmapByMonth[selectedMonth]
+                        if (month == null || month.totalJourneys == 0) {
+                            Text(stringResource(R.string.data_recent_focus_empty),
+                                modifier = Modifier.fillMaxWidth(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center)
+                        } else {
+                            Text(stringResource(R.string.data_month_summary), style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                            JourneyAggregateReadings(month.totalJourneys, month.totalMinutes, month.totalDistanceKm,
+                                "month", Modifier.testTag("month-journey-summary"))
                         }
-                    }
-                    displayedSelectedDate?.let { date ->
+                    } else {
+                        LaunchedEffect(date) {
+                            if (!reduceMotion) {
+                                withFrameNanos { }
+                                detail.bringIntoView()
+                            }
+                        }
                         val dayInfo = heatmapByMonth[YearMonth.from(date)]?.days?.get(date)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp)
-                                .bringIntoViewRequester(detail)
-                                .animateContentSize(if (reduceMotion) snap() else spring(dampingRatio = 0.86f, stiffness = 540f)),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                DayJourneyDetail(date, dayInfo)
-
-                                val unlocked = dayInfo?.newlyArrivedProvinces.orEmpty()
-                                if (unlocked.isNotEmpty()) {
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        unlocked.forEach { province ->
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.primaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            ) {
-                                                Text(
-                                                    text = stringResource(
-                                                        R.string.data_heatmap_day_new_province,
-                                                        province.fullName,
-                                                    ),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                                )
-                                            }
-                                        }
+                        DayJourneyDetail(date, dayInfo)
+                        val unlocked = dayInfo?.newlyArrivedProvinces.orEmpty()
+                        if (unlocked.isNotEmpty()) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                unlocked.forEach { province ->
+                                    Surface(shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
+                                        Text(stringResource(R.string.data_heatmap_day_new_province, province.fullName),
+                                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
                                     }
                                 }
+                            }
                         }
                     }
                 }
             }
-        }
         }
     }
 }
@@ -508,7 +472,6 @@ internal fun DayJourneyDetail(date: LocalDate, dayInfo: HeatmapDayData?) {
         )
         return
     }
-    val format = remember { NumberFormat.getIntegerInstance(Locale.CHINA) }
     Column(
         Modifier.fillMaxWidth().testTag("day-journey-detail"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -519,32 +482,29 @@ internal fun DayJourneyDetail(date: LocalDate, dayInfo: HeatmapDayData?) {
             color = colors.onSurfaceVariant,
             fontWeight = FontWeight.SemiBold,
         )
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val stack = maxWidth / LocalDensity.current.fontScale < 244.dp
-            val layout: @Composable () -> Unit = {
-                DayJourneyMetric(
-                    stringResource(R.string.data_fact_completed), format.format(dayInfo.journeyCount), "趟",
-                    Modifier.testTag("day-trips"),
-                )
-                DayJourneyMetric(
-                    stringResource(R.string.data_stat_total_time), format.format(dayInfo.totalMinutes),
-                    stringResource(R.string.data_unit_minutes), Modifier.testTag("day-minutes"),
-                )
-                DayJourneyMetric(
-                    stringResource(R.string.data_total_distance), format.format(dayInfo.totalDistanceKm.toInt()),
-                    stringResource(R.string.history_unit_km), Modifier.testTag("day-distance"),
-                )
-            }
-            if (stack) {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) { layout() }
-            } else {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top,
-                ) { layout() }
-            }
+        JourneyAggregateReadings(dayInfo.journeyCount, dayInfo.totalMinutes, dayInfo.totalDistanceKm, "day")
+
+    }
+}
+
+@Composable
+private fun JourneyAggregateReadings(
+    count: Int, minutes: Int, distanceKm: Double, period: String, modifier: Modifier = Modifier,
+) {
+    val format = remember { NumberFormat.getIntegerInstance(Locale.CHINA) }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val stack = maxWidth / LocalDensity.current.fontScale < 244.dp
+        val layout: @Composable () -> Unit = {
+            DayJourneyMetric(stringResource(R.string.data_fact_completed), format.format(count), "趟",
+                Modifier.testTag("$period-trips"))
+            DayJourneyMetric(stringResource(R.string.data_stat_total_time), format.format(minutes),
+                stringResource(R.string.data_unit_minutes), Modifier.testTag("$period-minutes"))
+            DayJourneyMetric(stringResource(R.string.data_total_distance), format.format(distanceKm.toInt()),
+                stringResource(R.string.history_unit_km), Modifier.testTag("$period-distance"))
         }
+        if (stack) Column(verticalArrangement = Arrangement.spacedBy(9.dp)) { layout() }
+        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top) { layout() }
     }
 }
 

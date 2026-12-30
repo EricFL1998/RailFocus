@@ -51,7 +51,7 @@ class DataPanelsTest {
     )
 
     @Test
-    fun bothPanelsStartExpandedAndToggleIndependently() {
+    fun bothPanelsStartCollapsedAndToggleIndependently() {
         show(sample)
         val stats = compose.onNodeWithText(context.getString(R.string.data_stats_grid))
         val ranking = compose.onNodeWithText(context.getString(R.string.data_top_destinations))
@@ -62,7 +62,12 @@ class DataPanelsTest {
             R.string.data_stat_max_dist, R.string.data_stat_min_dist,
             R.string.data_fact_equator, R.string.data_fact_china,
         )
+        shortest.assertDoesNotExist()
+        arrivals.assertDoesNotExist()
+        capture("collapsed")
+        stats.performClick()
         labels.forEach { compose.onNodeWithText(context.getString(it)).assertExists() }
+        ranking.performScrollTo().performClick()
         // These two actual values now live once in the mileage overview, not twice.
         compose.onNodeWithText(context.getString(R.string.data_stat_total_time)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.data_fact_completed)).assertDoesNotExist()
@@ -89,9 +94,12 @@ class DataPanelsTest {
     fun emptyRankingShowsHintInsteadOfDestinations() {
         show(DataStats(0, 0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, 0, emptyMap(), emptyList()))
         val hint = compose.onNodeWithText(context.getString(R.string.data_top_destinations_empty))
+        hint.assertDoesNotExist()
+        val ranking = compose.onNodeWithText(context.getString(R.string.data_top_destinations))
+        ranking.performScrollTo().performClick()
         hint.performScrollTo().assertIsDisplayed()
         capture("empty")
-        compose.onNodeWithText(context.getString(R.string.data_top_destinations)).performClick()
+        ranking.performClick()
         hint.assertDoesNotExist()
     }
 
@@ -104,11 +112,13 @@ class DataPanelsTest {
             topDestinations = listOf(city to 12_345, "广州" to 4_102, "北京" to 813),
         )
         show(stats, 320.dp, dark = true)
+        compose.onNodeWithText(context.getString(R.string.data_stats_grid)).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.data_top_destinations)).performScrollTo().performClick()
         capture("dark")
         val minutes = compose.onAllNodesWithText(context.getString(R.string.data_unit_minutes), useUnmergedTree = true)
         minutes.assertCountEquals(1)
         minutes[0].assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.data_fact_avg_focus)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.data_fact_avg_focus)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(city).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.data_arrival_count, 12_345)).assertIsDisplayed()
         val texts = compose.onAllNodes(

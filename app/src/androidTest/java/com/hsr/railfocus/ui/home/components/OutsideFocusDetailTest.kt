@@ -116,6 +116,10 @@ class OutsideFocusDetailTest {
         compose.onNodeWithTag("data-total-mileage").assert(hasText("539"))
         compose.onNodeWithTag("data-total-focus").assert(hasText("125"))
         compose.onNodeWithTag("data-completed-trips").assert(hasText("4"))
+        compose.onNodeWithTag("month-journey-summary").assertExists()
+        compose.onNodeWithTag("month-trips").assert(hasText("4"))
+        compose.onNodeWithTag("month-minutes").assert(hasText("125"))
+        compose.onNodeWithTag("month-distance").assert(hasText("539"))
         // Every real date, including an empty day, is readable. Province is secondary,
         // and tapping a date still uses the actual original summary/selection.
         for (day in 1..month.lengthOfMonth()) {
@@ -132,6 +136,7 @@ class OutsideFocusDetailTest {
         compose.onNodeWithTag("day-trips").assert(hasText("3"))
         compose.onNodeWithTag("day-minutes").assert(hasText("95"))
         compose.onNodeWithTag("day-distance").assert(hasText("428"))
+        compose.onNodeWithTag("month-journey-summary").assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.data_recent_focus_empty)).assertDoesNotExist()
         val previous = compose.onNodeWithContentDescription(context.getString(R.string.data_heatmap_prev_month))
         previous.performScrollTo().performClick()

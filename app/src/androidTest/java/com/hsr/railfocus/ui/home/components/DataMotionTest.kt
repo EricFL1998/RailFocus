@@ -35,6 +35,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.IntSize
@@ -246,10 +247,12 @@ class DataMotionTest {
         compose.waitForIdle()
         val empty = compose.onNodeWithText(context.getString(R.string.data_top_destinations_empty))
         val header = compose.onNodeWithText(context.getString(R.string.data_top_destinations))
-        empty.assertIsDisplayed()
-        header.performTouchInput { click() }
         empty.assertDoesNotExist()
-        header.performTouchInput { click() }
+        header.performScrollTo().performTouchInput { click() }
+        empty.performScrollTo().assertIsDisplayed()
+        header.performScrollTo().performTouchInput { click() }
+        empty.assertDoesNotExist()
+        header.performScrollTo().performTouchInput { click() }
         empty.assertExists()
         assertEquals(0, dismissals)
     }

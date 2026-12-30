@@ -654,6 +654,7 @@ fun HomeScreen(
             ) {
                 DataBottomSheet(
                     origin = dataOrigin,
+                    overview = overviewState,
                     onOpened = { dataSettled = true },
                     onDismiss = {
                         closingData = false

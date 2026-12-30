@@ -48,7 +48,7 @@ class TotalDistanceCardTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
-    fun compactCardIncludesTrainWithinHeightBudget() {
+    fun compactSummaryKeepsAllMetricsWithinHeightBudget() {
         compose.setContent {
             Column(Modifier.testTag("panels")) {
                 Panel(22_359.0, 360.dp)

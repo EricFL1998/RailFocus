@@ -1,30 +1,17 @@
 package com.hsr.railfocus.ui.home.components
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -34,10 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.hsr.railfocus.R
-import com.hsr.railfocus.ui.theme.RailSmoothShape
+import com.hsr.railfocus.ui.journeys.AllJourneysUiState
 import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.ui.theme.railPress
-import com.hsr.railfocus.ui.theme.railPressShape
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -49,83 +35,58 @@ internal fun TotalDistanceCard(
     onAllJourneysClick: () -> Unit,
     modifier: Modifier = Modifier,
     mapButtonModifier: Modifier = Modifier,
+    overview: AllJourneysUiState? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val distance = totalDistanceKm.takeIf { it.isFinite() && it > 0 } ?: 0.0
     val number = remember(distance) { NumberFormat.getIntegerInstance(Locale.CHINA).format(distance.toLong()) }
-    // 顶部留给车头，插画与圆角底板分层，避免上沿将列车裁掉。
-    Box(modifier.fillMaxWidth()) {
-        Column(
-            Modifier.fillMaxWidth().padding(top = 20.dp).clip(RailSmoothShape(28.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            lerp(colors.surfaceContainerLow, colors.primaryContainer, .32f),
-                            lerp(colors.surfaceContainerLow, colors.primaryContainer, .68f),
-                        ),
-                    ),
-                )
-                .padding(start = 20.dp, end = 14.dp, top = 14.dp, bottom = 10.dp),
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            stringResource(R.string.data_total_distance),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = colors.onSurfaceVariant,
+        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            DataNumber(
+                text = number,
+                modifier = Modifier.weight(1f, fill = false).alignByBaseline().testTag("data-total-mileage"),
+                style = MaterialTheme.typography.displaySmall.copy(
+                    color = colors.onSurface,
+                    fontWeight = FontWeight.Black, fontFeatureSettings = "tnum",
+                    lineHeight = 1.15.em, letterSpacing = (-.03).em,
+                ),
+                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 38.sp),
+            )
             Text(
-                stringResource(R.string.data_total_distance),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                stringResource(R.string.history_unit_km),
+                modifier = Modifier.alignByBaseline(),
+                style = MaterialTheme.typography.titleMedium,
                 color = colors.onSurfaceVariant,
             )
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DataNumber(
-                    text = number,
-                    modifier = Modifier.weight(1f, fill = false).alignByBaseline().testTag("data-total-mileage"),
-                    delayMillis = 80,
-                    style = MaterialTheme.typography.displaySmall.copy(
-                        color = colors.onSurface,
-                        fontWeight = FontWeight.Black, fontFeatureSettings = "tnum",
-                        lineHeight = 1.15.em, letterSpacing = (-.03).em,
-                    ),
-                    autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 38.sp),
-                )
-                Text(
-                    stringResource(R.string.history_unit_km),
-                    modifier = Modifier.alignByBaseline(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-            MileageSummaryReads(totalFocusMinutes, totalJourneys)
-            Row(
-                Modifier.fillMaxWidth().padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.weight(1f)) {
-                    if (distance > 0) DistanceScaleEquivalence(distance)
-                }
-                JourneyMapButton(onAllJourneysClick, mapButtonModifier)
-            }
         }
-
-        Box(
-            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(.56f).padding(end = 10.dp),
-            contentAlignment = Alignment.TopEnd,
-        ) {
-            Image(
-                painterResource(R.drawable.mileage_express),
-                contentDescription = null,
-                modifier = Modifier.widthIn(max = 180.dp).fillMaxWidth().aspectRatio(220f / 64f)
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            Brush.horizontalGradient(0f to Color.Black, .73f to Color.Black, 1f to Color.Transparent),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    },
-            )
+        MileageSummaryReads(totalFocusMinutes, totalJourneys)
+        val hasFootprint = remember(overview?.routes) {
+            overview?.routes?.let { projectFootprint(it, 100f, 100f, 1f).isNotEmpty() } == true
+        } && totalJourneys > 0
+        if (hasFootprint || distance <= 0) {
+            if (distance > 0) DistanceScaleEquivalence(distance)
+            AggregateFootprintEntry(overview, totalJourneys, onAllJourneysClick, mapButtonModifier)
+        } else {
+            // Legacy/empty geography uses a compact, genuine original entry; no blank map.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) { DistanceScaleEquivalence(distance) }
+                AggregateFootprintEntry(overview, totalJourneys, onAllJourneysClick,
+                    Modifier.weight(1f).then(mapButtonModifier))
+            }
         }
     }
 }
@@ -168,27 +129,6 @@ private fun MileageSummaryRead(label: Int, value: String, unit: Int, modifier: M
                 autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 19.sp))
             Text(stringResource(unit), modifier = Modifier.alignByBaseline(),
                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun JourneyMapButton(onClick: () -> Unit, modifier: Modifier) {
-    val source = remember { MutableInteractionSource() }
-    val shape = railPressShape(source, 24.dp)
-    val label = stringResource(R.string.data_all_journeys_entry)
-    val compact = LocalDensity.current.fontScale > 1.3f
-    Button(
-        onClick = onClick,
-        interactionSource = source,
-        modifier = modifier.railPress(source, shape, pressedScale = 0.97f).semantics { contentDescription = label },
-        shape = shape,
-        contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 16.dp, vertical = 9.dp),
-    ) {
-        Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(18.dp))
-        if (!compact) {
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.all_journeys_title), fontWeight = FontWeight.Bold)
         }
     }
 }

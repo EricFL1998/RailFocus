@@ -2,6 +2,7 @@ package com.hsr.railfocus.ui.journeys
 
 import com.hsr.railfocus.domain.model.RouteHeatTier
 import com.hsr.railfocus.domain.model.WeightedRouteSegment
+import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.util.GeoPoint
 
 /**
@@ -28,4 +29,5 @@ data class AllJourneysUiState(
     val maxSegmentPassCount: Int = 0,
     val highestTier: RouteHeatTier? = null,
     val cameraCenter: GeoPoint? = null,
+    val footprintStations: List<Station> = emptyList(),
 )
