@@ -99,6 +99,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -525,6 +526,8 @@ private fun BoardingHeader(
     val carriage = stringResource(R.string.seat_cabin_number, displayCarriage)
     val detailStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
     val detailColor = MaterialTheme.colorScheme.onSurfaceVariant
+    // The actual route, not another screen title, anchors seat selection opposite the train.
+    val prominentRoute = showTrainPill && routeSummary != null
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -533,8 +536,15 @@ private fun BoardingHeader(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = routeSummary?.second ?: stringResource(R.string.seat_pick_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = if (prominentRoute) {
+                    // Large-font narrow windows already stack train details. Keep the
+                    // actual text scaled, but use Material's next role and balanced wrapping
+                    // to avoid stranding one ideograph on its own line.
+                    val role = if (stackDetails) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium
+                    role.copy(fontWeight = FontWeight.SemiBold, lineBreak = LineBreak.Heading)
+                } else MaterialTheme.typography.bodyMedium,
+                color = if (prominentRoute) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("boarding-route-identity"),
             )
         }
 
@@ -545,6 +555,7 @@ private fun BoardingHeader(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.testTag("boarding-train-identity"),
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
