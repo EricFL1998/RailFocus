@@ -1,5 +1,6 @@
 package com.hsr.railfocus.ui
 
+import android.graphics.Bitmap
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -21,10 +22,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -64,6 +68,7 @@ import com.hsr.railfocus.ui.passport.PassportPageTurn
 import com.hsr.railfocus.ui.passport.passportSheet
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.RailFocusTheme
+import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import org.junit.Assert.assertEquals
@@ -391,6 +396,32 @@ class JourneyPocketTest {
     }
 
     @Test
+    fun ticketLiftIsTheExistingToggleAndExposesSelection() {
+        showJourneys(count = 4, dark = false)
+        compose.onNodeWithText("车票夹").performClick()
+        val first = compose.onNodeWithText("D266")
+        compose.onNodeWithTag("ticket-lift-ticket-0", useUnmergedTree = true).assertIsNotSelected()
+        captureOutsideFocus("ticket_rest")
+        first.performClick()
+        compose.onNodeWithTag("ticket-lift-ticket-0", useUnmergedTree = true).assertIsSelected()
+        captureOutsideFocus("ticket_lifted")
+        first.performClick()
+        compose.onNodeWithTag("ticket-lift-ticket-0", useUnmergedTree = true).assertIsNotSelected()
+    }
+
+    private fun captureOutsideFocus(name: String, dialog: Boolean = false) {
+        if (InstrumentationRegistry.getArguments().getString("captureShots") != "true") return
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dir = File(context.externalCacheDir, "outside_focus_shots").apply { mkdirs() }
+        val node = if (dialog) {
+            val dialogs = compose.onAllNodes(isDialog())
+            dialogs[dialogs.fetchSemanticsNodes().lastIndex]
+        } else compose.onRoot()
+        val bitmap = node.captureToImage().asAndroidBitmap()
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
     fun ticketKeepsItsSizeWhileLeavingThePocketAndWhenLifted() {
         showJourneys(count = 4, dark = true)
         val first = compose.onNodeWithText("D266").performScrollTo()
@@ -407,8 +438,11 @@ class JourneyPocketTest {
         compose.mainClock.advanceTimeBy(224)
         checkWidth()
         compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        captureOutsideFocus("wallet_rest")
         first.performClick()
         checkWidth()
+        captureOutsideFocus("wallet_pulled_ticket")
     }
 
     @Test
@@ -623,6 +657,7 @@ class JourneyPocketTest {
             click(Offset(width * 0.12f, height * 0.5f))
         }
         compose.onNodeWithText("温州 · 瓯江孤屿").assertIsDisplayed()
+        captureOutsideFocus("passport_stamp_details", dialog = true)
     }
 
     @Test

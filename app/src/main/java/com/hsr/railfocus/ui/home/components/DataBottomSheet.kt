@@ -23,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -70,6 +71,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -96,6 +99,8 @@ import com.hsr.railfocus.ui.theme.railNumberMotion
 import com.hsr.railfocus.ui.theme.railPress
 import java.time.LocalDate
 import java.time.YearMonth
+import java.text.NumberFormat
+import java.util.Locale
 
 /**
  * 数据 内容面板（纯粹的运行与专注数据报表）
@@ -470,13 +475,7 @@ private fun MonthlyJourneyHeatmapCard(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text(
-                                    text = LocalResources.current.heatmapDaySummary(date, dayInfo),
-                                    modifier = Modifier.railNumberMotion(date),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                                DayJourneyDetail(date, dayInfo)
 
                                 val unlocked = dayInfo?.newlyArrivedProvinces.orEmpty()
                                 if (unlocked.isNotEmpty()) {
@@ -508,6 +507,82 @@ private fun MonthlyJourneyHeatmapCard(
                     }
                 }
             }
+        }
+    }
+}
+
+// 日期详情是现有三项读数的票根式排版。切换日期只让数字反馈，保持
+// 热力图、日期选择与详情高度过渡不变，也不在日历里添加额外入口。
+@Composable
+internal fun DayJourneyDetail(date: LocalDate, dayInfo: HeatmapDayData?) {
+    val colors = MaterialTheme.colorScheme
+    val resources = LocalResources.current
+    if (dayInfo == null || dayInfo.journeyCount == 0) {
+        Text(
+            text = resources.heatmapDaySummary(date, dayInfo),
+            modifier = Modifier.railNumberMotion(date).testTag("day-journey-detail"),
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onSurface,
+        )
+        return
+    }
+    val format = remember { NumberFormat.getIntegerInstance(Locale.CHINA) }
+    Column(
+        Modifier.fillMaxWidth().testTag("day-journey-detail"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            "${date.monthValue}月${date.dayOfMonth}日",
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            color = colors.onSurfaceVariant,
+            fontWeight = FontWeight.SemiBold,
+        )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stack = maxWidth / LocalDensity.current.fontScale < 244.dp
+            val layout: @Composable () -> Unit = {
+                DayJourneyMetric(
+                    stringResource(R.string.data_fact_completed), format.format(dayInfo.journeyCount), "趟",
+                    Modifier.testTag("day-trips"),
+                )
+                DayJourneyMetric(
+                    stringResource(R.string.data_stat_total_time), format.format(dayInfo.totalMinutes),
+                    stringResource(R.string.data_unit_minutes), Modifier.testTag("day-minutes"),
+                )
+                DayJourneyMetric(
+                    stringResource(R.string.data_total_distance), format.format(dayInfo.totalDistanceKm.toInt()),
+                    stringResource(R.string.history_unit_km), Modifier.testTag("day-distance"),
+                )
+            }
+            if (stack) {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) { layout() }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
+                ) { layout() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayJourneyMetric(label: String, value: String, unit: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier.semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(label, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                value, modifier = Modifier.alignByBaseline().railNumberMotion(value),
+                color = colors.onSurface, fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+            )
+            Text(unit, modifier = Modifier.alignByBaseline(), color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall)
         }
     }
 }

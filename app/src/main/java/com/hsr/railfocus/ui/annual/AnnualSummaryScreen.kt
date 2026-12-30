@@ -1,7 +1,5 @@
 package com.hsr.railfocus.ui.annual
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -28,6 +26,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -135,7 +134,7 @@ internal fun AnnualStory(summary: AnnualSummary, onBack: () -> Unit) {
                     }
                 }
             }
-            StoryNavigation(chapters, index, ::goTo)
+            StoryNavigation(chapters, index, position = { pager.currentPage + pager.currentPageOffsetFraction }, goTo = ::goTo)
         }
     }
 }
@@ -181,15 +180,11 @@ private fun StoryHeader(chapters: List<Chapter>, index: Int, onBack: () -> Unit,
 }
 
 @Composable
-private fun StoryNavigation(chapters: List<Chapter>, index: Int, goTo: (Int) -> Unit) {
+private fun StoryNavigation(chapters: List<Chapter>, index: Int, position: () -> Float, goTo: (Int) -> Unit) {
     val last = index == chapters.lastIndex
     val next = if (last) 0 else index + 1
     val colors = MaterialTheme.colorScheme
-    val position by animateFloatAsState(
-        targetValue = index.toFloat(),
-        animationSpec = if (LocalReduceMotion.current) snap() else Motion.expressiveEffect,
-        label = "station",
-    )
+    val reduced = LocalReduceMotion.current
     Row(
         Modifier.widthIn(max = 540.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -219,15 +214,20 @@ private fun StoryNavigation(chapters: List<Chapter>, index: Int, goTo: (Int) -> 
             )
             Canvas(Modifier.weight(1f).height(18.dp)) {
                 if (size.width < 10.dp.toPx() * chapters.size) return@Canvas
+                // 车站进度与页本身共用位置；拖动、取消、程序跳页不再滞后一拍。
+                val traveled = if (reduced) index.toFloat() else position().coerceIn(0f, chapters.lastIndex.toFloat())
                 val step = (size.width - 12.dp.toPx()) / chapters.lastIndex
-                fun stop(page: Float) = Offset(6.dp.toPx() + page * step, center.y)
-                drawLine(colors.outlineVariant, stop(0f), stop(chapters.lastIndex.toFloat()), 2.dp.toPx())
-                drawLine(colors.primary, stop(0f), stop(position), 2.dp.toPx(), StrokeCap.Round)
-                chapters.indices.forEach {
-                    drawCircle(if (it <= position) colors.primary else colors.outlineVariant, 3.dp.toPx(), stop(it.toFloat()))
+                fun stop(page: Float): Offset {
+                    val x = 6.dp.toPx() + page * step
+                    return Offset(if (layoutDirection == LayoutDirection.Ltr) x else size.width - x, center.y)
                 }
-                drawCircle(colors.primary, 6.dp.toPx(), stop(position))
-                drawCircle(colors.onPrimary, 2.dp.toPx(), stop(position))
+                drawLine(colors.outlineVariant, stop(0f), stop(chapters.lastIndex.toFloat()), 2.dp.toPx())
+                drawLine(colors.primary, stop(0f), stop(traveled), 2.dp.toPx(), StrokeCap.Round)
+                chapters.indices.forEach {
+                    drawCircle(if (it <= traveled) colors.primary else colors.outlineVariant, 3.dp.toPx(), stop(it.toFloat()))
+                }
+                drawCircle(colors.primary, 6.dp.toPx(), stop(traveled))
+                drawCircle(colors.onPrimary, 2.dp.toPx(), stop(traveled))
             }
         }
         val nextSource = remember { MutableInteractionSource() }

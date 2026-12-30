@@ -83,6 +83,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -100,9 +101,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -695,6 +698,23 @@ private fun Modifier.ticketFinish(sheenAlpha: State<Float>? = null) = drawWithCa
     }
 }
 
+// 被提起的纸票短暂显露纸边和柔和反光；分享仍只捕获真正的票面。
+private fun Modifier.liftedTicketSheen(shape: androidx.compose.ui.graphics.Shape, amount: State<Float>) = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val reflection = Brush.linearGradient(
+        listOf(Color.White.copy(alpha = 0.025f), Color.White.copy(alpha = 0.12f), Color.Transparent),
+        start = Offset.Zero, end = Offset(size.width, size.height * 0.5f),
+    )
+    onDrawWithContent {
+        drawContent()
+        val current = amount.value
+        if (current > 0f) {
+            drawOutline(outline, reflection, alpha = current)
+            drawOutline(outline, Color.White.copy(alpha = 0.3f * current), style = Stroke(1.dp.toPx()))
+        }
+    }
+}
+
 @Composable
 private fun TicketHolderSlot(
     stack: TicketStack,
@@ -1079,6 +1099,10 @@ private fun TicketHolderDeck(
                         label = "ticket_lift",
                     )
 
+                    val liftFinish = remember(lift, expandState) {
+                        derivedStateOf { (lift.value * expandState.value).coerceIn(0f, 1f) }
+                    }
+
                     TrainTicketCard(
                         ticket = ticket,
                         interactionSource = cardInteractionSource,
@@ -1132,6 +1156,9 @@ private fun TicketHolderDeck(
                                 }
                             }
                             .then(if (index == 0) Modifier.ticketFinish(leadSheenAlpha).graphicsLayer() else Modifier)
+                            .liftedTicketSheen(ticketShape, liftFinish)
+                            .testTag("ticket-lift-${ticket.record.id}")
+                            .semantics { selected = isLifted }
                             // 触点高光位于票面分享图层之外，仅作用于浏览中的车票。
                             .railPress(cardInteractionSource, ticketShape, pressedScale = 0.99f)
                             .zIndex(if (isLifted) 2000f else (1000 - index).toFloat()),

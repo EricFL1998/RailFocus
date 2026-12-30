@@ -1025,20 +1025,8 @@ private fun CityStampFactsDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = spec.inkColor.copy(alpha = 0.12f),
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        CityStampEmblem(
-                            emblem = spec.emblem,
-                            inkColor = spec.inkColor,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                }
-                Column {
+                CityStampPreview(stamp, spec, Modifier.size(84.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
                         text = "${stamp.city} · ${spec.motifLabel}",
                         style = MaterialTheme.typography.titleMedium,

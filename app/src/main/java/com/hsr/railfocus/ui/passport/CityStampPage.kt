@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -188,6 +189,27 @@ private fun Modifier.inkTransfer(paper: ImageBitmap, seed: Int) = graphicsLayer 
             paper, srcOffset = offset, srcSize = area, dstSize = target,
             alpha = 0.84f, colorFilter = dryInkMask, blendMode = BlendMode.DstOut,
         )
+    }
+}
+
+// 详情页沿用所点章的实际印版，而非换成一枚通用图标。印文属于
+// 装饰身份标记，标题与首次到达日期才由读屏读取。
+@Composable
+internal fun CityStampPreview(stamp: VisitedCityStamp, spec: CityStampSpec, modifier: Modifier = Modifier) {
+    val ink = spec.inkColor.copy(alpha = 0.94f)
+    val grain = rememberBookPaper()
+    BoxWithConstraints(modifier.clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+        val stampWidth = minOf(maxWidth, maxHeight)
+        val density = LocalDensity.current
+        val printDensity = remember(stampWidth, density) { Density(with(density) { stampWidth.toPx() } / StampSide, fontScale = 1f) }
+        Box(Modifier.size(stampWidth)) {
+            Canvas(Modifier.fillMaxSize().inkTransfer(grain, stamp.city.hashCode())) {
+                drawStampFrame(spec.shapeStyle, ink)
+            }
+            CompositionLocalProvider(LocalDensity provides printDensity) {
+                StampImprint(stamp, spec, ink)
+            }
+        }
     }
 }
 

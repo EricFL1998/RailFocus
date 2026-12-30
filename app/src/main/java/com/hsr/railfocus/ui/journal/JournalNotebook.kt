@@ -74,6 +74,7 @@ import com.hsr.railfocus.ui.components.rememberLeatherNormalBitmap
 import com.hsr.railfocus.ui.theme.LocalReduceMotion
 import com.hsr.railfocus.ui.theme.Motion
 import com.hsr.railfocus.ui.theme.railPress
+import com.hsr.railfocus.ui.theme.rememberRailPressure
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -506,10 +507,19 @@ internal fun PinnedPhotos(images: List<Uri>, onRemove: ((Uri) -> Unit)? = null) 
             key(uri) {
                 var missing by remember(uri) { mutableStateOf(false) }
                 val tilt = when (index) { 0 -> -4f; 1 -> 4f; else -> -2f }
+                val photoPress = remember { MutableInteractionSource() }
+                val pressure = rememberRailPressure(photoPress)
                 Box(Modifier.weight(1f, fill = false).widthIn(max = 168.dp).aspectRatio(1.15f)) {
                     Box(
-                        Modifier.matchParentSize().graphicsLayer { rotationZ = tilt }
-                            .clickable(role = Role.Button) { preview = uri }
+                        Modifier.matchParentSize()
+                            .clickable(interactionSource = photoPress, indication = null, role = Role.Button) { preview = uri }
+                            .graphicsLayer {
+                                val p = pressure.value.coerceIn(0f, 1f)
+                                rotationZ = tilt * (1f - p)
+                                scaleX = 1f + 0.025f * p
+                                scaleY = scaleX
+                                translationY = -2.dp.toPx() * p
+                            }
                             .paperClip()
                             .shadow(4.dp, RoundedCornerShape(2.dp))
                             .background(Brush.linearGradient(listOf(Color.White, Color(0xFFFCF8F0), Color(0xFFEAE2D3))))
@@ -545,6 +555,12 @@ internal fun PinnedPhotos(images: List<Uri>, onRemove: ((Uri) -> Unit)? = null) 
         }
     }
     preview?.let { uri ->
+        val reduced = LocalReduceMotion.current
+        val reveal = remember(uri) { Animatable(if (reduced) 1f else 0f) }
+        LaunchedEffect(reveal, reduced) {
+            if (reduced) reveal.snapTo(1f)
+            else reveal.animateTo(1f, tween(Motion.Base, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+        }
         Dialog(
             onDismissRequest = { preview = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -561,7 +577,12 @@ internal fun PinnedPhotos(images: List<Uri>, onRemove: ((Uri) -> Unit)? = null) 
                 } else {
                     AsyncImage(
                         model = uri, contentDescription = description,
-                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            val t = reveal.value
+                            alpha = t
+                            scaleX = 0.94f + 0.06f * t
+                            scaleY = scaleX
+                        }, contentScale = ContentScale.Fit,
                         onError = { missing = true },
                     )
                 }

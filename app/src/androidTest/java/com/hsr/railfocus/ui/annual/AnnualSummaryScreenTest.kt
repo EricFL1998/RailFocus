@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -80,6 +82,26 @@ class AnnualSummaryScreenTest {
         assertExportActions()
         compose.onNodeWithContentDescription("上一站").performClick()
         compose.onNodeWithText("车票背面").assertIsDisplayed()
+    }
+
+    // Captures a real partially dragged chapter on the same fixture in both commits.
+    @Test
+    fun chapterRouteProgressFollowsAndCancelsThePagerGesture() {
+        val summary = sampleYear()
+        compose.setContent { RailFocusTheme { AnnualStory(summary, onBack = {}) } }
+        compose.onNodeWithText("年度总结").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        val root = compose.onRoot()
+        root.performTouchInput {
+            down(center)
+            moveTo(center - Offset(width * 0.31f, 0f), delayMillis = 180)
+        }
+        compose.mainClock.advanceTimeBy(144)
+        capture("chapter_in_flight")
+        root.performTouchInput { cancel() }
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("年度总结").assertIsDisplayed()
+        compose.onNodeWithContentDescription("第 1 页，共 6 页").assertIsDisplayed()
     }
 
     @Test
