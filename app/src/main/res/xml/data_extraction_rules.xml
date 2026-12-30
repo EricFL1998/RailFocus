@@ -9,11 +9,9 @@
         <include .../>
         <exclude .../>
         -->
+        <exclude domain="sharedpref" path="nearby_optin.xml" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="sharedpref" path="nearby_optin.xml" />
     </device-transfer>
-    -->
 </data-extraction-rules>

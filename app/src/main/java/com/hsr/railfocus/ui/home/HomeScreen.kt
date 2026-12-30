@@ -59,6 +59,12 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.data.preferences.MapChoice
+import com.hsr.railfocus.data.remote.nearby.NearbyRole
+import com.hsr.railfocus.ui.social.NearbyJourneyViewModel
+import com.hsr.railfocus.ui.social.NearbyEntry
+import com.hsr.railfocus.ui.social.NearbyDialogs
+import com.hsr.railfocus.ui.social.GroupBoardingPanel
+import com.hsr.railfocus.ui.social.boardingActions
 import com.hsr.railfocus.domain.model.Station
 import com.hsr.railfocus.domain.service.DestinationOption
 import com.hsr.railfocus.service.FocusTimerService
@@ -120,10 +126,24 @@ fun HomeScreen(
     sharedTransitionScope: SharedTransitionScope,
     viewModel: HomeViewModel = hiltViewModel(),
     focusSessionViewModel: FocusSessionViewModel = hiltViewModel(),
+    nearbyViewModel: NearbyJourneyViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val focusUiState by focusSessionViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val nearby by nearbyViewModel.state.collectAsStateWithLifecycle()
+    var showNearbyFriends by remember { mutableStateOf(false) }
+    var hostSeatStage by remember { mutableStateOf(true) }
+    var guestBoarding by remember { mutableStateOf(false) }
+    val nearbyPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
+        if (permissions.values.all { it }) nearbyViewModel.setEnabled(true)
+    }
+    val requestNearbyPermission = {
+        val required = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
+        if (required.all { ContextCompat.checkSelfPermission(context, it) == android.content.pm.PackageManager.PERMISSION_GRANTED }) {
+            nearbyViewModel.setEnabled(true)
+        } else nearbyPermissionLauncher.launch(required)
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.syncCloudFactsOnStart() }
 
@@ -170,6 +190,51 @@ fun HomeScreen(
     var pendingFocusType by remember { mutableStateOf<com.hsr.railfocus.ui.focus.FocusType?>(null) }
     var pendingSeatNumber by remember { mutableStateOf<String?>(null) }
     var pendingCarriageNumber by remember { mutableStateOf<String?>(null) }
+
+    val nearRole = when {
+        phase == HomePhase.None && !offerWelcome && !askForMap && isSplashReady && startedIdle -> NearbyRole.GUEST
+        phase == HomePhase.Boarding && (hostSeatStage || nearby.inGroup) && nearby.room?.isHost != false -> NearbyRole.HOST
+        else -> null
+    }
+    LaunchedEffect(homeResumed, nearRole, pendingDestination) {
+        nearbyViewModel.configure(homeResumed, nearRole, if (nearRole == NearbyRole.HOST) pendingDestination else null)
+    }
+    DisposableEffect(Unit) { onDispose { nearbyViewModel.configure(false, null, null) } }
+    LaunchedEffect(nearby.inGroup) { if (nearby.inGroup) showNearbyFriends = false }
+    LaunchedEffect(nearby.room?.journeyCode, nearby.room?.revision, nearby.inGroup, startedIdle) {
+        val joined = nearby.room?.takeIf { nearby.inGroup && nearbyViewModel.shouldEnterPlanning() }
+        val route = joined?.route
+        if (route != null && phase == HomePhase.None && startedIdle && !focusUiState.isRestored) {
+            pendingDestination = DestinationOption(route.path.last(), route.totalDurationMin, route.totalDistanceKm,
+                0.0, route.edges, route.path)
+            hostSeatStage = joined?.isHost == true
+            guestBoarding = joined?.isHost == false
+            phase = HomePhase.Boarding
+        }
+        if (nearby.room == null && phase == HomePhase.Boarding && guestBoarding) {
+            // A kicked/leaving guest must not fall through to solo using the host's route.
+            pendingDestination = null
+            guestBoarding = false
+            phase = HomePhase.None
+        }
+    }
+    LaunchedEffect(nearby.room?.startAtMs, nearby.localMode, homeResumed, phase) {
+        val start = nearby.room?.startAtMs ?: return@LaunchedEffect
+        if (!homeResumed || phase != HomePhase.Boarding) return@LaunchedEffect
+        kotlinx.coroutines.delay((start - nearby.serverOffsetMs - System.currentTimeMillis()).coerceAtLeast(0L))
+        val departure = nearbyViewModel.departure() ?: return@LaunchedEffect
+        if (focusUiState.isRunning && phase == HomePhase.FocusSession) return@LaunchedEffect
+        pendingDestination = departure.destination
+        pendingFocusType = departure.mode
+        pendingSeatNumber = departure.seat
+        pendingCarriageNumber = departure.carriage
+        activeDestinationJson = departure.destination.toJson()
+        focusSessionViewModel.startJourney(departure.destination, departure.mode, departure.seat, departure.carriage,
+            scheduledStartEpochMs = departure.localStartAtMs, reservedJourneyId = departure.journeyId)
+        try { context.startForegroundService(FocusTimerService.createStartIntent(context, activeDestinationJson, departure.mode.id)) }
+        catch (_: Exception) {}
+        phase = HomePhase.FocusSession
+    }
 
     val timeSelectionViewModel: TimeSelectionViewModel = hiltViewModel()
     val timeSelectionUiState by timeSelectionViewModel.uiState.collectAsStateWithLifecycle()
@@ -309,8 +374,8 @@ fun HomeScreen(
             val cameraState = computeCameraState(
                 isExiting = viewport == MapViewport.LeavingRoute,
                 homeTarget = homeTarget,
-                selectedDestination = timeSelectionUiState.selectedDestination,
-                selectedRouteSegments = timeSelectionUiState.selectedRouteSegments,
+                selectedDestination = if (nearby.inGroup && phase == HomePhase.Boarding) pendingDestination else timeSelectionUiState.selectedDestination,
+                selectedRouteSegments = if (nearby.inGroup && phase == HomePhase.Boarding && guestBoarding) emptyList() else timeSelectionUiState.selectedRouteSegments,
                 phase = phase,
                 justGoStartStation = pendingDestination?.takeIf { it.isJustGo }?.let {
                     it.pathStations.firstOrNull() ?: it.station
@@ -340,7 +405,8 @@ fun HomeScreen(
                 // 路线选择中手动搜索换了起点时，“我的位置”标记临时放到起点站；
                 // 返回后传回 null，标记恢复到家基地（首次为真实定位，之后为最近到达的站点）。
                 locationMarkerPosition = if (phase == HomePhase.JourneySelection || phase == HomePhase.Boarding) {
-                    timeSelectionUiState.startStation.let { GeoPoint(it.lat, it.lng) }
+                    (if (guestBoarding && phase == HomePhase.Boarding) pendingDestination?.pathStations?.firstOrNull() else null)
+                        ?.let { GeoPoint(it.lat, it.lng) } ?: timeSelectionUiState.startStation.let { GeoPoint(it.lat, it.lng) }
                 } else null,
                 initialZoom = 4.0,
                 viewport = viewport,
@@ -455,6 +521,8 @@ fun HomeScreen(
                             // 退出时共享按钮仍在淡出，不能从首页误开选座。
                             if (phase == HomePhase.JourneySelection) {
                                 pendingDestination = destination
+                                hostSeatStage = true
+                                guestBoarding = false
                                 phase = HomePhase.Boarding
                             }
                         },
@@ -490,7 +558,14 @@ fun HomeScreen(
                     HomePhase.JourneySelection -> selectionContent(this@AnimatedContent)
                     HomePhase.Boarding -> {
                         val destination = pendingDestination
-                        if (destination == null) {
+                        if (nearby.inGroup && nearby.room != null) {
+                            Box(Modifier.fillMaxSize()) {
+                                GroupBoardingPanel(nearby, focusTypes, frequentFlyer.tier, nearbyViewModel.boardingActions(),
+                                    onOpenFriends = { nearbyViewModel.refreshFriends(); showNearbyFriends = true },
+                                    onSizeChanged = { bottomPanelHeightWithMargin = it },
+                                    modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp))
+                            }
+                        } else if (destination == null) {
                             LaunchedEffect(Unit) { phase = HomePhase.JourneySelection }
                         } else {
                             LaunchedEffect(Unit) { TicketFeedbackHelper.preload(context) }
@@ -498,6 +573,7 @@ fun HomeScreen(
                                 focusTypes = focusTypes,
                                 destination = destination,
                                 membershipTier = frequentFlyer.tier,
+                                onSeatStageChanged = { hostSeatStage = it },
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = this@AnimatedContent,
                                 onFocusTypeSelected = { type, seat, carriage ->
@@ -559,6 +635,8 @@ fun HomeScreen(
                                 pendingFocusType = null
                                 pendingSeatNumber = null
                                 pendingCarriageNumber = null
+                                nearbyViewModel.finishLocalSession()
+                                guestBoarding = false
                                 if (focusUiState.isCompleted) {
                                     focusSessionViewModel.resetSession()
                                 } else {
@@ -572,6 +650,8 @@ fun HomeScreen(
                             showMap = false,
                             onNavigateToAuth = onNavigateToAuth,
                             viewModel = focusSessionViewModel,
+                            groupRoom = nearby.room?.takeIf { it.isStarted && nearby.inGroup },
+                            groupUid = nearby.uid,
                             carriageMode = carriageMode,
                             onMapInsetsChanged = { focusMapInsets = it },
                         )
@@ -668,6 +748,20 @@ fun HomeScreen(
                     },
                     closing = closingData,
                 )
+            }
+
+            if ((phase == HomePhase.None || (phase == HomePhase.Boarding && !nearby.inGroup && hostSeatStage)) &&
+                isSplashReady && !offerWelcome && !askForMap) {
+                NearbyEntry(nearby.enabled, onClick = {
+                    nearbyViewModel.refreshFriends()
+                    if (phase == HomePhase.Boarding) nearbyViewModel.prepareForInvites()
+                    showNearbyFriends = true
+                }, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(14.dp).size(48.dp))
+            }
+            if (homeResumed && isSplashReady && (phase == HomePhase.None || phase == HomePhase.Boarding) && !offerWelcome && !askForMap) {
+                NearbyDialogs(nearby, nearbyViewModel, showNearbyFriends,
+                    onDismissFriends = { showNearbyFriends = false },
+                    onRequestPermission = requestNearbyPermission, onLogin = onNavigateToAuth)
             }
 
             // 启动时自动检查更新：发现新版本弹出提示，忽略同一版本后不再打扰

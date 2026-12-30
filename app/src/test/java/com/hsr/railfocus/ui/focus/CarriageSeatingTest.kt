@@ -268,6 +268,21 @@ class CarriageSeatingTest {
     }
 
     @Test
+    fun authenticatedGroupUsesServerSeatsAndNotAnonymousAllocation() {
+        val seating = CarriageSeating(HsrCoachClass.SECOND, "02A")
+        val members = listOf(
+            passenger(0).copy(assignedSeat = "02A", groupNickname = "Host"),
+            passenger(1).copy(assignedSeat = "02B", groupNickname = "Guest"),
+            passenger(2).copy(assignedSeat = "05F", groupNickname = "Guest2"),
+        )
+        val result = seating.assign(members)
+        assertEquals(5, result["passenger-0"])
+        assertEquals(6, result["passenger-1"])
+        assertEquals(24, result["passenger-2"])
+        assertEquals(result, seating.assign(members.reversed()))
+    }
+
+    @Test
     fun onlyTheLastRowMovesUpToReplaceDepartures() {
         val layout = CarriageSeating(HsrCoachClass.SECOND, "05F")
         val crowd = List(45, ::passenger)

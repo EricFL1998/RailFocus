@@ -26,14 +26,16 @@ class StartJourneyUseCase @Inject constructor(
         completedAt: Long? = null,
         delayMinutes: Int = 0,
         earnedTier: String? = null,
+        reservedJourneyId: String? = null,
+        startedAtMs: Long? = null,
     ): JourneyRecord {
-        val createdAt = System.currentTimeMillis()
+        val createdAt = startedAtMs ?: System.currentTimeMillis()
         val actualCompletedAt = completedAt ?: if (status == JourneyStatus.COMPLETED) {
             // 兼容：如果未传完成时间，按实际专注时长推算
             createdAt + (actualDurationMin * 60 * 1000L)
         } else null
         val record = JourneyRecord(
-            id = UUID.randomUUID().toString(),
+            id = reservedJourneyId ?: UUID.randomUUID().toString(),
             startStation = startStation,
             endStation = endStation,
             plannedDurationMin = plannedDurationMin,

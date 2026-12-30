@@ -224,6 +224,8 @@ class FocusSessionViewModel @Inject constructor(
         focusType: FocusType? = null,
         seatNumber: String? = null,
         carriageNumber: String? = null,
+        scheduledStartEpochMs: Long? = null,
+        reservedJourneyId: String? = null,
     ) {
         if (destination.isJustGo) {
             startJustGoJourney(
@@ -245,6 +247,9 @@ class FocusSessionViewModel @Inject constructor(
         val totalSeconds = destination.travelTimeMinutes * 60
         val assignedCarriage = carriageNumber ?: randomCarriageForCoach(HsrCoachClass.SECOND).toString()
         val nowMillis = System.currentTimeMillis()
+        val localStart = scheduledStartEpochMs ?: nowMillis
+        val elapsedAtStart = ((nowMillis - localStart).coerceAtLeast(0L) / 1000L)
+            .coerceAtMost(totalSeconds.toLong()).toInt()
 
         _uiState.update {
             it.copy(
@@ -255,9 +260,9 @@ class FocusSessionViewModel @Inject constructor(
                 endStation = destination.station,
                 path = path,
                 routeSegments = emptyList(),
-                remainingSeconds = totalSeconds,
+                remainingSeconds = totalSeconds - elapsedAtStart,
                 totalSeconds = totalSeconds,
-                elapsedSeconds = 0,
+                elapsedSeconds = elapsedAtStart,
                 isJustGo = false,
                 legProgress = 0f,
                 legDistanceKm = 0f,
@@ -266,7 +271,7 @@ class FocusSessionViewModel @Inject constructor(
                 reachedStations = emptyList(),
                 distanceTraveledKm = 0f,
                 isApproachingStation = false,
-                sessionStartTimeMillis = nowMillis,
+                sessionStartTimeMillis = localStart,
                 isCompleted = false,
                 companions = null,
                 stationFact = null,
@@ -283,7 +288,9 @@ class FocusSessionViewModel @Inject constructor(
         lastCheckpointRemaining = -1
         lastCheckpointStationCount = 0
 
-        timerService.startWithProgress(path, totalSeconds, viewModelScope)
+        if (elapsedAtStart > 0) {
+            timerService.restoreProgress(path, totalSeconds, totalSeconds - elapsedAtStart, viewModelScope)
+        } else timerService.startWithProgress(path, totalSeconds, viewModelScope)
 
         val startStn = destination.pathStations.firstOrNull() ?: Station.DEFAULT
         passengerSyncCoordinator.startSession(
@@ -322,6 +329,8 @@ class FocusSessionViewModel @Inject constructor(
                     seatNumber = seatNumber,
                     carriageNumber = assignedCarriage,
                     completedAt = null,
+                    reservedJourneyId = reservedJourneyId,
+                    startedAtMs = scheduledStartEpochMs,
                 )
                 _uiState.update { it.copy(journeyId = record.id) }
             } catch (e: Exception) {

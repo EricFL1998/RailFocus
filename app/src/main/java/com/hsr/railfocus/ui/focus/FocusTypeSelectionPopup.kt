@@ -196,6 +196,7 @@ fun FocusTypeSelectionPopup(
     focusTypes: List<FocusType>,
     destination: DestinationOption? = null,
     membershipTier: MembershipTier = MembershipTier.CLASSIC,
+    onSeatStageChanged: (Boolean) -> Unit = {},
     onFocusTypeSelected: (FocusType, String, String) -> Unit,
     onExitFinished: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -287,6 +288,7 @@ fun FocusTypeSelectionPopup(
     // The compact sheet changes stages rather than layering a popup over the cabin.
     // Always show the beginning of the next stage even if the chosen seat was scrolled off top.
     LaunchedEffect(hasSeat) {
+        onSeatStageChanged(!hasSeat)
         contentScroll.scrollTo(0)
     }
     val closeSheet by rememberUpdatedState(::dismissSmoothly)

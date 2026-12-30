@@ -158,6 +158,20 @@ internal class CarriageSeating(val coach: HsrCoachClass, seatNumber: String?) {
     private var sessionId: String? = null
 
     fun assign(peers: List<PassengerPeer>): Map<String, Int> {
+        // An authorized group uses the server-assigned physical seat exactly.
+        // Anonymous legacy presence keeps the existing local allocation.
+        if (peers.isNotEmpty() && peers.all { it.assignedSeat != null }) {
+            val fixed = peers.mapNotNull { peer ->
+                val code = peer.assignedSeat.orEmpty()
+                val row = code.dropLast(1).toIntOrNull()?.minus(1) ?: return@mapNotNull null
+                val col = lanes.indexOfFirst { code.endsWith(it.letter) }
+                if (row !in 0 until coach.rows || col < 0) null else peer.sessionId to (row * lanes.size + col)
+            }.toMap()
+            if (fixed.size == peers.size && fixed.values.toSet().size == fixed.size) {
+                businessMotion?.sync(peers)
+                return fixed
+            }
+        }
         val self = peers.firstOrNull { it.isSelf }
         if (self?.sessionId != sessionId) {
             assignments = emptyMap()

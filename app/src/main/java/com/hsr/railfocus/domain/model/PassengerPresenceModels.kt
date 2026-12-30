@@ -67,6 +67,9 @@ data class PassengerPeer(
     val endStationId: String,
     val isSelf: Boolean,
     val seatClass: PassengerSeatClass = PassengerSeatClass.SECOND,
+    // Only populated for authenticated, mutually confirmed room members.
+    val groupNickname: String? = null,
+    val assignedSeat: String? = null,
 )
 
 /** 上车到下车期间全车去重同行人数，不含本人。头像仅取自同席别旅客。 */

@@ -59,6 +59,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.hsr.railfocus.R
 import com.hsr.railfocus.domain.model.PassengerSyncState
+import com.hsr.railfocus.domain.model.PassengerPeer
+import com.hsr.railfocus.domain.model.PassengerActivity
+import com.hsr.railfocus.domain.model.TrainRoomSnapshot
+import com.hsr.railfocus.domain.model.MatchScope
+import com.hsr.railfocus.data.remote.nearby.NearbyRoomSnapshot
 import com.hsr.railfocus.service.FocusTimerService
 import com.hsr.railfocus.ui.components.CompletionOverlay
 import com.hsr.railfocus.ui.components.RailMap
@@ -96,11 +101,34 @@ internal fun FocusSessionScreen(
     showMap: Boolean = true,
     onNavigateToAuth: () -> Unit = {},
     viewModel: FocusSessionViewModel = hiltViewModel(),
+    groupRoom: NearbyRoomSnapshot? = null,
+    groupUid: Long? = null,
     carriageMode: CarriageMode? = null,
     onMapInsetsChanged: (FocusMapInsets) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val passengerSyncState by viewModel.passengerSyncState.collectAsStateWithLifecycle()
+    val anonymousSyncState by viewModel.passengerSyncState.collectAsStateWithLifecycle()
+    val actualGroup = remember(groupRoom, groupUid, uiState.coach, uiState.carriageNumber) {
+        val room = groupRoom?.takeIf { it.isStarted && groupUid != null }
+        val route = room?.route
+        if (room == null || route == null) null else {
+            val coach = uiState.coach
+            val validLetters = coach.leftColumns + coach.rightColumns
+            val peers = room.members.filter { member ->
+                member.carriageNumber?.toIntOrNull() == uiState.carriageNumber?.toIntOrNull() &&
+                    member.seatNumber?.let { code -> (code.dropLast(1).toIntOrNull() ?: 0) in 1..coach.rows &&
+                        code.takeLast(1) in validLetters } == true
+            }.map { member -> PassengerPeer(
+                sessionId = "group-${member.uid}", activity = PassengerActivity.OTHER,
+                avatarSeed = member.avatarSeed, startStationId = route.path.firstOrNull()?.id.orEmpty(),
+                endStationId = route.path.lastOrNull()?.id.orEmpty(), isSelf = member.uid == groupUid,
+                seatClass = coach.seatClass, groupNickname = member.nickname, assignedSeat = member.seatNumber,
+            ) }
+            PassengerSyncState.Active(TrainRoomSnapshot(room.serverTimeMs, 45, MatchScope.SEGMENT, "同行",
+                room.memberCount, peers.size, peers.size, room.memberCount, emptyMap(), peers, room.revision))
+        }
+    }
+    val passengerSyncState = actualGroup ?: anonymousSyncState
     val hasJournalEntries by viewModel.hasJournalEntries.collectAsStateWithLifecycle()
     val keepScreenOnEnabled by viewModel.keepScreenOnEnabled.collectAsStateWithLifecycle()
     val ambientEnabled by viewModel.ambientSoundEnabled.collectAsStateWithLifecycle()

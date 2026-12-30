@@ -897,7 +897,7 @@ private fun PassengerLabel(
 ) {
     val color = if (peer.isSelf) palette.selfBubble else palette.bubble
     // 仅本人的气泡使用本机旅程中的原名，其余乘客始终显示固定类别。
-    val label = if (peer.isSelf && !ownFocusName.isNullOrBlank()) ownFocusName else peer.activity.label
+    val label = if (peer.isSelf && !ownFocusName.isNullOrBlank()) ownFocusName else peer.groupNickname ?: peer.activity.label
     val longName = peer.isSelf && label.length > 6
     BoxWithConstraints(modifier, contentAlignment = Alignment.BottomCenter) {
         val unit = maxWidth / 60f
